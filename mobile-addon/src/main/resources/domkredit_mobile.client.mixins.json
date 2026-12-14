@@ -1,0 +1,17 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "domkreditmobile.mixin.client",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"GpsMixin",
+		"HousePhotoMixin",
+		"MetroClientMixin",
+		"PhoneHitAccessor",
+		"PhoneScreenMixin",
+		"RailClientMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}

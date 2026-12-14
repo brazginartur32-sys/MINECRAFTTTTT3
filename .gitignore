@@ -1,0 +1,10 @@
+# Сборка
+mobile-addon/build/
+mobile-addon/.gradle/
+mobile-addon/run/
+mobile-addon/run-mods/
+tools/.cache/
+
+# Чужие моды (All Rights Reserved / лицензии авторов) — в публичный репозиторий не кладём.
+mobile-addon/libs/*.jar
+android/*.mrpack

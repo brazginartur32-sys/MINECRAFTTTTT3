@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "domkredit-mobile-test",
+	"version": "1.0.0",
+	"name": "Дом в кредит: Mobile — автотест",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"domkreditmobile.test.PhoneTouchClientGameTest"
+		]
+	}
+}
