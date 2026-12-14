@@ -15,7 +15,7 @@
 Пример:
   python3 tools/build_android_pack.py \
       --domkredit dom-v-kredit-1.20.2.jar \
-      --addon mobile-addon/build/libs/domkredit-mobile-1.0.0.jar \
+      --addon mobile-addon/build/libs/domkredit-mobile-1.1.0.jar \
       --framework /путь/framework-fabric-1.21.11-0.13.11.jar \
       --furniture /путь/refurbished_furniture-fabric-1.21.11-1.0.23.jar \
       --out android/Dom-v-Kredit-Android-1.21.11.mrpack
@@ -67,6 +67,7 @@ MOBILE_CONFIG = {
     "flingScroll": True,
     "touchSlop": 5,
     "dragThreshold": 3,
+    "statusMessages": True,
     "backNavigates": "auto",
     "terrainThreads": 2,
     "roadBudgetMs": 4,
@@ -105,7 +106,7 @@ def main():
     ap.add_argument("--framework", required=True)
     ap.add_argument("--furniture", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--version", default="1.0.0")
+    ap.add_argument("--version", default="1.1.0")
     ap.add_argument("--cache", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache"))
     a = ap.parse_args()
 

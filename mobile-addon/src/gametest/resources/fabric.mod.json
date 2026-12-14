@@ -6,7 +6,11 @@
 	"environment": "*",
 	"entrypoints": {
 		"fabric-client-gametest": [
-			"domkreditmobile.test.PhoneTouchClientGameTest"
+			"domkreditmobile.test.PhoneTouchClientGameTest",
+			"domkreditmobile.test.CityStatusClientGameTest"
+		],
+		"main": [
+			"domkreditmobile.test.StatusProbe"
 		]
 	}
 }

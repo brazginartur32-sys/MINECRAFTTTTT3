@@ -12,7 +12,7 @@
 | `dom-v-kredit-1.20.2.jar` | **Сам мод «Дом в кредит» 1.20.2** (Fabric, Minecraft 1.21.11), актуальная версия |
 | `dom-v-kredit-1.13.1.jar` | Старая версия мода |
 | `mobile-addon/` | Исходники аддона **«Дом в кредит: Mobile»** (`domkredit-mobile`): сенсорное управление смартфоном мода и оптимизация под телефоны |
-| `android/domkredit-mobile-1.0.0.jar` | Собранный аддон (кладётся в `mods` рядом с оригинальным модом) |
+| `android/domkredit-mobile-1.1.0.jar` | Собранный аддон (кладётся в `mods` рядом с оригинальным модом) |
 | `android/dom-v-kredit-controls.json` | Раскладка сенсорных кнопок Battly с Ctrl (бег и «лечь в ванну») |
 | `android/ИНСТРУКЦИЯ_BATTLY.md` | Пошаговая установка на телефон |
 | `tools/build_android_pack.py` | Сборка модпака `.mrpack` для импорта в Battly |
@@ -29,6 +29,12 @@ Framework в публичный репозиторий не кладутся. П
 - промах на несколько пикселей засчитывается ближайшей кнопке;
 - системная «Назад» Android листает страницы телефона назад.
 
+**Подсказки о стройке мира:**
+- пока мод проектирует дороги, метро и электричку (на телефоне 5–15 минут), над хотбаром висит
+  подсказка с таймером и предупреждением не выходить из мира;
+- когда всё готово, в чат приходят сообщения, в том числе координаты вокзала и как доехать
+  до города.
+
 **Нагрузка (только на Android, на ПК всё как в оригинале):**
 - расчёт рельефа дорог в 2 потоках вместо 6;
 - бюджет стройки дорог, метро и электрички 4, 5 и 6 мс за тик вместо 8, 12 и 14;
@@ -43,7 +49,7 @@ Framework в публичный репозиторий не кладутся. П
 
 ```bash
 cd mobile-addon
-./gradlew build                      # -> build/libs/domkredit-mobile-1.0.0.jar
+./gradlew build                      # -> build/libs/domkredit-mobile-1.1.0.jar
 
 # автотест в настоящем клиенте (нужны моды мебели в run-mods/ и Xvfb):
 xvfb-run -a ./gradlew runClientGameTest
@@ -51,7 +57,7 @@ xvfb-run -a ./gradlew runClientGameTest
 # модпак для Battly:
 cd .. && python3 tools/build_android_pack.py \
   --domkredit dom-v-kredit-1.20.2.jar \
-  --addon mobile-addon/build/libs/domkredit-mobile-1.0.0.jar \
+  --addon mobile-addon/build/libs/domkredit-mobile-1.1.0.jar \
   --framework framework-fabric-1.21.11-0.13.11.jar \
   --furniture refurbished_furniture-fabric-1.21.11-1.0.23.jar \
   --out android/Dom-v-Kredit-Android-1.21.11.mrpack
