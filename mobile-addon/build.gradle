@@ -18,8 +18,8 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    // Оригинальный мод «Дом в кредит» — только для компиляции, в наш jar не попадает.
-    modCompileOnly files('libs/dom-v-kredit-1.20.2.jar')
+    // Мод «Дом в кредит» (лежит в корне репозитория) — только для компиляции, в аддон не попадает.
+    modCompileOnly files('../dom-v-kredit-1.20.2.jar')
     // Для локального запуска (runClient/runServer) можно положить моды в run-mods/.
     if (file('run-mods').exists()) {
         fileTree('run-mods').matching { include '*.jar' }.each { modLocalRuntime files(it) }
@@ -53,7 +53,7 @@ jar {
 }
 
 // Клиентский автотест: настоящий Minecraft (можно в Xvfb), открывает телефон и «водит пальцем».
-// Запуск: положить dom-v-kredit, framework и refurbished_furniture в run-mods/, затем
+// Запуск: положить dom-v-kredit-1.20.2, framework и refurbished_furniture в run-mods/, затем
 //   xvfb-run -a ./gradlew runClientGameTest
 fabricApi {
     configureTests {

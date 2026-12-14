@@ -9,14 +9,17 @@
 
 | Путь | Что это |
 |---|---|
+| `dom-v-kredit-1.20.2.jar` | **Сам мод «Дом в кредит» 1.20.2** (Fabric, Minecraft 1.21.11), актуальная версия |
+| `dom-v-kredit-1.13.1.jar` | Старая версия мода |
 | `mobile-addon/` | Исходники аддона **«Дом в кредит: Mobile»** (`domkredit-mobile`): сенсорное управление смартфоном мода и оптимизация под телефоны |
 | `android/domkredit-mobile-1.0.0.jar` | Собранный аддон (кладётся в `mods` рядом с оригинальным модом) |
 | `android/dom-v-kredit-controls.json` | Раскладка сенсорных кнопок Battly с Ctrl (бег и «лечь в ванну») |
 | `android/ИНСТРУКЦИЯ_BATTLY.md` | Пошаговая установка на телефон |
 | `tools/build_android_pack.py` | Сборка модпака `.mrpack` для импорта в Battly |
 
-Чужие моды («Дом в кредит», Framework, Refurbished Furniture) в публичный репозиторий не
-кладутся, у них свои лицензии. Готовый `.mrpack` собирается скриптом из ваших копий jar.
+Мод мебели (MrCrayfish's Refurbished Furniture, ассеты «All Rights Reserved») и его библиотека
+Framework в публичный репозиторий не кладутся. Поэтому и готовый `.mrpack`, внутри которого
+лежит мебель, тоже не коммитится: он собирается скриптом ниже из ваших копий jar-файлов мебели.
 
 ## Что делает аддон (механики не меняются)
 
@@ -40,7 +43,6 @@
 
 ```bash
 cd mobile-addon
-cp /путь/к/dom-v-kredit-1.20.2.jar libs/
 ./gradlew build                      # -> build/libs/domkredit-mobile-1.0.0.jar
 
 # автотест в настоящем клиенте (нужны моды мебели в run-mods/ и Xvfb):
@@ -48,11 +50,11 @@ xvfb-run -a ./gradlew runClientGameTest
 
 # модпак для Battly:
 cd .. && python3 tools/build_android_pack.py \
-  --domkredit mobile-addon/libs/dom-v-kredit-1.20.2.jar \
+  --domkredit dom-v-kredit-1.20.2.jar \
   --addon mobile-addon/build/libs/domkredit-mobile-1.0.0.jar \
   --framework framework-fabric-1.21.11-0.13.11.jar \
   --furniture refurbished_furniture-fabric-1.21.11-1.0.23.jar \
   --out android/Dom-v-Kredit-Android-1.21.11.mrpack
 ```
 
-Оригинальный мод «Дом в кредит»: автор Mavmavcat. Аддон `domkredit-mobile`: лицензия MIT.
+«Дом в кредит» — наш мод (Mavmavcat). Аддон `domkredit-mobile`: лицензия MIT.

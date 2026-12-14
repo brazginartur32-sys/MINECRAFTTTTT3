@@ -9,11 +9,12 @@
   - стартовые настройки: options.txt с лёгкой графикой для телефона и русским языком,
     config/domkredit-mobile.json.
 
-Чужие jar-файлы в публичный репозиторий не коммитятся: путь к ним передаётся аргументами.
+Мебель (MrCrayfish) в публичный репозиторий не коммитится, путь к ней передаётся аргументами.
+Сам «Дом в кредит» лежит в корне репозитория.
 
 Пример:
   python3 tools/build_android_pack.py \
-      --domkredit mobile-addon/libs/dom-v-kredit-1.20.2.jar \
+      --domkredit dom-v-kredit-1.20.2.jar \
       --addon mobile-addon/build/libs/domkredit-mobile-1.0.0.jar \
       --framework /путь/framework-fabric-1.21.11-0.13.11.jar \
       --furniture /путь/refurbished_furniture-fabric-1.21.11-1.0.23.jar \

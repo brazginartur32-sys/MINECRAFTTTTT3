@@ -5,6 +5,6 @@ mobile-addon/run/
 mobile-addon/run-mods/
 tools/.cache/
 
-# Чужие моды (All Rights Reserved / лицензии авторов) — в публичный репозиторий не кладём.
-mobile-addon/libs/*.jar
+# Мод мебели MrCrayfish (ассеты «All Rights Reserved») в публичный репозиторий не кладём,
+# поэтому и готовый .mrpack (в нём лежит мебель) тоже не коммитим.
 android/*.mrpack
