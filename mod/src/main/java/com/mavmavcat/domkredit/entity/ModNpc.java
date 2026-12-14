@@ -1,0 +1,323 @@
+package com.mavmavcat.domkredit.entity;
+
+import com.mavmavcat.domkredit.ModChat;
+import java.util.EnumSet;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.Goal.Flag;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext.Block;
+import net.minecraft.world.level.ClipContext.Fluid;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap.Types;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult.Type;
+
+public abstract class ModNpc extends PathfinderMob {
+    protected UUID target;
+    protected int leaveTimer = -1;
+    protected String personName = "";
+    private double lastDist = 999.0;
+    private int stuckChecks;
+
+    protected ModNpc(EntityType<? extends PathfinderMob> type, Level level) {
+        super(type, level);
+        this.getNavigation().setCanOpenDoors(true);
+    }
+
+    public static Builder createAttributes() {
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 40.0).add(Attributes.MOVEMENT_SPEED, 0.3).add(Attributes.FOLLOW_RANGE, 64.0);
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        this.goalSelector.addGoal(2, new ModNpc.ApproachGoal());
+        this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 12.0F, 1.0F));
+    }
+
+    protected double stopDistance() {
+        return 2.5;
+    }
+
+    protected BlockPos approachSpot(ServerPlayer p) {
+        return null;
+    }
+
+    protected double walkSpeed() {
+        return 1.05;
+    }
+
+    protected abstract void serverTick(ServerPlayer var1, double var2);
+
+    protected abstract MutableComponent speakerName();
+
+    public UUID target() {
+        return this.target;
+    }
+
+    protected ServerPlayer targetPlayer() {
+        MinecraftServer server = this.level().getServer();
+        if (server != null && this.target != null) {
+            ServerPlayer p = server.getPlayerList().getPlayer(this.target);
+            return p != null && p.level() == this.level() ? p : null;
+        } else {
+            return null;
+        }
+    }
+
+    public void sayTo(ServerPlayer p, String line) {
+        this.say(p, line);
+    }
+
+    protected void say(ServerPlayer p, String line) {
+        ModChat.send(p, Component.literal("<").append(this.speakerName()).append("> ").append(Component.literal(line).withStyle(ChatFormatting.GRAY)));
+        this.level().playSound(null, this.blockPosition(), SoundEvents.VILLAGER_AMBIENT, SoundSource.NEUTRAL, 1.0F, 0.9F);
+    }
+
+    protected void leave(int ticks) {
+        if (this.leaveTimer < 0) {
+            this.leaveTimer = ticks;
+        }
+    }
+
+    protected void vanish() {
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.POOF, this.getX(), this.getY() + 1.0, this.getZ(), 12, 0.3, 0.5, 0.3, 0.02);
+        }
+
+        this.discard();
+    }
+
+    protected boolean follows() {
+        return true;
+    }
+
+    protected boolean catchesUp() {
+        return true;
+    }
+
+    protected void idleTick() {
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.level() instanceof ServerLevel) {
+            if (!this.follows()) {
+                this.idleTick();
+            } else {
+                ServerPlayer p = this.targetPlayer();
+                if (p == null || this.distanceTo(p) > 128.0F) {
+                    this.vanish();
+                } else if (this.leaveTimer >= 0) {
+                    if (this.leaveTimer-- == 0) {
+                        this.vanish();
+                    }
+                } else {
+                    double dist = this.distanceTo(p);
+                    if (this.catchesUp() && this.tickCount % 40 == 0 && !this.isNear(p)) {
+                        boolean pathOver = this.getNavigation().isDone() || this.getNavigation().isStuck();
+                        boolean noProgress = dist > 8.0 && dist > this.lastDist - 0.5;
+                        this.stuckChecks = !pathOver && !noProgress ? 0 : this.stuckChecks + 1;
+                        this.lastDist = dist;
+                        if (this.stuckChecks >= 3 || this.tickCount > 600) {
+                            this.stuckChecks = 0;
+                            BlockPos spot = sightSpot((ServerLevel)this.level(), p);
+                            ((ServerLevel)this.level()).sendParticles(ParticleTypes.POOF, this.getX(), this.getY() + 1.0, this.getZ(), 10, 0.3, 0.5, 0.3, 0.02);
+                            this.teleportTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+                            this.getNavigation().stop();
+                        }
+                    }
+
+                    this.serverTick(p, dist);
+                }
+            }
+        }
+    }
+
+    protected boolean isNear(ServerPlayer p) {
+        return this.distanceTo(p) < this.stopDistance() + 1.5 && this.hasLineOfSight(p);
+    }
+
+    protected static BlockPos sightSpot(ServerLevel level, ServerPlayer p) {
+        RandomSource r = p.getRandom();
+        BlockPos home = p.blockPosition();
+
+        for (int i = 0; i < 60; i++) {
+            BlockPos c = home.offset(r.nextInt(7) - 3, r.nextInt(3) - 1, r.nextInt(7) - 3);
+            if (!c.equals(home) && standable(level, c)) {
+                Vec3 eye = new Vec3(c.getX() + 0.5, c.getY() + 1.6, c.getZ() + 0.5);
+                BlockHitResult hit = level.clip(new ClipContext(eye, p.getEyePosition(), Block.COLLIDER, Fluid.NONE, p));
+                if (hit.getType() == Type.MISS) {
+                    return c;
+                }
+            }
+        }
+
+        return home;
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+    }
+
+    public static <T extends ModNpc> T spawn(EntityType<T> type, ServerPlayer p, BlockPos prefer) {
+        ServerLevel level = p.level();
+        T npc = (T)type.create(level, EntitySpawnReason.EVENT);
+        if (npc == null) {
+            return null;
+        }
+
+        npc.target = p.getUUID();
+        BlockPos spot = findSpot(level, npc, p, prefer, 8, 14, true);
+        npc.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        npc.setYRot(p.getRandom().nextFloat() * 360.0F);
+        level.addFreshEntity(npc);
+        level.sendParticles(ParticleTypes.POOF, npc.getX(), npc.getY() + 1.0, npc.getZ(), 10, 0.3, 0.5, 0.3, 0.02);
+        return npc;
+    }
+
+    private static boolean outdoors(ServerLevel level, BlockPos pos) {
+        return level.getHeight(Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY();
+    }
+
+    private static boolean standable(ServerLevel level, BlockPos pos) {
+        BlockState at = level.getBlockState(pos);
+        BlockState above = level.getBlockState(pos.above());
+        BlockState below = level.getBlockState(pos.below());
+        return at.getCollisionShape(level, pos).isEmpty()
+            && at.getFluidState().isEmpty()
+            && above.getCollisionShape(level, pos.above()).isEmpty()
+            && below.isFaceSturdy(level, pos.below(), Direction.UP);
+    }
+
+    public static BlockPos findSpot(ServerLevel level, Mob probe, ServerPlayer p, BlockPos prefer, int minR, int maxR, boolean checkPath) {
+        RandomSource r = p.getRandom();
+        BlockPos home = p.blockPosition();
+        int pathChecks = 0;
+        if (prefer != null) {
+            for (int i = 0; i < 25; i++) {
+                BlockPos c = i == 0 ? prefer : prefer.offset(r.nextInt(5) - 2, r.nextInt(5) - 2, r.nextInt(5) - 2);
+                if (standable(level, c) && outdoors(level, c) && (!checkPath || reachable(probe, c, home))) {
+                    return c;
+                }
+            }
+        }
+
+        for (int attempt = 0; attempt < 60 && pathChecks < 16; attempt++) {
+            double angle = r.nextDouble() * Math.PI * 2.0;
+            int dist = minR + r.nextInt(Math.max(1, maxR - minR + 1));
+            int x = home.getX() + (int)Math.round(Math.cos(angle) * dist);
+            int z = home.getZ() + (int)Math.round(Math.sin(angle) * dist);
+
+            for (int dy = 4; dy >= -6; dy--) {
+                BlockPos c = new BlockPos(x, home.getY() + dy, z);
+                if (standable(level, c)) {
+                    if (!checkPath) {
+                        return c;
+                    }
+
+                    pathChecks++;
+                    if (reachable(probe, c, home)) {
+                        return c;
+                    }
+                    break;
+                }
+            }
+        }
+
+        for (int i = 0; i < 40; i++) {
+            BlockPos c = home.offset(r.nextInt(5) - 2, r.nextInt(3) - 1, r.nextInt(5) - 2);
+            if (!c.equals(home) && standable(level, c)) {
+                return c;
+            }
+        }
+
+        return home;
+    }
+
+    private static boolean reachable(Mob probe, BlockPos from, BlockPos to) {
+        probe.setPos(from.getX() + 0.5, from.getY(), from.getZ() + 0.5);
+        probe.setOnGround(true);
+        Path path = probe.getNavigation().createPath(to, 1);
+        return path != null && path.canReach();
+    }
+
+    private class ApproachGoal extends Goal {
+        ApproachGoal() {
+            this.setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            ServerPlayer p = ModNpc.this.targetPlayer();
+            if (p != null && ModNpc.this.leaveTimer < 0) {
+                BlockPos spot = ModNpc.this.approachSpot(p);
+                return spot != null ? ModNpc.this.blockPosition().distSqr(spot) > 2.0 : ModNpc.this.distanceTo(p) > ModNpc.this.stopDistance();
+            } else {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return this.canUse();
+        }
+
+        @Override
+        public void tick() {
+            ServerPlayer p = ModNpc.this.targetPlayer();
+            if (p != null && ModNpc.this.tickCount % 10 == 0) {
+                BlockPos spot = ModNpc.this.approachSpot(p);
+                if (spot != null) {
+                    ModNpc.this.getNavigation().moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, ModNpc.this.walkSpeed());
+                } else {
+                    ModNpc.this.getNavigation().moveTo(p, ModNpc.this.walkSpeed());
+                }
+            }
+        }
+
+        @Override
+        public void stop() {
+            ModNpc.this.getNavigation().stop();
+        }
+    }
+}

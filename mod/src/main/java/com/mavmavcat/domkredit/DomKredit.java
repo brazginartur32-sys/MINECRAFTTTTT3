@@ -1,0 +1,269 @@
+package com.mavmavcat.domkredit;
+
+import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.OreExchange;
+import com.mavmavcat.domkredit.bank.UtilityService;
+import com.mavmavcat.domkredit.car.CarType;
+import com.mavmavcat.domkredit.diia.DiiaService;
+import com.mavmavcat.domkredit.entity.SeatEntity;
+import com.mavmavcat.domkredit.food.FoodService;
+import com.mavmavcat.domkredit.food.SpoilageService;
+import com.mavmavcat.domkredit.house.BuildManager;
+import com.mavmavcat.domkredit.house.HouseType;
+import com.mavmavcat.domkredit.house.LanternCleanup;
+import com.mavmavcat.domkredit.house.Plumbing;
+import com.mavmavcat.domkredit.law.LawService;
+import com.mavmavcat.domkredit.market.MarketService;
+import com.mavmavcat.domkredit.metro.MetroService;
+import com.mavmavcat.domkredit.net.ActionPayload;
+import com.mavmavcat.domkredit.net.FadePayload;
+import com.mavmavcat.domkredit.net.MarketPayload;
+import com.mavmavcat.domkredit.net.MetroPayload;
+import com.mavmavcat.domkredit.net.MetroWalkPayload;
+import com.mavmavcat.domkredit.net.PushPayload;
+import com.mavmavcat.domkredit.net.RailRoutePayload;
+import com.mavmavcat.domkredit.net.RailRunsPayload;
+import com.mavmavcat.domkredit.net.RoadNetPayload;
+import com.mavmavcat.domkredit.net.StatusPayload;
+import com.mavmavcat.domkredit.net.SyncPayload;
+import com.mavmavcat.domkredit.power.DtekService;
+import com.mavmavcat.domkredit.power.Network;
+import com.mavmavcat.domkredit.power.PhonePower;
+import com.mavmavcat.domkredit.power.PowerGrid;
+import com.mavmavcat.domkredit.rail.CityLife;
+import com.mavmavcat.domkredit.rail.Country;
+import com.mavmavcat.domkredit.rail.Messenger;
+import com.mavmavcat.domkredit.rail.RailBorder;
+import com.mavmavcat.domkredit.rail.RailCommands;
+import com.mavmavcat.domkredit.rail.RailGoods;
+import com.mavmavcat.domkredit.rail.RailService;
+import com.mavmavcat.domkredit.rail.RailTickets;
+import com.mavmavcat.domkredit.rail.Travel;
+import com.mavmavcat.domkredit.road.AccessRoads;
+import com.mavmavcat.domkredit.road.RoadService;
+import com.mavmavcat.domkredit.shop.FurnitureService;
+import com.mavmavcat.domkredit.taxi.TaxiService;
+import com.mavmavcat.domkredit.work.JobService;
+import com.mavmavcat.domkredit.work.JobType;
+import com.mavmavcat.domkredit.work.SaleService;
+import com.mavmavcat.domkredit.work.ScrapService;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class DomKredit implements ModInitializer {
+    public static final String MOD_ID = "domkredit";
+    public static final Logger LOGGER = LoggerFactory.getLogger("domkredit");
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("domkredit", path);
+    }
+
+    @Override
+    public void onInitialize() {
+        ModComponents.init();
+        ModItems.init();
+        ModBlocks.init();
+        ModEntities.init();
+        MetroService.init();
+        RailService.init();
+        RailCommands.register();
+        PayloadTypeRegistry.playS2C().register(SyncPayload.TYPE, SyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(StatusPayload.TYPE, StatusPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MarketPayload.TYPE, MarketPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(FadePayload.TYPE, FadePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RoadNetPayload.TYPE, RoadNetPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MetroPayload.TYPE, MetroPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RailRoutePayload.TYPE, RailRoutePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(RailRunsPayload.TYPE, RailRunsPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(PushPayload.TYPE, PushPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(ActionPayload.TYPE, ActionPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(MetroWalkPayload.TYPE, MetroWalkPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(MetroWalkPayload.TYPE, (payload, context) -> MetroService.walkTo(context.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(ActionPayload.TYPE, (payload, context) -> handle(context.player(), payload));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            BuildCleanup.tick(server);
+            MobFence.tick(server);
+            Country.tick(server);
+            CityLife.tick(server);
+            Travel.tick(server);
+            BuildManager.tick(server);
+            BankService.tick(server);
+            FoodService.tick(server);
+            SpoilageService.tick(server);
+            DiiaService.tick(server);
+            JobService.tick(server);
+            SaleService.tick(server);
+            MarketService.tick(server);
+            FurnitureService.tick(server);
+            LawService.tick(server);
+            UtilityService.tick(server);
+            LanternCleanup.tick(server);
+            TaxiService.tick(server);
+            DtekService.tick(server);
+            PhonePower.tick(server);
+            RoadService.tick(server);
+            MetroService.tick(server);
+            RailService.tick(server);
+        });
+        ServerLifecycleEvents.SERVER_STARTED.register(BankService::resumeBuilds);
+        ServerLifecycleEvents.SERVER_STARTED.register(MarketService::onStart);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> ModChat.reset());
+        ServerLifecycleEvents.SERVER_STARTED.register(RoadService::onStart);
+        ServerLifecycleEvents.SERVER_STOPPED.register(RoadService::onStop);
+        ServerChunkEvents.CHUNK_LOAD.register(RoadService::onChunkLoad);
+        ServerLifecycleEvents.SERVER_STARTED.register(MetroService::onStart);
+        ServerLifecycleEvents.SERVER_STARTED.register(RailService::onStart);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> RailService.onStop());
+        ServerLifecycleEvents.SERVER_STOPPED.register(MetroService::onStop);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> BuildCleanup.reset());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> CityLife.reset());
+        UseBlockCallback.EVENT.register(CityLife::onUseBlock);
+        ServerChunkEvents.CHUNK_LOAD.register(MetroService::onChunkLoad);
+        ServerLifecycleEvents.SERVER_STOPPING.register(FoodService::refundAll);
+        ServerLifecycleEvents.SERVER_STOPPING.register(TaxiService::refundAll);
+        ServerLifecycleEvents.SERVER_STOPPING.register(FurnitureService::deliverAll);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            BuildManager.reset();
+            DiiaService.reset();
+            LawService.reset();
+            PhonePower.reset();
+            Network.reset();
+            PowerGrid.reset();
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            FoodService.onLeave(handler.getPlayer());
+            MarketService.onLeave(handler.getPlayer());
+            FurnitureService.onLeave(handler.getPlayer());
+            ModChat.forget(handler.getPlayer());
+            PhonePower.onLeave(handler.getPlayer());
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> BankService.onJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RoadService.onJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> MetroService.onJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RailService.join(handler.getPlayer()));
+        UseBlockCallback.EVENT.register(LawService::onUseBlock);
+        UseBlockCallback.EVENT.register(UtilityService::onUseBlock);
+        AttackBlockCallback.EVENT.register(LawService::onAttackBlock);
+        PlayerBlockBreakEvents.BEFORE.register(LawService::onBreak);
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, be) -> {
+            BuildCleanup.breakStart();
+            return true;
+        });
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
+        PlayerBlockBreakEvents.CANCELED.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
+        ServerEntityEvents.ENTITY_LOAD.register(BuildCleanup::onLoad);
+        UseItemCallback.EVENT.register(LawService::onUseItem);
+        AttackEntityCallback.EVENT.register(LawService::onAttackEntity);
+        ServerPlayerEvents.AFTER_RESPAWN.register(LawService::onRespawn);
+        UseBlockCallback.EVENT.register(SeatEntity::onUse);
+        UseBlockCallback.EVENT.register(MetroService::onUseBlock);
+        UseBlockCallback.EVENT.register(RailService::onUseBlock);
+        UseBlockCallback.EVENT.register(Plumbing::onUse);
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (source.getEntity() instanceof ServerPlayer killer) {
+                JobService.onKill(killer, entity);
+            }
+        });
+        EntitySleepEvents.START_SLEEPING.register((entity, pos) -> {
+            if (entity instanceof ServerPlayer p) {
+                DiiaService.onSleep(p, pos);
+            }
+        });
+        LOGGER.info("Дом в кредит: банк открыт!");
+    }
+
+    private static void handle(ServerPlayer p, ActionPayload a) {
+        String action = a.action();
+        if (action.startsWith("mkt")) {
+            MarketService.handle(p, action, a.a(), a.b(), a.c(), a.d(), a.flag());
+        } else if (action.equals("bath")) {
+            SeatEntity.sitInBath(p, new BlockPos(a.a(), a.b(), a.c()));
+        } else if (action.equals("ph_screen")) {
+            PhonePower.setScreen(p, a.flag());
+        } else if (action.equals("ph_gps")) {
+            PhonePower.setGps(p, a.flag());
+        } else if (action.equals("net_map")) {
+            PhonePower.wantMap(p);
+        } else {
+            String toast;
+            if (action.startsWith("food:")) {
+                toast = FoodService.place(p, action.substring(5), a.flag());
+            } else if (action.startsWith("furn_cart:")) {
+                toast = FurnitureService.checkout(p, action.substring(10), a.a(), a.b());
+            } else {
+                toast = switch (action) {
+                    case "buy" -> BankService.buy(p, HouseType.byIndex(a.a()), a.flag(), a.b(), a.c(), a.d());
+                    case "car" -> BankService.buyCar(p, CarType.byIndex(a.a()), a.b(), a.c());
+                    case "cash" -> BankService.cash(p, a.a(), a.b(), a.c(), a.d());
+                    case "goods" -> BankService.goods(p, a.a(), a.b(), a.c());
+                    case "pay" -> BankService.pay(p, a.a(), false);
+                    case "payoff" -> BankService.pay(p, a.a(), true);
+                    case "deed" -> BankService.reissueDeed(p, a.a());
+                    case "tow" -> BankService.towCar(p, a.a());
+                    case "repair" -> BankService.requestRepair(p, a.a());
+                    case "diia_apply" -> DiiaService.apply(p);
+                    case "diia_fee" -> DiiaService.payFee(p, a.a());
+                    case "diia_docs" -> DiiaService.submitCopies(p, a.a());
+                    case "diia_cert" -> DiiaService.payExtraCert(p, a.a());
+                    case "diia_reinspect" -> DiiaService.reinspect(p, a.a());
+                    case "diia_certificate" -> DiiaService.takeCertificate(p, a.a());
+                    case "diia_fines" -> DiiaService.payFines(p);
+                    case "util_pay" -> UtilityService.pay(p, a.a());
+                    case "job_take" -> JobService.take(p, JobType.byIndex(a.a()));
+                    case "job_hand" -> JobService.handIn(p, JobType.byIndex(a.a()));
+                    case "job_quit" -> JobService.quit(p, JobType.byIndex(a.a()));
+                    case "scrap" -> ScrapService.sell(p, a.a());
+                    case "sale_appraise" -> SaleService.callAppraiser(p, a.a());
+                    case "sale_list" -> SaleService.list(p, a.a());
+                    case "sale_unlist" -> SaleService.unlist(p, a.a());
+                    case "sale_accept" -> SaleService.accept(p, a.a());
+                    case "sale_decline" -> SaleService.decline(p, a.a());
+                    case "sale_bank" -> SaleService.sellToBank(p, a.a());
+                    case "furn_buy" -> FurnitureService.buy(p, a.a(), a.b(), a.c() & 0xFF, a.c() >> 8, a.d());
+                    case "taxi_order" -> TaxiService.order(p, a.flag());
+                    case "taxi_cancel" -> TaxiService.cancel(p);
+                    case "taxi_go" -> TaxiService.go(p, a.a());
+                    case "rail_buy" -> RailTickets.buy(p, a.a());
+                    case "rail_vendor" -> RailGoods.buy(p, a.a());
+                    case "city_exchange" -> CityLife.exchange(p, a.a(), a.flag());
+                    case "city_buy" -> CityLife.marketBuy(p, a.a(), a.b());
+                    case "city_clerk" -> CityLife.clerk(p, a.a(), a.b());
+                    case "city_taxi" -> CityLife.taxi(p, a.a());
+                    case "travel_passport" -> Travel.applyPassport(p);
+                    case "travel_visa" -> Travel.applyVisa(p, a.a());
+                    case "travel_job" -> Travel.applyJob(p, a.a());
+                    case "border_show" -> RailBorder.show(p);
+                    case "border_declare" -> RailBorder.declare(p, a.flag());
+                    case "msg_act" -> Messenger.act(p, a.a(), a.b(), a.c());
+                    case "diia_road" -> AccessRoads.apply(p, a.a());
+                    case "ore_swap" -> OreExchange.swap(p, a.a(), a.b(), a.c());
+                    case "ph_air" -> PhonePower.toggle(p, 1);
+                    case "ph_eco" -> PhonePower.toggle(p, 2);
+                    case "dock_take" -> PhonePower.takeDocked(p);
+                    default -> null;
+                };
+            }
+
+            BankService.sync(p, false, toast);
+        }
+    }
+}

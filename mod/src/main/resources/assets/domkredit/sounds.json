@@ -1,0 +1,887 @@
+{
+ "metro.ride": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/ride",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "metro.bpsn": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/bpsn",
+    "stream": false
+   }
+  ]
+ },
+ "metro.motor_lo": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/motor_lo",
+    "stream": false
+   }
+  ]
+ },
+ "metro.motor_hi": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/motor_hi",
+    "stream": false
+   }
+  ]
+ },
+ "metro.roar": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/roar",
+    "stream": false
+   }
+  ]
+ },
+ "metro.clack": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/clack1",
+    "stream": false
+   },
+   {
+    "name": "domkredit:metro/clack2",
+    "stream": false
+   },
+   {
+    "name": "domkredit:metro/clack3",
+    "stream": false
+   }
+  ]
+ },
+ "metro.clack_double": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/clack_double1",
+    "stream": false
+   },
+   {
+    "name": "domkredit:metro/clack_double2",
+    "stream": false
+   },
+   {
+    "name": "domkredit:metro/clack_double3",
+    "stream": false
+   }
+  ]
+ },
+ "metro.hiss_brake": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/hiss_brake",
+    "stream": false,
+    "attenuation_distance": 28
+   }
+  ]
+ },
+ "metro.door_open": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/door_open",
+    "stream": false,
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "metro.door_close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/door_close",
+    "stream": false,
+    "attenuation_distance": 24
+   }
+  ]
+ },
+ "metro.squeal": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/squeal",
+    "stream": false,
+    "attenuation_distance": 40
+   }
+  ]
+ },
+ "rail.horn": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/horn",
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "rail.voice.23_km.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/23_km_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.23_km.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/23_km_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.47_km.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/47_km_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.47_km.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/47_km_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.border": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_border",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.delay": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_delay",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.resume": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_resume",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.things": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_things",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.tickets": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_tickets",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.generic.vendor": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/generic_vendor",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.kreditograd_passazhirskiy.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/kreditograd_passazhirskiy_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.kreditograd_passazhirskiy.terminal": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/kreditograd_passazhirskiy_terminal",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.kreditograd_passazhirskiy.welcome": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/kreditograd_passazhirskiy_welcome",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.pogranichnaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/pogranichnaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.pogranichnaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/pogranichnaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.shtaynburg_centralnyy.close": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/shtaynburg_centralnyy_close",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.shtaynburg_centralnyy.terminal": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/shtaynburg_centralnyy_terminal",
+    "stream": true
+   }
+  ]
+ },
+ "rail.voice.shtaynburg_centralnyy.welcome": {
+  "sounds": [
+   {
+    "name": "domkredit:rail/voice/shtaynburg_centralnyy_welcome",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.berezovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/berezovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.berezovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/berezovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.derevnya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/derevnya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.derevnya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/derevnya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.dom.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/dom_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.dom.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/dom_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.generic.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/generic_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.generic.polite": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/generic_polite",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.generic.things": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/generic_things",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.gorod.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/gorod_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.gorod.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/gorod_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ivanovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ivanovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ivanovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ivanovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kalinovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kalinovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kalinovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kalinovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer_granitnyy.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_granitnyy_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer_granitnyy.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_granitnyy_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer_kamennyy.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_kamennyy_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.karer_kamennyy.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/karer_kamennyy_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_lesnaya_polyana.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_lesnaya_polyana_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_lesnaya_polyana.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_lesnaya_polyana_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_sosnovyy_bor.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_sosnovyy_bor_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_sosnovyy_bor.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_sosnovyy_bor_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_tri_berezy.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_tri_berezy_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kemping_tri_berezy.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kemping_tri_berezy_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kreditograd.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kreditograd_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.kreditograd.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/kreditograd_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.lipovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/lipovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.lipovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/lipovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.malinovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/malinovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.malinovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/malinovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.olhovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/olhovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.olhovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/olhovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_svetloe.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_svetloe_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_svetloe.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_svetloe_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_tihoe.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_tihoe_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_tihoe.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_tihoe_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_zerkalnoe.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_zerkalnoe_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ozero_zerkalnoe.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ozero_zerkalnoe_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.podgornoe.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/podgornoe_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.podgornoe.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/podgornoe_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.policiya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/policiya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.policiya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/policiya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.prirodnaya_zona.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/prirodnaya_zona_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.prirodnaya_zona.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/prirodnaya_zona_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.razvilka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/razvilka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.razvilka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/razvilka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.rechka_yasnaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/rechka_yasnaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.rechka_yasnaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/rechka_yasnaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.reka_bystraya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/reka_bystraya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.reka_bystraya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/reka_bystraya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.reka_tihaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/reka_tihaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.reka_tihaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/reka_tihaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.rodniki.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/rodniki_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.rodniki.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/rodniki_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ryabinovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ryabinovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.ryabinovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/ryabinovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_orlinaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_orlinaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_orlinaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_orlinaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_vysokaya.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_vysokaya_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_vysokaya.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_vysokaya_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_zakat.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_zakat_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.smotrovaya_zakat.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/smotrovaya_zakat_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.solnechnoe.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/solnechnoe_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.solnechnoe.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/solnechnoe_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.sosnovka.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/sosnovka_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.sosnovka.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/sosnovka_close",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.zareche.arrive": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/zareche_arrive",
+    "stream": true
+   }
+  ]
+ },
+ "metro.voice.f.zareche.close": {
+  "sounds": [
+   {
+    "name": "domkredit:metro/voice/f/zareche_close",
+    "stream": true
+   }
+  ]
+ }
+}

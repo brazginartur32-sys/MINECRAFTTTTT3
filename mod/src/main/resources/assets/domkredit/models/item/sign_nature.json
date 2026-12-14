@@ -1,0 +1,74 @@
+{
+  "textures": {
+    "front": "domkredit:item/sign_nature",
+    "back": "domkredit:item/sign_nature_back",
+    "particle": "domkredit:item/sign_nature"
+  },
+  "elements": [
+    {
+      "from": [
+        -8,
+        4,
+        7.6
+      ],
+      "to": [
+        24,
+        20,
+        8.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#front"
+        },
+        "south": {
+          "uv": [
+            16,
+            0,
+            0,
+            16
+          ],
+          "texture": "#back"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "ground": {
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

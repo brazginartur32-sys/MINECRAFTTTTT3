@@ -1,0 +1,571 @@
+package com.mavmavcat.domkredit.diia;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.mavmavcat.domkredit.ModChat;
+import com.mavmavcat.domkredit.ModEntities;
+import com.mavmavcat.domkredit.bank.BankData;
+import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.entity.InspectorEntity;
+import com.mavmavcat.domkredit.entity.ModNpc;
+import com.mavmavcat.domkredit.house.Blueprint;
+import com.mavmavcat.domkredit.house.BuildManager;
+import com.mavmavcat.domkredit.house.HouseType;
+import com.mavmavcat.domkredit.rail.Travel;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.component.ItemLore;
+
+public final class DiiaService {
+    public static final long DAY = 24000L;
+    public static final int FEE_GOLD = 3;
+    public static final int COPIES_PAPER = 5;
+    public static final int CERT_GOLD = 1;
+    public static final int DEADLINE_DAYS = 3;
+    private static final Map<UUID, String> LAST_SCAN = new HashMap<>();
+    private static final Map<Integer, Blueprint> SNAPSHOTS = new HashMap<>();
+
+    private DiiaService() {
+    }
+
+    private static long now(MinecraftServer s) {
+        return BankService.now(s);
+    }
+
+    private static void tell(ServerPlayer p, String text) {
+        ModChat.send(p, BankService.diia(text));
+    }
+
+    public static String stateTitle(int state) {
+        return switch (state) {
+            case 0 -> "Виявлено незареєстроване житло";
+            case 1 -> "Чернетка заяви: сплатіть держмито";
+            case 2 -> "Держмито сплачено: надайте копії документів";
+            case 3 -> "Заява на розгляді";
+            case 4 -> "Потрібна довідка з ЦНАП";
+            case 5 -> "Очікуйте інспектора";
+            case 6 -> "Інспектор на об'єкті";
+            case 7 -> "Огляд не пройдено";
+            case 8 -> "Акт огляду підписано: отримайте свідоцтво";
+            case 9 -> "Зареєстровано ✔";
+            default -> "?";
+        };
+    }
+
+    private static BankData.SelfBuilt recordAt(BankData data, ServerPlayer p, BlockPos pos) {
+        String dim = p.level().dimension().identifier().toString();
+
+        for (BankData.SelfBuilt s : data.selfBuilt) {
+            if (s.owner.equals(p.getUUID()) && s.dimension.equals(dim) && s.contains(pos)) {
+                return s;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean insideBankHouse(BankData data, ServerLevel level, BlockPos pos) {
+        String dim = level.dimension().identifier().toString();
+
+        for (BankData.OwnedHouse h : data.houses) {
+            if (h.placed && h.dimension.equals(dim)) {
+                Blueprint b = HouseType.byId(h.type).blueprint(h.furnished);
+                BlockPos a = BuildManager.toWorld(h.origin, h.rotation, b, 0, b.minY, 0);
+                BlockPos c = BuildManager.toWorld(h.origin, h.rotation, b, b.width - 1, b.height, b.depth - 1);
+                if (pos.getX() >= Math.min(a.getX(), c.getX())
+                    && pos.getX() <= Math.max(a.getX(), c.getX())
+                    && pos.getZ() >= Math.min(a.getZ(), c.getZ())
+                    && pos.getZ() <= Math.max(a.getZ(), c.getZ())
+                    && pos.getY() >= a.getY()
+                    && pos.getY() <= c.getY()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public static String apply(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        if (data.fines(p.getUUID()) > 0) {
+            return "Спочатку сплатіть штрафи (" + data.fines(p.getUUID()) + " золота).";
+        }
+
+        ServerLevel level = p.level();
+        BlockPos pos = p.blockPosition();
+        if (insideBankHouse(data, level, pos)) {
+            return "Цей будинок куплено в банку — він уже зареєстрований.";
+        }
+
+        DwellingScanner.Report r = DwellingScanner.scan(level, pos);
+        LAST_SCAN.put(p.getUUID(), r.valid() ? "Техпаспорт: " + r.summary() + " " + String.join(" ", r.notes) : "Відмовлено. " + String.join(" ", r.problems));
+        if (!r.valid()) {
+            return "Відмовлено: об'єкт не є житлом. " + r.problems.get(0);
+        }
+
+        BankData.SelfBuilt s = recordAt(data, p, pos);
+        if (s == null) {
+            String dim = level.dimension().identifier().toString();
+
+            for (BankData.SelfBuilt other : data.selfBuilt) {
+                if (other.dimension.equals(dim) && other.contains(pos) && other.state == 9) {
+                    return "Відмовлено: цей будинок уже зареєстровано на іншого власника (№" + other.number + ").";
+                }
+            }
+        }
+
+        if (s != null && s.state >= 1 && s.state != 7) {
+            return "Заяву №" + s.number + " вже подано: " + stateTitle(s.state) + ".";
+        }
+
+        if (s == null) {
+            s = new BankData.SelfBuilt();
+            s.id = data.newId();
+            s.owner = p.getUUID();
+            data.selfBuilt.add(s);
+        }
+
+        s.dimension = level.dimension().identifier().toString();
+        s.inside = pos;
+        s.min = r.min;
+        s.max = r.max;
+        s.volume = r.volume;
+        s.area = r.floorArea;
+        s.number = 100000 + p.getRandom().nextInt(900000);
+        s.state = 1;
+        s.report = r.summary();
+        data.setDirty();
+        tell(p, "Заяву №" + s.number + " створено. Техпаспорт: " + r.summary());
+        tell(p, "Наступний крок: сплатіть держмито 3 золота.");
+        return "Заяву створено! Далі — держмито 3 золота.";
+    }
+
+    public static String payFee(ServerPlayer p, int id) {
+        BankData data = BankData.get(p.level().getServer());
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s == null || !s.owner.equals(p.getUUID()) || s.state != 1) {
+            return "Заяву не знайдено або крок уже пройдено.";
+        }
+
+        if (BankService.count(p, Items.GOLD_INGOT) < 3) {
+            return "Недостатньо золота для держмита: потрібно 3.";
+        }
+
+        BankService.take(p, Items.GOLD_INGOT, 3);
+        s.state = 2;
+        data.setDirty();
+        return "Держмито сплачено. Тепер надайте 5 копій документів (папір).";
+    }
+
+    public static String submitCopies(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s == null || !s.owner.equals(p.getUUID()) || s.state != 2) {
+            return "Заяву не знайдено або крок уже пройдено.";
+        }
+
+        if (BankService.count(p, Items.PAPER) < 5) {
+            return "Потрібно 5 аркушів паперу — копії паспорта, техпаспорта і ще трьох довідок.";
+        }
+
+        BankService.take(p, Items.PAPER, 5);
+        s.state = 3;
+        s.due = now(server) + 12000L + p.getRandom().nextInt(24000);
+        data.setDirty();
+        return "Документи прийнято. Заява в черзі на розгляд (до 1,5 дня).";
+    }
+
+    public static String payExtraCert(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s == null || !s.owner.equals(p.getUUID()) || s.state != 4) {
+            return "Довідка зараз не потрібна.";
+        }
+
+        if (BankService.count(p, Items.GOLD_INGOT) < 1) {
+            return "Довідка коштує 1 золото.";
+        }
+
+        BankService.take(p, Items.GOLD_INGOT, 1);
+        s.extraCertDone = true;
+        s.state = 3;
+        s.due = now(server) + 12000L;
+        data.setDirty();
+        return "Довідку з ЦНАП отримано. Заява повернулась на розгляд (пів дня).";
+    }
+
+    public static String reinspect(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s == null || !s.owner.equals(p.getUUID()) || s.state != 7) {
+            return "Повторний огляд зараз не потрібен.";
+        }
+
+        if (data.fines(p.getUUID()) > 0) {
+            return "Спочатку сплатіть штрафи.";
+        }
+
+        s.state = 5;
+        s.due = now(server) + 12000L;
+        data.setDirty();
+        return "Повторний огляд призначено. Будьте вдома через пів дня.";
+    }
+
+    public static String takeCertificate(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s != null && s.owner.equals(p.getUUID()) && s.state == 8) {
+            ServerLevel level = BuildManager.levelOf(server, dummy(s));
+            Blueprint snap = Blueprint.snapshot(level, s.min, s.max);
+            s.snapshot = snap.save();
+            SNAPSHOTS.remove(s.id);
+            s.state = 9;
+            data.setDirty();
+            ItemStack cert = new ItemStack(Items.PAPER);
+            cert.set(DataComponents.ITEM_NAME, Component.literal("Свідоцтво про право власності №" + s.number));
+            cert.set(DataComponents.RARITY, Rarity.RARE);
+            cert.set(
+                DataComponents.LORE,
+                new ItemLore(
+                    List.of(
+                        Component.literal("Власник: " + p.getName().getString()).withStyle(st -> st.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Адреса: " + s.inside.getX() + ", " + s.inside.getY() + ", " + s.inside.getZ())
+                            .withStyle(st -> st.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Площа: " + s.area + " м², об'єм " + s.volume).withStyle(st -> st.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Видано через Дію").withStyle(st -> st.withItalic(false).withColor(ChatFormatting.AQUA))
+                    )
+                )
+            );
+            BankService.give(p, cert);
+            p.level().playSound(null, p.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.2F);
+            tell(p, "Вітаємо! Будинок зареєстровано. Тепер Дія.Відновлення відбудує його, якщо щось трапиться.");
+            return "Свідоцтво видано! Будинок зареєстровано.";
+        } else {
+            return "Свідоцтво ще не готове.";
+        }
+    }
+
+    public static String payFines(ServerPlayer p) {
+        BankData data = BankData.get(p.level().getServer());
+        int owed = data.fines(p.getUUID());
+        if (owed <= 0) {
+            return "Штрафів немає.";
+        }
+
+        if (BankService.count(p, Items.GOLD_INGOT) < owed) {
+            return "Недостатньо золота: штраф " + owed + ".";
+        }
+
+        BankService.take(p, Items.GOLD_INGOT, owed);
+        data.fines.remove(p.getUUID());
+        data.setDirty();
+        return "Штрафи сплачено: " + owed + " золота. Дякуємо!";
+    }
+
+    private static BankData.OwnedHouse dummy(BankData.SelfBuilt s) {
+        BankData.OwnedHouse h = new BankData.OwnedHouse();
+        h.dimension = s.dimension;
+        return h;
+    }
+
+    public static String finishInspection(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        if (s == null) {
+            return "Заяву не знайдено. Дивно.";
+        } else {
+            ServerLevel level = BuildManager.levelOf(server, dummy(s));
+            DwellingScanner.Report r = DwellingScanner.scan(level, s.inside);
+            if (r.valid()) {
+                s.state = 8;
+                s.min = r.min;
+                s.max = r.max;
+                s.volume = r.volume;
+                s.area = r.floorArea;
+                s.report = r.summary();
+                data.setDirty();
+                return "Все відповідає нормам. Акт підписано — забирайте свідоцтво в Дії!";
+            } else {
+                s.state = 7;
+                s.report = String.join(" ", r.problems);
+                data.addFine(p.getUUID(), 2);
+                data.setDirty();
+                return "Огляд не пройдено: " + String.join(" ", r.problems) + " Штраф — 2 золота. Виправте й замовте повторний огляд у Дії.";
+            }
+        }
+    }
+
+    public static String finishProtocol(ServerPlayer p, int id) {
+        BankData data = BankData.get(p.level().getServer());
+        BankData.SelfBuilt s = data.selfBuilt(id);
+        int fine = 4 * Math.max(1, s == null ? 1 : s.finesIssued);
+        data.addFine(p.getUUID(), fine);
+        return "Протокол про самовільне будівництво складено. Штраф " + fine + " золота. Зареєструйте будинок у Дії, бо наступного разу буде більше.";
+    }
+
+    public static void onSleep(ServerPlayer p, BlockPos bed) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        ServerLevel level = p.level();
+        if (!insideBankHouse(data, level, bed) && recordAt(data, p, bed) == null) {
+            String dim = level.dimension().identifier().toString();
+
+            for (BankData.SelfBuilt other : data.selfBuilt) {
+                if (other.dimension.equals(dim) && other.contains(bed)) {
+                    return;
+                }
+            }
+
+            DwellingScanner.Report r = null;
+
+            for (BlockPos start : new BlockPos[]{bed.above(), bed.north(), bed.south(), bed.east(), bed.west()}) {
+                DwellingScanner.Report t = DwellingScanner.scan(level, start);
+                if (t.enclosed) {
+                    r = t;
+                    break;
+                }
+            }
+
+            if (r != null && r.valid()) {
+                BankData.SelfBuilt s = new BankData.SelfBuilt();
+                s.id = data.newId();
+                s.owner = p.getUUID();
+                s.dimension = level.dimension().identifier().toString();
+                s.inside = bed.above();
+                s.min = r.min;
+                s.max = r.max;
+                s.volume = r.volume;
+                s.area = r.floorArea;
+                s.state = 0;
+                s.due = now(server) + 72000L;
+                s.report = r.summary();
+                data.selfBuilt.add(s);
+                data.setDirty();
+                tell(
+                    p,
+                    "Виявлено незареєстроване житло за адресою "
+                        + bed.getX()
+                        + ", "
+                        + bed.getY()
+                        + ", "
+                        + bed.getZ()
+                        + ". Зареєструйте його в Дії протягом 3 днів, інакше — штраф за самобуд."
+                );
+            }
+        }
+    }
+
+    public static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 20 == 7) {
+            BankData data = BankData.get(server);
+            long t = now(server);
+
+            for (BankData.SelfBuilt s : data.selfBuilt) {
+                ServerPlayer p = server.getPlayerList().getPlayer(s.owner);
+                switch (s.state) {
+                    case 0:
+                        if (t >= s.due && p != null) {
+                            ServerLevel level = BuildManager.levelOf(server, dummy(s));
+                            if (!DwellingScanner.scan(level, s.inside).enclosed) {
+                                s.state = -1;
+                                data.setDirty();
+                                continue;
+                            }
+
+                            s.finesIssued++;
+                            s.due = t + 48000L;
+                            data.setDirty();
+                            sendInspector(p, s, false);
+                        }
+                    case 1:
+                    case 2:
+                    case 4:
+                    default:
+                        break;
+                    case 3:
+                        if (t >= s.due) {
+                            if (!s.extraCertDone && p != null && p.getRandom().nextFloat() < 0.4F) {
+                                s.state = 4;
+                                if (p != null) {
+                                    tell(p, "По заяві №" + s.number + " потрібна додаткова довідка про відсутність заборгованості з ЦНАП (1 золото).");
+                                }
+                            } else {
+                                s.state = 5;
+                                s.due = t + 12000L;
+                                if (p != null) {
+                                    tell(p, "Заяву №" + s.number + " розглянуто. Призначено огляд: будьте вдома через пів дня.");
+                                }
+                            }
+
+                            data.setDirty();
+                        }
+                        break;
+                    case 5:
+                        if (t >= s.due && p != null) {
+                            if (p.level().dimension().identifier().toString().equals(s.dimension) && p.blockPosition().closerThan(s.inside, 48.0)) {
+                                s.state = 6;
+                                data.setDirty();
+                                sendInspector(p, s, true);
+                            } else {
+                                data.addFine(p.getUUID(), 1);
+                                s.due = t + 24000L;
+                                data.setDirty();
+                                tell(p, "Інспектор не застав вас удома. Штраф за неявку — 1 золото. Огляд перенесено на завтра.");
+                            }
+                        }
+                        break;
+                    case 6:
+                        if (p != null
+                            && server.getTickCount() % 200 == 7
+                            && p.level().getEntitiesOfClass(InspectorEntity.class, p.getBoundingBox().inflate(128.0)).isEmpty()) {
+                            s.state = 5;
+                            s.due = t + 6000L;
+                            data.setDirty();
+                        }
+                }
+
+                if (s.state == 9 && s.repairState == 1 && t >= s.repairDue && !BuildManager.isBuilding(s.id) && s.snapshot != null) {
+                    ServerLevel level = BuildManager.levelOf(server, dummy(s));
+                    Blueprint b = snapshotOf(server, s);
+                    s.repairState = 2;
+                    data.setDirty();
+                    int number = s.repairNumber;
+                    UUID owner = s.owner;
+                    BuildManager.start(level, s.id, b, b.snapshotOrigin(s.min), 0, false, restored -> {
+                        ServerPlayer op = server.getPlayerList().getPlayer(owner);
+                        if (op != null) {
+                            tell(op, "Заяву №" + number + " виконано! Ваш будинок відновлено (" + restored + " блоків).");
+                        }
+                    });
+                }
+            }
+
+            data.selfBuilt.removeIf(sx -> sx.state < 0);
+        }
+    }
+
+    private static void sendInspector(ServerPlayer p, BankData.SelfBuilt s, boolean inspection) {
+        InspectorEntity e = ModNpc.spawn(ModEntities.INSPECTOR, p, s.inside);
+        if (e != null) {
+            e.setup(s.id, inspection, InspectorEntity.NAMES[p.getRandom().nextInt(InspectorEntity.NAMES.length)]);
+            tell(
+                p,
+                inspection
+                    ? "До вас прямує інспектор для огляду будинку за заявою №" + s.number + "."
+                    : "До вас прямує інспектор: будинок досі не зареєстровано."
+            );
+            p.level().playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1.0F, 0.8F);
+        }
+    }
+
+    public static void reset() {
+        SNAPSHOTS.clear();
+        LAST_SCAN.clear();
+    }
+
+    public static Blueprint snapshotOf(MinecraftServer server, BankData.SelfBuilt s) {
+        return SNAPSHOTS.computeIfAbsent(s.id, k -> Blueprint.load(s.snapshot, server.registryAccess().lookupOrThrow(Registries.BLOCK)));
+    }
+
+    public static int damage(MinecraftServer server, BankData.SelfBuilt s) {
+        if (s.snapshot == null) {
+            return 0;
+        }
+
+        ServerLevel level = BuildManager.levelOf(server, dummy(s));
+        Blueprint b = snapshotOf(server, s);
+        return BuildManager.damage(level, b, b.snapshotOrigin(s.min), 0);
+    }
+
+    public static String requestRepair(ServerPlayer p, BankData.SelfBuilt s) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        if (data.fines(p.getUUID()) > 0) {
+            return "Відмовлено: спочатку сплатіть штрафи.";
+        }
+
+        if (s.state != 9) {
+            return "Відновлення доступне лише для зареєстрованих будинків.";
+        }
+
+        if (s.repairState == 1) {
+            return "Заяву №" + s.repairNumber + " вже розглядають.";
+        }
+
+        int dmg = damage(server, s);
+        if (dmg < 0) {
+            return "Немає зв'язку з об'єктом. Підійдіть ближче до будинку.";
+        }
+
+        if (dmg == 0) {
+            return "Пошкоджень не виявлено. Будинок цілий!";
+        }
+
+        s.repairState = 1;
+        s.repairNumber = 100000 + p.getRandom().nextInt(900000);
+        int days = 3 + p.getRandom().nextInt(3);
+        s.repairDue = now(server) + days * 24000L;
+        data.setDirty();
+        tell(p, "Заяву №" + s.repairNumber + " прийнято. Пошкоджено блоків: " + dmg + ". Строк: " + days + " дн.");
+        return "Заяву прийнято! Відновлять протягом " + days + " днів.";
+    }
+
+    public static JsonObject json(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        long t = now(server);
+        JsonObject o = new JsonObject();
+        o.addProperty("fines", data.fines(p.getUUID()));
+        o.addProperty("scan", LAST_SCAN.getOrDefault(p.getUUID(), ""));
+        JsonArray arr = new JsonArray();
+
+        for (BankData.SelfBuilt s : data.selfBuilt) {
+            if (s.owner.equals(p.getUUID())) {
+                JsonObject j = new JsonObject();
+                j.addProperty("id", s.id);
+                j.addProperty("state", s.state);
+                j.addProperty("title", stateTitle(s.state));
+                j.addProperty("number", s.number);
+                j.addProperty("x", s.inside.getX());
+                j.addProperty("y", s.inside.getY());
+                j.addProperty("z", s.inside.getZ());
+                j.addProperty("left", s.due - t);
+                j.addProperty("report", s.report);
+                j.addProperty("area", s.area);
+                j.addProperty("repair", s.repairState);
+                j.addProperty("repairLeft", s.repairDue - t);
+                j.addProperty("repairNo", s.repairNumber);
+                j.addProperty("damage", s.state == 9 ? damage(server, s) : 0);
+                j.addProperty("blocks", s.snapshot == null ? 1 : Math.max(1, s.snapshot.getIntArray("data").map(a -> a.length / 2).orElse(1)));
+                j.addProperty("building", BuildManager.isBuilding(s.id));
+                arr.add(j);
+            }
+        }
+
+        o.add("self", arr);
+        o.add("travel", Travel.json(p));
+        return o;
+    }
+}

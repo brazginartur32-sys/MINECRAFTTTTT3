@@ -1,0 +1,364 @@
+{
+  "variants": {
+    "charger=false,device=none,facing=north,led=off": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=none,facing=north,led=on": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=none,facing=north,led=charging": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=none,facing=north,led=full": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=phone,facing=north,led=off": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=phone,facing=north,led=on": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=phone,facing=north,led=charging": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=phone,facing=north,led=full": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=bank,facing=north,led=off": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=bank,facing=north,led=on": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=bank,facing=north,led=charging": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=false,device=bank,facing=north,led=full": {
+      "model": "domkredit:block/socket"
+    },
+    "charger=true,device=none,facing=north,led=off": {
+      "model": "domkredit:block/socket_charger_off"
+    },
+    "charger=true,device=none,facing=north,led=on": {
+      "model": "domkredit:block/socket_charger_on"
+    },
+    "charger=true,device=none,facing=north,led=charging": {
+      "model": "domkredit:block/socket_charger_on"
+    },
+    "charger=true,device=none,facing=north,led=full": {
+      "model": "domkredit:block/socket_charger_on"
+    },
+    "charger=true,device=phone,facing=north,led=off": {
+      "model": "domkredit:block/socket_phone_off"
+    },
+    "charger=true,device=phone,facing=north,led=on": {
+      "model": "domkredit:block/socket_phone_charging"
+    },
+    "charger=true,device=phone,facing=north,led=charging": {
+      "model": "domkredit:block/socket_phone_charging"
+    },
+    "charger=true,device=phone,facing=north,led=full": {
+      "model": "domkredit:block/socket_phone_full"
+    },
+    "charger=true,device=bank,facing=north,led=off": {
+      "model": "domkredit:block/socket_bank_off"
+    },
+    "charger=true,device=bank,facing=north,led=on": {
+      "model": "domkredit:block/socket_bank_charging"
+    },
+    "charger=true,device=bank,facing=north,led=charging": {
+      "model": "domkredit:block/socket_bank_charging"
+    },
+    "charger=true,device=bank,facing=north,led=full": {
+      "model": "domkredit:block/socket_bank_full"
+    },
+    "charger=false,device=none,facing=east,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=none,facing=east,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=none,facing=east,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=none,facing=east,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=phone,facing=east,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=phone,facing=east,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=phone,facing=east,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=phone,facing=east,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=bank,facing=east,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=bank,facing=east,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=bank,facing=east,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=false,device=bank,facing=east,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 90
+    },
+    "charger=true,device=none,facing=east,led=off": {
+      "model": "domkredit:block/socket_charger_off",
+      "y": 90
+    },
+    "charger=true,device=none,facing=east,led=on": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 90
+    },
+    "charger=true,device=none,facing=east,led=charging": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 90
+    },
+    "charger=true,device=none,facing=east,led=full": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 90
+    },
+    "charger=true,device=phone,facing=east,led=off": {
+      "model": "domkredit:block/socket_phone_off",
+      "y": 90
+    },
+    "charger=true,device=phone,facing=east,led=on": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 90
+    },
+    "charger=true,device=phone,facing=east,led=charging": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 90
+    },
+    "charger=true,device=phone,facing=east,led=full": {
+      "model": "domkredit:block/socket_phone_full",
+      "y": 90
+    },
+    "charger=true,device=bank,facing=east,led=off": {
+      "model": "domkredit:block/socket_bank_off",
+      "y": 90
+    },
+    "charger=true,device=bank,facing=east,led=on": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 90
+    },
+    "charger=true,device=bank,facing=east,led=charging": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 90
+    },
+    "charger=true,device=bank,facing=east,led=full": {
+      "model": "domkredit:block/socket_bank_full",
+      "y": 90
+    },
+    "charger=false,device=none,facing=south,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=none,facing=south,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=none,facing=south,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=none,facing=south,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=phone,facing=south,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=phone,facing=south,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=phone,facing=south,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=phone,facing=south,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=bank,facing=south,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=bank,facing=south,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=bank,facing=south,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=false,device=bank,facing=south,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 180
+    },
+    "charger=true,device=none,facing=south,led=off": {
+      "model": "domkredit:block/socket_charger_off",
+      "y": 180
+    },
+    "charger=true,device=none,facing=south,led=on": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 180
+    },
+    "charger=true,device=none,facing=south,led=charging": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 180
+    },
+    "charger=true,device=none,facing=south,led=full": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 180
+    },
+    "charger=true,device=phone,facing=south,led=off": {
+      "model": "domkredit:block/socket_phone_off",
+      "y": 180
+    },
+    "charger=true,device=phone,facing=south,led=on": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 180
+    },
+    "charger=true,device=phone,facing=south,led=charging": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 180
+    },
+    "charger=true,device=phone,facing=south,led=full": {
+      "model": "domkredit:block/socket_phone_full",
+      "y": 180
+    },
+    "charger=true,device=bank,facing=south,led=off": {
+      "model": "domkredit:block/socket_bank_off",
+      "y": 180
+    },
+    "charger=true,device=bank,facing=south,led=on": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 180
+    },
+    "charger=true,device=bank,facing=south,led=charging": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 180
+    },
+    "charger=true,device=bank,facing=south,led=full": {
+      "model": "domkredit:block/socket_bank_full",
+      "y": 180
+    },
+    "charger=false,device=none,facing=west,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=none,facing=west,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=none,facing=west,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=none,facing=west,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=phone,facing=west,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=phone,facing=west,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=phone,facing=west,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=phone,facing=west,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=bank,facing=west,led=off": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=bank,facing=west,led=on": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=bank,facing=west,led=charging": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=false,device=bank,facing=west,led=full": {
+      "model": "domkredit:block/socket",
+      "y": 270
+    },
+    "charger=true,device=none,facing=west,led=off": {
+      "model": "domkredit:block/socket_charger_off",
+      "y": 270
+    },
+    "charger=true,device=none,facing=west,led=on": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 270
+    },
+    "charger=true,device=none,facing=west,led=charging": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 270
+    },
+    "charger=true,device=none,facing=west,led=full": {
+      "model": "domkredit:block/socket_charger_on",
+      "y": 270
+    },
+    "charger=true,device=phone,facing=west,led=off": {
+      "model": "domkredit:block/socket_phone_off",
+      "y": 270
+    },
+    "charger=true,device=phone,facing=west,led=on": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 270
+    },
+    "charger=true,device=phone,facing=west,led=charging": {
+      "model": "domkredit:block/socket_phone_charging",
+      "y": 270
+    },
+    "charger=true,device=phone,facing=west,led=full": {
+      "model": "domkredit:block/socket_phone_full",
+      "y": 270
+    },
+    "charger=true,device=bank,facing=west,led=off": {
+      "model": "domkredit:block/socket_bank_off",
+      "y": 270
+    },
+    "charger=true,device=bank,facing=west,led=on": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 270
+    },
+    "charger=true,device=bank,facing=west,led=charging": {
+      "model": "domkredit:block/socket_bank_charging",
+      "y": 270
+    },
+    "charger=true,device=bank,facing=west,led=full": {
+      "model": "domkredit:block/socket_bank_full",
+      "y": 270
+    }
+  }
+}

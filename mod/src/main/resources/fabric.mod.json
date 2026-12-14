@@ -1,0 +1,37 @@
+{
+	"schemaVersion": 1,
+	"id": "domkredit",
+	"version": "${version}",
+	"name": "Дом в кредит",
+	"description": "Смартфон, каталог домов, покупка в рассрочку, коллекторы за просрочку и Дія.Відновлення для разрушенных домов.",
+	"authors": [
+		"Mavmavcat"
+	],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/domkredit/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.mavmavcat.domkredit.DomKredit"
+		],
+		"client": [
+			"com.mavmavcat.domkredit.client.DomKreditClient"
+		]
+	},
+	"mixins": [
+		"domkredit.mixins.json",
+		{
+			"config": "domkredit.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.17.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"refurbished_furniture": "*"
+	}
+}

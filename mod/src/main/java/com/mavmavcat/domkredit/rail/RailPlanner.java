@@ -1,0 +1,388 @@
+package com.mavmavcat.domkredit.rail;
+
+import com.mavmavcat.domkredit.TreeTidy;
+import com.mavmavcat.domkredit.metro.MetroLine;
+import com.mavmavcat.domkredit.metro.MetroService;
+import com.mavmavcat.domkredit.road.RoadNet;
+import com.mavmavcat.domkredit.road.RoadTerrain;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.server.level.ServerLevel;
+
+public final class RailPlanner {
+    public static final int TERMINAL_IN = 50;
+    static final int PLATEAU = 70;
+    static final double GRADE = 0.012;
+
+    private RailPlanner() {
+    }
+
+    public static RailPlanner.Result plan(ServerLevel level, RailConfig c) {
+        RoadNet roads = RoadNet.get(level.getServer());
+        RoadTerrain terrain = new RoadTerrain(level);
+        double[] at = anchor(level, roads, c);
+        if (at == null) {
+            return new RailPlanner.Result(null, "нет города: сеть дорог ещё не готова");
+        }
+
+        double angle = c.angle >= 0.0 ? c.angle : chooseAngle(terrain, roads, at, c);
+        double yaw = Math.toRadians(angle);
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        double off = c.fixedStart ? 0.0 : 60.0;
+        if (!c.fixedStart) {
+            LongOpenHashSet roadCells = roadCells(roads, at);
+
+            for (double o : new double[]{60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0}) {
+                if (!metroClash(terrain, at, yaw, o) && !roadClash(roadCells, at, yaw, o)) {
+                    off = o;
+                    break;
+                }
+            }
+        }
+
+        double sx = at[0] + fx * off;
+        double sz = at[1] + fz * off;
+        double x0 = sx - fx * 50.0;
+        double z0 = sz - fz * 50.0;
+        int len = Math.max(1200, c.length);
+        double[][] xz = axis(x0, z0, yaw, len, curves(c));
+        double[] y = profile(terrain, xz, len, c);
+        List<RailRoute.Stop> stops = new ArrayList<>();
+        stops.add(new RailRoute.Stop(c.homeStation, 50.0, 0));
+        stops.add(new RailRoute.Stop(c.platform1, c.stop1, 1));
+        stops.add(new RailRoute.Stop(c.platform2, c.stop2, 1));
+        stops.add(new RailRoute.Stop(c.borderStation, c.border, 2));
+        stops.add(new RailRoute.Stop(c.foreignStation, len - 50, 0));
+        RailRoute r = new RailRoute(
+            xz[0],
+            xz[1],
+            y,
+            stops.toArray(RailRoute.Stop[]::new),
+            c.river,
+            c.riverWidth,
+            c.forestFrom,
+            c.forestTo,
+            c.gorge,
+            c.gorgeWidth,
+            c.tunnelFrom,
+            c.tunnelTo,
+            c.corridor
+        );
+        return new RailPlanner.Result(r.quantized(), "");
+    }
+
+    static boolean metroClash(RoadTerrain terrain, double[] at, double yaw, double off) {
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        double rx = -fz;
+        double rz = fx;
+        double cx = at[0] + fx * off;
+        double cz = at[1] + fz * off;
+        int y0 = terrain.surface((int)Math.floor(cx), (int)Math.floor(cz));
+
+        for (int a = -52; a <= 46; a += 2) {
+            for (int v = -12; v <= 35; v += 2) {
+                if (v <= 12 || Math.abs(a) <= 24) {
+                    int x = (int)Math.floor(cx + fx * a + rx * v);
+                    int z = (int)Math.floor(cz + fz * a + rz * v);
+
+                    for (int y = y0 - 4; y <= y0 + 12; y += 2) {
+                        if (MetroService.guarded(x, y, z)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    static LongOpenHashSet roadCells(RoadNet roads, double[] at) {
+        LongOpenHashSet cells = new LongOpenHashSet();
+
+        for (RoadNet.Edge e : roads.edges) {
+            int r = e.width() / 2 + 3;
+
+            for (int i = 0; i < e.n(); i++) {
+                int x = (int)Math.floor(e.xs[i]);
+                int z = (int)Math.floor(e.zs[i]);
+                if (!(Math.abs(x - at[0]) > 300.0) && !(Math.abs(z - at[1]) > 300.0)) {
+                    for (int dx = -r; dx <= r; dx++) {
+                        for (int dz = -r; dz <= r; dz++) {
+                            cells.add(TreeTidy.key(x + dx, z + dz));
+                        }
+                    }
+                }
+            }
+        }
+
+        for (RoadNet.Node n : roads.nodes) {
+            if (!(Math.abs(n.x - at[0]) > 300.0) && !(Math.abs(n.z - at[1]) > 300.0)) {
+                for (int[] p : new int[][]{{n.x, n.z}, {n.fx, n.fz}}) {
+                    for (int dx = -12; dx <= 12; dx++) {
+                        for (int dz = -12; dz <= 12; dz++) {
+                            if (dx * dx + dz * dz <= 144) {
+                                cells.add(TreeTidy.key(p[0] + dx, p[1] + dz));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return cells;
+    }
+
+    static boolean roadClash(LongOpenHashSet cells, double[] at, double yaw, double off) {
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        double cx = at[0] + fx * off;
+        double cz = at[1] + fz * off;
+
+        for (int a = -24; a <= 24; a += 2) {
+            for (int v = 8; v <= 35; v += 2) {
+                int x = (int)Math.floor(cx + fx * a - fz * v);
+                int z = (int)Math.floor(cz + fz * a + fx * v);
+                if (cells.contains(TreeTidy.key(x, z))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    static double[] anchor(ServerLevel level, RoadNet roads, RailConfig c) {
+        if (c.fixedStart) {
+            return new double[]{c.startX, c.startZ};
+        }
+
+        MetroLine m = MetroService.line();
+        if (m != null) {
+            for (MetroLine.Station st : m.stations) {
+                RoadNet.Node n = st.node >= 0 ? roads.node(st.node) : null;
+                if (n != null && n.type == 0) {
+                    return new double[]{st.px, st.pz};
+                }
+            }
+        }
+
+        return !roads.ready ? null : new double[]{roads.hubX, roads.hubZ};
+    }
+
+    static double[][] curves(RailConfig c) {
+        double m1 = (c.stop1 + c.stop2) / 2.0;
+        double m2 = (c.stop2 + c.border) / 2.0;
+        return new double[][]{
+            {c.river - 240, c.river - 100, 0.0014285714285714286},
+            {m1 - 100.0, m1 + 100.0, -0.00125},
+            {m2 - 110.0, m2 + 110.0, 9.090909090909091E-4},
+            {c.border + 450, c.border + 650, -7.5E-4}
+        };
+    }
+
+    static double[][] axis(double x0, double z0, double yaw, int len, double[][] curves) {
+        double[] xs = new double[len + 1];
+        double[] zs = new double[len + 1];
+        xs[0] = x0;
+        zs[0] = z0;
+        double h = yaw;
+
+        for (int k = 1; k <= len; k++) {
+            double kappa = 0.0;
+
+            for (double[] cv : curves) {
+                if (k - 0.5 >= cv[0] && k - 0.5 < cv[1]) {
+                    kappa = cv[2];
+                }
+            }
+
+            h += kappa;
+            xs[k] = xs[k - 1] - Math.sin(h - kappa / 2.0);
+            zs[k] = zs[k - 1] + Math.cos(h - kappa / 2.0);
+        }
+
+        return new double[][]{xs, zs};
+    }
+
+    static double chooseAngle(RoadTerrain terrain, RoadNet roads, double[] at, RailConfig c) {
+        int dirs = 4;
+        int samples = c.length / 30;
+        int[] xs = new int[dirs * samples];
+        int[] zs = new int[dirs * samples];
+        int n = 0;
+        double[][][] axes = new double[dirs][][];
+
+        for (int a = 0; a < dirs; a++) {
+            double yaw = Math.toRadians(a * 90);
+            axes[a] = axis(at[0], at[1], yaw, c.length + 80, curves(c));
+
+            for (int i = 0; i < samples; i++) {
+                int k = 80 + i * 30;
+                xs[n] = (int)Math.floor(axes[a][0][k]);
+                zs[n] = (int)Math.floor(axes[a][1][k]);
+                n++;
+            }
+        }
+
+        terrain.prefetch(xs, zs, n);
+        int y0 = terrain.surface((int)at[0], (int)at[1]);
+        MetroLine m = MetroService.line();
+        LongOpenHashSet townRoads = roadCells(roads, at);
+        double best = Double.MAX_VALUE;
+        double bestAngle = 0.0;
+
+        for (int a = 0; a < dirs; a++) {
+            double pen = 0.0;
+
+            for (int i = 0; i < samples; i++) {
+                int x = xs[a * samples + i];
+                int z = zs[a * samples + i];
+                int depth = terrain.depth(x, z);
+                if (depth > 0) {
+                    pen += depth > 4 ? 6.0 : 3.0;
+                }
+
+                int dev = Math.abs(terrain.surface(x, z) - y0);
+                if (dev > 10) {
+                    pen += (dev - 10) / 4.0;
+                }
+
+                double s = 80 + i * 30;
+                if (s > 300.0) {
+                    for (RoadNet.Node node : roads.nodes) {
+                        if (node.type != 0 && (double)(node.x - x) * (node.x - x) + (double)(node.z - z) * (node.z - z) < 22500.0) {
+                            pen += 8.0;
+                        }
+                    }
+
+                    if (m != null) {
+                        for (MetroLine.Station st : m.stations) {
+                            if ((double)(st.px - x) * (st.px - x) + (double)(st.pz - z) * (st.pz - z) < 12100.0) {
+                                pen += 5.0;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (metroClash(terrain, at, Math.toRadians(a * 90), 60.0)) {
+                pen += 40.0;
+            }
+
+            if (roadClash(townRoads, at, Math.toRadians(a * 90), 60.0)) {
+                pen += 25.0;
+            }
+
+            if (pen < best) {
+                best = pen;
+                bestAngle = a * 90;
+            }
+        }
+
+        return bestAngle;
+    }
+
+    static double[] profile(RoadTerrain terrain, double[][] xz, int len, RailConfig c) {
+        int n = len + 1;
+        int[] xs = new int[n];
+        int[] zs = new int[n];
+
+        for (int k = 0; k < n; k++) {
+            xs[k] = (int)Math.floor(xz[0][k]);
+            zs[k] = (int)Math.floor(xz[1][k]);
+        }
+
+        terrain.prefetch(xs, zs, n);
+        int sea = terrainSea(terrain, xs, zs);
+        double[] raw = new double[n];
+
+        for (int k = 0; k < n; k++) {
+            raw[k] = terrain.depth(xs[k], zs[k]) > 0 ? sea + 2 : terrain.surface(xs[k], zs[k]);
+        }
+
+        double[] y = smooth(raw, 40);
+        List<double[]> fixed = new ArrayList<>();
+
+        for (double s : new double[]{50.0, c.stop1, c.stop2, c.border, len - 50}) {
+            fixed.add(new double[]{s - 70.0, s + 70.0});
+        }
+
+        fixed.add(new double[]{c.river - c.riverWidth / 2.0 - 40.0, c.river + c.riverWidth / 2.0 + 40.0});
+        fixed.add(new double[]{c.gorge - c.gorgeWidth / 2.0 - 30.0, c.gorge + c.gorgeWidth / 2.0 + 30.0});
+        fixed.add(new double[]{c.tunnelFrom - 20, c.tunnelTo + 20});
+
+        for (int pass = 0; pass < 30; pass++) {
+            for (double[] f : fixed) {
+                int a = clamp((int)f[0], 0, n - 1);
+                int b = clamp((int)f[1], 0, n - 1);
+                double level = 0.0;
+
+                for (int k = a; k <= b; k++) {
+                    level += y[k];
+                }
+
+                level /= Math.max(1, b - a + 1);
+
+                for (int k = a; k <= b; k++) {
+                    y[k] = level;
+                }
+            }
+
+            for (int k = 1; k < n; k++) {
+                y[k] = Math.max(y[k - 1] - 0.012, Math.min(y[k - 1] + 0.012, y[k]));
+            }
+
+            for (int k = n - 2; k >= 0; k--) {
+                y[k] = Math.max(y[k + 1] - 0.012, Math.min(y[k + 1] + 0.012, y[k]));
+            }
+        }
+
+        for (int k = 0; k < n; k++) {
+            y[k] = Math.max(sea + 2, Math.round(y[k] * 8.0) / 8.0);
+        }
+
+        return y;
+    }
+
+    private static int terrainSea(RoadTerrain terrain, int[] xs, int[] zs) {
+        int sea = 62;
+
+        for (int k = 0; k < xs.length; k += 25) {
+            if (terrain.depth(xs[k], zs[k]) > 0) {
+                sea = Math.max(sea, terrain.surface(xs[k], zs[k]) - 1);
+            }
+        }
+
+        return sea;
+    }
+
+    private static double[] smooth(double[] v, int r) {
+        int n = v.length;
+        double[] pre = new double[n + 1];
+
+        for (int i = 0; i < n; i++) {
+            pre[i + 1] = pre[i] + v[i];
+        }
+
+        double[] out = new double[n];
+
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - r);
+            int b = Math.min(n, i + r + 1);
+            out[i] = (pre[b] - pre[a]) / (b - a);
+        }
+
+        return out;
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    public record Result(RailRoute route, String failure) {
+    }
+}

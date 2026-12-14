@@ -1,0 +1,234 @@
+package com.mavmavcat.domkredit.client;
+
+import com.mavmavcat.domkredit.DomKredit;
+import com.mavmavcat.domkredit.metro.MetroCarEntity;
+import com.mavmavcat.domkredit.metro.MetroClock;
+import com.mavmavcat.domkredit.metro.MetroLine;
+import com.mavmavcat.domkredit.metro.MetroStandEntity;
+import com.mavmavcat.domkredit.net.MetroPayload;
+import com.mavmavcat.domkredit.net.MetroWalkPayload;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
+
+@Environment(EnvType.CLIENT)
+public final class MetroClient {
+    public static final Identifier TEX = DomKredit.id("textures/entity/metro.png");
+    public static MetroLine line;
+    static final SoundEvent SND_RIDE = sound("metro.ride");
+    static final SoundEvent SND_ROAR = sound("metro.roar");
+    static final SoundEvent SND_MOTOR_LO = sound("metro.motor_lo");
+    static final SoundEvent SND_MOTOR_HI = sound("metro.motor_hi");
+    static final SoundEvent SND_BPSN = sound("metro.bpsn");
+    static final SoundEvent SND_CLACK = sound("metro.clack");
+    static final SoundEvent SND_CLACK_DOUBLE = sound("metro.clack_double");
+    static final SoundEvent SND_HISS = sound("metro.hiss_brake");
+    static final SoundEvent SND_DOOR_OPEN = sound("metro.door_open");
+    static final SoundEvent SND_DOOR_CLOSE = sound("metro.door_close");
+    static final SoundEvent SND_SQUEAL = sound("metro.squeal");
+
+    private MetroClient() {
+    }
+
+    private static SoundEvent sound(String name) {
+        return SoundEvent.createVariableRangeEvent(DomKredit.id(name));
+    }
+
+    public static void init() {
+        MetroCarEntity.clientLine = () -> line;
+        ClientPlayNetworking.registerGlobalReceiver(MetroPayload.TYPE, (payload, context) -> {
+            try {
+                line = payload.data().length == 0 ? null : MetroLine.decode(payload.data());
+            } catch (RuntimeException e) {
+                DomKredit.LOGGER.error("Метро: не удалось прочитать линию", e);
+                line = null;
+            }
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            line = null;
+            MetroClock.reset();
+            MetroSounds.stopAll();
+        });
+        WorldRenderEvents.BEFORE_ENTITIES.register(MetroClient::renderTracks);
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            if (mc.level == null) {
+                MetroClock.reset();
+            } else {
+                MetroClock.tick(mc.level.getGameTime(), mc.isPaused());
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(MetroClient::tick);
+        MetroStandEntity.clientWalker = new MetroClient.Walker();
+    }
+
+    private static void tick(Minecraft mc) {
+        MetroSounds.tick(mc);
+    }
+
+    private static void renderTracks(WorldRenderContext ctx) {
+        MetroLine l = line;
+        Minecraft mc = Minecraft.getInstance();
+        if (l != null && mc.level != null && mc.level.dimension() == Level.OVERWORLD) {
+            Vec3 cam = ctx.worldState().cameraRenderState.pos;
+            Level level = mc.level;
+            ctx.commandQueue().submitCustomGeometry(ctx.matrices(), RenderTypes.entityCutoutNoCull(TEX), (pose, vc) -> {
+                MetroGeo.Brush b = new MetroGeo.Brush();
+                b.pose = pose;
+                b.vc = vc;
+
+                for (int d = 0; d < 2; d++) {
+                    MetroLine.Track t = l.tracks[d];
+                    int n = t.x.length;
+
+                    for (int m = 0; m < n; m++) {
+                        double dx = t.x[m] - cam.x;
+                        double dz = t.z[m] - cam.z;
+                        if (!(dx * dx + dz * dz > 7056.0) && !(Math.abs(t.y[m] - cam.y) > 48.0)) {
+                            int m1 = (m + 1) % n;
+                            b.light(LevelRenderer.getLightColor(level, BlockPos.containing(t.x[m], t.y[m] + 0.6, t.z[m])));
+                            segment(b, t, m, m1, cam);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private static void segment(MetroGeo.Brush b, MetroLine.Track t, int m, int m1, Vec3 cam) {
+        double x0 = t.x[m] - cam.x;
+        double y0 = t.y[m] - cam.y;
+        double z0 = t.z[m] - cam.z;
+        double x1 = t.x[m1] - cam.x;
+        double y1 = t.y[m1] - cam.y;
+        double z1 = t.z[m1] - cam.z;
+        double tx = x1 - x0;
+        double tz = z1 - z0;
+        double len = Math.sqrt(tx * tx + tz * tz);
+        if (!(len < 1.0E-6)) {
+            tx /= len;
+            tz /= len;
+            double rx = -tz;
+            double rz = tx;
+            b.tex(8.0F, 0.0F, 24.0F, 16.0F);
+            ribbon(b, x0, y0 - 0.02, z0, x1, y1 - 0.02, z1, rx, rz, -1.3, 1.3, 0.0, 0.0);
+            b.color(6185318);
+            ribbon(b, x0, y0 - 0.02, z0, x1, y1 - 0.02, z1, rx, rz, 1.3, 1.75, 0.0, -1.3);
+            ribbon(b, x0, y0 - 0.02, z0, x1, y1 - 0.02, z1, rx, rz, -1.75, -1.3, -1.3, 0.0);
+            double s0 = t.s[m];
+            double s1 = m1 == 0 ? t.length : t.s[m1];
+            b.tex(24.0F, 0.0F, 40.0F, 16.0F);
+
+            for (double s = Math.ceil(s0 / 0.65) * 0.65; s < s1; s += 0.65) {
+                double f = (s - s0) / (s1 - s0);
+                double cx = x0 + (x1 - x0) * f;
+                double cy = y0 + (y1 - y0) * f;
+                double cz = z0 + (z1 - z0) * f;
+                obox(b, cx, cy - 0.02, cz, tx, tz, 0.12, 1.2, 0.14);
+            }
+
+            for (double side : new double[]{-0.72, 0.72}) {
+                rail(b, x0 + rx * side, y0 + 0.12, z0 + rz * side, x1 + rx * side, y1 + 0.12, z1 + rz * side, rx, rz, 0.055, 0.18, 8027780, 13685976);
+            }
+
+            rail(b, x0 + rx * 1.42, y0 + 0.08, z0 + rz * 1.42, x1 + rx * 1.42, y1 + 0.08, z1 + rz * 1.42, rx, rz, 0.07, 0.26, 3816512, 14202432);
+        }
+    }
+
+    static void ribbon(
+        MetroGeo.Brush b, double x0, double y0, double z0, double x1, double y1, double z1, double rx, double rz, double a, double c, double ha, double hc
+    ) {
+        b.quad(x0 + rx * a, y0 + ha, z0 + rz * a, x1 + rx * a, y1 + ha, z1 + rz * a, x1 + rx * c, y1 + hc, z1 + rz * c, x0 + rx * c, y0 + hc, z0 + rz * c);
+    }
+
+    static void rail(
+        MetroGeo.Brush b, double x0, double y0, double z0, double x1, double y1, double z1, double rx, double rz, double hw, double h, int side, int top
+    ) {
+        b.color(top);
+        ribbon(b, x0, y0 + h, z0, x1, y1 + h, z1, rx, rz, -hw, hw, 0.0, 0.0);
+        b.color(side);
+        ribbon(b, x0, y0, z0, x1, y1, z1, rx, rz, -hw, -hw, 0.0, h);
+        ribbon(b, x0, y0, z0, x1, y1, z1, rx, rz, hw, hw, 0.0, h);
+    }
+
+    static void obox(MetroGeo.Brush b, double cx, double cy, double cz, double tx, double tz, double ha, double hw, double h) {
+        double rx = -tz;
+        double rz = tx;
+        double[][] c = new double[4][];
+        int k = 0;
+
+        for (int sa : new int[]{-1, 1}) {
+            for (int sw : new int[]{-1, 1}) {
+                c[k++] = new double[]{cx + tx * ha * sa + rx * hw * sw, cz + tz * ha * sa + rz * hw * sw};
+            }
+        }
+
+        double y1 = cy + h;
+        b.quad(c[0][0], y1, c[0][1], c[2][0], y1, c[2][1], c[3][0], y1, c[3][1], c[1][0], y1, c[1][1]);
+        b.quad(c[0][0], cy, c[0][1], c[1][0], cy, c[1][1], c[1][0], y1, c[1][1], c[0][0], y1, c[0][1]);
+        b.quad(c[2][0], cy, c[2][1], c[3][0], cy, c[3][1], c[3][0], y1, c[3][1], c[2][0], y1, c[2][1]);
+        b.quad(c[0][0], cy, c[0][1], c[2][0], cy, c[2][1], c[2][0], y1, c[2][1], c[0][0], y1, c[0][1]);
+        b.quad(c[1][0], cy, c[1][1], c[3][0], cy, c[3][1], c[3][0], y1, c[3][1], c[1][0], y1, c[1][1]);
+    }
+
+    @Environment(EnvType.CLIENT)
+    private static final class Walker implements MetroStandEntity.Walker {
+        private double steps;
+
+        @Override
+        public double[] move(MetroStandEntity stand) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || mc.player.getVehicle() != stand) {
+                return null;
+            }
+
+            if (mc.screen != null) {
+                return new double[]{0.0, 0.0};
+            }
+
+            Vec2 mv = mc.player.input.getMoveVector();
+            double x = mv.x;
+            double z = mv.y;
+            double len = Math.hypot(x, z);
+            if (len < 1.0E-4) {
+                return new double[]{0.0, 0.0};
+            }
+
+            if (len > 1.0) {
+                x /= len;
+                z /= len;
+            }
+
+            double speed = mc.options.keySprint.isDown() && z > 0.0 ? 0.28 : 0.2;
+            double yaw = Math.toRadians(mc.player.getYRot());
+            double sin = Math.sin(yaw);
+            double cos = Math.cos(yaw);
+            return new double[]{(x * cos - z * sin) * speed, (z * cos + x * sin) * speed};
+        }
+
+        @Override
+        public void moved(MetroStandEntity stand, double along, double lat, double dist) {
+            ClientPlayNetworking.send(new MetroWalkPayload(stand.getId(), (float)along, (float)lat));
+            this.steps += dist;
+            Minecraft mc = Minecraft.getInstance();
+            if (this.steps > 1.7 && mc.level != null) {
+                this.steps = 0.0;
+                mc.level.playLocalSound(stand.getX(), stand.getY(), stand.getZ(), SoundEvents.STONE_STEP, SoundSource.PLAYERS, 0.15F, 1.1F, false);
+            }
+        }
+    }
+}

@@ -1,0 +1,86 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "on_true": {
+      "type": "minecraft:range_dispatch",
+      "property": "minecraft:custom_model_data",
+      "index": 0,
+      "entries": [
+        {
+          "threshold": 1,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_cable_1"
+          }
+        },
+        {
+          "threshold": 2,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_cable_2"
+          }
+        },
+        {
+          "threshold": 3,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_cable_3"
+          }
+        },
+        {
+          "threshold": 4,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_cable_4"
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "domkredit:item/powerbank_cable_0"
+      }
+    },
+    "on_false": {
+      "type": "minecraft:range_dispatch",
+      "property": "minecraft:custom_model_data",
+      "index": 0,
+      "entries": [
+        {
+          "threshold": 1,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_1"
+          }
+        },
+        {
+          "threshold": 2,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_2"
+          }
+        },
+        {
+          "threshold": 3,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_3"
+          }
+        },
+        {
+          "threshold": 4,
+          "model": {
+            "type": "minecraft:model",
+            "model": "domkredit:item/powerbank_4"
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "domkredit:item/powerbank_0"
+      }
+    }
+  },
+  "hand_animation_on_swap": false
+}

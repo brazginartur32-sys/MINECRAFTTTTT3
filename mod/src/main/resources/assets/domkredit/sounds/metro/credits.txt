@@ -1,0 +1,12 @@
+Звуки метро — «Дом в кредит»
+
+Записи (Wikimedia Commons), обработаны (вырезаны куски, склеены в кольцо, выровнена громкость, моно):
+  ride.ogg — из «Kharkiv metro sound 1.ogg» и «Kharkiv metro sound 2.ogg», автор Radziecki kosmonauta,
+    лицензия CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Kharkiv_metro_sound_1.ogg ,
+    https://commons.wikimedia.org/wiki/File:Kharkiv_metro_sound_2.ogg
+  bpsn.ogg — из «BPSN-5U2M sound.ogg», автор Alex Alex Lep, лицензия CC BY-SA 3.0:
+    https://commons.wikimedia.org/wiki/File:BPSN-5U2M_sound.ogg
+  Обработанные версии распространяются на тех же условиях (CC BY-SA).
+
+Синтезированы (tools/metro_sounds.py): motor_lo, motor_hi, roar, clack*, hiss_brake, door_open, door_close, squeal.
+Голос диктора (voice/*): синтез речи Microsoft Edge (голоса ru-RU-DmitryNeural и ru-RU-SvetlanaNeural).

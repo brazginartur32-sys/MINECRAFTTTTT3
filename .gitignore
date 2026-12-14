@@ -8,3 +8,8 @@ tools/.cache/
 # Мод мебели MrCrayfish (ассеты «All Rights Reserved») в публичный репозиторий не кладём,
 # поэтому и готовый .mrpack (в нём лежит мебель) тоже не коммитим.
 android/*.mrpack
+
+# Сборка исходников мода
+mod/build/
+mod/.gradle/
+mod/run/
