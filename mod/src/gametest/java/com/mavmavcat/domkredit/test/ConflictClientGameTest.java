@@ -342,10 +342,21 @@ public class ConflictClientGameTest implements FabricClientGameTest {
                 }
             }
             int v = 0;
+            StringBuilder what = new StringBuilder();
             for (int[] z : zs) {
                 if (z[4] == 0) v++;
+                // насколько близко ось путей подходит к коробке постройки
+                double best = Double.MAX_VALUE;
+                for (int k = 0; k < rl.route.n; k += 2) {
+                    double dx = Math.max(0, Math.max(z[0] - rl.route.x[k], rl.route.x[k] - z[2]));
+                    double dz = Math.max(0, Math.max(z[1] - rl.route.z[k], rl.route.z[k] - z[3]));
+                    best = Math.min(best, Math.hypot(dx, dz));
+                }
+                what.append(' ').append(z[4] == 0 ? "деревня" : z[4] == 1 ? "постройка" : "руина/мягкая")
+                        .append('@').append((z[0] + z[2]) / 2).append(',').append((z[1] + z[3]) / 2)
+                        .append(" (ось в ").append((int) best).append(" бл);");
             }
-            railHits = "ЖД задевает построек " + zs.size() + " (деревень " + v + "), длина " + (int) rl.route.length;
+            railHits = "ЖД задевает построек " + zs.size() + " (деревень " + v + ")" + what + " длина " + (int) rl.route.length;
         }
         String clashes = clashes(s);
         String file = map(level, tag, hit);
