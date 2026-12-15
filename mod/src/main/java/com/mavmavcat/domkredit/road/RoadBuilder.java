@@ -720,7 +720,7 @@ public final class RoadBuilder {
                     if (onDeck) {
                         p.air(x, y, z);
                     } else {
-                        p.set(x, y, z, y > p.surfaceTop(x, z) - 3 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState());
+                        p.set(x, y, z, sealWith(p, x, y, z));
                     }
                 } else if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock && natural(s)) {
                     BlockState below = p.get(x, y - 1, z);
@@ -732,6 +732,33 @@ public final class RoadBuilder {
                 }
             }
         });
+    }
+
+    /**
+     * Чем заделать воду на откосе, чтобы не было заплаток: тем же, из чего склон рядом
+     * (трава сверху, земля/камень/песчаник по соседям), а не всегда землёй или камнем.
+     */
+    static BlockState sealWith(RoadBuilder.Painter p, int x, int y, int z) {
+        BlockState best = null;
+        int[][] around = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {1, -1, 0}, {-1, -1, 0}, {0, -1, 1}, {0, -1, -1}};
+        for (int[] o : around) {
+            BlockState n = p.get(x + o[0], y + o[1], z + o[2]);
+            if (!n.isAir() && n.getFluidState().isEmpty() && terrain(n)) {
+                best = n.getBlock() instanceof net.minecraft.world.level.block.FallingBlock ? stable(n) : n;
+                break;
+            }
+        }
+
+        if (best == null) {
+            best = y > p.surfaceTop(x, z) - 3 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        }
+
+        boolean open = p.get(x, y + 1, z).isAir();
+        if (open && (best.is(Blocks.DIRT) || best.is(Blocks.GRASS_BLOCK) || best.is(Blocks.COARSE_DIRT) || best.is(Blocks.DIRT_PATH))) {
+            return Blocks.GRASS_BLOCK.defaultBlockState();
+        }
+
+        return !open && best.is(Blocks.GRASS_BLOCK) ? Blocks.DIRT.defaultBlockState() : best;
     }
 
     /** Чем заменить сыпучий блок, чтобы он не падал на дорогу. */

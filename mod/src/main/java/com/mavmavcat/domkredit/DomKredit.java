@@ -259,6 +259,7 @@ public class DomKredit implements ModInitializer {
                     case "taxi_go" -> TaxiService.go(p, a.a());
                     case "rail_buy" -> RailTickets.buy(p, a.a());
                     case "rail_vendor" -> RailGoods.buy(p, a.a());
+                    case "rail_taler_sell" -> com.mavmavcat.domkredit.rail.Country.sellAtStation(p);
                     case "city_exchange" -> CityLife.exchange(p, a.a(), a.flag());
                     case "city_buy" -> CityLife.marketBuy(p, a.a(), a.b());
                     case "city_clerk" -> CityLife.clerk(p, a.a(), a.b());

@@ -92,7 +92,17 @@ public final class RailRoads {
         double[] start = at(r, s0, 45.5);
         int sx = (int)Math.floor(start[0]);
         int sz = (int)Math.floor(start[2]);
-        List<int[]> boxes = RoadService.houseBoxes(server);
+        List<int[]> boxes = new ArrayList<>(RoadService.houseBoxes(server));
+        // Подъезд к вокзалу не идёт через кемпинг, озеро, смотровую, карьер или полицию.
+        for (RoadNet.Node n : net.nodes) {
+            if (n.type >= 2 && n.type <= 6) {
+                int[] b = RoadPlaces.bounds(net, n);
+                if (b != null) {
+                    boxes.add(b);
+                }
+            }
+        }
+
         RoadTerrain t = new RoadTerrain(server.overworld());
         List<float[]> pts = new ArrayList<>();
 

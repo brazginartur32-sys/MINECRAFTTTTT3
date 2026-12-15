@@ -33,6 +33,14 @@ public final class RailNpcs {
     private static final Set<Long> PASSED = new HashSet<>();
     private static final Map<UUID, double[]> BOARD = new HashMap<>();
     private static final Map<UUID, Long> EJECT = new HashMap<>();
+    /** Кого контролёр уже высадил: в этот же поезд (рейс) обратно не пустят — только в следующий. */
+    private static final Map<UUID, Long> BARRED = new HashMap<>();
+
+    /** Можно ли игроку зайти в этот вагон (высаженного «зайцем» обратно в тот же рейс не пускают). */
+    public static boolean barred(ServerPlayer p, com.mavmavcat.domkredit.metro.MetroCarEntity car) {
+        Long k = BARRED.get(p.getUUID());
+        return k != null && car instanceof RailCarEntity && k == RailLine.key(car.track(), car.train());
+    }
 
     private RailNpcs() {
     }
@@ -93,7 +101,7 @@ public final class RailNpcs {
                 Random rng = new Random(seed ^ e.getKey() * 31L + 17L);
                 boolean inspector = rng.nextDouble() < c.inspectorChance;
                 boolean vendor = rng.nextDouble() < c.vendorChance;
-                int legI = rng.nextInt(Math.max(1, line.route.stops.length - 1));
+                int legI = domesticLeg(line, run.dir, rng.nextInt(Math.max(1, line.route.stops.length - 1)));
                 int legV = rng.nextInt(Math.max(1, line.route.stops.length - 1));
                 int leg = lastStop(line, run, now);
                 if (inspector && leg == legI && PASSED.add(e.getKey() * 2L)) {
@@ -110,6 +118,36 @@ public final class RailNpcs {
         if (PASSED.size() > 4000) {
             PASSED.clear();
         }
+    }
+
+    /**
+     * Контролёр своей железной дороги ходит только по своей стороне границы: по пути туда — до границы,
+     * по пути обратно — после неё. Шанс встретить его прежний, меняется только перегон.
+     */
+    static int domesticLeg(RailLine line, int dir, int pick) {
+        RailRoute.Stop[] st = line.route.stops(dir);
+        int border = -1;
+        for (int i = 0; i < st.length; i++) {
+            if (st[i].kind() == 2) {
+                border = i;
+            }
+        }
+
+        if (border < 0) {
+            return pick;
+        }
+
+        // перегон i — между остановками i и i+1; «свой» — если обе по нашу сторону границы
+        List<Integer> home = new ArrayList<>();
+        for (int i = 0; i + 1 < st.length; i++) {
+            boolean before = i + 1 <= border;
+            boolean homeSide = (dir == 0) == before;
+            if (homeSide) {
+                home.add(i);
+            }
+        }
+
+        return home.isEmpty() ? pick : home.get(Math.floorMod(pick, home.size()));
     }
 
     private static int lastStop(RailLine line, RailRun run, long now) {
@@ -315,7 +353,8 @@ public final class RailNpcs {
                             v.discard();
                         }
 
-                        ModChat.send(p, tag("Контролёр", "Выходите, пожалуйста. Вас высадили на остановке «" + name + "»."));
+                        ModChat.send(p, tag("Контролёр", "Выходите, пожалуйста. Вас высадили на остановке «" + name + "». В этот поезд больше нельзя — купите билет и ждите следующий."));
+                        BARRED.put(p.getUUID(), e.getValue());
                         it.remove();
                     }
                 } else {

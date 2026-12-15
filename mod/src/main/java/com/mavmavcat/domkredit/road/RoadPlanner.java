@@ -50,6 +50,10 @@ final class RoadPlanner {
     final StringBuilder log = new StringBuilder();
     /** Охранные зоны: все деревни и наземные постройки вокруг (см. Zones). */
     private List<int[]> zones = new ArrayList<>();
+    /** Площадки мест (кемпинг, озеро, смотровая, карьер, полиция, въезд в деревню): чужие дороги их объезжают. */
+    private final List<int[]> sites = new ArrayList<>();
+    /** Место, к которому сейчас тянем дорогу: его площадка — не препятствие. */
+    private int skipSite = -1;
     private static final String[] VILLAGE_NAMES = new String[]{
         "Берёзовка", "Сосновка", "Ольховка", "Рябиновка", "Липовка", "Калиновка", "Заречье", "Подгорное", "Солнечное", "Малиновка", "Ивановка", "Родники"
     };
@@ -633,6 +637,25 @@ final class RoadPlanner {
         return this.nearZone(x, z, r);
     }
 
+    /** Отступ чужих дорог от площадки места: полотно + откосы. */
+    static final int SITE_MARGIN = 10;
+
+    private boolean inSite(int x, int z, int r) {
+        for (int i = 0; i < this.sites.size(); i++) {
+            int[] b = this.sites.get(i);
+            if (i != this.skipSite) {
+                if (x >= b[0] - r && x <= b[2] + r && z >= b[1] - r && z <= b[3] + r) {
+                    return true;
+                }
+            } else if (b.length >= 8 && x >= b[4] - r && x <= b[6] + r && z >= b[5] - r && z <= b[7] + r) {
+                // своя дорога подходит к парковке, но не через само место (костёр, столы, вышку, карьер)
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Рядом деревня или другая постройка мира (с отступом r от её коробки). */
     private boolean nearZone(int x, int z, int r) {
         return Zones.near(this.zones, x, z, r) != null;
@@ -648,7 +671,7 @@ final class RoadPlanner {
     }
 
     private boolean blocked(int x, int z) {
-        return this.nearHouse(x, z, 6) || this.nearZone(x, z, Zones.ROAD_MARGIN);
+        return this.nearHouse(x, z, 6) || this.nearZone(x, z, Zones.ROAD_MARGIN) || this.inSite(x, z, SITE_MARGIN);
     }
 
     private boolean nearRoad(int x, int z) {
@@ -680,8 +703,19 @@ final class RoadPlanner {
 
     private void connect(RoadNet.Node town, List<RoadPlanner.Place> places) {
         places.sort(Comparator.comparingDouble(px -> Math.hypot(px.ex() - this.net.hubX, px.ez() - this.net.hubZ)));
-
+        // Площадки всех мест известны заранее: дорога к одному месту не пройдёт через кемпинг или карьер другого.
+        this.sites.clear();
         for (RoadPlanner.Place p : places) {
+            this.sites.add(new int[]{
+                Math.min(p.ex(), p.fx()) - 14, Math.min(p.ez(), p.fz()) - 14, Math.max(p.ex(), p.fx()) + 14, Math.max(p.ez(), p.fz()) + 14,
+                p.fx() - 12, p.fz() - 12, p.fx() + 12, p.fz() + 12
+            });
+        }
+
+        int idx = -1;
+        for (RoadPlanner.Place p : places) {
+            idx++;
+            this.skipSite = idx;
             int ey = this.t.surface(p.ex(), p.ez());
             RoadNet.Node end = this.net.addNode(p.type(), p.name(), p.ex(), ey, p.ez());
             end.fx = p.fx();
@@ -690,8 +724,11 @@ final class RoadPlanner {
             if (!this.attach(end)) {
                 this.net.nodes.remove(end);
                 this.log.append("; не проехать к «").append(p.name()).append('»');
+                this.sites.set(idx, new int[]{0, 0, -1, -1, 0, 0, -1, -1});
             }
         }
+
+        this.skipSite = -1;
     }
 
     private boolean attach(RoadNet.Node end) {
@@ -874,7 +911,9 @@ final class RoadPlanner {
             float x = line[0][q];
             float z = line[1][q];
             if (!(Math.hypot(x - this.net.hubX, z - this.net.hubZ) < 14.0)) {
-                int[] on = this.onNet(x, z, 2.5);
+                // 5 блоков, а не 2,5: новая дорога, идущая вплотную вдоль старой, тоже обрезается — иначе их
+                // обочины и откосы наползают друг на друга ступенями (развилка «ёлочкой» на склоне).
+                int[] on = this.onNet(x, z, 5.0);
                 if (on != null) {
                     RoadNet.Edge e = this.net.edge(on[0]);
                     if (!(Math.hypot(e.xs[on[1]] - sx, e.zs[on[1]] - sz) < 10.0)) {

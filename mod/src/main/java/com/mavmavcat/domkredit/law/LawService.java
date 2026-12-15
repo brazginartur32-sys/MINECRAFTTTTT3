@@ -142,6 +142,10 @@ public final class LawService {
         DAMAGE.remove(houseId);
     }
 
+    /** Сколько игровых дней даётся на оплату штрафов из Дії до розыска. */
+    public static final int DIIA_FINE_DAYS = 3;
+    private static final java.util.Set<java.util.UUID> REMINDED = new java.util.HashSet<>();
+
     public static MutableComponent police(String text) {
         return Component.literal("[Полиция] ")
             .withStyle(ChatFormatting.BLUE, ChatFormatting.BOLD)
@@ -1400,6 +1404,32 @@ public final class LawService {
                     }
                 } else {
                     checkTrespass(p, sold, now);
+                    // Штрафы из Дії (самострой, неявка инспектору, проезд без билета) раньше просто висели.
+                    // Теперь у них срок: не оплатили за DIIA_FINE_DAYS игровых дня — розыск за неуплату, как у полиции.
+                    int owed = data.fines(p.getUUID());
+                    if (owed > 0) {
+                        if (rec == null) {
+                            rec = law.record(p.getUUID());
+                        }
+
+                        if (rec.fineDue == 0L && rec.wanted.isEmpty()) {
+                            rec.fineDue = now + DIIA_FINE_DAYS * 24000L;
+                            law.setDirty();
+                            ModChat.send(
+                                p,
+                                police(
+                                    "Неоплаченный штраф: " + owed + " золота. Оплатите в Дії → «Штрафи» в течение " + DIIA_FINE_DAYS
+                                        + " игровых дней, иначе — розыск за неуплату и задержание."
+                                )
+                            );
+                        } else if (rec.fineDue > 0L && rec.wanted.isEmpty() && now > rec.fineDue - 24000L && !REMINDED.contains(p.getUUID())) {
+                            REMINDED.add(p.getUUID());
+                            ModChat.send(p, police("Напоминание: штраф " + owed + " золота не оплачен. Остались последние игровые сутки — потом розыск."));
+                        }
+                    } else {
+                        REMINDED.remove(p.getUUID());
+                    }
+
                     if (rec != null) {
                         if ((rec.fineDue > 0L || rec.fineAmount > 0) && data.fines(p.getUUID()) == 0) {
                             rec.fineDue = 0L;

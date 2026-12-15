@@ -40,7 +40,9 @@ public final class TrainBoarding {
             && st.car() == car.car();
         if (v != car && !standingHere) {
             if (!p.isPassenger()) {
-                if (!car.doorsOpen()) {
+                if (com.mavmavcat.domkredit.rail.RailNpcs.barred(p, car)) {
+                    p.displayClientMessage(Component.literal("Контролёр уже высадил вас из этого поезда — садитесь в следующий.").withStyle(ChatFormatting.RED), true);
+                } else if (!car.doorsOpen()) {
                     p.displayClientMessage(Component.literal("Двери закрыты — дождитесь остановки поезда на станции.").withStyle(ChatFormatting.YELLOW), true);
                 } else {
                     double a = Double.isNaN(along) ? lay.doors[0] : (lay.inDoor(along) ? along : lay.nearestDoor(along));
@@ -140,7 +142,7 @@ public final class TrainBoarding {
                     Long last = LAST_RIDE.get(p.getUUID());
                     if (!p.isPassenger() && !p.isShiftKeyDown() && (last == null || time - last >= 40L)) {
                         for (MetroCarEntity car : cars) {
-                            if (!car.isRemoved() && !(p.distanceToSqr(car) > 196.0) && car.doorsOpen()) {
+                            if (!car.isRemoved() && !(p.distanceToSqr(car) > 196.0) && car.doorsOpen() && !com.mavmavcat.domkredit.rail.RailNpcs.barred(p, car)) {
                                 double[] l = local(car, p.position());
                                 double dy = p.getY() - car.getY();
                                 CarLayout lay = car.layout();

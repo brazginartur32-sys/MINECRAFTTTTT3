@@ -36,10 +36,14 @@ public final class RailPlanner {
             zones.addAll(lineZones(level, at, c));
         }
 
+        // То, что уже построил сам мод, тоже не задеваем: павильоны метро со ступенями, площадки мест, Кредитоград.
+        // Эти коробки — только для выбора линии (в охрану стройки не идут, иначе дороги к местам не построятся).
+        List<int[]> avoid = new ArrayList<>(zones);
+        avoid.addAll(builtAvoid(roads));
         double angle = c.angle;
         double lat = 0.0;
         if (c.angle < 0.0) {
-            double[] pick = chooseAngle(terrain, roads, at, c, zones);
+            double[] pick = chooseAngle(terrain, roads, at, c, avoid);
             angle = pick[0];
             lat = pick[1];
         }
@@ -56,7 +60,7 @@ public final class RailPlanner {
             boolean found = false;
 
             for (double o : new double[]{60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0, 180.0, 200.0, 220.0}) {
-                if (!metroClash(terrain, at, yaw, o) && !roadClash(roadCells, at, yaw, o) && !zoneClash(zones, at, yaw, o)) {
+                if (!metroClash(terrain, at, yaw, o) && !roadClash(roadCells, at, yaw, o) && !zoneClash(avoid, at, yaw, o)) {
                     off = o;
                     found = true;
                     break;
@@ -66,7 +70,7 @@ public final class RailPlanner {
             if (!found) {
                 // Главное — не сносить деревню: если идеального места нет, хотя бы без постройки рядом.
                 for (double o : new double[]{60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0, 180.0, 200.0, 220.0}) {
-                    if (!zoneClash(zones, at, yaw, o)) {
+                    if (!zoneClash(avoid, at, yaw, o)) {
                         off = o;
                         break;
                     }
@@ -118,6 +122,41 @@ public final class RailPlanner {
         }
 
         return new RailPlanner.Result(r.quantized(), "", near);
+    }
+
+    /** Наземные части метро (павильон, площадка, ступени) и площадки мест — коробки «как у деревни» (kind 0). */
+    static List<int[]> builtAvoid(RoadNet roads) {
+        List<int[]> out = new ArrayList<>();
+        MetroLine m = MetroService.line();
+        if (m != null) {
+            for (MetroLine.Station st : m.stations) {
+                int t = 13 + st.rise;
+                int x0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+                for (int io : new int[]{14, t + 36}) {
+                    for (int j : new int[]{-6, 6}) {
+                        int x = st.bx(j, st.mirror(io));
+                        int z = st.bz(j, st.mirror(io));
+                        x0 = Math.min(x0, x);
+                        z0 = Math.min(z0, z);
+                        x1 = Math.max(x1, x);
+                        z1 = Math.max(z1, z);
+                    }
+                }
+
+                out.add(new int[]{x0, z0, x1, z1, 0, 0, 0});
+            }
+        }
+
+        for (RoadNet.Node n : roads.nodes) {
+            if (n.type >= 2 && n.type <= 6) {
+                int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(roads, n);
+                if (b != null) {
+                    out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
+                }
+            }
+        }
+
+        return out;
     }
 
     /** Вокзал (площадка вдоль пути и здание сбоку) задевает деревню или постройку мира. */
@@ -198,6 +237,36 @@ public final class RailPlanner {
         }
 
         return w;
+    }
+
+    /** Клетки 8×8 у дорог (полотно с откосами и полосой отвода линии). */
+    static LongOpenHashSet roadGrid(RoadNet roads) {
+        LongOpenHashSet g = new LongOpenHashSet();
+        for (RoadNet.Edge e : roads.edges) {
+            for (int i = 0; i < e.n(); i += 2) {
+                int cx = Math.floorDiv((int)Math.floor(e.xs[i]), 8);
+                int cz = Math.floorDiv((int)Math.floor(e.zs[i]), 8);
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        g.add(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz));
+                    }
+                }
+            }
+        }
+
+        return g;
+    }
+
+    /** Сколько точек оси (через 4 блока) лежат у дорог. */
+    static int roadHits(LongOpenHashSet grid, double[][] ax, int len) {
+        int n = 0;
+        for (int k = 0; k <= len; k += 4) {
+            if (grid.contains(net.minecraft.world.level.ChunkPos.asLong(Math.floorDiv((int)Math.floor(ax[0][k]), 8), Math.floorDiv((int)Math.floor(ax[1][k]), 8)))) {
+                n++;
+            }
+        }
+
+        return n;
     }
 
     /** Сколько разных построек мира задевает полоса отвода линии в этом направлении. */
@@ -380,6 +449,7 @@ public final class RailPlanner {
         int y0 = terrain.surface((int)at0[0], (int)at0[1]);
         MetroLine m = MetroService.line();
         LongOpenHashSet townRoads = roadCells(roads, at0);
+        LongOpenHashSet roadGrid = roadGrid(roads);
         double best = Double.MAX_VALUE;
         double[] pick = new double[]{0.0, 0.0};
 
@@ -432,6 +502,8 @@ public final class RailPlanner {
             // Через деревню путь не прокладываем: каждая задетая деревня — огромный штраф,
             // прочая постройка (руины портала, храм) — тоже большой.
             pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4);
+            // Идти вдоль дороги (а не пересекать её) — плохо: насыпь и дорога наползают друг на друга.
+            pen += 15.0 * roadHits(roadGrid, axes[q], c.length + 80);
             pen += cityPenalty(zones, axes[q], c.length - 50);
             if (zoneClash(zones, at, yaw, 60.0)) {
                 pen += 400.0;

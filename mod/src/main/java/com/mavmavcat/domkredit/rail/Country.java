@@ -111,6 +111,22 @@ public class Country extends SavedData {
         }
     }
 
+    /** Касса домашнего вокзала тоже меняет талеры на медь (по курсу Нацбанка, как обменник в Штайнбурге). */
+    public static String sellAtStation(ServerPlayer p) {
+        RailLine line = RailService.line();
+        if (line == null) {
+            return "Электричка ещё не построена.";
+        }
+
+        double[] at = line.route.at(line.route.stops[0].s());
+        if (p.distanceToSqr(at[0], at[1], at[2]) > 60.0 * 60.0) {
+            return "Касса — на вокзале «" + line.route.stops[0].name() + "» (или обменник в Штайнбурге). Подойдите ближе.";
+        }
+
+        int have = BankService.count(p, ModItems.TALER);
+        return have <= 0 ? "Талеров нет." : sellTalers(p, have);
+    }
+
     public static String sellTalers(ServerPlayer p, int talers) {
         int have = BankService.count(p, ModItems.TALER);
         if (talers > 0 && have >= talers) {

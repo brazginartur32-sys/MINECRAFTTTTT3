@@ -345,9 +345,103 @@ public class ConflictClientGameTest implements FabricClientGameTest {
             }
             railHits = "ЖД задевает построек " + zs.size() + " (деревень " + v + "), длина " + (int) rl.route.length;
         }
+        String clashes = clashes(s);
         String file = map(level, tag, hit);
         return "сломано блоков деревни " + damaged + " из " + checked + ", столбцов с дорожным покрытием в коробке деревни "
-                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex  + " | метро: " + metro + " | выходы метро:" + exits + " | трасса: " + road + " | " + railHits + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex  + " | метро: " + metro + " | выходы метро:" + exits + " | трасса: " + road  + " | " + railHits + " | конфликты построек: " + clashes + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+    }
+
+    /** Конфликты построек мода между собой: дороги через чужие площадки, ЖД у метро и мест, дороги внахлёст. */
+    private static String clashes(MinecraftServer s) {
+        RoadNet net = RoadNet.get(s);
+        int roadInSite = 0;
+        StringBuilder ex = new StringBuilder();
+        for (RoadNet.Node n : net.nodes) {
+            if (n.type < 2 || n.type > 6) continue;
+            int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(net, n);
+            if (b == null) continue;
+            for (RoadNet.Edge e : net.edges) {
+                if (e.a == n.id || e.b == n.id) continue;
+                RoadNet.Node na = net.node(e.a), nb = net.node(e.b);
+                // дорожка от развилки «природная зона» к месту — своя
+                boolean own = (na != null && na.type == 9 && near(na, n)) || (nb != null && nb.type == 9 && near(nb, n));
+                if (own) continue;
+                for (int i = 0; i < e.n(); i++) {
+                    if (e.xs[i] >= b[0] && e.xs[i] <= b[2] && e.zs[i] >= b[1] && e.zs[i] <= b[3]) {
+                        roadInSite++;
+                        if (ex.length() < 160) ex.append(' ').append(RoadNet.typeName(n.type)).append('@').append((int) e.xs[i]).append(',').append((int) e.zs[i]).append(';');
+                        break;
+                    }
+                }
+            }
+        }
+        int railNear = 0;
+        RailLine rl = RailService.line();
+        if (rl != null) {
+            java.util.List<int[]> boxes = new java.util.ArrayList<>();
+            MetroLine ml = MetroService.line();
+            if (ml != null) {
+                for (MetroLine.Station st : ml.stations) {
+                    int t = 13 + st.rise;
+                    int x0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+                    for (int io : new int[]{14, t + 10}) {
+                        for (int j : new int[]{-4, 4}) {
+                            int x = st.bx(j, st.mirror(io)), z = st.bz(j, st.mirror(io));
+                            x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z);
+                        }
+                    }
+                    boxes.add(new int[]{x0, z0, x1, z1});
+                }
+            }
+            for (RoadNet.Node n : net.nodes) {
+                if (n.type >= 2 && n.type <= 6) {
+                    int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(net, n);
+                    if (b != null) boxes.add(b);
+                }
+            }
+            java.util.Set<int[]> hitB = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            for (int k = 0; k < rl.route.n; k += 4) {
+                for (int[] b : boxes) {
+                    if (rl.route.x[k] >= b[0] - 30 && rl.route.x[k] <= b[2] + 30 && rl.route.z[k] >= b[1] - 30 && rl.route.z[k] <= b[3] + 30) {
+                        hitB.add(b);
+                    }
+                }
+            }
+            railNear = hitB.size();
+        }
+        // дороги внахлёст: точки разных дорог ближе 5 блоков, вдали от узлов (на развилках так и задумано)
+        int overlap = 0;
+        java.util.Map<Long, java.util.List<int[]>> grid = new java.util.HashMap<>();
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i += 2) {
+                long k = ChunkPos.asLong(Math.floorDiv((int) e.xs[i], 8), Math.floorDiv((int) e.zs[i], 8));
+                grid.computeIfAbsent(k, q -> new java.util.ArrayList<>()).add(new int[]{e.id, i, (int) e.xs[i], (int) e.zs[i], e.a, e.b});
+            }
+        }
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i += 4) {
+                int x = (int) e.xs[i], z = (int) e.zs[i];
+                boolean nearNode = false;
+                for (RoadNet.Node n : net.nodes) {
+                    if (Math.abs(n.x - x) < 16 && Math.abs(n.z - z) < 16) { nearNode = true; break; }
+                }
+                if (nearNode) continue;
+                boolean found = false;
+                for (int dx = -1; dx <= 1 && !found; dx++) {
+                    for (int dz = -1; dz <= 1 && !found; dz++) {
+                        for (int[] q : grid.getOrDefault(ChunkPos.asLong(Math.floorDiv(x, 8) + dx, Math.floorDiv(z, 8) + dz), java.util.List.of())) {
+                            if (q[0] != e.id && Math.abs(q[2] - x) <= 5 && Math.abs(q[3] - z) <= 5) { found = true; break; }
+                        }
+                    }
+                }
+                if (found) overlap++;
+            }
+        }
+        return "дорог через чужие площадки " + roadInSite + ex + ", ЖД ближе 30 бл к метро/местам " + railNear + ", точек дорог внахлёст " + overlap;
+    }
+
+    private static boolean near(RoadNet.Node a, RoadNet.Node b) {
+        return Math.hypot(a.x - b.fx, a.z - b.fz) < 400;
     }
 
     /** Что лежит/течёт на построенном полотне: вода, лава, сыпучие блоки, мусор-предметы. */
