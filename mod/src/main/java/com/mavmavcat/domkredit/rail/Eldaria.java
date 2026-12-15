@@ -591,6 +591,18 @@ public class Eldaria extends SavedData {
             return "Город ещё строится.";
         }
 
+        int slots = p.job == POST || p.job == PORTER || p.job == BAKERY ? j.quota : (p.job == FISHER ? 1 : 0);
+        int free = 0;
+        for (int i = 0; i < 36; i++) {
+            if (pl.getInventory().getItem(i).isEmpty()) {
+                free++;
+            }
+        }
+
+        if (free < slots) {
+            return "Освободите место в инвентаре: для смены нужно " + slots + " свободных ячеек (сейчас " + free + ").";
+        }
+
         Random rng = new Random(pl.getUUID().getMostSignificantBits() ^ t);
         p.shift = p.job;
         p.started = t;
@@ -643,7 +655,9 @@ public class Eldaria extends SavedData {
                     p.targets.add(-(k + 1));
                 }
 
-                first = "Обойдите посты (вокзал, фонтан, рынок, ратуша, церковь, набережная) и прогоните 4 монстров в городе.";
+                int made = prowlers(pl, f, rng);
+                first = "Обойдите посты (вокзал, фонтан, рынок, ратуша, церковь, набережная) и прогоните 4 монстров в городе"
+                    + (made > 0 ? " — у постов уже бродят " + made + "." : ".");
             }
             case CLERK -> {
                 newCase(p, rng);
@@ -837,6 +851,43 @@ public class Eldaria extends SavedData {
             it.setDeltaMovement(Vec3.ZERO);
             level.addFreshEntity(it);
             made++;
+        }
+
+        return made;
+    }
+
+    /** Ночью в освещённом городе монстры почти не появляются — стража выпускает «хулиганов» у постов сама. */
+    private static int prowlers(ServerPlayer pl, CityLife.Frame f, Random rng) {
+        ServerLevel level = pl.level();
+        int made = 0;
+        for (int tries = 0; tries < 60 && made < 4; tries++) {
+            double[] at = PLACE_AT[new int[]{1, 2, 3, 4, 11}[rng.nextInt(5)]];
+            double a = at[0] + (rng.nextDouble() * 2.0 - 1.0) * 8.0;
+            double w = at[1] + (rng.nextDouble() * 2.0 - 1.0) * 8.0;
+            if (CityBuilder.PLAN.at((int)Math.floor(a), (int)Math.floor(w)) != null) {
+                continue;
+            }
+
+            BlockPos bp = BlockPos.containing(f.world(a, w, 0.0));
+            if (!level.hasChunkAt(bp)) {
+                continue;
+            }
+
+            for (int k = 0; k < 4 && !level.getBlockState(bp).getCollisionShape(level, bp).isEmpty(); k++) {
+                bp = bp.above();
+            }
+
+            if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty() || !level.getBlockState(bp.above()).getCollisionShape(level, bp.above()).isEmpty()) {
+                continue;
+            }
+
+            net.minecraft.world.entity.monster.zombie.Zombie z = net.minecraft.world.entity.EntityType.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+            if (z != null) {
+                z.snapTo(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5, rng.nextFloat() * 360.0F, 0.0F);
+                z.setCustomName(Component.literal("Хулиган"));
+                level.addFreshEntity(z);
+                made++;
+            }
         }
 
         return made;

@@ -80,11 +80,13 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             this.check("без визы — отказ", noDocs != null);
             sp.getServer().runOnServer(s -> {
                 Travel.debugGrant(player(s), 1);
-                BankService.give(player(s), new ItemStack(ModItems.TALER, 3000));
+                for (int k = 0; k < 22; k++) {
+                    BankService.give(player(s), new ItemStack(ModItems.TALER, 64));
+                }
             });
             String signed = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.POST));
             this.check("контракт почтальона подписан (" + signed + ")", signed == null);
-            sp.getServer().runCommand("time set 1000");
+            morning(sp);
             String start = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
             this.check("смена почтальона началась (" + start + ")", start == null);
             int letters = sp.getServer().computeOnServer(s -> countJob(player(s)));
@@ -146,7 +148,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
             // ВНЖ: испытательный срок 3 смены → ещё день работы
             sp.getServer().runOnServer(s -> Travel.skipDays(s, 1));
-            sp.getServer().runCommand("time set 1000");
+            morning(sp);
             sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.POST));
             tp(ctx, sp, hall);
             ctx.waitTicks(20);
@@ -209,6 +211,20 @@ public class EldariaClientGameTest implements FabricClientGameTest {
         }
 
         LOG.info("DKM-ELD: {}", this.failures == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : "ОШИБОК: " + this.failures);
+    }
+
+    /** Утро (7:00) того же игрового дня — без «time set», который отматывает дни назад. */
+    private static void morning(TestSingleplayerContext sp) {
+        sp.getServer().runOnServer(s -> {
+            long t = s.overworld().getDayTime();
+            long tod = Math.floorMod(t, 24000L);
+            long to = tod <= 1000L ? 1000L - tod : 24000L - tod + 1000L;
+            if (tod > 13000L || tod < 1000L) {
+                for (ServerLevel l : s.getAllLevels()) {
+                    l.setDayTime(l.getDayTime() + to);
+                }
+            }
+        });
     }
 
     private void check(String what, boolean ok) {
