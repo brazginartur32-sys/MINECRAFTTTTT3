@@ -103,6 +103,13 @@ public final class RailRoads {
             }
         }
 
+        // ...и не упирается в павильон метро, его площадку и ступени.
+        // (Коробку, в которой стоит сам выезд с вокзала, не берём: иначе подъезд не найдёт дорогу вовсе.)
+        for (int[] b : com.mavmavcat.domkredit.rail.RailPlanner.metroBoxes()) {
+            if (!(sx >= b[0] - 16 && sx <= b[2] + 16 && sz >= b[1] - 16 && sz <= b[3] + 16)) {
+                boxes.add(b);
+            }
+        }
         RoadTerrain t = new RoadTerrain(server.overworld());
         List<float[]> pts = new ArrayList<>();
 

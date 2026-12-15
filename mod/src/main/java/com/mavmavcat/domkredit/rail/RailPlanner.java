@@ -127,6 +127,25 @@ public final class RailPlanner {
     /** Наземные части метро (павильон, площадка, ступени) и площадки мест — коробки «как у деревни» (kind 0). */
     static List<int[]> builtAvoid(RoadNet roads) {
         List<int[]> out = new ArrayList<>();
+        for (int[] b : metroBoxes()) {
+            out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
+        }
+
+        for (RoadNet.Node n : roads.nodes) {
+            if (n.type >= 2 && n.type <= 6) {
+                int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(roads, n);
+                if (b != null) {
+                    out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
+                }
+            }
+        }
+
+        return out;
+    }
+
+    /** Наземные части станций метро: павильон, площадка у двери, ступени до земли (x0, z0, x1, z1). */
+    public static List<int[]> metroBoxes() {
+        List<int[]> out = new ArrayList<>();
         MetroLine m = MetroService.line();
         if (m != null) {
             for (MetroLine.Station st : m.stations) {
@@ -143,16 +162,7 @@ public final class RailPlanner {
                     }
                 }
 
-                out.add(new int[]{x0, z0, x1, z1, 0, 0, 0});
-            }
-        }
-
-        for (RoadNet.Node n : roads.nodes) {
-            if (n.type >= 2 && n.type <= 6) {
-                int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(roads, n);
-                if (b != null) {
-                    out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
-                }
+                out.add(new int[]{x0, z0, x1, z1});
             }
         }
 

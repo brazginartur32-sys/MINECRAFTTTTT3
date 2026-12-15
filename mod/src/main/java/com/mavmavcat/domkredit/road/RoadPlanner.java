@@ -647,8 +647,9 @@ final class RoadPlanner {
                 if (x >= b[0] - r && x <= b[2] + r && z >= b[1] - r && z <= b[3] + r) {
                     return true;
                 }
-            } else if (b.length >= 8 && x >= b[4] - r && x <= b[6] + r && z >= b[5] - r && z <= b[7] + r) {
-                // своя дорога подходит к парковке, но не через само место (костёр, столы, вышку, карьер)
+            } else if (b.length >= 8 && x >= b[4] - 1 && x <= b[6] + 1 && z >= b[5] - 1 && z <= b[7] + 1) {
+                // своя дорога подходит к парковке (она в 20+ блоках от центра), но не через само место:
+                // костёр, столы, вышку, карьер — без большого отступа, иначе закроется и сама парковка
                 return true;
             }
         }
@@ -708,7 +709,7 @@ final class RoadPlanner {
         for (RoadPlanner.Place p : places) {
             this.sites.add(new int[]{
                 Math.min(p.ex(), p.fx()) - 14, Math.min(p.ez(), p.fz()) - 14, Math.max(p.ex(), p.fx()) + 14, Math.max(p.ez(), p.fz()) + 14,
-                p.fx() - 12, p.fz() - 12, p.fx() + 12, p.fz() + 12
+                p.fx() - 11, p.fz() - 11, p.fx() + 11, p.fz() + 11
             });
         }
 
