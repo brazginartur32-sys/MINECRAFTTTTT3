@@ -110,6 +110,11 @@ public final class DiiaService {
 
         ServerLevel level = p.level();
         BlockPos pos = p.blockPosition();
+        if (com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX(), pos.getZ())) {
+            return "Відмовлено: це територія " + com.mavmavcat.domkredit.rail.RailConfig.get().countryOf
+                + ". Дія реєструє тільки будинки вдома; за кордоном житло можна лише купити в ратуші.";
+        }
+
         if (insideBankHouse(data, level, pos)) {
             return "Цей будинок куплено в банку — він уже зареєстрований.";
         }

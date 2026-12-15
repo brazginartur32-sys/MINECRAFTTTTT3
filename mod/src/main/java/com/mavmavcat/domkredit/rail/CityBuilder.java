@@ -206,6 +206,41 @@ public final class CityBuilder {
         }
     }
 
+    /**
+     * Что стоит внутри обычного дома в клетке (a, w) на высоте dy над полом — так же, как ставит стройка
+     * (для особняков — null: у них свой чертёж). Нужно, чтобы найти место генератора в уже построенном доме.
+     */
+    static BlockState interior(CityPlan.Parcel p, int a, int w, int dy, Direction along, Direction right) {
+        if (CityPlan.mansion(p) || !p.contains(a, w)) {
+            return null;
+        }
+
+        boolean alongFront = p.front() >= 2;
+        int width = alongFront ? p.a1() - p.a0() + 1 : p.w1() - p.w0() + 1;
+        int depth = alongFront ? p.w1() - p.w0() + 1 : p.a1() - p.a0() + 1;
+        int u = alongFront ? a - p.a0() : w - p.w0();
+
+        int t = switch (p.front()) {
+            case 0 -> a - p.a0();
+            case 1 -> p.a1() - a;
+            case 2 -> w - p.w0();
+            default -> p.w1() - w;
+        };
+
+        Direction out = switch (p.front()) {
+            case 0 -> along.getOpposite();
+            case 1 -> along;
+            case 2 -> right.getOpposite();
+            default -> right;
+        };
+        int seed = Mth.murmurHash3Mixer(p.id() * -1640531527);
+        int floors = p.kind() == 3 ? 3 : 2 + Math.floorMod(seed, 3);
+        boolean shop = p.kind() == 1;
+        Direction plusU = alongFront ? along : right;
+        boolean inside = u >= 1 && u <= width - 2 && t > 1 && t < depth - 2;
+        return inside && dy >= 1 && dy < floors * 4 ? CityInterior.at(p, width, depth, floors, seed, shop, u, dy, t, out, plusU) : null;
+    }
+
     public static int[] forSaleIds() {
         return PLAN.forSale().stream().mapToInt(CityPlan.Parcel::id).toArray();
     }

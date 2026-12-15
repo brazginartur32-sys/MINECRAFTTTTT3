@@ -134,6 +134,11 @@ final class CityInterior {
                 in.lamp(x0, y, z0 + 2, color);
                 in.drawer(x1, y, z0 + 1, E);
                 in.tv(x1, y + 1, z0 + 1, E);
+                // Генератор, как в домах Кредитограда: при покупке он заправлен и к нему протянуты провода
+                // (свет, холодильник, плита, телевизор, компьютер) — см. CityLife.power.
+                if (x1 != cx) {
+                    in.generator(x1, y, z0, E);
+                }
             }
 
             for (int k = 1; k < floors; k++) {

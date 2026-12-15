@@ -96,6 +96,20 @@ public class HouseDeedItem extends Item {
 
             HouseType type = HouseType.byId(h.type);
             Blueprint b = type.blueprint(h.furnished);
+            if (com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX(), pos.getZ())
+                || com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX() + b.width, pos.getZ() + b.depth)
+                || com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX() - b.width, pos.getZ() - b.depth)) {
+                BuildManager.clearPending(p);
+                ModChat.send(
+                    p,
+                    BankService.bank(
+                        "Здесь территория " + com.mavmavcat.domkredit.rail.RailConfig.get().countryOf
+                            + ": строить свой дом за границей нельзя — там дом можно только купить (ратуша "
+                            + com.mavmavcat.domkredit.rail.RailConfig.get().foreignCity + "). Поставьте дом у нас, до КПП."
+                    )
+                );
+                return InteractionResult.FAIL;
+            }
             long now = p.level().getGameTime();
             BuildManager.Pending pd = BuildManager.pending(p);
             if (pd == null || pd.houseId() != h.id || !pd.pos().equals(pos)) {

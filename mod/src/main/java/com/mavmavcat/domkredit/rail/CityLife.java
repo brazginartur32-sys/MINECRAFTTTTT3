@@ -37,6 +37,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -226,6 +227,10 @@ public final class CityLife {
     }
 
     public static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 100 == 37) {
+            power(server, false);
+        }
+
         if (server.getTickCount() % 20 == 0) {
             CityLife.Frame f = frame();
             if (f != null) {
@@ -293,6 +298,107 @@ public final class CityLife {
                 }
             }
         }
+    }
+
+    /**
+     * Купленные дома в городе подключаются к электричеству, как дома Кредитограда: в доме есть генератор
+     * (в старых мирах его ставим на место из планировки), он заправлен углём, провода протянуты к свету и технике.
+     * Делаем это, когда дом загружен (хозяин или кто-то рядом), один раз на дом.
+     */
+    static void power(MinecraftServer server, boolean force) {
+        CityLife.Frame f = frame();
+        if (f == null || !com.mavmavcat.domkredit.house.Furniture.present()) {
+            return;
+        }
+
+        Country co = Country.get(server);
+        ServerLevel level = server.overworld();
+        RailLine l = RailService.line();
+        if (l == null) {
+            return;
+        }
+
+        RailRoute r = l.route;
+        double[] ef = r.dir(r.stops[r.stops.length - 1].s());
+        Direction along = RailStations.cardinal(ef[0], ef[1]);
+        Direction right = RailStations.cardinal(-ef[1], ef[0]);
+        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
+            UUID owner = co.owners.get(p.id());
+            if (owner == null || co.powered.contains(p.id())) {
+                continue;
+            }
+
+            double[] d = door(p, false);
+            Vec3 dv = f.world(d[0], d[1], 0.0);
+            boolean near = force;
+            for (ServerPlayer pl : level.players()) {
+                near |= pl.distanceToSqr(dv) < 96.0 * 96.0;
+            }
+
+            if (!near || !loaded(level, f, p)) {
+                continue;
+            }
+
+            List<BlockPos> furniture = new ArrayList<>();
+            boolean generator = false;
+            BlockPos genAt = null;
+            BlockState genState = null;
+            for (int a = p.a0(); a <= p.a1(); a++) {
+                for (int w = p.w0(); w <= p.w1(); w++) {
+                    Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                    for (int dy = 0; dy <= 24; dy++) {
+                        BlockPos q = BlockPos.containing(v.x, f.g() + dy, v.z);
+                        BlockState st = level.getBlockState(q);
+                        if (com.mavmavcat.domkredit.house.Furniture.isFurniture(st)) {
+                            furniture.add(q);
+                            generator |= isGenerator(st);
+                        } else if (genAt == null && st.isAir()) {
+                            BlockState want = CityBuilder.interior(p, a, w, dy, along, right);
+                            if (want != null && isGenerator(want)) {
+                                genAt = q;
+                                genState = want;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!generator && genAt != null) {
+                level.setBlock(genAt, genState, 3);
+                furniture.add(genAt);
+                generator = true;
+            }
+
+            int links = generator ? com.mavmavcat.domkredit.house.Furniture.wire(level, furniture) : 0;
+            co.powered.add(p.id());
+            co.setDirty();
+            ServerPlayer op = server.getPlayerList().getPlayer(owner);
+            if (op != null) {
+                say(
+                    op,
+                    generator
+                        ? CityPlan.title(p) + ": электричество подключено — генератор заправлен углём, к свету и технике протянуто проводов: " + links + "."
+                        : CityPlan.title(p) + ": генератора в доме нет — поставьте свой и протяните провода гаечным ключом."
+                );
+            }
+        }
+    }
+
+    private static boolean isGenerator(BlockState s) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().endsWith("electricity_generator");
+    }
+
+    private static boolean loaded(ServerLevel level, CityLife.Frame f, CityPlan.Parcel p) {
+        for (int a : new int[]{p.a0(), p.a1()}) {
+            for (int w : new int[]{p.w0(), p.w1()}) {
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                if (!level.hasChunkAt(BlockPos.containing(v))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static void ensure(ServerLevel level, CityLife.Frame f, int slot, int role, int skin, String name, double[] at) {
@@ -619,6 +725,7 @@ public final class CityLife {
 
             co.owners.put(house.id(), p.getUUID());
             co.ownerNames.put(house.id(), p.getGameProfile().name());
+            co.powered.remove(house.id());
             co.setDirty();
             soldSign(p.level(), house, p.getGameProfile().name());
             Messenger.post(
@@ -634,8 +741,9 @@ public final class CityLife {
                     + where(house)
                     + " В телефоне: Навигатор → «Мой дом в "
                     + RailConfig.get().foreignCity
-                    + "»; такси на площади довезёт: «Мой дом»."
+                    + "»; такси на площади довезёт: «Мой дом». Электричество подключат, как только окажетесь рядом с домом."
             );
+            power(p.level().getServer(), false);
             return null;
         }
     }

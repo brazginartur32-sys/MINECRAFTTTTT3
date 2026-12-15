@@ -39,6 +39,8 @@ public class Country extends SavedData {
     final List<Relations.Pending> pending = new ArrayList<>();
     public final Map<Integer, UUID> owners = new HashMap<>();
     public final Map<Integer, String> ownerNames = new HashMap<>();
+    /** Купленные дома, где генератор уже заправлен и подключён к свету и технике. */
+    public final java.util.Set<Integer> powered = new java.util.HashSet<>();
 
     public static Country get(MinecraftServer server) {
         Country c = server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -49,6 +51,33 @@ public class Country extends SavedData {
         }
 
         return c;
+    }
+
+    /**
+     * Территория Эльдарии: всё, что за линией границы, — ближайшая точка пути электрички лежит за КПП
+     * (до 2500 блоков в сторону от пути). Здесь свой дом поставить нельзя — только купить в ратуше.
+     */
+    public static boolean foreignAt(double x, double z) {
+        RailLine l = RailService.line();
+        if (l == null) {
+            return false;
+        }
+
+        RailRoute r = l.route;
+        double border = RailRoad.barrierS(r);
+        double best = Double.MAX_VALUE;
+        int bestK = 0;
+        for (int k = 0; k < r.n; k += 8) {
+            double dx = r.x[k] - x;
+            double dz = r.z[k] - z;
+            double d = dx * dx + dz * dz;
+            if (d < best) {
+                best = d;
+                bestK = k;
+            }
+        }
+
+        return best < 2500.0 * 2500.0 && bestK > border;
     }
 
     public static MutableComponent tag(String who, String text) {
@@ -203,6 +232,10 @@ public class Country extends SavedData {
             }
         }
 
+        for (int id : tag.getIntArray("powered").orElse(new int[0])) {
+            c.powered.add(id);
+        }
+
         return c;
     }
 
@@ -236,6 +269,7 @@ public class Country extends SavedData {
         }
 
         tag.put("houses", houses);
+        tag.putIntArray("powered", this.powered.stream().mapToInt(Integer::intValue).toArray());
         return tag;
     }
 }
