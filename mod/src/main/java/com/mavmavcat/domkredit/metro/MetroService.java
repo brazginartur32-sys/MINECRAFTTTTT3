@@ -421,7 +421,8 @@ public final class MetroService {
     private static void addStation(Long2ObjectOpenHashMap<MetroService.Work> idx, LongArrayList ord, LongOpenHashSet seen, int si) {
         MetroLine.Station st = line.stations[si];
         int t = 13 + st.rise;
-        int[][] rects = new int[][]{{-37, 37, -12, 11}, {-6, 6, 8, t + 12}};
+        // Боковая часть — до конца ступеней выхода к земле (MetroBuilder.RAMP), иначе они обрываются на границе чанка.
+        int[][] rects = new int[][]{{-37, 37, -12, 11}, {-6, 6, 8, t + 12 + MetroBuilder.RAMP}};
 
         for (int[] r : rects) {
             for (int j = r[0]; j <= r[1]; j++) {

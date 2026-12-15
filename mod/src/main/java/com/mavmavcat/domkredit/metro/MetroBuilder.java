@@ -92,6 +92,25 @@ public final class MetroBuilder {
     }
 
     /**
+     * Настоящая земля в столбце: сверху вниз пропускаем растения, деревья и уже построенное метро
+     * (после перезапуска сервера ступени могут быть частично готовы). Если чанка нет — по генератору.
+     */
+    private static int realGround(ServerLevel level, int x, int z, int fallback) {
+        level.getChunk(x >> 4, z >> 4);
+        MutableBlockPos m = new MutableBlockPos();
+        int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+        for (int n = 0; n < 48 && y > level.getMinY(); n++, y--) {
+            BlockState s = level.getBlockState(m.set(x, y, z));
+            boolean ramp = s.is(Blocks.POLISHED_ANDESITE) || s.is(Blocks.POLISHED_ANDESITE_STAIRS) || s.is(Blocks.STONE_BRICKS) || s.is(Blocks.COBBLESTONE);
+            if (!s.isAir() && !RoadBuilder.vegetation(s) && !ramp) {
+                return y;
+            }
+        }
+
+        return fallback;
+    }
+
+    /**
      * Профиль выхода из павильона: floor[k] — высота пола для io = t+7+k (первые 4 — площадка у двери),
      * дальше пол идёт к земле не круче 1 блока за шаг и обрывается, как только лёг на землю.
      * ground[k] — естественная земля под этим местом (по генератору мира).
@@ -110,7 +129,7 @@ public final class MetroBuilder {
             for (int q = 0; q < n; q++) {
                 int io = t + 7 + q;
                 int i = st.mirror(io);
-                ground[q] = gen.getBaseHeight(st.bx(0, i), st.bz(0, i), Types.WORLD_SURFACE_WG, level, rs) - 1;
+                ground[q] = realGround(level, st.bx(0, i), st.bz(0, i), gen.getBaseHeight(st.bx(0, i), st.bz(0, i), Types.WORLD_SURFACE_WG, level, rs) - 1);
                 if (q < 4) {
                     floor[q] = f;
                 } else if (done) {
