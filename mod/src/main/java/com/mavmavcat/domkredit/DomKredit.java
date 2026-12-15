@@ -98,32 +98,42 @@ public class DomKredit implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(PushPayload.TYPE, PushPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(ActionPayload.TYPE, ActionPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MetroWalkPayload.TYPE, MetroWalkPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(MetroWalkPayload.TYPE, (payload, context) -> MetroService.walkTo(context.player(), payload));
-        ServerPlayNetworking.registerGlobalReceiver(ActionPayload.TYPE, (payload, context) -> handle(context.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(
+            MetroWalkPayload.TYPE, (payload, context) -> Safe.run("metro_walk", () -> MetroService.walkTo(context.player(), payload))
+        );
+        ServerPlayNetworking.registerGlobalReceiver(ActionPayload.TYPE, (payload, context) -> {
+            try {
+                handle(context.player(), payload);
+            } catch (RuntimeException e) {
+                // Ошибка в действии из телефона не выкидывает игрока с сервера.
+                Safe.report("action:" + payload.action(), e);
+                BankService.sync(context.player(), false, "Не получилось — попробуйте ещё раз.");
+            }
+        });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            BuildCleanup.tick(server);
-            MobFence.tick(server);
-            Country.tick(server);
-            CityLife.tick(server);
-            Travel.tick(server);
-            BuildManager.tick(server);
-            BankService.tick(server);
-            FoodService.tick(server);
-            SpoilageService.tick(server);
-            DiiaService.tick(server);
-            JobService.tick(server);
-            SaleService.tick(server);
-            MarketService.tick(server);
-            FurnitureService.tick(server);
-            LawService.tick(server);
-            UtilityService.tick(server);
-            LanternCleanup.tick(server);
-            TaxiService.tick(server);
-            DtekService.tick(server);
-            PhonePower.tick(server);
-            RoadService.tick(server);
-            MetroService.tick(server);
-            RailService.tick(server);
+            Safe.run("BuildCleanup", () -> BuildCleanup.tick(server));
+            Safe.run("MobFence", () -> MobFence.tick(server));
+            Safe.run("Country", () -> Country.tick(server));
+            Safe.run("CityLife", () -> CityLife.tick(server));
+            Safe.run("Travel", () -> Travel.tick(server));
+            Safe.run("BuildManager", () -> BuildManager.tick(server));
+            Safe.run("BankService", () -> BankService.tick(server));
+            Safe.run("FoodService", () -> FoodService.tick(server));
+            Safe.run("SpoilageService", () -> SpoilageService.tick(server));
+            Safe.run("DiiaService", () -> DiiaService.tick(server));
+            Safe.run("JobService", () -> JobService.tick(server));
+            Safe.run("SaleService", () -> SaleService.tick(server));
+            Safe.run("MarketService", () -> MarketService.tick(server));
+            Safe.run("FurnitureService", () -> FurnitureService.tick(server));
+            Safe.run("LawService", () -> LawService.tick(server));
+            Safe.run("UtilityService", () -> UtilityService.tick(server));
+            Safe.run("LanternCleanup", () -> LanternCleanup.tick(server));
+            Safe.run("TaxiService", () -> TaxiService.tick(server));
+            Safe.run("DtekService", () -> DtekService.tick(server));
+            Safe.run("PhonePower", () -> PhonePower.tick(server));
+            Safe.run("RoadService", () -> RoadService.tick(server));
+            Safe.run("MetroService", () -> MetroService.tick(server));
+            Safe.run("RailService", () -> RailService.tick(server));
         });
         ServerLifecycleEvents.SERVER_STARTED.register(BankService::resumeBuilds);
         ServerLifecycleEvents.SERVER_STARTED.register(MarketService::onStart);
@@ -191,7 +201,7 @@ public class DomKredit implements ModInitializer {
             }
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> com.mavmavcat.domkredit.mobile.CityStatus.reset());
-        ServerTickEvents.END_SERVER_TICK.register(com.mavmavcat.domkredit.mobile.CityStatus::tick);
+        ServerTickEvents.END_SERVER_TICK.register(server -> Safe.run("CityStatus", () -> com.mavmavcat.domkredit.mobile.CityStatus.tick(server)));
         com.mavmavcat.domkredit.mobile.MobileConfig mc = com.mavmavcat.domkredit.mobile.MobileConfig.get();
         LOGGER.info("Дом в кредит: банк открыт! Android: {}, мобильный режим: {}", com.mavmavcat.domkredit.mobile.Platform.isAndroid(), mc.perfActive());
     }

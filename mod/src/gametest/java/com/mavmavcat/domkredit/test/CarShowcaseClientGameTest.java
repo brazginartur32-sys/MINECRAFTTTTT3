@@ -64,18 +64,24 @@ public class CarShowcaseClientGameTest implements FabricClientGameTest {
                 level.addFreshEntity(taxi);
             });
             ctx.waitTicks(40);
-            // снаружи: спереди-сбоку и сзади
+            // снаружи: каждая машина крупно спереди-сбоку и сзади-сбоку (без интерфейса и чата)
             sp.getServer().runCommand("gamemode spectator @p");
-            sp.getServer().runCommand("tp @p " + (x0 + 18) + " " + (y0 + 4) + " " + (z0 - 11) + " 0 15");
-            sp.getClientWorld().waitForChunksDownload();
-            ctx.waitTicks(30);
-            ctx.takeScreenshot("car_row_front");
-            sp.getServer().runCommand("tp @p " + (x0 - 3) + " " + (y0 + 3) + " " + (z0 - 6) + " -60 15");
-            ctx.waitTicks(20);
-            ctx.takeScreenshot("car_row_side");
-            sp.getServer().runCommand("tp @p " + (x0 + 18) + " " + (y0 + 5) + " " + (z0 + 12) + " 180 20");
-            ctx.waitTicks(20);
-            ctx.takeScreenshot("car_row_back");
+            ctx.runOnClient(mc -> {
+                mc.options.hideGui = true;
+                mc.gui.getChat().clearMessages(false);
+            });
+            for (int k = 0; k <= CarType.values().length; k++) {
+                double cx = x0 + 4 + k * 7 + 0.5;
+                String id = k < CarType.values().length ? CarType.values()[k].id : "taxi";
+                sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.1f %.1f -39 18", cx - 4.0, y0 + 2.6, z0 + 0.5 - 5.0));
+                sp.getClientWorld().waitForChunksDownload();
+                ctx.waitTicks(15);
+                ctx.takeScreenshot("car_front_" + id);
+                sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.1f %.1f 141 18", cx + 4.0, y0 + 2.6, z0 + 0.5 + 5.0));
+                ctx.waitTicks(8);
+                ctx.takeScreenshot("car_back_" + id);
+            }
+            ctx.runOnClient(mc -> mc.options.hideGui = false);
             // из-за руля: каждая машина, с телефоном (должен встать в держатель и заряжаться)
             sp.getServer().runCommand("gamemode creative @p");
             int i = 0;
@@ -96,7 +102,10 @@ public class CarShowcaseClientGameTest implements FabricClientGameTest {
                         }
                     }
                 });
-                ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+                ctx.runOnClient(mc -> {
+                    mc.options.setCameraType(CameraType.FIRST_PERSON);
+                    mc.gui.getChat().clearMessages(false);
+                });
                 ctx.waitTicks(30);
                 ctx.runOnClient(mc -> {
                     if (mc.player != null) {

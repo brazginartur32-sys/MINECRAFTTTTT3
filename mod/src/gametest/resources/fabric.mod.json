@@ -13,7 +13,8 @@
 			"com.mavmavcat.domkredit.test.PhoneTouchClientGameTest",
 			"com.mavmavcat.domkredit.test.CityStatusClientGameTest",
 			"com.mavmavcat.domkredit.test.ConflictClientGameTest",
-			"com.mavmavcat.domkredit.test.CarShowcaseClientGameTest"
+			"com.mavmavcat.domkredit.test.CarShowcaseClientGameTest",
+			"com.mavmavcat.domkredit.test.PhoneSweepClientGameTest"
 		]
 	}
 }

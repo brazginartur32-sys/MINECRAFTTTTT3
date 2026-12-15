@@ -206,25 +206,28 @@ def build(spec):
     steer.boxes.append(Box(2.5, -2.5, -0.5, 3.5, 2.5, 0.5, BLACK))
     steer.boxes.append(Box(-1, -1, -0.5, 1, 1, 0.5, CHROME))
     steer.boxes.append(Box(-0.5, -0.5, 0.5, 0.5, 0.5, 4.5, DARK))
-    # держатель телефона на панели (по центру, чуть к водителю) и провод к консоли
-    hx = spec.get("holder_x", 0.5)
-    c.box(hx - 2, belt - 5, ws + 2, hx + 2, belt - 1, ws + 3, BLACK, name="holder")
-    c.box(hx - 0.5, belt - 1, ws + 3, hx + 0.5, belt + 0.5, ws + 4, BLACK, name="holder_leg")
+    # держатель телефона на панели (ближе к пассажиру, невысокий — не мешает смотреть вперёд),
+    # телефон стоит экраном к водителю (+Z), провод уходит вниз к консоли
+    hx = spec.get("holder_x", -2.5)
+    c.box(hx - 2, belt - 3.5, ws + 2, hx + 2, belt - 0.5, ws + 2.5, BLACK, name="holder")
+    c.box(hx - 0.5, belt - 0.5, ws + 2, hx + 0.5, belt + 0.5, ws + 3, BLACK, name="holder_leg")
     ph = c.part("phone", (0, 0, 0))
-    ph.boxes.append(Box(hx - 1.5, belt - 5.5, ws + 1, hx + 1.5, belt - 0.5, ws + 2, PHONE))
-    ph.boxes.append(Box(hx - 1, belt - 5, ws + 0.5, hx + 1, belt - 1, ws + 1.5, SCREEN, "screen"))
-    c.box(hx - 0.5, belt - 0.5, ws + 3.5, hx + 0.5, belt + 3.5, ws + 4.5, CABLE, name="cable")
-    c.box(hx - 0.5, belt + 3, ws + 4.5, hx + 0.5, belt + 4, ws + 7, CABLE, name="cable2")
+    ph.boxes.append(Box(hx - 1.5, belt - 4.5, ws + 2.5, hx + 1.5, belt - 0.5, ws + 3, PHONE))
+    ph.boxes.append(Box(hx - 1.25, belt - 4.25, ws + 3, hx + 1.25, belt - 0.75, ws + 3.25, SCREEN, "screen"))
+    c.box(hx - 0.5, belt - 0.5, ws + 3.25, hx + 0.5, belt + 3.5, ws + 4, CABLE, name="cable")
+    c.box(hx - 0.5, belt + 3.5, ws + 4, hx + 0.5, belt + 4.5, ws + 7, CABLE, name="cable2")
     # сиденья
     sz = spec["seat_z"]
     for x in (d, -d):
-        c.box(x - 3.5, bottom - 4, sz - 2, x + 3.5, bottom - 1, sz + 5, SEAT)            # подушка
-        c.box(x - 3.5, bottom - 15, sz + 5, x + 3.5, bottom - 1, sz + 7, SEAT2)          # спинка
-        c.box(x - 2, bottom - 18, sz + 5.5, x + 2, bottom - 15, sz + 6.5, SEAT)          # подголовник
+        st = spec["seat_top"]
+        c.box(x - 3.5, st, sz - 2, x + 3.5, bottom - 1, sz + 5, SEAT)                    # подушка
+        c.box(x - 3.5, st - 11, sz + 5, x + 3.5, bottom - 1, sz + 7, SEAT2)              # спинка
+        c.box(x - 2, st - 14, sz + 5.5, x + 2, st - 11, sz + 6.5, SEAT)                  # подголовник
     if spec.get("rear_seat", True):
         rz = spec["rear_seat_z"]
-        c.box(-W + 2, bottom - 4, rz, W - 2, bottom - 1, rz + 6, SEAT)
-        c.box(-W + 2, bottom - 14, rz + 6, W - 2, bottom - 1, rz + 8, SEAT2)
+        st = spec["seat_top"]
+        c.box(-W + 2, st, rz, W - 2, bottom - 1, rz + 6, SEAT)
+        c.box(-W + 2, st - 10, rz + 6, W - 2, bottom - 1, rz + 8, SEAT2)
     # зеркала
     c.sym(W, belt - 2, ws + 1, W + 2, belt, ws + 3, roofc if roof is not None else body)
 
@@ -272,21 +275,24 @@ def mini_extra(c, s):
     c.box(-W + 1, s["roof"] - 1, s["roof_front"] + 1, W - 1, s["roof"], s["roof_back"] - 1, (250, 250, 250), name="roof_white")
 
 
+# Высоты подобраны от глаз сидящего игрока: в Minecraft глаза сидящего на 1,02 блока выше сиденья
+# (точка посадки игрока — на 0,6 ниже сиденья, глаза — на 1,62 выше неё). Сиденье седана — 0,45 блока
+# (7,2 px от земли), глаза — 1,47 блока (23,5 px, y≈0,5). Линия окон (belt) ниже глаз, крыша выше.
 SPECS = [
-    dict(id="mini", W=13, L=22, R=5, wheel_z=14, bottom=20, belt=6, hood=10, ws=-9, roof_front=-4, roof_back=19, rear=15,
-         roof=-10, hatch=True, b_pillar=6, driver_x=5.5, seat_z=1, rear_seat=True, rear_seat_z=10,
+    dict(id="mini", W=13, L=22, R=5, wheel_z=14, bottom=20, belt=8, hood=11, ws=-9, roof_front=-4, roof_back=19, rear=15,
+         roof=-4, hatch=True, b_pillar=6, driver_x=5.5, seat_z=1, seat_top=16.5, rear_seat=True, rear_seat_z=10,
          body=(88, 170, 232), roofc=(240, 240, 240), extra=[mini_extra]),
-    dict(id="sedan", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=6, hood=9, trunk=8, ws=-11, roof_front=-5, roof_back=11,
-         rear=17, roof=-10, b_pillar=2, driver_x=5.5, seat_z=0, rear_seat_z=9,
+    dict(id="sedan", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=8, hood=10, trunk=9, ws=-11, roof_front=-5, roof_back=11,
+         rear=17, roof=-4, b_pillar=2, driver_x=5.5, seat_z=0, seat_top=16.5, rear_seat_z=9,
          body=(40, 78, 158), roofc=(40, 78, 158), stripe=True, accent=(200, 205, 215)),
-    dict(id="suv", W=15, L=30, R=7, wheel_z=19, bottom=17, belt=3, hood=5, trunk=3, ws=-13, roof_front=-8, roof_back=27, rear=26,
-         roof=-13, hatch=True, b_pillar=4, driver_x=6, seat_z=-2, rear_seat_z=10,
+    dict(id="suv", W=15, L=30, R=7, wheel_z=19, bottom=17, belt=5, hood=6, trunk=5, ws=-13, roof_front=-8, roof_back=27, rear=26,
+         roof=-7, hatch=True, b_pillar=4, driver_x=6, seat_z=-2, seat_top=13.5, rear_seat_z=10,
          body=(64, 104, 58), roofc=(52, 86, 48), lower=(30, 30, 30), extra=[suv_extra]),
-    dict(id="sport", W=15, L=30, R=5, wheel_z=20, bottom=20, belt=10, hood=12, trunk=11, ws=-7, roof_front=0, roof_back=0, rear=13,
-         roof=None, frame_top=1, rollbar_z=12, driver_x=6, seat_z=2, rear_seat=False,
+    dict(id="sport", W=15, L=30, R=5, wheel_z=20, bottom=20, belt=11, hood=13, trunk=12, ws=-7, roof_front=0, roof_back=0, rear=13,
+         roof=None, frame_top=8, rollbar_z=12, driver_x=6, seat_z=2, seat_top=18, rear_seat=False,
          body=(208, 28, 28), extra=[sport_extra]),
-    dict(id="taxi", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=6, hood=9, trunk=8, ws=-11, roof_front=-5, roof_back=11,
-         rear=17, roof=-10, b_pillar=2, driver_x=5.5, seat_z=0, rear_seat_z=9, holder_x=1.5,
+    dict(id="taxi", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=8, hood=10, trunk=9, ws=-11, roof_front=-5, roof_back=11,
+         rear=17, roof=-4, b_pillar=2, driver_x=5.5, seat_z=0, seat_top=16.5, rear_seat_z=9, holder_x=2.5,
          body=(244, 196, 30), roofc=(244, 196, 30), extra=[taxi_extra]),
 ]
 

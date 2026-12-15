@@ -516,7 +516,9 @@ public final class FurnitureShop {
                 "Розовый"
             }
         ),
-        MATERIAL(FurnitureShop.concat(WOOD.ids, COLOR.ids), FurnitureShop.concat(WOOD.names, COLOR.names)),
+        // Склейка — своим методом, а не FurnitureShop.concat: вызов внешнего класса отсюда запускал сборку
+        // каталога, пока METAL/LEAF/STONE ещё не созданы, — у части товаров варианты были null, и «Мебель» вылетала.
+        MATERIAL(join(WOOD.ids, COLOR.ids), join(WOOD.names, COLOR.names)),
         METAL(new String[]{"light", "dark"}, new String[]{"Светлый", "Тёмный"}),
         LEAF(
             new String[]{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "azalea"},
@@ -530,6 +532,13 @@ public final class FurnitureShop {
         Variants(String[] ids, String[] names) {
             this.ids = ids;
             this.names = names;
+        }
+
+        private static String[] join(String[] a, String[] b) {
+            String[] out = new String[a.length + b.length];
+            System.arraycopy(a, 0, out, 0, a.length);
+            System.arraycopy(b, 0, out, a.length, b.length);
+            return out;
         }
     }
 }

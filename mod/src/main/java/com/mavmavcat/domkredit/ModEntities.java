@@ -64,11 +64,11 @@ public final class ModEntities {
     public static final EntityType<TaxiEntity> TAXI = register(
         "taxi",
         Builder.of(TaxiEntity::new, MobCategory.MISC)
-            .sized(1.85F, 2.15F)
-            .eyeHeight(1.6F)
+            .sized(1.85F, 1.8F)
+            .eyeHeight(1.4F)
             .clientTrackingRange(10)
             .noSummon()
-            .passengerAttachments(new Vec3(-0.34, 0.3, -0.125))
+            .passengerAttachments(new Vec3(-0.34, 0.45, -0.125))
     );
     public static final EntityType<MetroCarEntity> METRO_CAR = register(
         "metro_car", Builder.of(MetroCarEntity::new, MobCategory.MISC).sized(2.8F, 3.8F).clientTrackingRange(16).updateInterval(100).noSummon()
