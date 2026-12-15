@@ -267,12 +267,21 @@ public final class RailPlanner {
         return g;
     }
 
-    /** Сколько точек оси (через 4 блока) лежат у дорог. */
+    /**
+     * Сколько точек оси (через 4 блока) идут ВДОЛЬ дорог: пересечь дорогу — нормально (это переезд, ~10 точек),
+     * а длинный участок рядом с дорогой (больше 48 блоков подряд) — плохо, считаем только этот избыток.
+     */
     static int roadHits(LongOpenHashSet grid, double[][] ax, int len) {
         int n = 0;
+        int run = 0;
         for (int k = 0; k <= len; k += 4) {
             if (grid.contains(net.minecraft.world.level.ChunkPos.asLong(Math.floorDiv((int)Math.floor(ax[0][k]), 8), Math.floorDiv((int)Math.floor(ax[1][k]), 8)))) {
-                n++;
+                run++;
+                if (run > 12) {
+                    n++;
+                }
+            } else {
+                run = 0;
             }
         }
 
@@ -513,7 +522,7 @@ public final class RailPlanner {
             // прочая постройка (руины портала, храм) — тоже большой.
             pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4);
             // Идти вдоль дороги (а не пересекать её) — плохо: насыпь и дорога наползают друг на друга.
-            pen += 15.0 * roadHits(roadGrid, axes[q], c.length + 80);
+            pen += 5.0 * roadHits(roadGrid, axes[q], c.length + 80); // 100 блоков вдоль дороги ≈ 65, руина портала — 300
             pen += cityPenalty(zones, axes[q], c.length - 50);
             if (zoneClash(zones, at, yaw, 60.0)) {
                 pen += 400.0;
