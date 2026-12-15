@@ -76,6 +76,37 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
             }
 
             LOG.info("DKM-RIDE: метро построено за {} с, открыто={}", (System.currentTimeMillis() - t0) / 1000L, sp.getServer().computeOnServer(MetroService::open));
+            // сама траектория: нет ли места, где поза вагона скачет за один тик (разрыв пути, стык круга, станция)
+            LOG.info("DKM-RIDE: траектория: {}", (Object) sp.getServer().computeOnServer(s -> {
+                com.mavmavcat.domkredit.metro.MetroLine l = MetroService.line();
+                StringBuilder sb = new StringBuilder();
+                for (int track = 0; track < 2; track++) {
+                    double period = l.tracks[track].period;
+                    com.mavmavcat.domkredit.metro.MetroLine.Pose prev = null;
+                    double maxStep = 0.0;
+                    int bad = 0;
+                    StringBuilder ex = new StringBuilder();
+                    for (double t = 0; t <= period * 20.0 + 40.0; t += 1.0) {
+                        com.mavmavcat.domkredit.metro.MetroLine.Pose p = l.pose(track, 0, 0, t);
+                        if (prev != null) {
+                            double d = Math.sqrt(Math.pow(p.x() - prev.x(), 2) + Math.pow(p.y() - prev.y(), 2) + Math.pow(p.z() - prev.z(), 2));
+                            maxStep = Math.max(maxStep, d);
+                            if (d > 4.0) {
+                                bad++;
+                                if (ex.length() < 300) {
+                                    ex.append(String.format(Locale.ROOT, " t=%.0f(%.1f бл)", t, d));
+                                }
+                            }
+                        }
+
+                        prev = p;
+                    }
+
+                    sb.append(String.format(Locale.ROOT, "путь %d: круг %.0f с, макс шаг %.2f бл/тик, скачков %d%s; ", track, period, maxStep, bad, ex));
+                }
+
+                return sb.toString();
+            }));
             // встаём на первую станцию: вагоны появляются только рядом с игроком
             sp.getServer().runOnServer(s -> {
                 com.mavmavcat.domkredit.metro.MetroLine.Station st = MetroService.line().stations[0];
@@ -150,6 +181,9 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
         int maxQueue;
         int unbuiltAhead;
         int snaps;
+        double lastClock;
+        int lastId;
+        final StringBuilder snapLog = new StringBuilder();
         int jerks;
         double maxSpeed;
         double lastSpeed = Double.NaN;
@@ -222,6 +256,11 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
                 double speed = pos.distanceTo(this.last);
                 if (speed > 4.0) {
                     this.snaps++;
+                    double clockNow = com.mavmavcat.domkredit.metro.MetroClock.metroNow(0.0);
+                    if (this.snapLog.length() < 900) {
+                        this.snapLog.append(String.format(Locale.ROOT, " [тик %d: %.1f бл, часы +%.2f, вагон %d→%d]", this.ticks, speed,
+                            clockNow - this.lastClock, this.lastId, v.getId()));
+                    }
                 }
 
                 if (speed < 4.0) {
@@ -235,6 +274,8 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
             }
 
             this.last = pos;
+            this.lastClock = com.mavmavcat.domkredit.metro.MetroClock.metroNow(0.0);
+            this.lastId = v.getId();
         }
 
         String brief() {
@@ -268,7 +309,7 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
         }
 
         String full() {
-            return this.brief() + String.format(Locale.ROOT, ", нет чанка под камерой %d, в жидкости %d | блоки: %s | где: %s", this.noChunkHere, this.fluid, this.blocks, this.where);
+            return this.brief() + String.format(Locale.ROOT, ", нет чанка под камерой %d, в жидкости %d | блоки: %s | где: %s | прыжки:%s", this.noChunkHere, this.fluid, this.blocks, this.where, this.snapLog);
         }
     }
 }
