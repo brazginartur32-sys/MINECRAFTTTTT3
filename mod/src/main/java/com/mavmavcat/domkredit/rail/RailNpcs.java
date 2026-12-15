@@ -35,6 +35,8 @@ public final class RailNpcs {
     private static final Map<UUID, Long> EJECT = new HashMap<>();
     /** Кого контролёр уже высадил: в этот же поезд (рейс) обратно не пустят — только в следующий. */
     private static final Map<UUID, Long> BARRED = new HashMap<>();
+    /** С внутренним билетом в поезде за границу: на пограничной станции высадят, если не купит международный. */
+    private static final Map<UUID, Long> LIMIT = new HashMap<>();
 
     /** Можно ли игроку зайти в этот вагон (высаженного «зайцем» обратно в тот же рейс не пускают). */
     public static boolean barred(ServerPlayer p, com.mavmavcat.domkredit.metro.MetroCarEntity car) {
@@ -86,6 +88,7 @@ public final class RailNpcs {
         }
 
         eject(server, line, now);
+        limit(server, line, now);
         Map<Long, List<ServerPlayer>> aboard = new HashMap<>();
 
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -121,33 +124,32 @@ public final class RailNpcs {
     }
 
     /**
-     * Контролёр своей железной дороги ходит только по своей стороне границы: по пути туда — до границы,
-     * по пути обратно — после неё. Шанс встретить его прежний, меняется только перегон.
+     * На пути в Штайнбург контролёр проверяет билеты только до границы: перегоны, которые кончаются обычной
+     * остановкой перед границей. Безбилетника высаживают там же, а не за границей. (На самой пограничной станции
+     * двери не открываются, а обратно до границы есть только перегон от Штайнбурга, поэтому на обратном пути
+     * контролёр ходит по нашей стороне.) Шанс встретить контролёра прежний, меняется только перегон.
      */
     static int domesticLeg(RailLine line, int dir, int pick) {
-        RailRoute.Stop[] st = line.route.stops(dir);
-        int border = -1;
-        for (int i = 0; i < st.length; i++) {
-            if (st[i].kind() == 2) {
-                border = i;
-            }
-        }
-
+        int border = borderIndex(line, dir);
         if (border < 0) {
             return pick;
         }
 
-        // перегон i — между остановками i и i+1; «свой» — если обе по нашу сторону границы
-        List<Integer> home = new ArrayList<>();
+        RailRoute.Stop[] st = line.route.stops(dir);
+        List<Integer> legs = new ArrayList<>();
         for (int i = 0; i + 1 < st.length; i++) {
-            boolean before = i + 1 <= border;
-            boolean homeSide = (dir == 0) == before;
-            if (homeSide) {
-                home.add(i);
+            if (dir == 0 ? i + 1 < border : i >= border) {
+                legs.add(i);
             }
         }
 
-        return home.isEmpty() ? pick : home.get(Math.floorMod(pick, home.size()));
+        if (legs.isEmpty() && dir == 0) {
+            for (int i = 0; i < border; i++) {
+                legs.add(i);
+            }
+        }
+
+        return legs.isEmpty() ? pick : legs.get(Math.floorMod(pick, legs.size()));
     }
 
     private static int lastStop(RailLine line, RailRun run, long now) {
@@ -292,7 +294,22 @@ public final class RailNpcs {
         } else {
             boolean intl = needsInternational(p, line, run, now);
             if (RailTickets.check(p, RailLine.key(run.dir, run.id), intl)) {
-                ModChat.send(p, tag("Контролёр", "Спасибо, ваш билет в порядке. Счастливого пути!"));
+                int border = borderIndex(line, run.dir);
+                if (!intl && run.dir == 0 && border > 0 && run.d(now) < line.headD(run.dir, border)
+                    && !RailTickets.hasInternational(p, RailLine.key(run.dir, run.id))) {
+                    // Контролёр ходит только до границы, поэтому внутренний билет он предупреждает сразу.
+                    LIMIT.put(p.getUUID(), RailLine.key(run.dir, run.id));
+                    ModChat.send(
+                        p,
+                        tag(
+                            "Контролёр",
+                            "Билет внутренний — по нему можно доехать до «" + line.route.stops(run.dir)[Math.max(0, border - 1)].name()
+                                + "», последней остановки до границы. Дальше нужен международный: купите его в приложении «Электричка», иначе там и высадят."
+                        )
+                    );
+                } else {
+                    ModChat.send(p, tag("Контролёр", "Спасибо, ваш билет в порядке. Счастливого пути!"));
+                }
             } else {
                 BankData.get(p.level().getServer()).addFine(p.getUUID(), c.fareFineGold);
                 BankData.get(p.level().getServer()).setDirty();
@@ -356,10 +373,69 @@ public final class RailNpcs {
                         ModChat.send(p, tag("Контролёр", "Выходите, пожалуйста. Вас высадили на остановке «" + name + "». В этот поезд больше нельзя — купите билет и ждите следующий."));
                         BARRED.put(p.getUUID(), e.getValue());
                         it.remove();
+                    } else if (run != null && run.dir == 0 && RailService.atControl(run, now)) {
+                        // Экспресс до границы не останавливается: безбилетника снимают на границе, дальше он не едет —
+                        // пограничник сажает его в обратный поезд, как при отказе во въезде.
+                        RailBorder.turnBack(p, "Без билета за границу не поедете. Ждите здесь, на платформе: посажу вас в обратный поезд.");
+                        BARRED.put(p.getUUID(), e.getValue());
+                        it.remove();
                     }
                 } else {
                     it.remove();
                 }
+            }
+        }
+    }
+
+    static int borderIndex(RailLine line, int dir) {
+        RailRoute.Stop[] st = line.route.stops(dir);
+        int border = -1;
+        for (int i = 0; i < st.length; i++) {
+            if (st[i].kind() == 2) {
+                border = i;
+            }
+        }
+
+        return border;
+    }
+
+    /** Пограничная станция: кого контролёр предупредил про внутренний билет и кто так и не купил международный — выходит здесь. */
+    private static void limit(MinecraftServer server, RailLine line, long now) {
+        if (LIMIT.isEmpty()) {
+            return;
+        }
+
+        Iterator<Entry<UUID, Long>> it = LIMIT.entrySet().iterator();
+        while (it.hasNext()) {
+            Entry<UUID, Long> e = it.next();
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            double[] r = p == null ? null : riding(p);
+            RailRun run = line.runs.get(e.getValue());
+            if (r == null || run == null || RailLine.key((int)r[0], (int)r[1]) != e.getValue()) {
+                it.remove();
+                continue;
+            }
+
+            int border = borderIndex(line, run.dir);
+            int at = run.stop(now);
+            if (RailTickets.hasInternational(p, e.getValue())) {
+                ModChat.send(p, tag("Контролёр", "Вижу международный билет — всё в порядке, проезжайте."));
+                it.remove();
+            } else if (at >= 0 && at == border - 1 && at > 0 && run.doors(now) > 0.6) {
+                Entity v = p.getVehicle();
+                p.stopRiding();
+                if (v instanceof RailStandEntity) {
+                    v.discard();
+                }
+
+                ModChat.send(
+                    p,
+                    tag("Контролёр", "Остановка «" + line.route.stops(run.dir)[at].name() + "» — последняя до границы, а билет у вас внутренний. Выходите: купите международный и садитесь на следующий.")
+                );
+                BARRED.put(p.getUUID(), e.getValue());
+                it.remove();
+            } else if (border < 0 || run.d(now) > line.headD(run.dir, Math.max(0, border - 1)) + 30.0) {
+                it.remove();
             }
         }
     }

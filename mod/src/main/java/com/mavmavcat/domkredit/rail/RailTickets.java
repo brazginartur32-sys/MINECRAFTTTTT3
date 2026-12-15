@@ -137,6 +137,23 @@ public class RailTickets extends SavedData {
         return true;
     }
 
+    /** Есть ли международный билет на этот рейс (без компостирования — только посмотреть). */
+    public static boolean hasInternational(ServerPlayer p, long run) {
+        List<RailTickets.Ticket> list = get(p.level().getServer()).tickets.get(p.getUUID());
+        if (list == null) {
+            return false;
+        }
+
+        long now = p.level().getGameTime();
+        for (RailTickets.Ticket t : list) {
+            if (t.type != 0 && t.until >= now && (t.trips != 0 || t.punched == run)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static String pay(ServerPlayer p, int copper) {
         int have = 0;
 

@@ -605,6 +605,18 @@ public final class RailBorder {
         return res;
     }
 
+    /** Снять с поезда на границе и отправить обратным поездом (как при отказе во въезде). */
+    public static void turnBack(ServerPlayer p, String why) {
+        WAITING.put(p.getUUID(), p.level().getGameTime());
+        Entity v = p.getVehicle();
+        p.stopRiding();
+        if (v instanceof RailStandEntity) {
+            v.discard();
+        }
+
+        ModChat.send(p, RailNpcs.tag("Пограничник", why));
+    }
+
     public static boolean debugWaiting(ServerPlayer p) {
         return WAITING.containsKey(p.getUUID());
     }
