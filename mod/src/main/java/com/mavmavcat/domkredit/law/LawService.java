@@ -1071,7 +1071,14 @@ public final class LawService {
             rec.escapes = 0;
             rec.fineDue = 0L;
             BankData bank = BankData.get(server);
-            int left = bank.fines(p.getUUID()) - rec.fineAmount;
+            // Срок за неуплату штрафа заменяет сам штраф: после него долг по штрафам (и из Дії тоже) списан,
+            // иначе через три дня розыск начался бы снова.
+            boolean unpaid = reason.equals("неуплата штрафа");
+            int left = unpaid ? 0 : bank.fines(p.getUUID()) - rec.fineAmount;
+            if (unpaid) {
+                ModChat.send(p, police("Срок за неуплату штрафа заменяет сам штраф: после отбытия долг по штрафам списан."));
+            }
+
             if (left > 0) {
                 bank.fines.put(p.getUUID(), left);
             } else {

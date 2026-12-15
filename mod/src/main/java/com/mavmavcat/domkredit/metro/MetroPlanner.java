@@ -369,7 +369,10 @@ public final class MetroPlanner {
             for (int side : new int[]{1, -1}) {
                 double px = c.ex + c.dz * off * side;
                 double pz = c.ez - c.dx * off * side;
-                double d = segDist(px, pz, a.ex, a.ez, b.ex, b.ez);
+                // Ступени выхода идут от павильона наружу (в сторону от тоннеля) до 24 блоков. Если с этой стороны
+                // дорога или чужая площадка — выход ставим на другую сторону: иначе дорога и метро «берегут» друг
+                // друга, и на стыке не строит никто — ступени висят без опоры.
+                double d = segDist(px, pz, a.ex, a.ez, b.ex, b.ez) + 1000.0 * this.exitClash(c, side);
                 if (d < best) {
                     best = d;
                     c.side = side;
@@ -378,6 +381,24 @@ public final class MetroPlanner {
                 }
             }
         }
+    }
+
+    /** Сколько точек будущих ступеней выхода (с площадкой у двери) задевают дорогу или чужую площадку. */
+    private int exitClash(MetroPlanner.Site c, int side) {
+        double ox = -c.dz * side;
+        double oz = c.dx * side;
+        int n = 0;
+        for (int w = 2; w <= 26; w += 2) {
+            for (int j = -2; j <= 2; j += 2) {
+                int x = (int)Math.round(c.ex + ox * w + c.dx * j);
+                int z = (int)Math.round(c.ez + oz * w + c.dz * j);
+                if (this.nearRoad(x, z, 3) || this.inBox(x, z, 2)) {
+                    n++;
+                }
+            }
+        }
+
+        return n;
     }
 
     private static double segDist(double px, double pz, double ax, double az, double bx, double bz) {
