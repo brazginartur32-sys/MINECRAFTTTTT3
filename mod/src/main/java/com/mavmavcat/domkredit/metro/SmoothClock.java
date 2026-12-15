@@ -19,6 +19,9 @@ public final class SmoothClock {
     /** Часы сервера сами идут по реальному времени (метро): скорость всегда 1, загадывать вперёд можно сколько угодно. */
     private final boolean realTime;
     private double rate = 1.0;
+    private boolean rateKnown;
+    /** Средний промежуток между отметками (нс): при 10 тиках сервера в секунду отметки приходят раз в секунду, а не в полсекунды. */
+    private double gap = 5.0E8;
     private double now = Double.NaN;
     private double prev;
     private long pausedAt;
@@ -31,6 +34,7 @@ public final class SmoothClock {
         this.samples.clear();
         this.now = Double.NaN;
         this.rate = 1.0;
+        this.rateKnown = false;
         this.pausedAt = 0L;
     }
 
@@ -46,6 +50,10 @@ public final class SmoothClock {
             this.now = Double.NaN;
         }
 
+        if (last != null && nanos > last[1]) {
+            this.gap += (Math.min(4.0E9, nanos - last[1]) - this.gap) * 0.2;
+        }
+
         this.samples.addLast(new double[]{value, nanos});
         while (this.samples.size() > 2 && nanos - (long)this.samples.peekFirst()[1] > 4_000_000_000L) {
             this.samples.removeFirst();
@@ -55,9 +63,11 @@ public final class SmoothClock {
             double[] a = this.samples.peekFirst();
             double[] b = this.samples.peekLast();
             double dt = (b[1] - a[1]) / TICK_NS;
-            if (dt >= 30.0) {
-                double r = (b[0] - a[0]) / dt;
-                this.rate += (Math.max(0.05, Math.min(1.5, r)) - this.rate) * 0.25;
+            if (dt >= 20.0) {
+                double r = Math.max(0.05, Math.min(1.5, (b[0] - a[0]) / dt));
+                // первая оценка — сразу (иначе на медленном сервере поезд первые секунды убегает вперёд), дальше — плавно
+                this.rate = this.rateKnown ? this.rate + (r - this.rate) * 0.25 : r;
+                this.rateKnown = true;
             }
         }
     }
@@ -67,7 +77,7 @@ public final class SmoothClock {
         double[] last = this.samples.peekLast();
         // Игровое время сервер может остановить (замер, сохранение мира): дальше 1,2 с после последней
         // отметки его не угадываем — поезд плавно остановится вместе с сервером.
-        long until = this.realTime ? nanos : Math.min(nanos, (long)last[1] + 1_200_000_000L);
+        long until = this.realTime ? nanos : Math.min(nanos, (long)last[1] + this.silence() + 200_000_000L);
         double best = -Double.MAX_VALUE;
         for (double[] s : this.samples) {
             best = Math.max(best, s[0] + Math.max(0L, until - (long)s[1]) / TICK_NS * this.rate);
@@ -77,11 +87,15 @@ public final class SmoothClock {
     }
 
     public void tick(boolean paused) {
+        this.tick(paused, System.nanoTime());
+    }
+
+    /** То же с заданным временем (для проверки на симуляции). */
+    public void tick(boolean paused, long n) {
         if (this.samples.isEmpty()) {
             return;
         }
 
-        long n = System.nanoTime();
         if (paused) {
             if (this.pausedAt == 0L) {
                 this.pausedAt = n;
@@ -109,14 +123,21 @@ public final class SmoothClock {
 
         this.prev = this.now;
         double err = t - this.now;
-        double step = this.rate + Math.max(-0.05, Math.min(0.05, err * 0.02));
-        boolean stale = !this.realTime && n - (long)this.samples.peekLast()[1] > 1_000_000_000L;
+        // обычно поправка до 5 % скорости — её не видно; после замирания сервера (расхождение больше 10 тиков) — до 15 %
+        double lim = (Math.abs(err) > 10.0 ? 0.15 : 0.05) * Math.max(0.2, this.rate);
+        double step = this.rate + Math.max(-lim, Math.min(lim, err * 0.02));
+        boolean stale = !this.realTime && n - (long)this.samples.peekLast()[1] > this.silence();
         if (stale) {
             // сервер молчит больше секунды: не уезжаем вперёд него
             step = Math.max(0.0, Math.min(step, err));
         }
 
         this.now += Math.max(0.0, step);
+    }
+
+    /** Сколько ждать отметку, прежде чем считать, что сервер замер: 0,8 с или 1,8 обычного промежутка. */
+    private long silence() {
+        return (long)Math.max(8.0E8, this.gap * 1.8);
     }
 
     public double now(double fallback) {
