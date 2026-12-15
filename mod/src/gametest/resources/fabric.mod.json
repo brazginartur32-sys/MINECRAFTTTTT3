@@ -11,7 +11,8 @@
 		"fabric-client-gametest": [
 			"com.mavmavcat.domkredit.test.PerfScenarioClientGameTest",
 			"com.mavmavcat.domkredit.test.PhoneTouchClientGameTest",
-			"com.mavmavcat.domkredit.test.CityStatusClientGameTest"
+			"com.mavmavcat.domkredit.test.CityStatusClientGameTest",
+			"com.mavmavcat.domkredit.test.ConflictClientGameTest"
 		]
 	}
 }

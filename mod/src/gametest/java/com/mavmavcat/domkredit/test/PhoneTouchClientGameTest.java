@@ -26,6 +26,9 @@ public class PhoneTouchClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        if (System.getProperty("dkm.conflictTest") != null) {
+            return;
+        }
         MobileConfig cfg = MobileConfig.get();
         cfg.mode = "on";
         cfg.backNavigates = "on";

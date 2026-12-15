@@ -55,6 +55,15 @@ loom {
             if (name == 'clientGameTest') {
                 // Framework работает с пакетами на низком уровне — синхронизатор автотестов ему мешает.
                 vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+                if (System.getenv('DKM_CONFLICT_TEST')) {
+                    vmArg '-Ddkm.conflictTest=1'
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '12345'}"
+                    vmArg "-Ddkm.tag=${System.getenv('DKM_TAG') ?: 'run'}"
+                }
+                if (System.getenv('DKM_MOBILE') && !System.getenv('DKM_PERF_TEST')) {
+                    vmArg "-Ddomkredit.mobile.mode=${System.getenv('DKM_MOBILE')}"
+                }
                 if (System.getenv('DKM_CITY_TEST')) {
                     vmArg '-Ddkm.cityTest=1'
                 }
