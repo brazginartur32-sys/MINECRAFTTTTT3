@@ -35,13 +35,22 @@ public class CarRenderer extends MobRenderer<CarEntity, CarRenderer.State, CarRe
         return new CarRenderer.State();
     }
 
+    @Override
+    public void extractRenderState(CarEntity car, CarRenderer.State state, float partial) {
+        super.extractRenderState(car, state, partial);
+        state.charging = car.charging();
+    }
+
     @Environment(EnvType.CLIENT)
     public static class Model extends EntityModel<CarRenderer.State> {
         private final ModelPart[] wheels;
+        private final ModelPart phone;
 
         public Model(ModelPart root) {
-            super(root, RenderTypes::entityCutout);
+            // Полупрозрачный рендер: стёкла видно насквозь, лобовое почти прозрачное.
+            super(root, RenderTypes::entityTranslucent);
             this.wheels = new ModelPart[]{root.getChild("wheel_fl"), root.getChild("wheel_fr"), root.getChild("wheel_bl"), root.getChild("wheel_br")};
+            this.phone = root.hasChild("phone") ? root.getChild("phone") : null;
         }
 
         public void setupAnim(CarRenderer.State state) {
@@ -50,10 +59,16 @@ public class CarRenderer extends MobRenderer<CarEntity, CarRenderer.State, CarRe
             for (ModelPart w : this.wheels) {
                 w.xRot = state.walkAnimationPos * 1.2F;
             }
+
+            if (this.phone != null) {
+                this.phone.visible = state.charging;
+            }
         }
     }
 
     @Environment(EnvType.CLIENT)
     public static class State extends LivingEntityRenderState {
+        /** Телефон водителя стоит в держателе и заряжается. */
+        public boolean charging;
     }
 }

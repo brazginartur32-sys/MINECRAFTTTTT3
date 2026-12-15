@@ -3,6 +3,12 @@ package com.mavmavcat.domkredit.car;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.power.Battery;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
@@ -33,7 +39,13 @@ public class CarEntity extends Mob {
     private int carId = -1;
     private int token;
     private float speed;
+    /** Плавный руль: ввод (джойстик/кнопки) доводится до цели за несколько тиков, без рывков. */
+    private float steerNow;
+    /** На сколько повернулась машина за тик — на столько же поворачиваем взгляд водителя (как в лодке). */
+    private float turnDelta;
     private final Drive.Climb climb = new Drive.Climb();
+    /** В держателе на панели стоит телефон водителя и заряжается от провода машины. */
+    private static final EntityDataAccessor<Boolean> CHARGING = SynchedEntityData.defineId(CarEntity.class, EntityDataSerializers.BOOLEAN);
 
     public CarEntity(EntityType<? extends Mob> entityType, Level level, CarType type) {
         super(entityType, level);
@@ -47,6 +59,22 @@ public class CarEntity extends Mob {
             .add(Attributes.MOVEMENT_SPEED, 0.1)
             .add(Attributes.STEP_HEIGHT, 0.0)
             .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(CHARGING, false);
+    }
+
+    public boolean charging() {
+        return this.entityData.get(CHARGING);
+    }
+
+    public void setCharging(boolean on) {
+        if (this.charging() != on) {
+            this.entityData.set(CHARGING, on);
+        }
     }
 
     public void setOwner(UUID owner, int carId, int token) {
@@ -73,7 +101,14 @@ public class CarEntity extends Mob {
         super.tickRidden(player, input);
         if (this.isLocalInstanceAuthoritative()) {
             float forward = player.zza;
-            float steer = player.xxa;
+            float target = Mth.clamp(player.xxa, -1.0F, 1.0F);
+            // Джойстик и кнопки дают только «влево/прямо/вправо» — сглаживаем, чтобы машину не дёргало.
+            this.steerNow += Mth.clamp(target - this.steerNow, -0.25F, 0.25F);
+            if (Math.abs(this.steerNow) < 0.01F && target == 0.0F) {
+                this.steerNow = 0.0F;
+            }
+
+            float steer = this.steerNow;
             float max = this.type.maxSpeed * Drive.surface(this);
             if (forward > 0.0F) {
                 this.speed = this.speed > max ? Math.max(max, this.speed - this.type.accel * 1.5F) : Math.min(max, this.speed + this.type.accel);
@@ -96,15 +131,28 @@ public class CarEntity extends Mob {
             }
 
             float grip = Mth.clamp(Math.abs(this.speed) / (this.type.maxSpeed * 0.35F), 0.0F, 1.0F);
-            float yaw = this.getYRot() - steer * this.type.turn * grip * Math.signum(this.speed == 0.0F ? 1.0F : this.speed);
+            // На большой скорости руль чуть мягче — легче держать трассу пальцем.
+            float soft = 1.0F - 0.35F * Mth.clamp((Math.abs(this.speed) - this.type.maxSpeed * 0.5F) / (this.type.maxSpeed * 0.5F), 0.0F, 1.0F);
+            float yaw = this.getYRot() - steer * this.type.turn * grip * soft * Math.signum(this.speed == 0.0F ? 1.0F : this.speed);
+            this.turnDelta = Mth.wrapDegrees(yaw - this.getYRot());
             this.setYRot(yaw);
             this.yRotO = yaw;
             this.yBodyRot = yaw;
             this.yHeadRot = yaw;
             if (this.tickCount % 4 == 0) {
                 int kmh = Math.round(Math.abs(this.speed) * 20.0F * 3.6F);
+                String charge = "";
+                if (this.charging()) {
+                    ItemStack phone = phoneOf(player);
+                    if (!phone.isEmpty()) {
+                        int pct = Battery.percent(phone);
+                        charge = pct >= 100 ? " · ⚡ телефон 100%" : " · ⚡ заряжается " + pct + "%";
+                    }
+                }
+
                 player.displayClientMessage(
-                    Component.literal(this.type.title + " · " + kmh + " км/ч" + (this.speed < -0.01F ? " (задний ход)" : "")).withStyle(ChatFormatting.WHITE),
+                    Component.literal(this.type.title + " · " + kmh + " км/ч" + (this.speed < -0.01F ? " (задний ход)" : "") + charge)
+                        .withStyle(ChatFormatting.WHITE),
                     true
                 );
             }
@@ -123,6 +171,41 @@ public class CarEntity extends Mob {
                     );
             }
         }
+    }
+
+    /** Взгляд водителя поворачивается вместе с машиной — как в лодке: на телефоне не нужно доворачивать камеру пальцем. */
+    @Override
+    protected void positionRider(Entity passenger, Entity.MoveFunction move) {
+        super.positionRider(passenger, move);
+        if (passenger == this.getControllingPassenger() && this.turnDelta != 0.0F) {
+            passenger.setYRot(passenger.getYRot() + this.turnDelta);
+            passenger.setYHeadRot(passenger.getYHeadRot() + this.turnDelta);
+            if (passenger instanceof LivingEntity le) {
+                le.yBodyRot += this.turnDelta;
+            }
+
+            this.turnDelta = 0.0F;
+        }
+    }
+
+    /** Телефон водителя для зарядки: тот, что в руке, иначе первый в инвентаре. */
+    public static ItemStack phoneOf(Player p) {
+        if (Battery.isPhone(p.getMainHandItem())) {
+            return p.getMainHandItem();
+        }
+
+        if (Battery.isPhone(p.getOffhandItem())) {
+            return p.getOffhandItem();
+        }
+
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (Battery.isPhone(s)) {
+                return s;
+            }
+        }
+
+        return ItemStack.EMPTY;
     }
 
     @Override
@@ -158,6 +241,11 @@ public class CarEntity extends Mob {
         this.yHeadRot = this.getYRot();
         if (!this.isVehicle()) {
             this.speed = 0.0F;
+            this.steerNow = 0.0F;
+        }
+
+        if (this.level() instanceof ServerLevel) {
+            this.setCharging(this.getControllingPassenger() instanceof Player p && !phoneOf(p).isEmpty());
         }
 
         if (this.level() instanceof ServerLevel && this.tickCount % 40 == 0 && this.carId >= 0) {
@@ -194,7 +282,14 @@ public class CarEntity extends Mob {
 
         if (!this.isVehicle()) {
             player.startRiding(this);
-            ModChat.send(sp, Component.literal("W — газ, S — тормоз/назад, A/D — руль, Shift — выйти, F5 — вид сзади.").withStyle(ChatFormatting.GRAY));
+            ModChat.send(
+                sp,
+                Component.literal(
+                        "Джойстик (или W/S/A/D): вперёд — газ, назад — тормоз и задний ход, вбок — руль; можно сразу по диагонали. "
+                            + "Выйти — Shift (◇). Вид сзади — F5. Телефон сам заряжается от провода машины."
+                    )
+                    .withStyle(ChatFormatting.GRAY)
+            );
         }
 
         return InteractionResult.SUCCESS;

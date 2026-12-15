@@ -55,6 +55,9 @@ loom {
             if (name == 'clientGameTest') {
                 // Framework работает с пакетами на низком уровне — синхронизатор автотестов ему мешает.
                 vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+                if (System.getenv('DKM_CAR_TEST')) {
+                    vmArg '-Ddkm.carTest=1'
+                }
                 if (System.getenv('DKM_CONFLICT_TEST')) {
                     vmArg '-Ddkm.conflictTest=1'
                     vmArg '-Xmx4G'

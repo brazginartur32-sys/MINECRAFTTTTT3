@@ -186,6 +186,9 @@ public final class PhonePower {
             : (on ? "Энергосбережение включено: батарея держит дольше, биржа обновляется реже." : "Энергосбережение выключено.");
     }
 
+    /** Зарядка от провода в машине, единиц в секунду (розетка — 1600/800, повербанк — 667). */
+    public static final int CAR_RATE = 1000;
+
     public static void tick(MinecraftServer server) {
         if (server.getTickCount() % 20 == 17) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -280,6 +283,18 @@ public final class PhonePower {
                         p.displayClientMessage(Component.literal("Телефон заряжен на 100% от повербанка."), true);
                     }
                     break;
+                }
+            }
+        }
+
+        // В любой машине есть провод: телефон водителя заряжается в держателе на панели (как от слабой зарядки).
+        if (p.getVehicle() instanceof com.mavmavcat.domkredit.car.CarEntity) {
+            ItemStack phone = com.mavmavcat.domkredit.car.CarEntity.phoneOf(p);
+            if (!phone.isEmpty() && Battery.get(phone) < 100000) {
+                boolean was = Battery.get(phone) <= 0;
+                Battery.set(phone, Battery.get(phone) + Math.min(CAR_RATE * k, 100000 - Battery.get(phone)));
+                if (was) {
+                    p.displayClientMessage(Component.literal("Телефон ожил на зарядке в машине."), true);
                 }
             }
         }

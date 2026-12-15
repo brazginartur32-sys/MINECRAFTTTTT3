@@ -253,7 +253,7 @@ public class ConflictClientGameTest implements FabricClientGameTest {
     }
 
     private static boolean grows(BlockState s) {
-        return s.isAir() || s.is(BlockTags.CROPS) || s.is(Blocks.FARMLAND) || s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK)
+        return s.isAir() || s.is(BlockTags.CROPS) || s.is(Blocks.FARMLAND) || s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT_PATH)
                 || s.is(BlockTags.REPLACEABLE) || s.is(BlockTags.FLOWERS) || s.is(BlockTags.SAPLINGS) || s.is(Blocks.WATER)
                 || s.is(BlockTags.SNOW) || s.is(BlockTags.LEAVES);
     }
