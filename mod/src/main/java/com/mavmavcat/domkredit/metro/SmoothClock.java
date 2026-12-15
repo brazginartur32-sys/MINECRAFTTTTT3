@@ -16,7 +16,7 @@ import java.util.ArrayDeque;
 public final class SmoothClock {
     private static final double TICK_NS = 5.0E7;
     private final ArrayDeque<double[]> samples = new ArrayDeque<>();
-    /** Часы сервера сами идут по реальному времени (метро): скорость всегда 1, загадывать вперёд можно сколько угодно. */
+    /** Часы сервера сами идут по реальному времени (метро): скорость всегда 1, её не оцениваем. */
     private final boolean realTime;
     private double rate = 1.0;
     private boolean rateKnown;
@@ -75,9 +75,9 @@ public final class SmoothClock {
     /** Где сейчас часы сервера (по самой свежей и самой быстрой отметке). */
     private double target(long nanos) {
         double[] last = this.samples.peekLast();
-        // Игровое время сервер может остановить (замер, сохранение мира): дальше 1,2 с после последней
-        // отметки его не угадываем — поезд плавно остановится вместе с сервером.
-        long until = this.realTime ? nanos : Math.min(nanos, (long)last[1] + this.silence() + 200_000_000L);
+        // Сервер может замереть (подгрузка чанков, сохранение мира, пауза): дальше чем на «молчание» после последней
+        // отметки его не угадываем — поезд плавно остановится вместе с сервером и не уедет туда, где у вас нет чанков.
+        long until = Math.min(nanos, (long)last[1] + this.silence() + 200_000_000L);
         double best = -Double.MAX_VALUE;
         for (double[] s : this.samples) {
             best = Math.max(best, s[0] + Math.max(0L, until - (long)s[1]) / TICK_NS * this.rate);
@@ -126,7 +126,7 @@ public final class SmoothClock {
         // обычно поправка до 5 % скорости — её не видно; после замирания сервера (расхождение больше 10 тиков) — до 15 %
         double lim = (Math.abs(err) > 10.0 ? 0.15 : 0.05) * Math.max(0.2, this.rate);
         double step = this.rate + Math.max(-lim, Math.min(lim, err * 0.02));
-        boolean stale = !this.realTime && n - (long)this.samples.peekLast()[1] > this.silence();
+        boolean stale = n - (long)this.samples.peekLast()[1] > this.silence();
         if (stale) {
             // сервер молчит больше секунды: не уезжаем вперёд него
             step = Math.max(0.0, Math.min(step, err));

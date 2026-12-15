@@ -21,7 +21,7 @@ public class PhoneSweepClientGameTest implements FabricClientGameTest {
     private static final String[] PAGES = {
         "HOME", "CATALOG", "DETAIL", "CARS", "CAR_DETAIL", "BANK", "CASH", "SHOP", "GOOD_DETAIL", "PROPERTY", "FOOD", "DIIA", "JOBS",
         "SCRAP", "SALE", "MARKET", "COIN", "CWALLET", "NEWS", "FURN", "FURN_CAT", "FURN_ITEM", "UTIL", "POLICE", "FOOD_CAT", "HELP",
-        "TAXI", "DTEK", "NAV", "FURN_CART", "NET", "METRO", "RAIL", "MSG", "BORDER"
+        "TAXI", "DTEK", "NAV", "FURN_CART", "NET", "METRO", "RAIL", "MSG", "BORDER", "ELDARIA"
     };
 
     @Override

@@ -6,8 +6,7 @@
 	"client": [
 		"HumanoidRenderStateMixin",
 		"LevelRendererAccess",
-		"ViewAreaAccess",
-		"IntegratedServerPauseMixin"
+		"ViewAreaAccess"
 	],
 	"injectors": {
 		"defaultRequire": 1
