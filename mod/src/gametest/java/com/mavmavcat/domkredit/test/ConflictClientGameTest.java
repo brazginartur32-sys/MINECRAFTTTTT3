@@ -312,11 +312,12 @@ public class ConflictClientGameTest implements FabricClientGameTest {
             double d = dist(vb, p[0], p[2]);
             st.append(" вокзал@").append((int) p[0]).append(',').append((int) p[2]).append(d <= 0 ? "(ВНУТРИ)" : "(" + (int) d + " бл)");
         }
+        String exits = MetroService.debugExits(s);
         String metro = MetroService.debugObstructions(s);
         String road = roadHazards(s);
         String file = map(level, tag, hit);
         return "сломано блоков деревни " + damaged + " из " + checked + ", столбцов с дорожным покрытием в коробке деревни "
-                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex + " | метро: " + metro + " | трасса: " + road + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex  + " | метро: " + metro + " | выходы метро:" + exits + " | трасса: " + road + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
     }
 
     /** Что лежит/течёт на построенном полотне: вода, лава, сыпучие блоки, мусор-предметы. */

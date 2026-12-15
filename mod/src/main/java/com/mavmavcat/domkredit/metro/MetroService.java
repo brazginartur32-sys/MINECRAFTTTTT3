@@ -1243,6 +1243,21 @@ public final class MetroService {
         }
     }
 
+    /** Проверка выходов: достраивает станции и считает, где пол дорожки от двери висит над пустотой. */
+    public static String debugExits(MinecraftServer server) {
+        if (line == null) {
+            return "метро не готово";
+        }
+
+        StringBuilder out = new StringBuilder();
+        for (MetroLine.Station st : line.stations) {
+            debugBuildAround(server, st.px, st.pz, 5);
+            out.append(' ').append(st.name).append(": ").append(MetroBuilder.exitReport(server.overworld(), st)).append(';');
+        }
+
+        return out.toString();
+    }
+
     /** Сколько «препятствий» осталось в построенных тоннелях (см. MetroBuilder.obstructions). */
     public static String debugObstructions(MinecraftServer server) {
         if (line == null || index == null) {
@@ -1257,7 +1272,8 @@ public final class MetroService {
         for (long k : index.keySet()) {
             int cx = ChunkPos.getX(k);
             int cz = ChunkPos.getZ(k);
-            if (net.built.contains(k) && level.hasChunk(cx, cz)) {
+            if (net.built.contains(k)) {
+                level.getChunk(cx, cz);
                 MetroService.Work w = index.get(k);
                 n += MetroBuilder.obstructions(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), ex);
                 chunks++;

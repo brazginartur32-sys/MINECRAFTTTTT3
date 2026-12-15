@@ -844,6 +844,40 @@ public final class MetroBuilder {
         return out;
     }
 
+    /** Выход из павильона: где пол дорожки/ступеней висит без опоры и на какой высоте он кончается относительно земли. */
+    public static String exitReport(ServerLevel level, MetroLine.Station st) {
+        int[][] r = ramp(level, st);
+        int t = top(st);
+        MutableBlockPos m = new MutableBlockPos();
+        int floating = 0;
+        int last = -1;
+        for (int q = 0; q < r[0].length; q++) {
+            int fl = r[0][q];
+            if (fl == Integer.MIN_VALUE) {
+                break;
+            }
+
+            last = q;
+            int i = st.mirror(t + 7 + q);
+            for (int j = -1; j <= 1; j++) {
+                int x = st.bx(j, i);
+                int z = st.bz(j, i);
+                level.getChunk(x >> 4, z >> 4);
+                BlockState floor = level.getBlockState(m.set(x, fl, z));
+                BlockState under = level.getBlockState(m.set(x, fl - 1, z));
+                if (floor.isAir() || under.isAir() || !under.getFluidState().isEmpty() && fl > r[1][q]) {
+                    floating++;
+                }
+            }
+        }
+
+        int i = st.mirror(t + 7 + Math.max(0, last));
+        int x = st.bx(0, i);
+        int z = st.bz(0, i);
+        int ground = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+        return "ступеней " + Math.max(0, last - 3) + ", висит без опоры " + floating + ", конец пола " + r[0][Math.max(0, last)] + " / земля " + ground;
+    }
+
     /**
      * Проверка тоннеля: сколько блоков с коллизией осталось там, где поезд должен ехать
      * (внутри тоннеля и зала, где по плану воздух). Каждый такой блок — «чёрная вспышка» у пассажира.
