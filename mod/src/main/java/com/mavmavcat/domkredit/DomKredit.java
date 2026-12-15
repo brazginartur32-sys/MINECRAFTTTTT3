@@ -171,6 +171,7 @@ public class DomKredit implements ModInitializer {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
         PlayerBlockBreakEvents.CANCELED.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
         ServerEntityEvents.ENTITY_LOAD.register(BuildCleanup::onLoad);
+        ServerEntityEvents.ENTITY_LOAD.register(com.mavmavcat.domkredit.road.SignView::onLoad);
         UseItemCallback.EVENT.register(LawService::onUseItem);
         AttackEntityCallback.EVENT.register(LawService::onAttackEntity);
         ServerPlayerEvents.AFTER_RESPAWN.register(LawService::onRespawn);
@@ -188,7 +189,10 @@ public class DomKredit implements ModInitializer {
                 DiiaService.onSleep(p, pos);
             }
         });
-        LOGGER.info("Дом в кредит: банк открыт!");
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> com.mavmavcat.domkredit.mobile.CityStatus.reset());
+        ServerTickEvents.END_SERVER_TICK.register(com.mavmavcat.domkredit.mobile.CityStatus::tick);
+        com.mavmavcat.domkredit.mobile.MobileConfig mc = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        LOGGER.info("Дом в кредит: банк открыт! Android: {}, мобильный режим: {}", com.mavmavcat.domkredit.mobile.Platform.isAndroid(), mc.perfActive());
     }
 
     private static void handle(ServerPlayer p, ActionPayload a) {

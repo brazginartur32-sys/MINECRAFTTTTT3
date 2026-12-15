@@ -1,6 +1,6 @@
-package domkreditmobile.test;
+package com.mavmavcat.domkredit.test;
 
-import domkreditmobile.MobileConfig;
+import com.mavmavcat.domkredit.mobile.MobileConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -117,6 +117,34 @@ public class PhoneTouchClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(15);
             float top = floatField(ctx, "scroll");
             check(top == 0.0f, "свайп вниз вернул каталог к началу (scroll=" + top + ")");
+
+            // 7b. Свайп вправо по телефону = «Назад», как жест Android.
+            cfg.sideButtons = "on";
+            swipe(ctx, 0.42f, 0.5f, 0.62f, 0.5f, 6, 1);
+            ctx.waitTicks(3);
+            check("HOME".equals(page(ctx)), "свайп вправо по телефону вернул на главный экран (" + page(ctx) + ")");
+
+            // 7c. Большие боковые кнопки: ▼ листает, «Назад» возвращает.
+            ctx.runOnClient(mc -> call(mc.screen, "openPage", new Class<?>[]{String.class}, "CATALOG"));
+            waitLoaded(ctx);
+            ctx.waitTicks(3);
+            float[] down = sideButton(ctx, 3);
+            check(down != null, "боковые кнопки нарисованы");
+            if (down != null) {
+                float b0 = floatField(ctx, "scroll");
+                tap(ctx, down[0], down[1]);
+                ctx.waitTicks(20);
+                float b1 = floatField(ctx, "scroll");
+                check(b1 > b0 + 30, "кнопка ▼ сбоку прокрутила каталог (" + b0 + " -> " + b1 + ")");
+                ctx.takeScreenshot("dkm_04b_side_buttons");
+                float[] back = sideButton(ctx, 0);
+                tap(ctx, back[0], back[1]);
+                ctx.waitTicks(3);
+                check("HOME".equals(page(ctx)), "кнопка «Назад» сбоку вернула на главный экран (" + page(ctx) + ")");
+            }
+            ctx.runOnClient(mc -> call(mc.screen, "openPage", new Class<?>[]{String.class}, "CATALOG"));
+            waitLoaded(ctx);
+            ctx.waitTicks(3);
 
             // 8. Визуальная идентичность быстрой отрисовки: фото домов текстурой vs оригинал.
             ctx.takeScreenshot("dkm_05_catalog_fast");
@@ -253,6 +281,19 @@ public class PhoneTouchClientGameTest implements FabricClientGameTest {
                 return toWindow(mc, x + w / 2.0, cy);
             }
             return null;
+        });
+    }
+
+    /** Центр боковой кнопки №idx (0 Назад, 1 Домой, 2 ▲, 3 ▼, 4 Закрыть) в пикселях окна. */
+    private static float[] sideButton(ClientGameTestContext ctx, int idx) {
+        return ctx.computeOnClient(mc -> {
+            @SuppressWarnings("unchecked")
+            List<Object> list = (List<Object>) get(mc.screen, "sideButtons");
+            if (list == null || list.size() <= idx) return null;
+            Object b = list.get(idx);
+            int x = recInt(b, "x"), y = recInt(b, "y"), w = recInt(b, "w"), h = recInt(b, "h");
+            double k = (double) mc.getWindow().getWidth() / mc.getWindow().getGuiScaledWidth();
+            return new float[]{(float) ((x + w / 2.0) * k), (float) ((y + h / 2.0) * k)};
         });
     }
 

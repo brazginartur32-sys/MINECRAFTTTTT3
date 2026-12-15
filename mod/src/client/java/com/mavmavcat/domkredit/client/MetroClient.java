@@ -76,17 +76,39 @@ public final class MetroClient {
         MetroStandEntity.clientWalker = new MetroClient.Walker();
     }
 
+    /** Пути метро рисуются в радиусе 84 блоков (на телефоне — меньше, см. MobileConfig). */
+    private static final double TRACK_R2 = trackR2();
+
+    private static final double DETAIL_R2 = detailR2();
+    private static boolean lodFar;
+
+    private static double detailR2() {
+        com.mavmavcat.domkredit.mobile.MobileConfig c = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        return c.perfActive() && c.trackDetailDistance > 0 ? (double)c.trackDetailDistance * c.trackDetailDistance : 0.0;
+    }
+
+    private static double trackR2() {
+        com.mavmavcat.domkredit.mobile.MobileConfig c = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        double r = c.perfActive() ? Math.min(84, c.metroTrackDistance) : 84;
+        return r * r;
+    }
+
     private static void tick(Minecraft mc) {
         MetroSounds.tick(mc);
     }
 
     private static void renderTracks(WorldRenderContext ctx) {
+        long dkmT0 = PerfTimer.start();
+        try {
         MetroLine l = line;
         Minecraft mc = Minecraft.getInstance();
         if (l != null && mc.level != null && mc.level.dimension() == Level.OVERWORLD) {
             Vec3 cam = ctx.worldState().cameraRenderState.pos;
             Level level = mc.level;
+            ViewCull view = ViewCull.of(ctx.worldState().cameraRenderState);
             ctx.commandQueue().submitCustomGeometry(ctx.matrices(), RenderTypes.entityCutoutNoCull(TEX), (pose, vc) -> {
+                    long dkmG0 = PerfTimer.start();
+                    try {
                 MetroGeo.Brush b = new MetroGeo.Brush();
                 b.pose = pose;
                 b.vc = vc;
@@ -98,14 +120,23 @@ public final class MetroClient {
                     for (int m = 0; m < n; m++) {
                         double dx = t.x[m] - cam.x;
                         double dz = t.z[m] - cam.z;
-                        if (!(dx * dx + dz * dz > 7056.0) && !(Math.abs(t.y[m] - cam.y) > 48.0)) {
+                        if (!(dx * dx + dz * dz > TRACK_R2) && !(Math.abs(t.y[m] - cam.y) > 48.0) && !view.behind(t.x[m], t.y[m] - 1.0, t.z[m], 4.0)) {
                             int m1 = (m + 1) % n;
+                            lodFar = DETAIL_R2 > 0.0 && dx * dx + dz * dz > DETAIL_R2;
                             b.light(LevelRenderer.getLightColor(level, BlockPos.containing(t.x[m], t.y[m] + 0.6, t.z[m])));
                             segment(b, t, m, m1, cam);
                         }
                     }
                 }
-            });
+            
+                    } finally {
+                        PerfTimer.stop("metroTracksGeometry", dkmG0);
+                    }
+                });
+        }
+    
+        } finally {
+            PerfTimer.stop("metroTracks", dkmT0);
         }
     }
 
@@ -133,7 +164,8 @@ public final class MetroClient {
             double s1 = m1 == 0 ? t.length : t.s[m1];
             b.tex(24.0F, 0.0F, 40.0F, 16.0F);
 
-            for (double s = Math.ceil(s0 / 0.65) * 0.65; s < s1; s += 0.65) {
+            // Вдали (только на телефоне) шпалы не строим: на экране телефона это меньше пикселя.
+            for (double s = Math.ceil(s0 / 0.65) * 0.65; !lodFar && s < s1; s += 0.65) {
                 double f = (s - s0) / (s1 - s0);
                 double cx = x0 + (x1 - x0) * f;
                 double cy = y0 + (y1 - y0) * f;

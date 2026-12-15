@@ -43,6 +43,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import com.mavmavcat.domkredit.mobile.MobileConfig;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
@@ -55,6 +56,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -151,6 +153,23 @@ public class PhoneScreen extends Screen {
     private double mouseY;
     private final Map<CarType, CarEntity> previewCars = new EnumMap<>(CarType.class);
     private final List<PhoneScreen.Hit> hits = new ArrayList<>();
+    // Сенсорное управление: нажатие срабатывает при отпускании пальца, сдвиг — прокрутка или свайп «назад».
+    private boolean touchPending;
+    private boolean touchDragging;
+    private boolean touchSwiping;
+    private boolean tapReplay;
+    private MouseButtonEvent touchPress;
+    private boolean touchDouble;
+    private double touchAccX;
+    private double touchAccY;
+    private float touchVelocity;
+    private long touchLastMove;
+    private long lastFrameMs;
+    private int frameNo;
+    private int touchLastMoveFrame;
+    private final List<PhoneScreen.SideButton> sideButtons = new ArrayList<>();
+    /** Зона графика биржи: там палец водят вбок, чтобы смотреть цену, — это не свайп «назад». */
+    private int[] noSwipe;
     private int clipTop = 0;
     private int clipBottom = 292;
     private boolean screenReported;
@@ -372,13 +391,41 @@ public class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0 && !this.tapReplay && MobileConfig.get().touchScroll) {
+            this.touchPending = true;
+            this.touchDragging = false;
+            this.touchSwiping = false;
+            this.touchAccX = 0.0;
+            this.touchAccY = 0.0;
+            this.touchVelocity = 0.0F;
+            this.touchPress = event;
+            this.touchDouble = doubleClick;
+            this.touchLastMove = Util.getMillis();
+            return true;
+        }
+
+        return this.clickAt(event, doubleClick);
+    }
+
+    private boolean clickAt(MouseButtonEvent event, boolean doubleClick) {
+        for (PhoneScreen.SideButton b : this.sideButtons) {
+            if (b.contains(event.x(), event.y())) {
+                if (b.action != null) {
+                    this.clickSound();
+                    b.action.run();
+                }
+
+                return true;
+            }
+        }
+
         double lx = this.localX(event.x());
         double ly = this.localY(event.y());
 
         for (int i = this.hits.size() - 1; i >= 0; i--) {
             PhoneScreen.Hit h = this.hits.get(i);
             if (h.contains(lx, ly)) {
-                this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4F, 0.35F));
+                this.clickSound();
                 h.action.run();
                 return true;
             }
@@ -387,14 +434,242 @@ public class PhoneScreen extends Screen {
         return super.mouseClicked(event, doubleClick);
     }
 
+    private void clickSound() {
+        if (this.minecraft != null) {
+            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4F, 0.35F));
+        }
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (!this.touchPending || event.button() != 0) {
+            return super.mouseDragged(event, dragX, dragY);
+        }
+
+        MobileConfig c = MobileConfig.get();
+        float s = this.scale > 0.0F ? this.scale : 1.0F;
+        long now = Util.getMillis();
+        if (this.touchDragging) {
+            float delta = (float)(-dragY / s);
+            this.scrollBy(delta);
+            long dt = Math.max(1L, now - this.touchLastMove);
+            this.touchVelocity = this.touchVelocity * 0.5F + delta / dt * 0.5F;
+            this.touchLastMove = now;
+            this.touchLastMoveFrame = this.frameNo;
+            return true;
+        }
+
+        this.touchAccX += dragX;
+        this.touchAccY += dragY;
+        if (!this.touchSwiping) {
+            double ax = Math.abs(this.touchAccX) / s;
+            double ay = Math.abs(this.touchAccY) / s;
+            if (c.swipeBack && ax >= 16.0 && ax > ay * 2.0 && !this.pressOnChart()) {
+                this.touchSwiping = true;
+            } else if (Math.abs(this.touchAccY) >= c.dragThreshold && ay >= ax) {
+                this.touchDragging = true;
+                this.scrollBy((float)(-this.touchAccY / s));
+                this.touchLastMove = now;
+            }
+        }
+
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (!this.touchPending || event.button() != 0) {
+            return super.mouseReleased(event);
+        }
+
+        this.touchPending = false;
+        MouseButtonEvent press = this.touchPress;
+        this.touchPress = null;
+        if (this.touchSwiping) {
+            this.touchSwiping = false;
+            float s = this.scale > 0.0F ? this.scale : 1.0F;
+            if (this.touchAccX / s >= 40.0 && this.page != PhoneScreen.Page.HOME) {
+                this.clickSound();
+                this.back();
+            }
+
+            return true;
+        }
+
+        if (this.touchDragging) {
+            this.touchDragging = false;
+            // Палец остановился, если сдвига не было >90 мс И за это время успели пройти кадры
+            // (при низком FPS одно лишь время не говорит, что палец стоял).
+            boolean stopped = Util.getMillis() - this.touchLastMove > 90L && this.frameNo - this.touchLastMoveFrame >= 2;
+            if (stopped || !MobileConfig.get().flingScroll) {
+                this.touchVelocity = 0.0F;
+            }
+
+            return true;
+        }
+
+        this.touchVelocity = 0.0F;
+        if (press != null) {
+            this.tap(press, this.touchDouble);
+        }
+
+        return true;
+    }
+
+    private void tap(MouseButtonEvent press, boolean doubleClick) {
+        boolean onSide = false;
+        for (PhoneScreen.SideButton b : this.sideButtons) {
+            onSide |= b.contains(press.x(), press.y());
+        }
+
+        int slop = MobileConfig.get().touchSlop;
+        if (!onSide && slop > 0) {
+            double lx = this.localX(press.x());
+            double ly = this.localY(press.y());
+            if (!this.exactHit(lx, ly)) {
+                PhoneScreen.Hit near = this.nearestHit(lx, ly, slop);
+                if (near != null) {
+                    this.clickSound();
+                    near.action.run();
+                    return;
+                }
+            }
+        }
+
+        this.tapReplay = true;
+        try {
+            this.clickAt(press, doubleClick);
+        } finally {
+            this.tapReplay = false;
+        }
+    }
+
+    private boolean exactHit(double lx, double ly) {
+        for (int i = this.hits.size() - 1; i >= 0; i--) {
+            if (this.hits.get(i).contains(lx, ly)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Ближайшая кнопка в пределах slop пикселей телефона — палец толще курсора. */
+    private PhoneScreen.Hit nearestHit(double lx, double ly, int slop) {
+        PhoneScreen.Hit best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int i = this.hits.size() - 1; i >= 0; i--) {
+            PhoneScreen.Hit h = this.hits.get(i);
+            if (ly < h.clipTop || ly >= h.clipBottom) {
+                continue;
+            }
+
+            double dx = lx < h.x ? h.x - lx : (lx >= h.x + h.w ? lx - (h.x + h.w) + 1.0 : 0.0);
+            double dy = ly < h.y ? h.y - ly : (ly >= h.y + h.h ? ly - (h.y + h.h) + 1.0 : 0.0);
+            if (dx <= slop && dy <= slop) {
+                double d = dx * dx + dy * dy;
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = h;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private boolean pressOnChart() {
+        int[] r = this.noSwipe;
+        if (r == null || this.touchPress == null) {
+            return false;
+        }
+
+        double lx = this.localX(this.touchPress.x());
+        double ly = this.localY(this.touchPress.y());
+        return lx >= r[0] && lx < r[0] + r[2] && ly >= r[1] && ly < r[1] + r[3];
+    }
+
+    private void scrollBy(float delta) {
+        this.scroll = Math.max(0.0F, Math.min(Math.max(0, this.contentHeight), this.scroll + delta));
+    }
+
+    /** Плавная прокрутка на ~страницу (боковые кнопки ▲/▼). */
+    private void glide(float distance) {
+        this.touchVelocity = distance / 325.0F;
+    }
+
+    private void fling() {
+        this.frameNo++;
+        long now = Util.getMillis();
+        long dt = this.lastFrameMs == 0L ? 0L : Math.min(50L, now - this.lastFrameMs);
+        this.lastFrameMs = now;
+        if (this.touchPending || dt <= 0L || Math.abs(this.touchVelocity) < 0.01F) {
+            return;
+        }
+
+        float before = this.scroll;
+        this.scrollBy(this.touchVelocity * dt);
+        this.touchVelocity = this.touchVelocity * (float)Math.exp(-dt / 325.0);
+        if (this.scroll == before) {
+            this.touchVelocity = 0.0F;
+        }
+    }
+
+    /** Большие кнопки по бокам телефона: в альбомной ориентации там всё равно пусто. */
+    private void drawSideButtons(GuiGraphics g, int mx, int my) {
+        this.sideButtons.clear();
+        if (!MobileConfig.get().sideButtonsActive()) {
+            return;
+        }
+
+        int phoneW = Math.round(176.0F * this.scale);
+        int free = this.ox - 8;
+        if (free < 34) {
+            return;
+        }
+
+        int bw = Math.min(72, free - 4);
+        int bh = Math.max(24, Math.min(40, (this.height - 24) / 6));
+        int gap = Math.max(4, bh / 5);
+        int lx = this.ox - 6 - bw;
+        int rx = this.ox + phoneW + 6;
+        int cy = this.height / 2;
+        boolean home = this.page == PhoneScreen.Page.HOME;
+        float step = Math.max(80.0F, (this.clipBottom - this.clipTop) * 0.8F);
+        int top2 = cy - bh - gap / 2;
+        this.sideButton(g, lx, top2, bw, bh, "‹ Назад", home ? null : () -> this.back(), mx, my);
+        this.sideButton(g, lx, cy + gap / 2, bw, bh, "⌂ Домой", home ? null : () -> this.goHome(), mx, my);
+        int top3 = cy - bh - gap - bh / 2;
+        boolean canUp = this.scroll > 0.5F;
+        boolean canDown = this.scroll < this.contentHeight - 0.5F;
+        this.sideButton(g, rx, top3, bw, bh, "▲ Вверх", canUp ? () -> this.glide(-step) : null, mx, my);
+        this.sideButton(g, rx, top3 + bh + gap, bw, bh, "▼ Вниз", canDown ? () -> this.glide(step) : null, mx, my);
+        this.sideButton(g, rx, top3 + (bh + gap) * 2, bw, bh, "✕ Закрыть", this::onClose, mx, my);
+    }
+
+    private void sideButton(GuiGraphics g, int x, int y, int w, int h, String label, Runnable action, int mx, int my) {
+        boolean hover = action != null && mx >= x && mx < x + w && my >= y && my < y + h;
+        roundRaw(g, x, y, w, h, hover ? 0xCC7A8AA0 : 0xAA4A5566, 5);
+        roundRaw(g, x + 1, y + 1, w - 2, h - 2, action == null ? 0x70202630 : (hover ? 0xD0384456 : 0xC0222A36), 5);
+        int tw = this.font.width(label);
+        g.drawString(this.font, label, x + (w - tw) / 2, y + (h - 8) / 2, action == null ? 0xFF6B7280 : 0xFFFFFFFF, false);
+        this.sideButtons.add(new PhoneScreen.SideButton(x, y, w, h, action));
+    }
+
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        this.touchVelocity = 0.0F;
         this.scroll = (float)Math.max(0.0, Math.min(Math.max(0, this.contentHeight), this.scroll - vertical * 16.0));
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (event.key() == 256 && this.page != PhoneScreen.Page.HOME && MobileConfig.get().backNavigatesActive()) {
+            this.back();
+            return true;
+        }
+
         if (event.key() == 259 && this.page != PhoneScreen.Page.HOME) {
             this.back();
             return true;
@@ -404,6 +679,7 @@ public class PhoneScreen extends Screen {
     }
 
     private void open(PhoneScreen.Page p) {
+        this.touchVelocity = 0.0F;
         if (this.page == PhoneScreen.Page.HOME) {
             this.homeScroll = this.scroll;
         }
@@ -436,11 +712,13 @@ public class PhoneScreen extends Screen {
     }
 
     private void back() {
+        this.touchVelocity = 0.0F;
         this.page = this.history.isEmpty() ? PhoneScreen.Page.HOME : this.history.pop();
         this.scroll = this.page == PhoneScreen.Page.HOME ? this.homeScroll : 0.0F;
     }
 
     private void goHome() {
+        this.touchVelocity = 0.0F;
         this.scroll = this.page == PhoneScreen.Page.HOME ? 0.0F : this.homeScroll;
         this.history.clear();
         this.page = PhoneScreen.Page.HOME;
@@ -459,10 +737,16 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partialTick) {
+        long dkmT0 = PerfTimer.start();
+        try {
+        this.fling();
+        long dkmBg = PerfTimer.start();
         super.render(g, mx, my, partialTick);
+        PerfTimer.stop("phoneBackground", dkmBg);
         this.mouseX = this.localX(mx);
         this.mouseY = this.localY(my);
         this.hits.clear();
+        this.noSwipe = null;
         g.pose().pushMatrix();
         g.pose().translate(this.ox, this.oy);
         g.pose().scale(this.scale, this.scale);
@@ -482,6 +766,11 @@ public class PhoneScreen extends Screen {
         this.drawHomeBar(g);
         g.disableScissor();
         g.pose().popMatrix();
+        this.drawSideButtons(g, mx, my);
+    
+        } finally {
+            PerfTimer.stop("phone", dkmT0);
+        }
     }
 
     private void drawPage(GuiGraphics g) {
@@ -1241,7 +1530,10 @@ public class PhoneScreen extends Screen {
                     int cardH = 56;
                     boolean hover = this.hovered(14, y, 148, cardH);
                     round(g, 14, y, 148, cardH, hover ? -1509911 : -1, 4);
-                    HousePhoto.of(t, true).draw(g, 17, y + 3, 62, cardH - 6, true);
+                    if (!offPhone(y + 3, cardH - 6)) {
+                        HousePhoto.of(t, true).draw(g, 17, y + 3, 62, cardH - 6, true);
+                    }
+
                     int tx = 83;
                     int tw = 73;
                     int ny = this.para(g, t.title, tx, y + 5, tw, -14671580, 2);
@@ -4041,11 +4333,42 @@ public class PhoneScreen extends Screen {
 
     private static void line(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
         int steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        // Те же пиксели, что и раньше (по одному fill 1×1), но подряд идущие в одном столбце или строке
+        // склеиваются в один прямоугольник: в списке монет это тысячи вызовов за кадр вместо сотен.
+        int ax = 0;
+        int ay = 0;
+        int bx = -1;
+        int by = -1;
 
         for (int i = 0; i <= steps; i++) {
             int x = x0 + (steps == 0 ? 0 : (x1 - x0) * i / steps);
             int y = y0 + (steps == 0 ? 0 : (y1 - y0) * i / steps);
-            g.fill(x, y, x + 1, y + 1, color);
+            if (bx >= ax) {
+                boolean column = ax == bx && x == ax && y >= ay - 1 && y <= by + 1;
+                boolean row = ay == by && y == ay && x >= ax - 1 && x <= bx + 1;
+                if (column && (ay != by || !row || x == ax)) {
+                    ay = Math.min(ay, y);
+                    by = Math.max(by, y);
+                    continue;
+                }
+
+                if (row) {
+                    ax = Math.min(ax, x);
+                    bx = Math.max(bx, x);
+                    continue;
+                }
+
+                g.fill(ax, ay, bx + 1, by + 1, color);
+            }
+
+            ax = x;
+            bx = x;
+            ay = y;
+            by = y;
+        }
+
+        if (bx >= ax) {
+            g.fill(ax, ay, bx + 1, by + 1, color);
         }
     }
 
@@ -4224,8 +4547,16 @@ public class PhoneScreen extends Screen {
             int chartH = 110;
             round(g, 14, y, 148, chartH, -14934492, 3);
             float ss = this.scale * this.minecraft.getWindow().getGuiScale();
+            if (MobileConfig.get().perfActive()) {
+                // График рисуется столбиками по физическим пикселям (на телефоне ~3.5 на пиксель интерфейса,
+                // ~800 элементов в кадр). Внутреннее разрешение x2 выглядит так же гладко, а работы почти вдвое меньше.
+                ss = Math.min(ss, MobileConfig.get().chartResolution);
+            }
             JsonObject acc = this.account();
+            this.noSwipe = new int[]{15, y + 1, 146, chartH - 2};
+            long dkmC0 = PerfTimer.start();
             this.chart.draw(g, this.font, 15, y + 1, 146, chartH - 2, ss, this.mouseX, this.mouseY, c.ordinal(), this.mktTf, this.mktQuote, this.mktLine, acc);
+            PerfTimer.stop("phoneChart", dkmC0);
             y += chartH + 4;
             y = this.newsPreview(g, y, c.ordinal(), 1);
             y = this.darkSegmented(g, y, new String[]{"Спот", "Фьючерсы"}, this.mktFutures ? 1 : 0, -547328, ix -> this.mktFutures = ix == 1);
@@ -5388,6 +5719,10 @@ public class PhoneScreen extends Screen {
     }
 
     private void fit(GuiGraphics g, String s, int x, int y, int maxW, int color) {
+        if (offPhone(y - 2, 12)) {
+            return;
+        }
+
         int w = this.font.width(s);
         if (w <= maxW) {
             g.drawString(this.font, s, x, y, color, false);
@@ -5400,11 +5735,7 @@ public class PhoneScreen extends Screen {
                 g.drawString(this.font, s, 0, 0, color, false);
                 g.pose().popMatrix();
             } else {
-                String t = s;
-
-                while (t.length() > 1 && this.font.width(t + "…") * 0.66F > maxW) {
-                    t = t.substring(0, t.length() - 1);
-                }
+                String t = this.ellipsize(s, maxW);
 
                 g.pose().pushMatrix();
                 g.pose().translate(x, y + 1);
@@ -5435,12 +5766,49 @@ public class PhoneScreen extends Screen {
         this.centerIn(g, s, 14, 162, y, color);
     }
 
+    private static final Map<String, String> ELLIPSIS = new HashMap<>();
+
+    /**
+     * Самое длинное начало строки, которое с «…» влезает в maxW при масштабе 0.66.
+     * Раньше — посимвольное обрезание с замером всей строки на каждом шаге (сотни замеров на длинную
+     * новость каждый кадр). Теперь бинарный поиск (ширина растёт с длиной — ответ тот же) и кэш.
+     */
+    private String ellipsize(String s, int maxW) {
+        String key = maxW + "\u0000" + s;
+        String cached = ELLIPSIS.get(key);
+        if (cached != null) {
+            return cached;
+        }
+
+        int lo = 1;
+        int hi = s.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (this.font.width(s.substring(0, mid) + "…") * 0.66F > maxW) {
+                hi = mid - 1;
+            } else {
+                lo = mid;
+            }
+        }
+
+        String t = s.substring(0, lo);
+        if (ELLIPSIS.size() > 512) {
+            ELLIPSIS.clear();
+        }
+
+        ELLIPSIS.put(key, t);
+        return t;
+    }
+
     private int para(GuiGraphics g, String s, int x, int y, int w, int color, int maxLines) {
         List<FormattedCharSequence> lines = this.font.split(Component.literal(s), w);
         int n = Math.min(lines.size(), maxLines);
 
         for (int i = 0; i < n; i++) {
-            g.drawString(this.font, lines.get(i), x, y, color, false);
+            if (!offPhone(y - 1, 11)) {
+                g.drawString(this.font, lines.get(i), x, y, color, false);
+            }
+
             y += 10;
         }
 
@@ -5448,6 +5816,10 @@ public class PhoneScreen extends Screen {
     }
 
     private void item(GuiGraphics g, int currency, int x, int y, float s) {
+        if (offPhone(y, Math.round(16.0F * s) + 1)) {
+            return;
+        }
+
         this.itemStack(g, HouseType.currencyItem(currency), x, y, s);
     }
 
@@ -5459,7 +5831,21 @@ public class PhoneScreen extends Screen {
         g.pose().popMatrix();
     }
 
+    /** Экран телефона — y от 10 до 282 (в координатах телефона); всё целиком вне него всё равно обрезается. */
+    private static boolean offPhone(int y, int h) {
+        return y + h <= 10 || y >= 282;
+    }
+
     private static void round(GuiGraphics g, int x, int y, int w, int h, int color, int r) {
+        if (offPhone(y, h)) {
+            return;
+        }
+
+        roundRaw(g, x, y, w, h, color, r);
+    }
+
+    /** Без отсечения — для координат экрана (боковые кнопки). */
+    private static void roundRaw(GuiGraphics g, int x, int y, int w, int h, int color, int r) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) {
             g.fill(x, y, x + w, y + h, color);
@@ -5481,18 +5867,39 @@ public class PhoneScreen extends Screen {
     }
 
     private static void pixelArt(GuiGraphics g, String[] art, int x, int y, int px, int color) {
+        if (offPhone(y, art.length * px)) {
+            return;
+        }
+
+        // Та же картинка, но отрезок одинаковых пикселей в строке — один прямоугольник, а не 10.
         for (int j = 0; j < art.length; j++) {
             String row = art[j];
+            int n = row.length();
+            int i = 0;
 
-            for (int i = 0; i < row.length(); i++) {
+            while (i < n) {
                 char c = row.charAt(i);
-                if (c != '.') {
-                    int col = c == 'D' ? 1711276032 : color;
-                    g.fill(x + i * px, y + j * px, x + (i + 1) * px, y + (j + 1) * px, col);
+                if (c == '.') {
+                    i++;
+                } else {
+                    boolean dark = c == 'D';
+                    int start = i;
+
+                    while (i < n) {
+                        char d = row.charAt(i);
+                        if (d == '.' || d == 'D' != dark) {
+                            break;
+                        }
+
+                        i++;
+                    }
+
+                    g.fill(x + start * px, y + j * px, x + i * px, y + (j + 1) * px, dark ? 1711276032 : color);
                 }
             }
         }
     }
+
 
     private static int lighter(int c) {
         int a = c & 0xFF000000;
@@ -5645,6 +6052,12 @@ public class PhoneScreen extends Screen {
     }
 
     @Environment(EnvType.CLIENT)
+    private record SideButton(int x, int y, int w, int h, Runnable action) {
+        boolean contains(double mx, double my) {
+            return mx >= this.x && mx < this.x + this.w && my >= this.y && my < this.y + this.h;
+        }
+    }
+
     private record Hit(int x, int y, int w, int h, int clipTop, int clipBottom, Runnable action) {
         boolean contains(double mx, double my) {
             return mx >= this.x && mx < this.x + this.w && my >= this.y && my < this.y + this.h && my >= this.clipTop && my < this.clipBottom;

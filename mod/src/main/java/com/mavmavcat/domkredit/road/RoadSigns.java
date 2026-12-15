@@ -503,7 +503,7 @@ final class RoadSigns {
             d.setItemTransform(ItemDisplayContext.FIXED);
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
             d.setBrightnessOverride(new Brightness(12, 15));
-            d.setViewRange(2.5F);
+            d.setViewRange(com.mavmavcat.domkredit.mobile.MobileConfig.get().signView());
             d.snapTo(x, y, z, yaw + 0.0F, 0.0F);
             d.addTag("domkredit_sign");
             level.addFreshEntity(d);
@@ -519,7 +519,7 @@ final class RoadSigns {
             d.setFlags((byte)(bg == -14787794 ? 8 : 0));
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
             d.setBrightnessOverride(new Brightness(12, 15));
-            d.setViewRange(2.5F);
+            d.setViewRange(com.mavmavcat.domkredit.mobile.MobileConfig.get().signView());
             d.snapTo(x, y, z, yaw + 0.0F, 0.0F);
             d.addTag("domkredit_sign");
             level.addFreshEntity(d);

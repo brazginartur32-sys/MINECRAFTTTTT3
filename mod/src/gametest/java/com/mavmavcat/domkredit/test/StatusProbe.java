@@ -1,4 +1,4 @@
-package domkreditmobile.test;
+package com.mavmavcat.domkredit.test;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;

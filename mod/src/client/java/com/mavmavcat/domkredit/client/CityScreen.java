@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 @Environment(EnvType.CLIENT)
-public class CityScreen extends Screen {
+public class CityScreen extends TouchScrollScreen {
     private final CityNpcEntity npc;
     private String shown = "";
 
@@ -157,6 +157,7 @@ public class CityScreen extends Screen {
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("Спасибо, до свидания"), bx -> this.onClose()).bounds(x, y + 8, w, 20).build());
+        this.layoutDone(this.height / 2 - 40 - 62, y + 8 + 20);
     }
 
     @Override
@@ -175,7 +176,7 @@ public class CityScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
         super.render(g, mouseX, mouseY, partial);
         int cx = this.width / 2;
-        int top = this.height / 2 - 40;
+        int top = this.height / 2 - 40 - this.scrollY;
         String[] in = this.info();
         g.drawCenteredString(this.font, this.npc.name(), cx, top - 62, -11654);
         int talers = count(ModItems.TALER);

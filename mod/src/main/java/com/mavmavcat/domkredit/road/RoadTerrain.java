@@ -17,7 +17,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
 
 public final class RoadTerrain {
-    private static final ForkJoinPool POOL = new ForkJoinPool(Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)), pool -> {
+    private static final ForkJoinPool POOL = new ForkJoinPool(terrainThreads(), pool -> {
         ForkJoinWorkerThread th = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
         th.setDaemon(true);
         th.setPriority(1);
@@ -25,6 +25,13 @@ public final class RoadTerrain {
         return th;
     }, null, false);
     final ServerLevel level;
+
+    /** Оригинал: min(6, ядра-2). На телефоне 6 потоков на 100 % отнимают ядра у рендера — см. MobileConfig. */
+    private static int terrainThreads() {
+        int original = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 2));
+        com.mavmavcat.domkredit.mobile.MobileConfig c = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        return c.perfActive() ? Math.min(original, c.terrainThreads) : original;
+    }
     final ChunkGenerator gen;
     final RandomState rs;
     final BiomeSource biomes;

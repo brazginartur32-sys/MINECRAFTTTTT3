@@ -23,11 +23,56 @@ loom {
     }
 }
 
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "domkredit-test"
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    // Для запуска игры с мебелью из IDE/тестов: положите framework и refurbished_furniture в run-mods/.
+    if (file('run-mods').exists()) {
+        fileTree('run-mods').matching { include '*.jar' }.each { modLocalRuntime files(it) }
+        // Библиотеки, которые framework несёт внутри себя (в dev-запуске их нужно дать явно).
+        localRuntime 'org.reflections:reflections:0.10.2'
+        localRuntime 'org.javassist:javassist:3.30.2-GA'
+        localRuntime 'com.electronwill.night-config:core:3.8.3'
+        localRuntime 'com.electronwill.night-config:toml:3.8.3'
+    }
+}
+
+loom {
+    runs {
+        configureEach {
+            if (name == 'clientGameTest') {
+                // Framework работает с пакетами на низком уровне — синхронизатор автотестов ему мешает.
+                vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+                if (System.getenv('DKM_CITY_TEST')) {
+                    vmArg '-Ddkm.cityTest=1'
+                }
+                if (System.getenv('DKM_PERF_TEST')) {
+                    vmArg '-Ddkm.perfTest=1'
+                    vmArg "-XX:StartFlightRecording=filename=${System.getenv('DKM_PERF_TEST')},settings=profile,dumponexit=true"
+                    vmArg '-Xmx4G'
+                    vmArg '-Ddkm.timing=1'
+                    if (System.getenv('DKM_PERF_PHASES')) {
+                        vmArg "-Ddkm.perfPhases=${System.getenv('DKM_PERF_PHASES')}"
+                    }
+                    if (System.getenv('DKM_MOBILE')) {
+                        vmArg "-Ddomkredit.mobile.mode=${System.getenv('DKM_MOBILE')}"
+                    }
+                }
+            }
+        }
+    }
 }
 
 processResources {

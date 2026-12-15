@@ -4,8 +4,8 @@
 
 Что внутри пака:
   - Fabric API, Lithium, FerriteCore — скачиваются лаунчером с Modrinth (ссылки + хэши в индексе);
-  - «Дом в кредит», аддон domkredit-mobile, Framework и Refurbished Furniture — лежат в overrides/mods
-    (их нет на Modrinth, поэтому они кладутся в сам пак);
+  - «Дом в кредит» (с версии 1.21.0 мобильная адаптация встроена в мод), Framework и Refurbished
+    Furniture — лежат в overrides/mods (их нет на Modrinth, поэтому они кладутся в сам пак);
   - стартовые настройки: options.txt с лёгкой графикой для телефона и русским языком,
     config/domkredit-mobile.json.
 
@@ -14,8 +14,7 @@
 
 Пример:
   python3 tools/build_android_pack.py \
-      --domkredit dom-v-kredit-1.20.2.jar \
-      --addon mobile-addon/build/libs/domkredit-mobile-1.1.0.jar \
+      --domkredit mod/build/libs/dom-v-kredit-1.21.0.jar \
       --framework /путь/framework-fabric-1.21.11-0.13.11.jar \
       --furniture /путь/refurbished_furniture-fabric-1.21.11-1.0.23.jar \
       --out android/Dom-v-Kredit-Android-1.21.11.mrpack
@@ -53,6 +52,8 @@ renderClouds:"false"
 entityShadows:false
 biomeBlendRadius:1
 mipmapLevels:2
+ao:false
+improvedTransparency:false
 maxFps:60
 syncChunkWrites:false
 menuBackgroundBlurriness:0
@@ -67,12 +68,15 @@ MOBILE_CONFIG = {
     "flingScroll": True,
     "touchSlop": 5,
     "dragThreshold": 3,
+    "sideButtons": "auto",
+    "swipeBack": True,
     "statusMessages": True,
     "backNavigates": "auto",
     "terrainThreads": 2,
     "roadBudgetMs": 4,
     "metroBudgetMs": 5,
     "railBudgetMs": 6,
+    "signViewRange": 1.0,
     "metroTrackDistance": 64,
     "railTrackDistance": 100,
     "fastIcons": True,
@@ -102,11 +106,11 @@ def fetch(url: str, cache_dir: str) -> bytes:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--domkredit", required=True)
-    ap.add_argument("--addon", required=True)
+    ap.add_argument("--addon", default=None, help="устарело: аддон domkredit-mobile встроен в мод с 1.21.0")
     ap.add_argument("--framework", required=True)
     ap.add_argument("--furniture", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--version", default="1.1.0")
+    ap.add_argument("--version", default="1.21.0")
     ap.add_argument("--cache", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache"))
     a = ap.parse_args()
 
@@ -128,13 +132,13 @@ def main():
         "game": "minecraft",
         "versionId": a.version,
         "name": "Дом в кредит — Android (Battly)",
-        "summary": "«Дом в кредит» + мебель для телефона: Fabric 1.21.11, адаптация сенсорного управления "
-                   "и оптимизация под Android. Все механики оригинала сохранены.",
+        "summary": "«Дом в кредит» 1.21.0 + мебель для телефона: Fabric 1.21.11, сенсорное управление "
+                   "и оптимизация под Android встроены в мод. Все механики сохранены.",
         "files": files,
         "dependencies": {"minecraft": MINECRAFT, "fabric-loader": FABRIC_LOADER},
     }
 
-    local = [a.domkredit, a.addon, a.framework, a.furniture]
+    local = [a.domkredit, a.framework, a.furniture] + ([a.addon] if a.addon else [])
     for p in local:
         if not os.path.isfile(p):
             sys.exit(f"Нет файла: {p}")

@@ -47,6 +47,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -101,6 +104,10 @@ public final class RailService {
     }
 
     private static void reset() {
+        if (planning != null) {
+            planning.cancel(false);
+            planning = null;
+        }
         line = null;
         encodedRoute = new byte[0];
         sentVersion = -1;
@@ -142,6 +149,19 @@ public final class RailService {
         return server;
     }
 
+    /** Бюджет работ электрички и города за тик (оригинал 14 мс, на телефоне меньше). */
+    private static final long BUILD_BUDGET_NS = com.mavmavcat.domkredit.mobile.MobileConfig.get()
+        .budgetNs(14000000L, com.mavmavcat.domkredit.mobile.MobileConfig.get().railBudgetMs);
+
+    private static final ExecutorService PLANNER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "domkredit-rail-planner");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private static CompletableFuture<RailPlanner.Result> planning;
+    private static long planningT0;
+
     public static void tick(MinecraftServer server) {
         RailService.server = server;
         RailConfig c = RailConfig.get();
@@ -149,7 +169,7 @@ public final class RailService {
             RailNet net = RailNet.get(server);
             ServerLevel level = server.overworld();
             if (!net.planned) {
-                if (server.getTickCount() % 100 != 17 || !RoadNet.get(server).ready) {
+                if (planning == null && (server.getTickCount() % 100 != 17 || !RoadNet.get(server).ready)) {
                     return;
                 }
 
@@ -158,8 +178,30 @@ public final class RailService {
                     return;
                 }
 
-                long t0 = System.currentTimeMillis();
-                RailPlanner.Result r = RailPlanner.plan(level, c);
+                // Раньше путь считался прямо в игровом потоке: мир замирал на ~15 с (на телефоне дольше).
+                // Теперь тот же расчёт идёт в фоне, результат применяется здесь же, когда готов.
+                if (planning == null) {
+                    planningT0 = System.currentTimeMillis();
+                    RoadNet roads = RoadNet.get(server);
+                    planning = CompletableFuture.supplyAsync(() -> RailPlanner.plan(level, c, roads), PLANNER);
+                    return;
+                }
+
+                if (!planning.isDone()) {
+                    return;
+                }
+
+                long t0 = planningT0;
+                RailPlanner.Result r;
+                try {
+                    r = planning.join();
+                } catch (RuntimeException e) {
+                    planning = null;
+                    DomKredit.LOGGER.error("Электричка: ошибка планирования, повторю позже", e);
+                    return;
+                }
+
+                planning = null;
                 if (r.route() == null) {
                     net.failure = r.failure();
                     net.setDirty();
@@ -373,7 +415,7 @@ public final class RailService {
             int done = 0;
             List<int[]> houses = null;
 
-            while (!QUEUE.isEmpty() && done < 2 && System.nanoTime() - start < 14000000L) {
+            while (!QUEUE.isEmpty() && done < 2 && System.nanoTime() - start < BUILD_BUDGET_NS) {
                 long k = QUEUE.dequeueLong();
                 QUEUED.remove(k);
                 if (!net.done.contains(k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {

@@ -1,6 +1,7 @@
-package domkreditmobile;
+package com.mavmavcat.domkredit.mobile;
 
 import com.google.gson.Gson;
+import com.mavmavcat.domkredit.DomKredit;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -18,7 +19,7 @@ import java.util.Locale;
  *       "off"  — никогда (остаются только улучшения сенсорного ввода телефона).
  */
 public final class MobileConfig {
-    public String _readme = "mode: auto|on|off. Механики мода не меняются: только ввод и нагрузка.";
+    public String _readme = "mode: auto|on|off (auto = мобильные настройки только на Android). Механики мода не меняются: только управление и нагрузка.";
     public String mode = "auto";
 
     // --- Сенсорный ввод в смартфоне мода ---
@@ -32,6 +33,10 @@ public final class MobileConfig {
     public int dragThreshold = 3;
     /** Кнопка «Назад» Android (= ESC) листает страницы телефона назад, а не закрывает его. */
     public String backNavigates = "auto";
+    /** Большие кнопки «Назад / Домой / ▲ / ▼ / Закрыть» по бокам телефона (auto = на Android). */
+    public String sideButtons = "auto";
+    /** Свайп вправо по экрану телефона — «Назад», как жест Android. */
+    public boolean swipeBack = true;
 
     /** Подсказки над хотбаром, пока мод проектирует дороги, метро и электричку, и сообщение, где вокзал. */
     public boolean statusMessages = true;
@@ -45,6 +50,19 @@ public final class MobileConfig {
     public int metroBudgetMs = 5;
     /** Бюджет работ электрички/города за тик, мс (оригинал 14). */
     public int railBudgetMs = 6;
+    /**
+     * Дальность видимости дорожных знаков (множитель ×64 блока, оригинал 2.5 = 160 блоков).
+     * Знаки остаются на месте, просто вдали не рисуются: на телефоне это сотня текстов в каждом кадре.
+     */
+    public float signViewRange = 1.0F;
+    /** На телефоне дальше скольки блоков пути рисуются без шпал и тонких проводов (0 = всегда полностью). */
+    public int trackDetailDistance = 48;
+    /** Внутреннее разрешение графика биржи на телефоне (столбиков на пиксель интерфейса; оригинал = вся плотность экрана). */
+    public float chartResolution = 2.0F;
+    /** Табло вокзала на телефоне рисуется ближе скольки блоков (оригинал 40; дальше текст не прочитать). */
+    public int boardDistance = 24;
+    /** Не строить геометрию путей метро и электрички позади камеры (на экране ничего не меняется). */
+    public boolean cullBehind = true;
     /** Дальность отрисовки путей метро, блоков (оригинал 84). */
     public int metroTrackDistance = 64;
     /** Дальность отрисовки путей электрички в каждую сторону, блоков (оригинал 140). */
@@ -88,6 +106,19 @@ public final class MobileConfig {
         };
     }
 
+    public boolean sideButtonsActive() {
+        return switch (sideButtons.toLowerCase(Locale.ROOT)) {
+            case "on", "true", "always" -> true;
+            case "off", "false", "never" -> false;
+            default -> Platform.isAndroid();
+        };
+    }
+
+    /** Дальность видимости знаков для текущего режима. */
+    public float signView() {
+        return perfActive() ? signViewRange : 2.5F;
+    }
+
     public long budgetNs(long originalNs, int mobileMs) {
         if (!perfActive()) {
             return originalNs;
@@ -104,14 +135,22 @@ public final class MobileConfig {
                 c = gson.fromJson(Files.readString(file, StandardCharsets.UTF_8), MobileConfig.class);
             }
         } catch (IOException | RuntimeException e) {
-            DomKreditMobile.LOGGER.warn("domkredit-mobile.json повреждён, беру настройки по умолчанию", e);
+            DomKredit.LOGGER.warn("domkredit-mobile.json повреждён, беру настройки по умолчанию", e);
             c = null;
         }
         if (c == null) {
             c = new MobileConfig();
         }
         if (c.mode == null) c.mode = "auto";
+        // Для тестов и отладки: -Ddomkredit.mobile.mode=on|off|auto перекрывает файл.
+        String forced = System.getProperty("domkredit.mobile.mode");
+        if (forced != null && !forced.isEmpty()) {
+            c.mode = forced;
+            c.sideButtons = forced;
+            c.backNavigates = forced;
+        }
         if (c.backNavigates == null) c.backNavigates = "auto";
+        if (c.sideButtons == null) c.sideButtons = "auto";
         c.touchSlop = clamp(c.touchSlop, 0, 16);
         c.dragThreshold = clamp(c.dragThreshold, 1, 20);
         c.terrainThreads = clamp(c.terrainThreads, 1, 6);
@@ -120,6 +159,9 @@ public final class MobileConfig {
         c.railBudgetMs = clamp(c.railBudgetMs, 1, 14);
         c.metroTrackDistance = clamp(c.metroTrackDistance, 24, 84);
         c.railTrackDistance = clamp(c.railTrackDistance, 40, 140);
+        c.signViewRange = Math.max(0.3F, Math.min(2.5F, c.signViewRange));
+        c.chartResolution = Math.max(1.0F, Math.min(8.0F, c.chartResolution));
+        c.boardDistance = clamp(c.boardDistance, 8, 40);
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, gson.toJson(c), StandardCharsets.UTF_8);

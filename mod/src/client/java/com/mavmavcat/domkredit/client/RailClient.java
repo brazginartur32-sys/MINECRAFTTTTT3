@@ -87,27 +87,77 @@ public final class RailClient {
         ClientTickEvents.END_CLIENT_TICK.register(RailSounds::tick);
     }
 
+    /** Пути электрички рисуются на 140 точек в каждую сторону (на телефоне — меньше, см. MobileConfig). */
+    private static final int TRACK_SPAN = com.mavmavcat.domkredit.mobile.MobileConfig.get().perfActive()
+        ? Math.min(140, com.mavmavcat.domkredit.mobile.MobileConfig.get().railTrackDistance) : 140;
+
+    /** Дальше этого (квадрат расстояния) — без шпал и проводов; 0 = всегда полная детализация (ПК). */
+    private static final double DETAIL_R2 = detailR2();
+    private static boolean lodFar;
+    private static RailRoute nearRoute;
+    private static int nearLast = -1;
+    private static double nearX;
+    private static double nearZ;
+
+    private static double detailR2() {
+        com.mavmavcat.domkredit.mobile.MobileConfig c = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        return c.perfActive() && c.trackDetailDistance > 0 ? (double)c.trackDetailDistance * c.trackDetailDistance : 0.0;
+    }
+
+    /**
+     * Ближайшая точка пути. Раньше — полный перебор линии каждый кадр; теперь поиск в окне вокруг
+     * прошлого ответа, а полный — если камера сдвинулась больше чем на 24 блока (телепорт, поезд).
+     */
+    private static int nearestCached(RailRoute r, Vec3 cam) {
+        double mx = cam.x - nearX;
+        double mz = cam.z - nearZ;
+        if (r != nearRoute || nearLast < 0 || mx * mx + mz * mz > 576.0) {
+            nearLast = r.nearest(cam.x, cam.z, -1, 0);
+            nearRoute = r;
+            nearX = cam.x;
+            nearZ = cam.z;
+            return nearLast;
+        }
+
+        nearLast = r.nearest(cam.x, cam.z, nearLast, 48);
+        return nearLast;
+    }
+
     private static void renderTracks(WorldRenderContext ctx) {
+        long dkmT0 = PerfTimer.start();
+        try {
         RailLine l = line;
         Minecraft mc = Minecraft.getInstance();
         if (l != null && mc.level != null && mc.level.dimension() == Level.OVERWORLD) {
             RailRoute r = l.route;
             Vec3 cam = ctx.worldState().cameraRenderState.pos;
-            int near = r.nearest(cam.x, cam.z, -1, 0);
+            long dkmN0 = PerfTimer.start();
+            int near = nearestCached(r, cam);
+            PerfTimer.stop("railNearest", dkmN0);
             double[] p = r.at(near);
             if (!((p[0] - cam.x) * (p[0] - cam.x) + (p[2] - cam.z) * (p[2] - cam.z) > 32400.0)) {
-                int from = Math.max(0, near - 140);
-                int to = Math.min(r.n - 2, near + 140);
+                int from = Math.max(0, near - TRACK_SPAN);
+                int to = Math.min(r.n - 2, near + TRACK_SPAN);
                 Level level = mc.level;
+                ViewCull view = ViewCull.of(ctx.worldState().cameraRenderState);
                 ctx.commandQueue().submitCustomGeometry(ctx.matrices(), RenderTypes.entityCutoutNoCull(MetroClient.TEX), (pose, vc) -> {
+                    long dkmG0 = PerfTimer.start();
+                    try {
                     MetroGeo.Brush b = new MetroGeo.Brush();
                     b.pose = pose;
                     b.vc = vc;
 
                     for (int k = from; k < to; k++) {
                         double[] a = r.at(k);
+                        if (view.behind(a[0], a[1] - 2.0, a[2], 14.0)) {
+                            continue;
+                        }
+
                         b.light(LevelRenderer.getLightColor(level, BlockPos.containing(a[0], a[1] + 1.5, a[2])));
                         boolean deck = crossing(r, k);
+                        double ddx = a[0] - cam.x;
+                        double ddz = a[2] - cam.z;
+                        lodFar = DETAIL_R2 > 0.0 && ddx * ddx + ddz * ddz > DETAIL_R2;
 
                         for (int dir = 0; dir < 2; dir++) {
                             segment(b, r, dir, k, cam, deck);
@@ -125,11 +175,21 @@ public final class RailClient {
                     if (near < 200) {
                         clockHands(b, r, cam, level);
                     }
+                
+                    } finally {
+                        PerfTimer.stop("railTracksGeometry", dkmG0);
+                    }
                 });
                 if (near < 200) {
-                    board(ctx, l, cam, mc);
+                    long dkmB0 = PerfTimer.start();
+                    board(ctx, l, cam, mc, view);
+                    PerfTimer.stop("railBoard", dkmB0);
                 }
             }
+        }
+    
+        } finally {
+            PerfTimer.stop("railTracks", dkmT0);
         }
     }
 
@@ -141,13 +201,21 @@ public final class RailClient {
         return new double[]{c[0] + f[0] * a - f[1] * v, top + h, c[2] + f[1] * a + f[0] * v};
     }
 
-    private static void board(WorldRenderContext ctx, RailLine l, Vec3 cam, Minecraft mc) {
+    private static void board(WorldRenderContext ctx, RailLine l, Vec3 cam, Minecraft mc, ViewCull view) {
         RailRoute r = l.route;
         double[] p = station(r, 0.5, 11.02, 4.0);
-        if (!((p[0] - cam.x) * (p[0] - cam.x) + (p[2] - cam.z) * (p[2] - cam.z) > 1600.0)) {
+        // Табло — 5 строк текста каждый кадр (~1 мс на ПК). На телефоне: только ближе boardDistance и не за спиной.
+        if (!((p[0] - cam.x) * (p[0] - cam.x) + (p[2] - cam.z) * (p[2] - cam.z) > BOARD_R2) && !view.behind(p[0], p[1] - 2.0, p[2], 4.0)) {
             double[] f = r.dir(r.stops[0].s());
             float yaw = (float)Math.toDegrees(Math.atan2(-f[1], f[0]));
             long now = mc.level.getGameTime();
+            // Табло меняется только раз в игровой тик: строки считаем один раз на тик, а не каждый кадр.
+            long dkmR0 = PerfTimer.start();
+            if (boardLine == l && boardTick == now && boardRows != null) {
+                submitBoard(ctx, p, cam, yaw, mc, boardRows, boardColors);
+                return;
+            }
+
             List<String> rows = new ArrayList<>();
             List<Integer> colors = new ArrayList<>();
             List<RailRun> deps = new ArrayList<>();
@@ -189,6 +257,38 @@ public final class RailClient {
                 colors.add(-5197648);
             }
 
+            List<FormattedCharSequence> seqs = new ArrayList<>();
+            for (String row : rows) {
+                seqs.add(Component.literal(row).getVisualOrderText());
+            }
+
+            boardLine = l;
+            boardTick = now;
+            boardRows = seqs;
+            boardColors = colors;
+            PerfTimer.stop("railBoardRows", dkmR0);
+            long dkmS0 = PerfTimer.start();
+            submitBoard(ctx, p, cam, yaw, mc, seqs, colors);
+            PerfTimer.stop("railBoardSubmit", dkmS0);
+        }
+    }
+
+    private static final double BOARD_R2 = boardR2();
+
+    private static double boardR2() {
+        com.mavmavcat.domkredit.mobile.MobileConfig c = com.mavmavcat.domkredit.mobile.MobileConfig.get();
+        double d = c.perfActive() ? Math.min(40, c.boardDistance) : 40;
+        return d * d;
+    }
+
+    private static RailLine boardLine;
+    private static long boardTick = Long.MIN_VALUE;
+    private static List<FormattedCharSequence> boardRows;
+    private static List<Integer> boardColors;
+    private static final FormattedCharSequence BOARD_TITLE = Component.literal("ОТПРАВЛЕНИЕ ПОЕЗДОВ").getVisualOrderText();
+
+    private static void submitBoard(WorldRenderContext ctx, double[] p, Vec3 cam, float yaw, Minecraft mc, List<FormattedCharSequence> rows, List<Integer> colors) {
+        {
             PoseStack pose = ctx.matrices();
             pose.pushPose();
             pose.translate(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z);
@@ -201,7 +301,7 @@ public final class RailClient {
                     pose,
                     -font.width("ОТПРАВЛЕНИЕ ПОЕЗДОВ") / 2.0F,
                     -48.0F,
-                    Component.literal("ОТПРАВЛЕНИЕ ПОЕЗДОВ").getVisualOrderText(),
+                    BOARD_TITLE,
                     false,
                     DisplayMode.POLYGON_OFFSET,
                     15728880,
@@ -211,8 +311,7 @@ public final class RailClient {
                 );
 
             for (int i = 0; i < rows.size(); i++) {
-                FormattedCharSequence seq = Component.literal(rows.get(i)).getVisualOrderText();
-                ctx.commandQueue().submitText(pose, -250.0F, -34 + i * 12, seq, false, DisplayMode.POLYGON_OFFSET, 15728880, colors.get(i), 0, 0);
+                ctx.commandQueue().submitText(pose, -250.0F, -34 + i * 12, rows.get(i), false, DisplayMode.POLYGON_OFFSET, 15728880, colors.get(i), 0, 0);
             }
 
             pose.popPose();
@@ -455,15 +554,21 @@ public final class RailClient {
             MetroClient.ribbon(b, x0, y0 - 0.02, z0, x1, y1 - 0.02, z1, rx, rz, 1.6, 2.7, 0.0, -1.08);
             MetroClient.ribbon(b, x0, y0 - 0.02, z0, x1, y1 - 0.02, z1, rx, rz, -2.7, -1.6, -1.08, 0.0);
             b.color(11117980);
-
-            for (double s = Math.ceil(k / 0.6) * 0.6; s < k + 1; s += 0.6) {
-                double t = s - k;
-                MetroClient.obox(b, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - 0.02, z0 + (z1 - z0) * t, tx, tz, 0.13, 1.25, 0.16);
+            if (!lodFar) {
+                for (double s = Math.ceil(k / 0.6) * 0.6; s < k + 1; s += 0.6) {
+                    double t = s - k;
+                    MetroClient.obox(b, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - 0.02, z0 + (z1 - z0) * t, tx, tz, 0.13, 1.25, 0.16);
+                }
             }
         }
 
         for (double side : new double[]{-0.72, 0.72}) {
             MetroClient.rail(b, x0 + rx * side, y0 + 0.14, z0 + rz * side, x1 + rx * side, y1 + 0.14, z1 + rz * side, rx, rz, 0.05, 0.17, 7238264, 14080734);
+        }
+
+        if (lodFar) {
+            // Вдали (только на телефоне): контактный провод толщиной 0,04 блока — меньше пикселя.
+            return;
         }
 
         double wire = inTunnel(r, k) ? 5.0 : 5.6;

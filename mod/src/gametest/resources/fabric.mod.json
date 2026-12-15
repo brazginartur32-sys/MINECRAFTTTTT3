@@ -1,0 +1,17 @@
+{
+	"schemaVersion": 1,
+	"id": "domkredit-test",
+	"version": "1.0.0",
+	"name": "Дом в кредит — автотесты",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.mavmavcat.domkredit.test.StatusProbe"
+		],
+		"fabric-client-gametest": [
+			"com.mavmavcat.domkredit.test.PerfScenarioClientGameTest",
+			"com.mavmavcat.domkredit.test.PhoneTouchClientGameTest",
+			"com.mavmavcat.domkredit.test.CityStatusClientGameTest"
+		]
+	}
+}

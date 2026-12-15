@@ -36,6 +36,8 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
@@ -1090,6 +1092,13 @@ public final class RoadBuilder {
             this.litter();
         }
 
+        private static void relax(byte[] d, IntArrayFIFOQueue q, int j, int v) {
+            if (d[j] > v + 1) {
+                d[j] = (byte)(v + 1);
+                q.enqueue(j);
+            }
+        }
+
         private void orphanLeaves() {
             int x0 = this.minX - 10 - 7;
             int z0 = this.minZ - 10 - 7;
@@ -1114,30 +1123,46 @@ public final class RoadBuilder {
                 byte[] d = new byte[sx * sy * sz];
                 Arrays.fill(d, (byte)-1);
                 IntArrayFIFOQueue q = new IntArrayFIFOQueue();
-                MutableBlockPos m = new MutableBlockPos();
 
+                // Тот же обход, но блоки читаются прямо из секций чанка (без поиска чанка на каждый блок),
+                // а пустые секции воздуха пропускаются целиком: в них нет ни брёвен, ни листвы.
                 for (int x = 0; x < sx; x++) {
                     for (int z = 0; z < sz; z++) {
-                        boolean loaded = this.level.hasChunk(x0 + x >> 4, z0 + z >> 4);
+                        int wx = x0 + x;
+                        int wz = z0 + z;
+                        int base = (x * sz + z) * sy;
+                        if (!this.level.hasChunk(wx >> 4, wz >> 4)) {
+                            for (int y = 0; y < sy; y++) {
+                                d[base + y] = 0;
+                                q.enqueue(base + y);
+                            }
+                        } else {
+                            LevelChunk chunk = this.level.getChunk(wx >> 4, wz >> 4);
+                            int y = 0;
 
-                        for (int y = 0; y < sy; y++) {
-                            int i = (x * sz + z) * sy + y;
-                            if (!loaded) {
-                                d[i] = 0;
-                                q.enqueue(i);
-                            } else {
-                                BlockState s = this.level.getBlockState(m.set(x0 + x, lo + y, z0 + z));
-                                if (s.is(BlockTags.LOGS)) {
-                                    d[i] = 0;
-                                    q.enqueue(i);
-                                } else if (s.getBlock() instanceof LeavesBlock) {
-                                    d[i] = 7;
+                            while (y < sy) {
+                                int wy = lo + y;
+                                LevelChunkSection sec = chunk.getSection(chunk.getSectionIndex(wy));
+                                int sectionEnd = Math.min(sy, y + (16 - (wy & 15)));
+                                if (sec.hasOnlyAir()) {
+                                    y = sectionEnd;
+                                } else {
+                                    for (; y < sectionEnd; y++) {
+                                        BlockState s = sec.getBlockState(wx & 15, lo + y & 15, wz & 15);
+                                        if (s.is(BlockTags.LOGS)) {
+                                            d[base + y] = 0;
+                                            q.enqueue(base + y);
+                                        } else if (s.getBlock() instanceof LeavesBlock) {
+                                            d[base + y] = 7;
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
+                int strideX = sz * sy;
                 while (!q.isEmpty()) {
                     int i = q.dequeueInt();
                     int v = d[i];
@@ -1146,17 +1171,13 @@ public final class RoadBuilder {
                         int xz = i / sy;
                         int z = xz % sz;
                         int x = xz / sz;
-                        int[][] nb = new int[][]{{x + 1, z, y}, {x - 1, z, y}, {x, z + 1, y}, {x, z - 1, y}, {x, z, y + 1}, {x, z, y - 1}};
-
-                        for (int[] c : nb) {
-                            if (c[0] >= 0 && c[0] < sx && c[1] >= 0 && c[1] < sz && c[2] >= 0 && c[2] < sy) {
-                                int j = (c[0] * sz + c[1]) * sy + c[2];
-                                if (d[j] > v + 1) {
-                                    d[j] = (byte)(v + 1);
-                                    q.enqueue(j);
-                                }
-                            }
-                        }
+                        // Соседи в том же порядке, что и раньше: +x, -x, +z, -z, +y, -y (без массивов на каждый шаг).
+                        if (x + 1 < sx) relax(d, q, i + strideX, v);
+                        if (x - 1 >= 0) relax(d, q, i - strideX, v);
+                        if (z + 1 < sz) relax(d, q, i + sy, v);
+                        if (z - 1 >= 0) relax(d, q, i - sy, v);
+                        if (y + 1 < sy) relax(d, q, i + 1, v);
+                        if (y - 1 >= 0) relax(d, q, i - 1, v);
                     }
                 }
 

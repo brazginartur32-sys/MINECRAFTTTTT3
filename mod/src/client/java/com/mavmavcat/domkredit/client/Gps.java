@@ -1,5 +1,6 @@
 package com.mavmavcat.domkredit.client;
 
+import com.mavmavcat.domkredit.mobile.MobileConfig;
 import com.mavmavcat.domkredit.car.CarEntity;
 import com.mavmavcat.domkredit.road.RoadConfig;
 import com.mavmavcat.domkredit.taxi.TaxiEntity;
@@ -884,6 +885,8 @@ public final class Gps {
     }
 
     public static void render(GuiGraphics g, DeltaTracker dt) {
+        long dkmT0 = PerfTimer.start();
+        try {
         Minecraft mc = Minecraft.getInstance();
         RoadConfig cfg = RoadConfig.get();
         if (active && cfg.enabled && cfg.gpsHud && !mc.options.hideGui && mc.player != null && rx.length != 0) {
@@ -904,6 +907,10 @@ public final class Gps {
             int by = my + mh;
             g.fill(x0, by, x0 + w, by + bh, -266329048);
             text(g, bottom, x0 + 4, by + Math.round(3.0F * s), w - 8, -1, 0.8F * s);
+        }
+    
+        } finally {
+            PerfTimer.stop("gpsHud", dkmT0);
         }
     }
 
@@ -1040,11 +1047,21 @@ public final class Gps {
         double dy = y1 - y0;
         int steps = (int)Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
         if (steps <= 2000) {
-            for (int i = 0; i <= Math.max(1, steps); i++) {
+            // Квадраты толщиной t с шагом t-1 перекрываются — линия та же, а прямоугольников в 2–3 раза меньше.
+            int stride = t >= 3 && MobileConfig.get().fastGpsLines ? t - 1 : 1;
+            int last = Math.max(1, steps);
+            for (int i = 0; ; i += stride) {
+                if (i > last) {
+                    i = last;
+                }
+
                 double f = steps == 0 ? 0.0 : (double)i / steps;
                 int x = (int)Math.round(x0 + dx * f - t / 2.0);
                 int y = (int)Math.round(y0 + dy * f - t / 2.0);
                 g.fill(x, y, x + t, y + t, color);
+                if (i >= last) {
+                    break;
+                }
             }
         }
     }

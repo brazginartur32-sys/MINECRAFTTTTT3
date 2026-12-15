@@ -19,7 +19,11 @@ public final class RailPlanner {
     }
 
     public static RailPlanner.Result plan(ServerLevel level, RailConfig c) {
-        RoadNet roads = RoadNet.get(level.getServer());
+        return plan(level, c, RoadNet.get(level.getServer()));
+    }
+
+    /** Можно вызывать из фонового потока: сеть дорог передаётся готовой, мир только читается через шум рельефа. */
+    public static RailPlanner.Result plan(ServerLevel level, RailConfig c, RoadNet roads) {
         RoadTerrain terrain = new RoadTerrain(level);
         double[] at = anchor(level, roads, c);
         if (at == null) {

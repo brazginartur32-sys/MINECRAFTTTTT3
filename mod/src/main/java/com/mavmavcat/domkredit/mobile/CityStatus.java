@@ -1,5 +1,6 @@
-package domkreditmobile;
+package com.mavmavcat.domkredit.mobile;
 
+import com.mavmavcat.domkredit.DomKredit;
 import com.mavmavcat.domkredit.metro.MetroNet;
 import com.mavmavcat.domkredit.metro.MetroService;
 import com.mavmavcat.domkredit.rail.RailConfig;
@@ -54,7 +55,7 @@ public final class CityStatus {
         } catch (Throwable t) {
             // Другая версия «Дома в кредит» с изменёнными внутренностями — просто молчим.
             broken = true;
-            DomKreditMobile.LOGGER.warn("Подсказки о стройке города отключены: {}", t.toString());
+            DomKredit.LOGGER.warn("Подсказки о стройке города отключены: {}", t.toString());
         }
     }
 
@@ -145,6 +146,6 @@ public final class CityStatus {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             p.displayClientMessage(c, false);
         }
-        DomKreditMobile.LOGGER.info(text);
+        DomKredit.LOGGER.info(text);
     }
 }

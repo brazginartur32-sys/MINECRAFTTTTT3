@@ -52,6 +52,10 @@ public final class RoadService {
     private RoadService() {
     }
 
+    /** Сколько наносекунд тика можно тратить на стройку дорог (оригинал 8 мс, на телефоне меньше). */
+    private static final long BUILD_BUDGET_NS = com.mavmavcat.domkredit.mobile.MobileConfig.get()
+        .budgetNs(8000000L, com.mavmavcat.domkredit.mobile.MobileConfig.get().roadBudgetMs);
+
     public static boolean enabled() {
         return RoadConfig.get().enabled;
     }
@@ -542,7 +546,7 @@ public final class RoadService {
         ServerLevel level = server.overworld();
         int deferred = 0;
 
-        while (!QUEUE.isEmpty() && done < 2 && deferred < 8 && System.nanoTime() - start < 8000000L) {
+        while (!QUEUE.isEmpty() && done < 2 && deferred < 8 && System.nanoTime() - start < BUILD_BUDGET_NS) {
             long k = QUEUE.dequeueLong();
             QUEUED.remove(k);
             if (!net.built.contains(k)) {

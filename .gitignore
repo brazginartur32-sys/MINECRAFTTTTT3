@@ -13,3 +13,4 @@ android/*.mrpack
 mod/build/
 mod/.gradle/
 mod/run/
+mod/run-mods/

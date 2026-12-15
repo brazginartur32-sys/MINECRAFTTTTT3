@@ -97,6 +97,10 @@ public final class MetroService {
         ahead = Registry.register(BuiltInRegistries.TICKET_TYPE, DomKredit.id("metro_ahead"), new TicketType(60L, 2));
     }
 
+    /** Бюджет стройки метро за тик (оригинал 12 мс, на телефоне меньше). */
+    private static final long BUILD_BUDGET_NS = com.mavmavcat.domkredit.mobile.MobileConfig.get()
+        .budgetNs(12000000L, com.mavmavcat.domkredit.mobile.MobileConfig.get().metroBudgetMs);
+
     public static boolean enabled() {
         return RoadConfig.get().enabled && RoadConfig.get().metro;
     }
@@ -160,7 +164,9 @@ public final class MetroService {
     private static void setLine(MetroLine l, byte[] bytes) {
         line = l;
         encoded = bytes;
-        GUARD.clear();
+        synchronized (GUARD) {
+            GUARD.clear();
+        }
         reindex();
     }
 
@@ -174,10 +180,16 @@ public final class MetroService {
             }
 
             long key = (long)x << 32 | z & 4294967295L;
-            int[] r = GUARD.get(key);
+            // Кэш общий для игрового потока и фонового проектирования электрички.
+            int[] r;
+            synchronized (GUARD) {
+                r = GUARD.get(key);
+            }
             if (r == null) {
                 r = ranges(l, w, x, z);
-                GUARD.put(key, r);
+                synchronized (GUARD) {
+                    GUARD.put(key, r);
+                }
             }
 
             for (int i = 0; i < r.length; i += 2) {
@@ -646,7 +658,7 @@ public final class MetroService {
         int done = 0;
         List<int[]> houses = null;
 
-        while (!QUEUE.isEmpty() && done < 3 && System.nanoTime() - start < 12000000L) {
+        while (!QUEUE.isEmpty() && done < 3 && System.nanoTime() - start < BUILD_BUDGET_NS) {
             long k = QUEUE.dequeueLong();
             QUEUED.remove(k);
             if (!net.built.contains(k)) {

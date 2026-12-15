@@ -1,5 +1,12 @@
 package com.mavmavcat.domkredit.client;
 
+import com.mavmavcat.domkredit.DomKredit;
+import com.mavmavcat.domkredit.mobile.MobileConfig;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import com.mavmavcat.domkredit.house.Blueprint;
 import com.mavmavcat.domkredit.house.HouseType;
 import java.util.ArrayList;
@@ -21,6 +28,9 @@ public final class HousePhoto {
     public final int width;
     public final int height;
     private final int[] px;
+    private Identifier texture;
+    private boolean textureFailed;
+    private static int textureCounter;
 
     private HousePhoto(int width, int height) {
         this.width = width;
@@ -121,28 +131,58 @@ public final class HousePhoto {
         g.pose().pushMatrix();
         g.pose().translate(ox, oy);
         g.pose().scale(scale, scale);
+        Identifier tex = MobileConfig.get().photoTextures ? this.texture() : null;
+        if (tex != null) {
+            // Та же картинка одним квадратом вместо сотен прямоугольников каждый кадр.
+            g.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, 0.0F, 0.0F, this.width, this.height, this.width, this.height);
+        } else {
+            for (int j = 0; j < this.height; j++) {
+                int i = 0;
 
-        for (int j = 0; j < this.height; j++) {
-            int i = 0;
-
-            while (i < this.width) {
-                int c = this.px[j * this.width + i];
-                if (c == 0) {
-                    i++;
-                } else {
-                    int start = i;
-
-                    while (i < this.width && this.px[j * this.width + i] == c) {
+                while (i < this.width) {
+                    int c = this.px[j * this.width + i];
+                    if (c == 0) {
                         i++;
-                    }
+                    } else {
+                        int start = i;
 
-                    g.fill(start, j, i, j + 1, c);
+                        while (i < this.width && this.px[j * this.width + i] == c) {
+                            i++;
+                        }
+
+                        g.fill(start, j, i, j + 1, c);
+                    }
                 }
             }
         }
 
         g.pose().popMatrix();
     }
+
+    private Identifier texture() {
+        if (this.texture != null || this.textureFailed || this.width <= 0 || this.height <= 0) {
+            return this.texture;
+        }
+
+        try {
+            NativeImage img = new NativeImage(this.width, this.height, true);
+            for (int j = 0; j < this.height; j++) {
+                for (int i = 0; i < this.width; i++) {
+                    img.setPixel(i, j, this.px[j * this.width + i]);
+                }
+            }
+
+            Identifier id = DomKredit.id("house_photo/" + textureCounter++);
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "domkredit house photo " + id, img));
+            this.texture = id;
+        } catch (Throwable t) {
+            DomKredit.LOGGER.warn("Фото дома: текстура не создалась, рисую по-старому", t);
+            this.textureFailed = true;
+        }
+
+        return this.texture;
+    }
+
 
     @Environment(EnvType.CLIENT)
     private record Cell(int x, int y, int z, BlockState s) {
