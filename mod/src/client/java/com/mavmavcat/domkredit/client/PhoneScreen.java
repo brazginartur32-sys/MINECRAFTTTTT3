@@ -2566,18 +2566,18 @@ public class PhoneScreen extends Screen {
             int need = jo.get("access").getAsInt();
             long fired = jo.get("fired").getAsLong();
             boolean mine = i == job;
-            round(g, 14, y, 148, 34, mine ? -2690858 : -1, 5);
+            round(g, 14, y, 148, 38, mine ? -2690858 : -1, 5);
             this.fit(g, jo.get("title").getAsString() + " — " + jo.get("pay").getAsInt() + " т/смена", 20, y + 4, 136, -14671580);
             this.fit(g, jo.get("employer").getAsString() + (need == 2 ? " · граждане" : (need == 1 ? " · ВНЖ+" : "")), 20, y + 14, 136, -10525848);
-            this.fit(g, jo.get("grade").getAsString() + ", смен " + jo.get("shifts").getAsInt(), 20, y + 23, 90, -10525848);
+            this.fit(g, jo.get("grade").getAsString() + ", смен " + jo.get("shifts").getAsInt(), 20, y + 26, 88, -10525848);
             if (!mine && fired < 0 && access >= need && inCity && !e.has("shift")) {
                 int ji = i;
-                this.smallButton(g, 112, y + 18, 46, 13, "Устроиться", -15054702, () -> ClientState.send("eld", 1, ji, 0, false));
+                this.smallButton(g, 112, y + 23, 46, 12, "Устроиться", -15054702, () -> ClientState.send("eld", 1, ji, 0, false));
             } else if (fired >= 0) {
-                this.fit(g, "с дня " + fired, 112, y + 23, 46, -2937041);
+                this.fit(g, "с дня " + fired, 112, y + 26, 46, -2937041);
             }
 
-            y += 38;
+            y += 42;
         }
 
         if (access < 0) {
