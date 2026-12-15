@@ -387,6 +387,30 @@ public final class RailNpcs {
         }
     }
 
+    /** Для автотеста: на каких перегонах может появиться контролёр (в каждую сторону). */
+    public static String debugLegs(RailLine line) {
+        StringBuilder sb = new StringBuilder();
+        for (int dir = 0; dir < 2; dir++) {
+            RailRoute.Stop[] st = line.route.stops(dir);
+            java.util.TreeSet<Integer> legs = new java.util.TreeSet<>();
+            for (int pick = 0; pick < 64; pick++) {
+                legs.add(domesticLeg(line, dir, pick % Math.max(1, st.length - 1)));
+            }
+
+            sb.append(dir == 0 ? "туда: " : "; обратно: ");
+            for (int i = 0; i < st.length; i++) {
+                sb.append(i == 0 ? "" : " → ").append(st[i].name()).append(st[i].kind() == 2 ? " [граница]" : "");
+            }
+
+            sb.append("; контролёр на перегонах:");
+            for (int i : legs) {
+                sb.append(" «").append(st[i].name()).append("→").append(st[i + 1].name()).append('»');
+            }
+        }
+
+        return sb.toString();
+    }
+
     static int borderIndex(RailLine line, int dir) {
         RailRoute.Stop[] st = line.route.stops(dir);
         int border = -1;

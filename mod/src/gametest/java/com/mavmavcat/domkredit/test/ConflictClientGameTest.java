@@ -123,6 +123,8 @@ public class ConflictClientGameTest implements FabricClientGameTest {
                 MetroLine ml = MetroService.line();
                 LOG.info("DKM-METRO: перегоны, путь 0: {}", ml == null ? "-" : ml.legReport(0));
                 LOG.info("DKM-METRO: перегоны, путь 1: {}", ml == null ? "-" : ml.legReport(1));
+                RailLine rl = RailService.line();
+                LOG.info("DKM-RAIL: {}", rl == null ? "-" : com.mavmavcat.domkredit.rail.RailNpcs.debugLegs(rl));
             });
             sp.getServer().runCommand("tick rate 10");
             ctx.waitTicks(20);
