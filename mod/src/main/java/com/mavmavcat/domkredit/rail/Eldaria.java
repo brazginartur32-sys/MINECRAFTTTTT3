@@ -1264,6 +1264,65 @@ public class Eldaria extends SavedData {
         return o;
     }
 
+    // ===================== для автотестов =====================
+
+    public static void debugExamPass(ServerPlayer pl) {
+        examStart(pl);
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        String[][] bank = examBank();
+        while (p.examQ != null && p.examAt >= 0 && p.examAt < p.examQ.length) {
+            examAnswer(pl, Integer.parseInt(bank[p.examQ[p.examAt]][4]));
+        }
+    }
+
+    public static void debugAge(ServerPlayer pl, int total, int residentDaysAgo) {
+        MinecraftServer s = pl.level().getServer();
+        Eldaria.Person p = get(s).of(pl.getUUID());
+        p.total = Math.max(p.total, total);
+        if (p.residentUntil >= today(s)) {
+            p.residentFrom = today(s) - residentDaysAgo;
+        }
+
+        get(s).setDirty();
+    }
+
+    public static void debugDecideNow(ServerPlayer pl) {
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        p.applyDecide = 0L;
+    }
+
+    /** Мировые координаты оставшихся целей смены (куда нести письма, посты стражи). */
+    public static List<Vec3> debugTargets(ServerPlayer pl) {
+        List<Vec3> out = new ArrayList<>();
+        CityLife.Frame f = CityLife.frame();
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        if (f != null) {
+            for (int code : p.targets) {
+                double[] at = at(code);
+                out.add(f.world(at[0], at[1], 0.0));
+            }
+        }
+
+        return out;
+    }
+
+    public static Vec3 debugPlace(int place) {
+        CityLife.Frame f = CityLife.frame();
+        return f == null ? null : f.world(PLACE_AT[place][0], PLACE_AT[place][1], 0.0);
+    }
+
+    public static Vec3 debugClerk() {
+        CityLife.Frame f = CityLife.frame();
+        return f == null ? null : f.world(CLERK_AT[0], CLERK_AT[1] - 3.0, 0.0);
+    }
+
+    public static String debugState(ServerPlayer pl) {
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        return "работа " + p.job + ", смена " + p.shift + " (" + p.done + "/" + p.need + "), стаж " + p.total + ", сегодня " + p.today + ", замечаний " + p.strikes
+            + ", ВНЖ до " + p.residentUntil + ", гражданин " + p.citizen + ", одобрено " + p.citizenApproved + ", экзамен " + p.exam + ", заявление " + p.applyKind
+            + ", отказ «" + p.refusal + "», заработано " + p.earned + ", листок: " + (p.slips.isEmpty() ? "-" : p.slips.get(p.slips.size() - 1));
+    }
+
     // ===================== хранение =====================
 
     static Eldaria fromTag(CompoundTag tag) {
