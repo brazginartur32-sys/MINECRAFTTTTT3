@@ -169,7 +169,7 @@ public final class RailService {
             RailNet net = RailNet.get(server);
             ServerLevel level = server.overworld();
             if (!net.planned) {
-                if (planning == null && (server.getTickCount() % 100 != 17 || !RoadNet.get(server).ready)) {
+                if (planning == null && (server.getTickCount() % 100 != 17 || !RoadNet.get(server).ready || !RoadNet.get(server).zoned)) {
                     return;
                 }
 
@@ -206,6 +206,14 @@ public final class RailService {
                     net.failure = r.failure();
                     net.setDirty();
                     return;
+                }
+
+                if (!r.zones().isEmpty()) {
+                    // Постройки вдоль линии тоже берегутся при стройке (как деревни у города).
+                    RoadNet roadNet = RoadNet.get(server);
+                    roadNet.zones.addAll(r.zones());
+                    roadNet.setDirty();
+                    com.mavmavcat.domkredit.road.Zones.setActive(roadNet.zones);
                 }
 
                 net.route = r.route().encode();

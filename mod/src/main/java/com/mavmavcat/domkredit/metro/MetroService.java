@@ -327,6 +327,11 @@ public final class MetroService {
             }
         }
 
+        // Деревни и постройки мира: вход в метро и лестницы к ним не ставим.
+        for (int[] z : roads.zones) {
+            boxes.add(new int[]{z[0] - 12, z[1] - 12, z[2] + 12, z[3] + 12});
+        }
+
         List<MetroPlanner.Road> rs = new ArrayList<>();
 
         for (RoadNet.Edge e : roads.edges) {
@@ -482,7 +487,7 @@ public final class MetroService {
             MetroNet net = MetroNet.get(server);
             if (!net.planned && planning == null) {
                 RoadNet roads = RoadService.ready(server);
-                if (roads != null && !roads.nodes.isEmpty()) {
+                if (roads != null && !roads.nodes.isEmpty() && roads.zoned) {
                     startPlanning(server, roads);
                 }
             } else if (line != null) {
@@ -1236,6 +1241,30 @@ public final class MetroService {
 
             net.setDirty();
         }
+    }
+
+    /** Сколько «препятствий» осталось в построенных тоннелях (см. MetroBuilder.obstructions). */
+    public static String debugObstructions(MinecraftServer server) {
+        if (line == null || index == null) {
+            return "метро не готово";
+        }
+
+        ServerLevel level = server.overworld();
+        MetroNet net = MetroNet.get(server);
+        StringBuilder ex = new StringBuilder();
+        int n = 0;
+        int chunks = 0;
+        for (long k : index.keySet()) {
+            int cx = ChunkPos.getX(k);
+            int cz = ChunkPos.getZ(k);
+            if (net.built.contains(k) && level.hasChunk(cx, cz)) {
+                MetroService.Work w = index.get(k);
+                n += MetroBuilder.obstructions(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), ex);
+                chunks++;
+            }
+        }
+
+        return "препятствий в тоннеле " + n + " (проверено чанков " + chunks + " из " + index.size() + ")" + ex;
     }
 
     public static Map<Integer, MetroCarEntity> debugCars() {

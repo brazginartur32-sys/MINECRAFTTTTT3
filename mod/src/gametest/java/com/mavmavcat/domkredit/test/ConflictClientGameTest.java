@@ -312,9 +312,10 @@ public class ConflictClientGameTest implements FabricClientGameTest {
             double d = dist(vb, p[0], p[2]);
             st.append(" вокзал@").append((int) p[0]).append(',').append((int) p[2]).append(d <= 0 ? "(ВНУТРИ)" : "(" + (int) d + " бл)");
         }
+        String metro = MetroService.debugObstructions(s);
         String file = map(level, tag, hit);
         return "сломано блоков деревни " + damaged + " из " + checked + ", столбцов с дорожным покрытием в коробке деревни "
-                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex + " | карта " + file;
+                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex + " | метро: " + metro + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
     }
 
     private static double dist(BoundingBox b, double x, double z) {

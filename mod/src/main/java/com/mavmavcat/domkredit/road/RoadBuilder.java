@@ -645,6 +645,7 @@ public final class RoadBuilder {
         }
 
         paint(p, cells);
+        hazards(p, cells);
         lamps(p, net, ranges, cells);
         if (cfg.dome()) {
             for (Entry<Integer, int[]> r : ranges.entrySet()) {
@@ -666,6 +667,92 @@ public final class RoadBuilder {
         p.finish();
         net.legacy.remove(key);
         return p.placed;
+    }
+
+    /**
+     * Трасса без сюрпризов: вода и лава выше полотна (родники в откосах, водоносные слои)
+     * запечатываются камнем, на самом полотне убираются; висящий над пустотой гравий и песок
+     * закрепляется, а уже упавший на асфальт — убирается.
+     */
+    static void hazards(RoadBuilder.Painter p, Map<Long, RoadBuilder.Cell> cells) {
+        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap level = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+        level.defaultReturnValue(Integer.MAX_VALUE);
+        LongOpenHashSet deck = new LongOpenHashSet();
+        LongOpenHashSet bridge = new LongOpenHashSet();
+
+        for (Entry<Long, RoadBuilder.Cell> en : cells.entrySet()) {
+            RoadBuilder.Cell c = en.getValue();
+            int x = BlockPos.getX(en.getKey());
+            int z = BlockPos.getZ(en.getKey());
+            if (c.kind != 0) {
+                bridge.add(BlockPos.asLong(x, 0, z));
+                continue;
+            }
+
+            int full = (c.h2 % 2 == 0 ? c.h2 / 2 : (c.h2 - 1) / 2) - 1;
+            if (c.role <= 2) {
+                deck.add(BlockPos.asLong(x, 0, z));
+            }
+
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    long k = BlockPos.asLong(x + dx, 0, z + dz);
+                    if (full < level.get(k)) {
+                        level.put(k, full);
+                    }
+                }
+            }
+        }
+
+        level.long2IntEntrySet().fastForEach(en -> {
+            long k = en.getLongKey();
+            int x = BlockPos.getX(k);
+            int z = BlockPos.getZ(k);
+            if (!p.inside(x, z) || bridge.contains(k)) {
+                return;
+            }
+
+            int full = en.getIntValue();
+            boolean onDeck = deck.contains(k);
+            for (int y = full - 2; y <= full + 40; y++) {
+                BlockState s = p.get(x, y, z);
+                if (y > full && (s.is(Blocks.WATER) || s.is(Blocks.LAVA))) {
+                    if (onDeck) {
+                        p.air(x, y, z);
+                    } else {
+                        p.set(x, y, z, y > p.surfaceTop(x, z) - 3 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState());
+                    }
+                } else if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock && natural(s)) {
+                    BlockState below = p.get(x, y - 1, z);
+                    if (onDeck && y > full) {
+                        p.air(x, y, z);
+                    } else if (hollow(below)) {
+                        p.set(x, y, z, stable(s));
+                    }
+                }
+            }
+        });
+    }
+
+    /** Чем заменить сыпучий блок, чтобы он не падал на дорогу. */
+    static BlockState stable(BlockState s) {
+        if (s.is(Blocks.SAND) || s.is(Blocks.SUSPICIOUS_SAND)) {
+            return Blocks.SANDSTONE.defaultBlockState();
+        } else if (s.is(Blocks.RED_SAND)) {
+            return Blocks.RED_SANDSTONE.defaultBlockState();
+        } else {
+            return s.is(Blocks.GRAVEL) || s.is(Blocks.SUSPICIOUS_GRAVEL) ? Blocks.ANDESITE.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        }
+    }
+
+    /** Добыча с животных и мобов (мясо, кожа, перья…): на асфальте это мусор. */
+    static boolean mobDrop(ItemStack s) {
+        return s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.MUTTON) || s.is(Items.CHICKEN) || s.is(Items.RABBIT)
+            || s.is(Items.COOKED_BEEF) || s.is(Items.COOKED_PORKCHOP) || s.is(Items.COOKED_MUTTON) || s.is(Items.COOKED_CHICKEN)
+            || s.is(Items.COOKED_RABBIT) || s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.LEATHER) || s.is(Items.RABBIT_HIDE)
+            || s.is(Items.RABBIT_FOOT) || s.is(Items.FEATHER) || s.is(ItemTags.WOOL) || s.is(Items.EGG) || s.is(Items.STRING)
+            || s.is(Items.BONE) || s.is(Items.ROTTEN_FLESH) || s.is(Items.INK_SAC) || s.is(Items.GLOW_INK_SAC) || s.is(Items.SPIDER_EYE)
+            || s.is(Items.GUNPOWDER) || s.is(Items.ARROW) || s.is(Items.SLIME_BALL);
     }
 
     private static void eraseOld(RoadBuilder.Painter p, RoadNet net, Map<Long, RoadBuilder.Cell> cells) {
@@ -942,7 +1029,10 @@ public final class RoadBuilder {
         }
 
         public boolean guarded(int x, int y, int z) {
-            return RailService.railGuard(x, y, z) || !this.metro && MetroService.guarded(x, y, z) || this.metro && RoadService.protects(x, y, z);
+            return Zones.protectedAt(x, y, z)
+                || RailService.railGuard(x, y, z)
+                || !this.metro && MetroService.guarded(x, y, z)
+                || this.metro && RoadService.protects(x, y, z);
         }
 
         boolean area(int x, int z) {
@@ -950,6 +1040,10 @@ public final class RoadBuilder {
         }
 
         public boolean forbidden(int x, int y, int z) {
+            if (Zones.protectedAt(x, y, z)) {
+                return true;
+            }
+
             for (int[] b : this.houses) {
                 if (x >= b[0] - 2 && x <= b[2] + 2 && z >= b[1] - 2 && z <= b[3] + 2) {
                     return true;
@@ -1089,7 +1183,19 @@ public final class RoadBuilder {
                 this.orphanLeaves();
             }
 
+            this.rescue();
             this.litter();
+        }
+
+        /** Животные, оказавшиеся внутри блоков стройки, поднимаются наверх (иначе задохнутся и уронят мясо на дорогу). */
+        private void rescue() {
+            AABB box = new AABB(this.minX, this.level.getMinY(), this.minZ, this.maxX + 1, this.level.getMaxY(), this.maxZ + 1);
+            for (net.minecraft.world.entity.Mob m : this.level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box, net.minecraft.world.entity.Entity::isInWall)) {
+                int x = m.getBlockX();
+                int z = m.getBlockZ();
+                int top = this.level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                m.teleportTo(x + 0.5, top, z + 0.5);
+            }
         }
 
         private static void relax(byte[] d, IntArrayFIFOQueue q, int j, int v) {
@@ -1206,9 +1312,14 @@ public final class RoadBuilder {
                 .getEntitiesOfClass(
                     ItemEntity.class,
                     box,
-                    e -> e.getOwner() == null && (e.getAge() <= 2 || RoadBuilder.litterItem(e.getItem()) || RoadBuilder.fallen(e.getItem()))
+                    e -> e.getOwner() == null
+                        && (e.getAge() <= 2 || RoadBuilder.litterItem(e.getItem()) || RoadBuilder.fallen(e.getItem()) || RoadBuilder.mobDrop(e.getItem()))
                 )) {
                 it.discard();
+            }
+
+            for (net.minecraft.world.entity.item.FallingBlockEntity f : this.level.getEntitiesOfClass(net.minecraft.world.entity.item.FallingBlockEntity.class, box)) {
+                f.discard();
             }
         }
 

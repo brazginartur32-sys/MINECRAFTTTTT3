@@ -3,6 +3,7 @@ package com.mavmavcat.domkredit.metro;
 import com.mavmavcat.domkredit.road.RoadBuilder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -78,7 +79,50 @@ public final class MetroBuilder {
     }
 
     private static boolean sideCtx(MetroBuilder.Col c) {
-        return corrCtx(c) || stairsCtx(c) || pavCtx(c) || frontCtx(c);
+        return corrCtx(c) || stairsCtx(c) || pavCtx(c) || frontCtx(c) || rampCtx(c);
+    }
+
+    /** Ступени от площадки у двери павильона вниз/вверх до настоящей земли. */
+    static final int RAMP = 24;
+    private static final Map<MetroLine.Station, int[][]> RAMPS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static boolean rampCtx(MetroBuilder.Col c) {
+        int t = c.st == null ? 0 : top(c.st);
+        return c.st != null && c.io >= t + 11 && c.io <= t + 10 + RAMP && c.j >= -1 && c.j <= 1;
+    }
+
+    /**
+     * Профиль выхода из павильона: floor[k] — высота пола для io = t+7+k (первые 4 — площадка у двери),
+     * дальше пол идёт к земле не круче 1 блока за шаг и обрывается, как только лёг на землю.
+     * ground[k] — естественная земля под этим местом (по генератору мира).
+     */
+    private static int[][] ramp(ServerLevel level, MetroLine.Station st) {
+        return RAMPS.computeIfAbsent(st, k -> {
+            int t = top(st);
+            int n = 4 + RAMP;
+            int[] floor = new int[n];
+            int[] ground = new int[n];
+            net.minecraft.world.level.chunk.ChunkGenerator gen = level.getChunkSource().getGenerator();
+            net.minecraft.world.level.levelgen.RandomState rs = level.getChunkSource().randomState();
+            int f = st.ground() - 1;
+            boolean done = false;
+
+            for (int q = 0; q < n; q++) {
+                int io = t + 7 + q;
+                int i = st.mirror(io);
+                ground[q] = gen.getBaseHeight(st.bx(0, i), st.bz(0, i), Types.WORLD_SURFACE_WG, level, rs) - 1;
+                if (q < 4) {
+                    floor[q] = f;
+                } else if (done) {
+                    floor[q] = Integer.MIN_VALUE;
+                } else {
+                    floor[q] = floor[q - 1] + Integer.signum(ground[q] - floor[q - 1]);
+                    done = floor[q] == ground[q];
+                }
+            }
+
+            return new int[][]{floor, ground};
+        });
     }
 
     private static boolean platformStair(int i) {
@@ -385,6 +429,17 @@ public final class MetroBuilder {
             if (pavCtx(c) && h < 5 + r && h >= r - 2) {
                 return Blocks.STONE_BRICKS.defaultBlockState();
             } else {
+                if (c.ramp != null && (frontCtx(c) || rampCtx(c)) && c.j >= -1 && c.j <= 1) {
+                    int q = c.io - (top(st) + 7);
+                    int fl = c.ramp[0][q];
+                    // Опора площадки и ступеней — до самой земли, а не столбик над обрывом.
+                    if (fl != Integer.MIN_VALUE && y < fl && y > c.ramp[1][q]) {
+                        return frontCtx(c) ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
+                    }
+
+                    return null;
+                }
+
                 return frontCtx(c) && c.j >= -1 && c.j <= 1 && h < 5 + r && h >= r + 1 ? Blocks.COBBLESTONE.defaultBlockState() : null;
             }
         }
@@ -398,7 +453,22 @@ public final class MetroBuilder {
             int h = y - st.y0;
             int r = st.rise;
             int t = top(st);
-            if (frontCtx(c) && c.j >= -1 && c.j <= 1 && h == 5 + r) {
+            if (c.ramp != null && rampCtx(c)) {
+                int q = c.io - (t + 7);
+                int fl = c.ramp[0][q];
+                int prev = c.ramp[0][q - 1];
+                if (fl == Integer.MIN_VALUE) {
+                    return null;
+                } else if (y == fl) {
+                    return fl > prev
+                        ? Blocks.POLISHED_ANDESITE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, outward(st))
+                        : Blocks.POLISHED_ANDESITE.defaultBlockState();
+                } else if (y == fl + 1 && fl < prev) {
+                    return Blocks.POLISHED_ANDESITE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, outward(st).getOpposite());
+                } else {
+                    return y > fl && y <= fl + 4 ? AIR : null;
+                }
+            } else if (frontCtx(c) && c.j >= -1 && c.j <= 1 && h == 5 + r) {
                 return Blocks.POLISHED_ANDESITE.defaultBlockState();
             } else if (frontCtx(c) && h > 5 + r && h <= 10 + r) {
                 return AIR;
@@ -530,7 +600,7 @@ public final class MetroBuilder {
         for (int si : stations) {
             MetroLine.Station st = line.stations[si];
             ylo = Math.min(ylo, st.y0 - 3);
-            yhi = Math.max(yhi, st.ground() + 18);
+            yhi = Math.max(yhi, st.ground() + Math.max(18, RAMP + 6));
         }
 
         if (ylo <= yhi) {
@@ -542,7 +612,12 @@ public final class MetroBuilder {
 
             for (int gx = 0; gx < w; gx++) {
                 for (int gz = 0; gz < w; gz++) {
-                    cols[gx * w + gz] = column(line, x0 - 2 + gx, z0 - 2 + gz, samples, stations);
+                    MetroBuilder.Col col = column(line, x0 - 2 + gx, z0 - 2 + gz, samples, stations);
+                    if (col.st != null) {
+                        col.ramp = ramp(level, col.st);
+                    }
+
+                    cols[gx * w + gz] = col;
                 }
             }
 
@@ -766,6 +841,39 @@ public final class MetroBuilder {
         return out;
     }
 
+    /**
+     * Проверка тоннеля: сколько блоков с коллизией осталось там, где поезд должен ехать
+     * (внутри тоннеля и зала, где по плану воздух). Каждый такой блок — «чёрная вспышка» у пассажира.
+     */
+    public static int obstructions(ServerLevel level, MetroLine line, int cx, int cz, int[] samples, int[] stations, StringBuilder ex) {
+        int n = 0;
+        MutableBlockPos m = new MutableBlockPos();
+        for (int x = cx << 4; x < (cx << 4) + 16; x++) {
+            for (int z = cz << 4; z < (cz << 4) + 16; z++) {
+                MetroBuilder.Col c = column(line, x, z, samples, stations);
+                if (!c.tunnel || c.a > 4.0) {
+                    continue;
+                }
+
+                for (int y = c.base + 1; y <= c.base + 4; y++) {
+                    BlockState want = interior(c, y);
+                    if (want != null && want.isAir()) {
+                        BlockState cur = level.getBlockState(m.set(x, y, z));
+                        if (!cur.isAir() && !cur.getCollisionShape(level, m).isEmpty()) {
+                            n++;
+                            if (ex != null && ex.length() < 600) {
+                                ex.append(' ').append(x).append(',').append(y).append(',').append(z).append('=')
+                                    .append(BuiltInRegistries.BLOCK.getKey(cur.getBlock()).getPath()).append(';');
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return n;
+    }
+
     public static String debugCell(ServerLevel level, MetroLine line, int x, int y, int z) {
         int[] all = new int[line.stations.length];
         int i = 0;
@@ -816,6 +924,7 @@ public final class MetroBuilder {
         int base;
         int ring;
         MetroLine.Station st;
+        int[][] ramp;
         int sti = -1;
         int j;
         int i;

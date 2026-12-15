@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -66,6 +67,10 @@ public class RoadNet extends SavedData {
     public final List<RoadNet.Access> access = new ArrayList<>();
     public final LongOpenHashSet built = new LongOpenHashSet();
     public final List<RoadNet.Edge> old = new ArrayList<>();
+    /** Охранные зоны (деревни и постройки мира), см. {@link Zones}. */
+    public final List<int[]> zones = new ArrayList<>();
+    /** Зоны уже найдены (в старых сохранениях их нет — ищутся при загрузке). */
+    public boolean zoned;
     public int nextNode = 1;
     public int nextEdge = 1;
     public int nextAccess = 1;
@@ -261,6 +266,13 @@ public class RoadNet extends SavedData {
             }
         }
 
+        d.zoned = tag.getBooleanOr("zoned", false);
+        for (Tag t : tag.getListOrEmpty("zones")) {
+            if (t instanceof IntArrayTag a && a.getAsIntArray().length >= 7) {
+                d.zones.add(a.getAsIntArray());
+            }
+        }
+
         return d;
     }
 
@@ -314,6 +326,13 @@ public class RoadNet extends SavedData {
             tag.put("old", os);
         }
 
+        tag.putBoolean("zoned", this.zoned);
+        ListTag zs = new ListTag();
+        for (int[] z : this.zones) {
+            zs.add(new IntArrayTag(z.clone()));
+        }
+
+        tag.put("zones", zs);
         return tag;
     }
 

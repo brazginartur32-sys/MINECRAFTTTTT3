@@ -48,7 +48,8 @@ final class RoadPlanner {
     private final Random rnd;
     private final RoadNet net = new RoadNet();
     final StringBuilder log = new StringBuilder();
-    private final List<int[]> villageBoxes = new ArrayList<>();
+    /** Охранные зоны: все деревни и наземные постройки вокруг (см. Zones). */
+    private List<int[]> zones = new ArrayList<>();
     private static final String[] VILLAGE_NAMES = new String[]{
         "Берёзовка", "Сосновка", "Ольховка", "Рябиновка", "Липовка", "Калиновка", "Заречье", "Подгорное", "Солнечное", "Малиновка", "Ивановка", "Родники"
     };
@@ -108,6 +109,12 @@ final class RoadPlanner {
     private void run() {
         long t0 = System.currentTimeMillis();
         this.net.seed = this.seed;
+        this.zones = Zones.find(this.t.level, this.spawn.getX(), this.spawn.getZ(), this.cfg.radius + 500);
+        this.net.zones.clear();
+        this.net.zones.addAll(this.zones);
+        this.net.zoned = true;
+        long tz = System.currentTimeMillis();
+        this.log.append("охранных зон ").append(this.zones.size()).append(" за ").append(tz - t0).append(" мс; ");
         int[] hub = this.findHub();
         this.net.hubX = hub[0];
         this.net.hubY = hub[1];
@@ -164,17 +171,34 @@ final class RoadPlanner {
     }
 
     private int[] findHub() {
+        int[] best = this.findHub(0, 72);
+        if (best == null) {
+            // Точка появления в деревне или у постройки: город ставим дальше, но не на чужих домах.
+            best = this.findHub(80, 240);
+        }
+
+        if (best == null) {
+            best = new int[]{this.spawn.getX(), this.t.surface(this.spawn.getX(), this.spawn.getZ()), this.spawn.getZ()};
+        }
+
+        return best;
+    }
+
+    private int[] findHub(int from, int to) {
         int[] best = null;
         double bestScore = Double.MAX_VALUE;
         List<int[]> pts = new ArrayList<>();
 
-        for (int r = 0; r <= 72; r += 8) {
-            int steps = r == 0 ? 1 : 12;
+        for (int r = from; r <= to; r += 8) {
+            int steps = r == 0 ? 1 : Math.max(12, r / 6);
 
             for (int a = 0; a < steps; a++) {
                 double ang = (Math.PI * 2) * a / steps;
                 int x = this.spawn.getX() + (int)Math.round(Math.cos(ang) * r);
                 int z = this.spawn.getZ() + (int)Math.round(Math.sin(ang) * r);
+                if (this.nearZone(x, z, 30)) {
+                    continue;
+                }
 
                 for (int dx = -12; dx <= 12; dx += 6) {
                     for (int dz = -12; dz <= 12; dz += 6) {
@@ -186,14 +210,14 @@ final class RoadPlanner {
 
         this.prefetch(pts);
 
-        for (int r = 0; r <= 72; r += 8) {
-            int steps = r == 0 ? 1 : 12;
+        for (int r = from; r <= to; r += 8) {
+            int steps = r == 0 ? 1 : Math.max(12, r / 6);
 
             for (int a = 0; a < steps; a++) {
                 double ang = (Math.PI * 2) * a / steps;
                 int x = this.spawn.getX() + (int)Math.round(Math.cos(ang) * r);
                 int z = this.spawn.getZ() + (int)Math.round(Math.sin(ang) * r);
-                if (!this.nearHouse(x, z, 30)) {
+                if (!this.nearHouse(x, z, 30) && !this.nearZone(x, z, 30)) {
                     int min = Integer.MAX_VALUE;
                     int max = Integer.MIN_VALUE;
                     boolean wet = false;
@@ -224,10 +248,6 @@ final class RoadPlanner {
             }
         }
 
-        if (best == null) {
-            best = new int[]{this.spawn.getX(), this.t.surface(this.spawn.getX(), this.spawn.getZ()), this.spawn.getZ()};
-        }
-
         return best;
     }
 
@@ -237,103 +257,53 @@ final class RoadPlanner {
             return out;
         }
 
-        Holder<StructureSet> set;
-        try {
-            set = this.t.level.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).getOrThrow(BuiltinStructureSets.VILLAGES);
-        } catch (RuntimeException e) {
-            return out;
-        }
+        // Только настоящие деревни: коробка из старта постройки, посчитанного как при генерации мира.
+        List<int[]> found = new ArrayList<>();
 
-        if (!(set.value().placement() instanceof RandomSpreadStructurePlacement pl)) {
-            return out;
-        } else {
-            ChunkGeneratorStructureState var24 = this.t.level.getChunkSource().getGeneratorState();
-            int spacing = pl.spacing();
-            int rc = this.cfg.radius / 16 / spacing + 1;
-            int hcx = this.net.hubX >> 4;
-            int hcz = this.net.hubZ >> 4;
-            List<int[]> found = new ArrayList<>();
-
-            for (int rx = -rc; rx <= rc; rx++) {
-                for (int rz = -rc; rz <= rc; rz++) {
-                    ChunkPos c = pl.getPotentialStructureChunk(this.seed, hcx + rx * spacing, hcz + rz * spacing);
-                    int x = c.getMiddleBlockX();
-                    int z = c.getMiddleBlockZ();
-                    double d = Math.hypot(x - this.net.hubX, z - this.net.hubZ);
-                    if (!(d > this.cfg.radius) && !(d < 200.0)) {
-                        boolean ok;
-                        try {
-                            ok = pl.isStructureChunk(var24, c.x, c.z);
-                        } catch (RuntimeException e) {
-                            ok = false;
-                        }
-
-                        if (ok) {
-                            int h = this.t.surface(x, z);
-                            Holder<Biome> b = this.t.biome(x, h, z);
-                            List<StructureSelectionEntry> entries = set.value().structures();
-
-                            for (int k = 0; k < entries.size(); k++) {
-                                if (entries.get(k).structure().value().biomes().contains(b)) {
-                                    found.add(new int[]{x, z, (int)d, c.x, c.z, k});
-                                    break;
-                                }
-                            }
-                        }
-                    }
+        for (int[] z : this.zones) {
+            if (z[4] == Zones.VILLAGE) {
+                int x = (z[0] + z[2]) / 2;
+                int zz = (z[1] + z[3]) / 2;
+                double d = Math.hypot(x - this.net.hubX, zz - this.net.hubZ);
+                if (!(d > this.cfg.radius) && !(d < 200.0)) {
+                    found.add(new int[]{x, zz, (int)d, z[0], z[1], z[2], z[3]});
                 }
             }
+        }
 
-            found.sort(Comparator.comparingInt(a -> a[2]));
-            List<String> names = new ArrayList<>(List.of(VILLAGE_NAMES));
-            Collections.shuffle(names, this.rnd);
+        found.sort(Comparator.comparingInt(a -> a[2]));
+        List<String> names = new ArrayList<>(List.of(VILLAGE_NAMES));
+        Collections.shuffle(names, this.rnd);
+        int gap = Zones.ROAD_MARGIN + 6;
 
-            for (int[] v : found) {
-                if (out.size() >= this.cfg.villages) {
+        for (int[] v : found) {
+            if (out.size() >= this.cfg.villages) {
+                break;
+            }
+
+            int[] vb = new int[]{v[3], v[4], v[5], v[6]};
+            double ang = Math.atan2(this.net.hubZ - v[1], this.net.hubX - v[0]);
+            int ex = v[0];
+            int ez = v[1];
+            int r = 0;
+
+            while (r < 400) {
+                ex = v[0] + (int)Math.round(Math.cos(ang) * r);
+                ez = v[1] + (int)Math.round(Math.sin(ang) * r);
+                if (!this.nearZone(ex, ez, gap)) {
                     break;
                 }
 
-                BoundingBox box = this.villageBox(v[3], v[4], set.value().structures().get(v[5]).structure().value());
-                int[] vb = box != null ? new int[]{box.minX(), box.minZ(), box.maxX(), box.maxZ()} : new int[]{v[0] - 70, v[1] - 70, v[0] + 70, v[1] + 70};
-                double ang = Math.atan2(this.net.hubZ - v[1], this.net.hubX - v[0]);
-                int ex = v[0];
-                int ez = v[1];
-                int r = 0;
-
-                while (true) {
-                    if (r < 400) {
-                        ex = v[0] + (int)Math.round(Math.cos(ang) * r);
-                        ez = v[1] + (int)Math.round(Math.sin(ang) * r);
-                        if (ex >= vb[0] - 12 && ex <= vb[2] + 12 && ez >= vb[1] - 12 && ez <= vb[3] + 12) {
-                            r += 2;
-                            continue;
-                        }
-                    }
-
-                    int[] e = this.approach(ex, ez, 0, 16);
-                    if (e != null) {
-                        this.villageBoxes.add(vb);
-                        out.add(new RoadPlanner.Place(1, names.get(out.size() % names.size()), e[0], e[1], v[0], v[1]));
-                    }
-                    break;
-                }
+                r += 2;
             }
 
-            return out;
-        }
-    }
-
-    private BoundingBox villageBox(int cx, int cz, Structure structure) {
-        try {
-            ChunkAccess ch = this.t.level.getChunk(cx, cz, ChunkStatus.STRUCTURE_STARTS, true);
-            StructureStart st = ch == null ? null : ch.getStartForStructure(structure);
-            if (st != null && st.isValid()) {
-                return st.getBoundingBox();
+            int[] e = this.approach(ex, ez, 0, 16);
+            if (e != null) {
+                out.add(new RoadPlanner.Place(1, names.get(out.size() % names.size()), e[0], e[1], v[0], v[1]));
             }
-        } catch (RuntimeException var6) {
         }
 
-        return null;
+        return out;
     }
 
     private List<RoadPlanner.Place> findCustom(List<RoadPlanner.Place> taken) {
@@ -458,6 +428,11 @@ final class RoadPlanner {
                         river = best.biome().is(BiomeTags.IS_RIVER);
                         fxx = shore[0];
                         fz = shore[1];
+                    }
+
+                    if (this.nearZone(fxx, fz, 40)) {
+                        // Место сдвинулось к вершине/берегу и попало к деревне или постройке — не строим.
+                        return null;
                     }
 
                     int[] e = this.approach(fxx, fz, type == 6 ? 20 : 24, 8);
@@ -615,7 +590,7 @@ final class RoadPlanner {
             for (int r = dist; r <= dist + spread; r += 4) {
                 int px = x + (int)Math.round(Math.cos(a) * r);
                 int pz = z + (int)Math.round(Math.sin(a) * r);
-                if (this.t.depth(px, pz) == 0 && this.flat(px, pz, 5, 2) && !this.nearHouse(px, pz, 12)) {
+                if (this.t.depth(px, pz) == 0 && this.flat(px, pz, 5, 2) && !this.nearHouse(px, pz, 12) && !this.nearZone(px, pz, Zones.ROAD_MARGIN + 2)) {
                     return new int[]{px, pz};
                 }
             }
@@ -647,13 +622,12 @@ final class RoadPlanner {
     }
 
     private boolean nearVillage(int x, int z, int r) {
-        for (int[] v : this.villageBoxes) {
-            if (x >= v[0] - r && x <= v[2] + r && z >= v[1] - r && z <= v[3] + r) {
-                return true;
-            }
-        }
+        return this.nearZone(x, z, r);
+    }
 
-        return false;
+    /** Рядом деревня или другая постройка мира (с отступом r от её коробки). */
+    private boolean nearZone(int x, int z, int r) {
+        return Zones.near(this.zones, x, z, r) != null;
     }
 
     private RoadPath.Params params() {
@@ -666,7 +640,7 @@ final class RoadPlanner {
     }
 
     private boolean blocked(int x, int z) {
-        return this.nearHouse(x, z, 6) || this.nearVillage(x, z, 8);
+        return this.nearHouse(x, z, 6) || this.nearZone(x, z, Zones.ROAD_MARGIN);
     }
 
     private boolean nearRoad(int x, int z) {
@@ -728,7 +702,7 @@ final class RoadPlanner {
                 double base = Math.min(hubDist.getOrDefault(e.a, 0.0), hubDist.getOrDefault(e.b, 0.0));
 
                 for (int i = 30; i < e.n() - 30; i += 24) {
-                    if (e.kind[i] == 0 && !nearBridge(e, i, 10) && !this.nearVillage(Math.round(e.xs[i]), Math.round(e.zs[i]), 10)) {
+                    if (e.kind[i] == 0 && !nearBridge(e, i, 10) && !this.nearZone(Math.round(e.xs[i]), Math.round(e.zs[i]), Zones.ROAD_MARGIN + 4)) {
                         double d = Math.hypot(e.xs[i] - end.x, e.zs[i] - end.z);
                         cands.add(new RoadPlanner.Target(-1, e.id, i, Math.round(e.xs[i]), Math.round(e.zs[i]), e.top(i), d + 0.1 * (base + i)));
                     }

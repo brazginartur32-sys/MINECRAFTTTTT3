@@ -171,7 +171,7 @@ public final class RailBuilder {
     }
 
     static boolean put(ServerLevel level, BlockPos pos, BlockState st, int flags) {
-        if (MetroService.guarded(pos.getX(), pos.getY(), pos.getZ())) {
+        if (MetroService.guarded(pos.getX(), pos.getY(), pos.getZ()) || com.mavmavcat.domkredit.road.Zones.protectedAt(pos.getX(), pos.getY(), pos.getZ())) {
             return false;
         }
 

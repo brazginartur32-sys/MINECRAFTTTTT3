@@ -32,6 +32,8 @@ import net.minecraft.world.phys.AABB;
 public final class RoadService {
     private static CompletableFuture<RoadPlanner> planning;
     private static CompletableFuture<RoadUpgrade.Result> upgrading;
+    /** Поиск охранных зон для сетей из старых сохранений (там их ещё нет). */
+    private static CompletableFuture<List<int[]>> zoning;
     private static String upgradeLog = "";
     private static Long2ObjectOpenHashMap<RoadService.Work> index;
     private static final LongArrayFIFOQueue QUEUE = new LongArrayFIFOQueue();
@@ -85,6 +87,8 @@ public final class RoadService {
 
     private static void reset() {
         RoadPlaces.reset();
+        zoning = null;
+        Zones.setActive(List.of());
         STAIRS_CHECKED.clear();
         planning = null;
         upgrading = null;
@@ -228,6 +232,7 @@ public final class RoadService {
 
     static void reindex(RoadNet net) {
         footNet = net;
+        Zones.setActive(net.zones);
         Long2ObjectOpenHashMap<RoadService.Work> idx = new Long2ObjectOpenHashMap<>();
 
         for (RoadNet.Edge e : net.edges) {
@@ -323,6 +328,8 @@ public final class RoadService {
                     enqueueLoaded(server);
                 }
 
+                zones(server, net);
+
                 if (server.getTickCount() % 100 == 37) {
                     sweep(server, net);
                 }
@@ -358,6 +365,39 @@ public final class RoadService {
                 }
             }
         }
+    }
+
+    /** Старая сеть без охранных зон: находим деревни и постройки в фоне и дальше их берегём. */
+    private static void zones(MinecraftServer server, RoadNet net) {
+        if (net.zoned) {
+            return;
+        }
+
+        if (zoning == null) {
+            ServerLevel level = server.overworld();
+            int x = net.hubX;
+            int z = net.hubZ;
+            int r = RoadConfig.get().radius + 500;
+            zoning = CompletableFuture.supplyAsync(() -> Zones.find(level, x, z, r), RoadPlanner.EXEC);
+        } else if (zoning.isDone()) {
+            try {
+                net.zones.clear();
+                net.zones.addAll(zoning.join());
+            } catch (RuntimeException e) {
+                planLog = planLog + "; ошибка поиска зон: " + e;
+            }
+
+            zoning = null;
+            net.zoned = true;
+            net.setDirty();
+            Zones.setActive(net.zones);
+        }
+    }
+
+    /** Охранные зоны известны (метро и электричка проектируются только после этого). */
+    public static boolean zonesReady(MinecraftServer server) {
+        RoadNet net = RoadNet.get(server);
+        return net.ready && net.zoned;
     }
 
     private static void applyUpgrade(MinecraftServer server, RoadNet net) {
@@ -449,7 +489,12 @@ public final class RoadService {
             if (p.level() == level) {
                 AABB box = p.getBoundingBox().inflate(40.0, 16.0, 40.0);
 
-                for (ItemEntity it : level.getEntitiesOfClass(ItemEntity.class, box, e -> e.getOwner() == null && RoadBuilder.litterItem(e.getItem()))) {
+                for (ItemEntity it : level.getEntitiesOfClass(
+                    ItemEntity.class,
+                    box,
+                    e -> e.getOwner() == null
+                        && (RoadBuilder.litterItem(e.getItem()) || RoadBuilder.fallen(e.getItem()) || RoadBuilder.mobDrop(e.getItem()) && e.getAge() > 200)
+                )) {
                     BlockPos under = BlockPos.containing(it.getX(), it.getY() - 0.2, it.getZ());
                     if (index != null
                         && index.containsKey(ChunkPos.asLong(under.getX() >> 4, under.getZ() >> 4))
@@ -524,6 +569,9 @@ public final class RoadService {
         net.edges.addAll(src.edges);
         net.signs.clear();
         net.signs.addAll(src.signs);
+        net.zones.clear();
+        net.zones.addAll(src.zones);
+        net.zoned = src.zoned;
         net.hubX = src.hubX;
         net.hubY = src.hubY;
         net.hubZ = src.hubZ;

@@ -254,11 +254,21 @@ public final class MetroPlanner {
     }
 
     private void entrance(MetroPlanner.Site s) {
-        int best = -1;
-        double bs = Double.MAX_VALUE;
-        int bx = s.rx + 24;
-        int bz = s.rz;
         int[] radii = s.place.type() == 0 ? new int[]{30, 34, 38, 44, 50, 56} : new int[]{20, 24, 28, 32, 37, 42, 48, 54};
+        int[] at = this.entrance(s, radii, 4);
+        if (at == null) {
+            // Рядом ровного места нет (деревня, обрыв, вода): ищем дальше и чуть менее ровное,
+            // но всё так же не у построек и не у дороги.
+            at = this.entrance(s, new int[]{60, 66, 72, 80, 88, 96, 104}, 6);
+        }
+
+        s.ex = at == null ? s.rx + 24 : at[0];
+        s.ez = at == null ? s.rz : at[1];
+    }
+
+    private int[] entrance(MetroPlanner.Site s, int[] radii, int tol) {
+        int[] best = null;
+        double bs = Double.MAX_VALUE;
 
         for (int r : radii) {
             for (int a = 0; a < 24; a++) {
@@ -269,33 +279,32 @@ public final class MetroPlanner {
                     int lo = Integer.MAX_VALUE;
                     int hi = Integer.MIN_VALUE;
 
-                    for (int ox = -4; ox <= 4; ox += 4) {
-                        for (int oz = -4; oz <= 4; oz += 4) {
-                            int g = this.ground(x + ox, z + oz);
-                            lo = Math.min(lo, g);
-                            hi = Math.max(hi, g);
+                    for (int ox = -8; ox <= 8; ox += 4) {
+                        for (int oz = -8; oz <= 8; oz += 4) {
+                            if (Math.abs(ox) <= 4 && Math.abs(oz) <= 4 || ox * ox + oz * oz <= 64) {
+                                int g = this.ground(x + ox, z + oz);
+                                lo = Math.min(lo, g);
+                                hi = Math.max(hi, g);
+                            }
                         }
                     }
 
-                    if (hi - lo <= 4) {
+                    if (hi - lo <= tol) {
                         double score = r * 0.5 + (hi - lo) * 4 + Math.max(0, lo - this.ground(s.rx, s.rz) + 12) * 0.8;
                         if (score < bs) {
                             bs = score;
-                            best = 1;
-                            bx = x;
-                            bz = z;
+                            best = new int[]{x, z};
                         }
                     }
                 }
             }
 
-            if (best > 0 && r >= 26) {
+            if (best != null && r >= 26) {
                 break;
             }
         }
 
-        s.ex = bx;
-        s.ez = bz;
+        return best;
     }
 
     private boolean dry(int x, int z) {
