@@ -36,10 +36,20 @@ public final class RailPlanner {
             zones.addAll(lineZones(level, at, c));
         }
 
-        double angle = c.angle >= 0.0 ? c.angle : chooseAngle(terrain, roads, at, c, zones);
+        double angle = c.angle;
+        double lat = 0.0;
+        if (c.angle < 0.0) {
+            double[] pick = chooseAngle(terrain, roads, at, c, zones);
+            angle = pick[0];
+            lat = pick[1];
+        }
+
         double yaw = Math.toRadians(angle);
         double fx = -Math.sin(yaw);
         double fz = Math.cos(yaw);
+        // Линия может быть сдвинута вбок от станции метро, чтобы обойти деревню (направление — только по сторонам света:
+        // вокзал и Штайнбург строятся по сетке).
+        at = new double[]{at[0] - fz * lat, at[1] + fx * lat};
         double off = c.fixedStart ? 0.0 : 60.0;
         if (!c.fixedStart) {
             LongOpenHashSet roadCells = roadCells(roads, at);
@@ -132,7 +142,7 @@ public final class RailPlanner {
         return false;
     }
 
-    static final int DIRS = 8;
+    static final int DIRS = 4;
 
     /** Постройки мира вдоль всех возможных направлений линии (поиск только рядом с осями). */
     static List<int[]> lineZones(ServerLevel level, double[] at, RailConfig c) {
@@ -141,10 +151,11 @@ public final class RailPlanner {
 
         for (int a = 0; a < DIRS; a++) {
             double[][] ax = axis(at[0], at[1], Math.toRadians(a * 360.0 / DIRS), len, curves(c));
+            // Покрываем и сдвиги линии вбок (LATS): ±160 блоков = ±10 чанков.
             for (int k = 0; k <= len; k += 16) {
                 int cx = (int)Math.floor(ax[0][k]) >> 4;
                 int cz = (int)Math.floor(ax[1][k]) >> 4;
-                int rr = k >= len - 400 ? 26 : 9;
+                int rr = k >= len - 400 ? 36 : 19;
                 for (int dx = -rr; dx <= rr; dx++) {
                     for (int dz = -rr; dz <= rr; dz++) {
                         chunks.add(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz));
@@ -157,14 +168,14 @@ public final class RailPlanner {
     }
 
     /** Постройки мира там, где на конечной вырастет Штайнбург (с запасом в обе стороны от пути). */
-    static int cityHits(List<int[]> zones, double[][] ax, int at) {
+    static double cityPenalty(List<int[]> zones, double[][] ax, int at) {
         int k = Math.max(1, Math.min(ax[0].length - 2, at));
         double fx = ax[0][k + 1] - ax[0][k - 1];
         double fz = ax[1][k + 1] - ax[1][k - 1];
         double l = Math.hypot(fx, fz);
         fx /= l;
         fz /= l;
-        java.util.Set<int[]> hit = new java.util.HashSet<>();
+        java.util.Set<int[]> hit = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (int a = -152; a <= 152; a += 16) {
             for (int w = -344; w <= 344; w += 16) {
                 int x = (int)Math.floor(ax[0][k] + fx * a - fz * w);
@@ -176,12 +187,22 @@ public final class RailPlanner {
             }
         }
 
-        return hit.size();
+        return weigh(hit) * 0.5;
+    }
+
+    /** Деревня — 3000, прочая постройка — 800. */
+    static double weigh(java.util.Set<int[]> hit) {
+        double w = 0.0;
+        for (int[] z : hit) {
+            w += z[4] == com.mavmavcat.domkredit.road.Zones.VILLAGE ? 3000.0 : 800.0;
+        }
+
+        return w;
     }
 
     /** Сколько разных построек мира задевает полоса отвода линии в этом направлении. */
-    static int zoneHits(List<int[]> zones, double[][] ax, int len, int margin) {
-        java.util.Set<int[]> hit = new java.util.HashSet<>();
+    static double zonePenalty(List<int[]> zones, double[][] ax, int len, int margin) {
+        java.util.Set<int[]> hit = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (int k = 0; k <= len; k += 4) {
             int[] z = com.mavmavcat.domkredit.road.Zones.near(zones, (int)Math.floor(ax[0][k]), (int)Math.floor(ax[1][k]), margin);
             if (z != null) {
@@ -189,7 +210,7 @@ public final class RailPlanner {
             }
         }
 
-        return hit.size();
+        return weigh(hit);
     }
 
     static boolean metroClash(RoadTerrain terrain, double[] at, double yaw, double off) {
@@ -327,39 +348,51 @@ public final class RailPlanner {
         return new double[][]{xs, zs};
     }
 
-    static double chooseAngle(RoadTerrain terrain, RoadNet roads, double[] at, RailConfig c, List<int[]> zones) {
+    /** Сдвиги линии вбок (блоки) — чтобы при четырёх направлениях было из чего выбрать, если на пути деревня. */
+    static final double[] LATS = {0.0, 40.0, -40.0, 80.0, -80.0, 120.0, -120.0, 160.0, -160.0};
+
+    /** Направление (только стороны света) и сдвиг линии вбок: {угол, сдвиг}. */
+    static double[] chooseAngle(RoadTerrain terrain, RoadNet roads, double[] at0, RailConfig c, List<int[]> zones) {
         int dirs = DIRS;
         int samples = c.length / 30;
-        int[] xs = new int[dirs * samples];
-        int[] zs = new int[dirs * samples];
+        int cands = dirs * LATS.length;
+        int[] xs = new int[cands * samples];
+        int[] zs = new int[cands * samples];
         int n = 0;
-        double[][][] axes = new double[dirs][][];
+        double[][][] axes = new double[cands][][];
+        double[][] starts = new double[cands][];
 
-        for (int a = 0; a < dirs; a++) {
-            double yaw = Math.toRadians(a * 360.0 / dirs);
-            axes[a] = axis(at[0], at[1], yaw, c.length + 80, curves(c));
+        for (int q = 0; q < cands; q++) {
+            double yaw = Math.toRadians((q / LATS.length) * 360.0 / dirs);
+            double lat = LATS[q % LATS.length];
+            starts[q] = new double[]{at0[0] - Math.cos(yaw) * lat, at0[1] - Math.sin(yaw) * lat};
+            axes[q] = axis(starts[q][0], starts[q][1], yaw, c.length + 80, curves(c));
 
             for (int i = 0; i < samples; i++) {
                 int k = 80 + i * 30;
-                xs[n] = (int)Math.floor(axes[a][0][k]);
-                zs[n] = (int)Math.floor(axes[a][1][k]);
+                xs[n] = (int)Math.floor(axes[q][0][k]);
+                zs[n] = (int)Math.floor(axes[q][1][k]);
                 n++;
             }
         }
 
         terrain.prefetch(xs, zs, n);
-        int y0 = terrain.surface((int)at[0], (int)at[1]);
+        int y0 = terrain.surface((int)at0[0], (int)at0[1]);
         MetroLine m = MetroService.line();
-        LongOpenHashSet townRoads = roadCells(roads, at);
+        LongOpenHashSet townRoads = roadCells(roads, at0);
         double best = Double.MAX_VALUE;
-        double bestAngle = 0.0;
+        double[] pick = new double[]{0.0, 0.0};
 
-        for (int a = 0; a < dirs; a++) {
-            double pen = 0.0;
+        for (int q = 0; q < cands; q++) {
+            double angle = (q / LATS.length) * 360.0 / dirs;
+            double yaw = Math.toRadians(angle);
+            double lat = LATS[q % LATS.length];
+            double[] at = starts[q];
+            double pen = Math.abs(lat) / 40.0 * 4.0;
 
             for (int i = 0; i < samples; i++) {
-                int x = xs[a * samples + i];
-                int z = zs[a * samples + i];
+                int x = xs[q * samples + i];
+                int z = zs[q * samples + i];
                 int depth = terrain.depth(x, z);
                 if (depth > 0) {
                     pen += depth > 4 ? 6.0 : 3.0;
@@ -388,28 +421,29 @@ public final class RailPlanner {
                 }
             }
 
-            if (metroClash(terrain, at, Math.toRadians(a * 360.0 / dirs), 60.0)) {
+            if (metroClash(terrain, at, yaw, 60.0)) {
                 pen += 40.0;
             }
 
-            if (roadClash(townRoads, at, Math.toRadians(a * 360.0 / dirs), 60.0)) {
+            if (roadClash(townRoads, at, yaw, 60.0)) {
                 pen += 25.0;
             }
 
-            // Через деревню или храм путь не прокладываем: каждая задетая постройка — огромный штраф.
-            pen += 1000.0 * zoneHits(zones, axes[a], c.length + 80, c.corridor / 2 + 4);
-            pen += 300.0 * cityHits(zones, axes[a], c.length - 50);
-            if (zoneClash(zones, at, Math.toRadians(a * 360.0 / dirs), 60.0)) {
+            // Через деревню путь не прокладываем: каждая задетая деревня — огромный штраф,
+            // прочая постройка (руины портала, храм) — тоже большой.
+            pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4);
+            pen += cityPenalty(zones, axes[q], c.length - 50);
+            if (zoneClash(zones, at, yaw, 60.0)) {
                 pen += 400.0;
             }
 
             if (pen < best) {
                 best = pen;
-                bestAngle = a * 360.0 / dirs;
+                pick = new double[]{angle, lat};
             }
         }
 
-        return bestAngle;
+        return pick;
     }
 
     static double[] profile(RoadTerrain terrain, double[][] xz, int len, RailConfig c) {

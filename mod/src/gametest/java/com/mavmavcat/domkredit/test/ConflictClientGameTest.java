@@ -315,9 +315,24 @@ public class ConflictClientGameTest implements FabricClientGameTest {
         String exits = MetroService.debugExits(s);
         String metro = MetroService.debugObstructions(s);
         String road = roadHazards(s);
+        String railHits = "";
+        if (rl != null) {
+            java.util.Set<int[]> zs = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            for (int k = 0; k < rl.route.n; k += 4) {
+                int[] z = com.mavmavcat.domkredit.road.Zones.near(RoadNet.get(s).zones, (int) rl.route.x[k], (int) rl.route.z[k], 28);
+                if (z != null) {
+                    zs.add(z);
+                }
+            }
+            int v = 0;
+            for (int[] z : zs) {
+                if (z[4] == 0) v++;
+            }
+            railHits = "ЖД задевает построек " + zs.size() + " (деревень " + v + "), длина " + (int) rl.route.length;
+        }
         String file = map(level, tag, hit);
         return "сломано блоков деревни " + damaged + " из " + checked + ", столбцов с дорожным покрытием в коробке деревни "
-                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex  + " | метро: " + metro + " | выходы метро:" + exits + " | трасса: " + road + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex  + " | метро: " + metro + " | выходы метро:" + exits + " | трасса: " + road + " | " + railHits + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
     }
 
     /** Что лежит/течёт на построенном полотне: вода, лава, сыпучие блоки, мусор-предметы. */
