@@ -93,10 +93,14 @@ public final class MetroBuilder {
 
     /**
      * Настоящая земля в столбце: сверху вниз пропускаем растения, деревья и уже построенное метро
-     * (после перезапуска сервера ступени могут быть частично готовы). Если чанка нет — по генератору.
+     * (после перезапуска сервера ступени могут быть частично готовы). Если чанк не загружен — по генератору.
      */
     private static int realGround(ServerLevel level, int x, int z, int fallback) {
-        level.getChunk(x >> 4, z >> 4);
+        // Без принудительной загрузки: генерация чанка в игровом потоке — это заметная заминка.
+        if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
+            return fallback;
+        }
+
         MutableBlockPos m = new MutableBlockPos();
         int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
         for (int n = 0; n < 48 && y > level.getMinY(); n++, y--) {
