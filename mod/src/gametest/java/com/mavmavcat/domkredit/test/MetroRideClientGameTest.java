@@ -104,7 +104,15 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
                 ctx.waitTick();
                 ctx.runOnClient(st::sample);
                 if (i % 400 == 0) {
-                    LOG.info("DKM-RIDE: {} с: {}", i / 20, st.brief());
+                    double[] srv = sp.getServer().computeOnServer(s -> {
+                        ServerPlayer p = s.getPlayerList().getPlayers().get(0);
+                        return new double[]{p.getX(), p.getY(), p.getZ(), MetroService.clock(s.overworld().getGameTime())};
+                    });
+                    double[] cli = ctx.computeOnClient(mc -> mc.player == null ? new double[4]
+                        : new double[]{mc.player.getX(), mc.player.getY(), mc.player.getZ(), com.mavmavcat.domkredit.metro.MetroClock.metroNow(0.0)});
+                    LOG.info("DKM-RIDE: {} с: {} | клиент↔сервер: {} бл, часы метро сервер {} / клиент {}", i / 20, st.brief(),
+                        String.format(Locale.ROOT, "%.1f", Math.sqrt(Math.pow(srv[0] - cli[0], 2) + Math.pow(srv[2] - cli[2], 2))),
+                        String.format(Locale.ROOT, "%.1f", srv[3]), String.format(Locale.ROOT, "%.1f", cli[3]));
                 }
             }
 

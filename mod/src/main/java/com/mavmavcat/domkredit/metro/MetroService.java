@@ -506,7 +506,9 @@ public final class MetroService {
             clockNanos = nanos;
         } else {
             double real = (nanos - clockNanos) / 5.0E7;
-            boolean paused = pausedAt > clockNanos;
+            // пауза — это долгий разрыв (больше 2 с), во время которого сервер правда стоял на паузе меню;
+            // короткие промежутки идут строго по реальному времени, что бы там ни отмечалось
+            boolean paused = real > 40.0 && pausedAt > clockNanos;
             clockNanos = nanos;
             // была пауза — идём на один тик; заминка без паузы — догоняем реальное время (до минуты за раз)
             clock += paused ? 1.0 : Math.max(0.0, Math.min(1200.0, real));
