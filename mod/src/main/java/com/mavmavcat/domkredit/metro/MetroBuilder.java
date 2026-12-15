@@ -433,7 +433,9 @@ public final class MetroBuilder {
                     int q = c.io - (top(st) + 7);
                     int fl = c.ramp[0][q];
                     // Опора площадки и ступеней — до самой земли, а не столбик над обрывом.
-                    if (fl != Integer.MIN_VALUE && y < fl && y > c.ramp[1][q]) {
+                    // Только пустоты (fillWeak), поэтому запас вниз безопасен: если настоящий грунт ниже,
+                    // чем по генератору (речка, выемка дороги), опора всё равно дойдёт до него.
+                    if (fl != Integer.MIN_VALUE && y < fl && y > c.ramp[1][q] - 12) {
                         return frontCtx(c) ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
                     }
 

@@ -735,7 +735,7 @@ public final class RoadBuilder {
     }
 
     /** Чем заменить сыпучий блок, чтобы он не падал на дорогу. */
-    static BlockState stable(BlockState s) {
+    public static BlockState stable(BlockState s) {
         if (s.is(Blocks.SAND) || s.is(Blocks.SUSPICIOUS_SAND)) {
             return Blocks.SANDSTONE.defaultBlockState();
         } else if (s.is(Blocks.RED_SAND)) {

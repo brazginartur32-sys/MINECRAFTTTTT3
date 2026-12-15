@@ -354,6 +354,9 @@ public class ConflictClientGameTest implements FabricClientGameTest {
                 }
                 cells++;
                 int top = (int) Math.floor(e.top(i));
+                if (Math.hypot(x - net.hubX, z - net.hubZ) < 14 || !level.getBlockState(pos.set(x, top + 2, z)).isAir()) {
+                    continue; // фонтан на площади Кредитограда; точка внутри насыпи/холма — не полотно
+                }
                 for (int y = top; y <= top + 3; y++) {
                     BlockState bs = level.getBlockState(pos.set(x, y, z));
                     if (!bs.getFluidState().isEmpty() && (bs.is(Blocks.WATER) || bs.is(Blocks.LAVA))) {

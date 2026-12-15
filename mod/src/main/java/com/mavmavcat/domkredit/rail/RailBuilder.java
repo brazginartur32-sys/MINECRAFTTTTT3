@@ -228,9 +228,28 @@ public final class RailBuilder {
         }
 
         RailCrossings.gates(level, cx, cz, pos);
+        settle(level, cx, cz, pos);
         if (!CUT.isEmpty()) {
             RoadBuilder.Painter p = new RoadBuilder.Painter(level, cx << 4, cz << 4, (cx << 4) + 15, (cz << 4) + 15, houses);
             p.tidyTrees(CUT);
+        }
+    }
+
+    /** Висящий над пустотой гравий/песок после стройки закрепляется, чтобы не сыпался на пути и соседнюю дорогу. */
+    static void settle(ServerLevel level, int cx, int cz, MutableBlockPos pos) {
+        for (int x = cx << 4; x < (cx << 4) + 16; x++) {
+            for (int z = cz << 4; z < (cz << 4) + 16; z++) {
+                int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                for (int y = top; y >= top - 30 && y > level.getMinY(); y--) {
+                    BlockState s = level.getBlockState(pos.set(x, y, z));
+                    if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock && com.mavmavcat.domkredit.road.RoadBuilder.natural(s)) {
+                        BlockState below = level.getBlockState(pos.set(x, y - 1, z));
+                        if (below.isAir() || !below.getFluidState().isEmpty() || com.mavmavcat.domkredit.road.RoadBuilder.vegetation(below) && !below.is(BlockTags.LOGS)) {
+                            put(level, new BlockPos(x, y, z), com.mavmavcat.domkredit.road.RoadBuilder.stable(s), 18);
+                        }
+                    }
+                }
+            }
         }
     }
 
