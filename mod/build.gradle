@@ -55,6 +55,9 @@ loom {
             if (name == 'clientGameTest') {
                 // Framework работает с пакетами на низком уровне — синхронизатор автотестов ему мешает.
                 vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+                if (System.getenv('DKM_JFR') && !System.getenv('DKM_PERF_TEST')) {
+                    vmArg "-XX:StartFlightRecording=filename=${System.getenv('DKM_JFR')},settings=profile,dumponexit=true"
+                }
                 if (System.getenv('DKM_SWEEP_TEST')) {
                     vmArg '-Ddkm.sweepTest=1'
                 }
