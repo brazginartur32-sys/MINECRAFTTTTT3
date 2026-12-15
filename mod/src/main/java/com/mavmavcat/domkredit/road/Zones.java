@@ -37,6 +37,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 public final class Zones {
     public static final int VILLAGE = 0;
     public static final int STRUCTURE = 1;
+    /** Руины порталов, затонувшие корабли и т.п.: их обходят при проекте, но стройка может их разобрать (как в оригинале). */
+    public static final int SOFT = 2;
     /** Отступ дорог от деревни: полотно + обочина + откосы (13 блоков) + сглаживание пути. */
     public static final int ROAD_MARGIN = 16;
     /** Отступ при стройке: блоки в коробке постройки плюс этот запас не трогаются никогда. */
@@ -113,7 +115,8 @@ public final class Zones {
                         continue;
                     }
 
-                    int kind = reg.wrapAsHolder(st.getStructure()).is(StructureTags.VILLAGE) ? VILLAGE : STRUCTURE;
+                    Holder<Structure> h = reg.wrapAsHolder(st.getStructure());
+                    int kind = h.is(StructureTags.VILLAGE) ? VILLAGE : (hard(h) ? STRUCTURE : SOFT);
                     out.add(new int[]{b.minX(), b.minZ(), b.maxX(), b.maxZ(), kind, b.minY(), b.maxY()});
                 }
             }
@@ -141,6 +144,16 @@ public final class Zones {
         }
 
         return false;
+    }
+
+    /** «Твёрдые» постройки — те же, что берегла стройка дорог в оригинале, плюс иглу. */
+    static boolean hard(Holder<Structure> h) {
+        return h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.WOODLAND_MANSION)
+            || h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.PILLAGER_OUTPOST)
+            || h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.DESERT_PYRAMID)
+            || h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.JUNGLE_TEMPLE)
+            || h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.SWAMP_HUT)
+            || h.is(net.minecraft.world.level.levelgen.structure.BuiltinStructures.IGLOO);
     }
 
     /** Повторяет выбор постройки в чанке так же, как генератор мира (ChunkGenerator.createStructures). */
@@ -221,6 +234,10 @@ public final class Zones {
     public static void setActive(List<int[]> zones) {
         Long2ObjectOpenHashMap<List<int[]>> idx = new Long2ObjectOpenHashMap<>();
         for (int[] v : zones) {
+            if (v[4] == SOFT) {
+                continue;
+            }
+
             for (int cx = (v[0] - BUILD_MARGIN) >> 4; cx <= (v[2] + BUILD_MARGIN) >> 4; cx++) {
                 for (int cz = (v[1] - BUILD_MARGIN) >> 4; cz <= (v[3] + BUILD_MARGIN) >> 4; cz++) {
                     idx.computeIfAbsent(ChunkPos.asLong(cx, cz), k -> new ArrayList<>()).add(v);
@@ -256,19 +273,5 @@ public final class Zones {
         }
 
         return false;
-    }
-
-    /** Есть ли постройка мира в столбце (без учёта высоты) — для планировщиков и выбора мест. */
-    public static boolean columnProtected(int x, int z, int margin) {
-        int[][] list = byChunk.get(ChunkPos.asLong(x >> 4, z >> 4));
-        if (list != null) {
-            for (int[] v : list) {
-                if (x >= v[0] - margin && x <= v[2] + margin && z >= v[1] - margin && z <= v[3] + margin) {
-                    return true;
-                }
-            }
-        }
-
-        return margin > BUILD_MARGIN && near(active, x, z, margin) != null;
     }
 }

@@ -190,11 +190,11 @@ public final class RailPlanner {
         return weigh(hit) * 0.5;
     }
 
-    /** Деревня — 3000, прочая постройка — 800. */
+    /** Деревня — 3000, храм/аванпост/хижина — 800, руины портала и т.п. — 300. */
     static double weigh(java.util.Set<int[]> hit) {
         double w = 0.0;
         for (int[] z : hit) {
-            w += z[4] == com.mavmavcat.domkredit.road.Zones.VILLAGE ? 3000.0 : 800.0;
+            w += z[4] == com.mavmavcat.domkredit.road.Zones.VILLAGE ? 3000.0 : (z[4] == com.mavmavcat.domkredit.road.Zones.SOFT ? 300.0 : 800.0);
         }
 
         return w;
