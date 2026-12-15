@@ -75,6 +75,11 @@ public class RailCarEntity extends MetroCarEntity {
     }
 
     @Override
+    protected boolean realClock() {
+        return false;
+    }
+
+    @Override
     protected boolean valid() {
         RailRun r = this.run();
         return r != null && !r.cancelled && this.car() >= 0 && this.car() < this.cars();

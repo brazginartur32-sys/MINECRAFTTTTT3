@@ -49,6 +49,11 @@ public class RailStandEntity extends MetroStandEntity {
     }
 
     @Override
+    protected boolean realClock() {
+        return false;
+    }
+
+    @Override
     protected boolean valid() {
         RailRun r = this.run();
         return r != null && !r.cancelled;

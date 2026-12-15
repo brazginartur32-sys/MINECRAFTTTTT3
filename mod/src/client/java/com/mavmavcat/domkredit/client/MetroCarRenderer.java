@@ -101,7 +101,7 @@ public class MetroCarRenderer extends EntityRenderer<MetroCarEntity, MetroCarRen
         MetroLine l = MetroClient.line;
         st.ok = l != null && car.track() >= 0 && car.track() < 2 && car.train() < l.tracks[car.track()].trains;
         if (st.ok) {
-            double t = MetroClock.at(partial, car.level().getGameTime());
+            double t = MetroClock.metroAt(partial, car.level().getGameTime());
             MetroLine.State s = l.state(car.track(), car.train(), t);
             double center = MetroLine.carCenter(s.head(), car.car());
             MetroLine.Pose p = l.poseAt(car.track(), center);

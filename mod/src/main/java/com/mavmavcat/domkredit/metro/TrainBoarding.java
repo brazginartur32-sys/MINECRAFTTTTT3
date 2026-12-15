@@ -102,7 +102,7 @@ public final class TrainBoarding {
         if (stand != null) {
             stand.setup(car.track(), car.train(), car.car());
             stand.place(along, lat);
-            Vec3 at = stand.floorAt(stand.along(), stand.lat(), level.getGameTime());
+            Vec3 at = stand.floorAt(stand.along(), stand.lat(), stand.time());
             stand.snapTo(at.x, at.y, at.z, car.getYRot(), 0.0F);
             level.addFreshEntity(stand);
             stand.register();

@@ -20,7 +20,12 @@ public final class MetroLine {
     public static final double DEC = 1.3;
     public static final double DEC_SOFT = 0.85;
     public static final double LAT = 6.0;
-    public static final double LEG_TARGET = 48.0;
+    public static final double LEG_TARGET = 45.0;
+    /** Перегон между станциями — от 40 до 50 секунд: быстрее разгоняемся на длинных, не ползём на коротких. */
+    static final double LEG_LO = 40.0;
+    static final double LEG_HI = 50.0;
+    /** Ниже этой скорости (≈90 км/ч) поезд на перегоне не сбавляет ради расписания. */
+    static final double CRUISE_MIN = 25.0;
     public static final double LEG_MIN = 40.0;
     public static final double LEG_MAX = 60.0;
     public static final double DWELL = 20.0;
@@ -208,23 +213,23 @@ public final class MetroLine {
             double curveBoost = 1.0;
             double drive = 1.0;
             double atMax = this.leg(t, lim, m0, m1, 40.0, cap);
-            if (atMax > 60.0) {
+            if (atMax > LEG_HI) {
                 lo = 40.0;
                 hi = 55.0;
-                if (this.leg(t, lim, m0, m1, hi, cap) >= 60.0) {
+                if (this.leg(t, lim, m0, m1, hi, cap) >= LEG_HI) {
                     best = hi;
                     double cl = 1.0;
                     double ch = 2.5;
-                    if (this.leg(t, lim, m0, m1, 55.0, ch, cap) >= 60.0) {
+                    if (this.leg(t, lim, m0, m1, 55.0, ch, cap) >= LEG_HI) {
                         curveBoost = ch;
                         double dl = 1.0;
                         double dh = 1.7;
-                        if (this.leg(t, lim, m0, m1, 55.0, ch, dh, cap) >= 60.0) {
+                        if (this.leg(t, lim, m0, m1, 55.0, ch, dh, cap) >= LEG_HI) {
                             drive = dh;
                         } else {
                             for (int it = 0; it < 20; it++) {
                                 double mid = (dl + dh) / 2.0;
-                                if (this.leg(t, lim, m0, m1, 55.0, ch, mid, cap) > 60.0) {
+                                if (this.leg(t, lim, m0, m1, 55.0, ch, mid, cap) > LEG_HI) {
                                     dl = mid;
                                 } else {
                                     dh = mid;
@@ -236,7 +241,7 @@ public final class MetroLine {
                     } else {
                         for (int it = 0; it < 20; it++) {
                             double mid = (cl + ch) / 2.0;
-                            if (this.leg(t, lim, m0, m1, 55.0, mid, cap) > 60.0) {
+                            if (this.leg(t, lim, m0, m1, 55.0, mid, cap) > LEG_HI) {
                                 cl = mid;
                             } else {
                                 ch = mid;
@@ -248,7 +253,7 @@ public final class MetroLine {
                 } else {
                     for (int it = 0; it < 22; it++) {
                         double mid = (lo + hi) / 2.0;
-                        if (this.leg(t, lim, m0, m1, mid, cap) > 60.0) {
+                        if (this.leg(t, lim, m0, m1, mid, cap) > LEG_HI) {
                             lo = mid;
                         } else {
                             hi = mid;
@@ -257,10 +262,12 @@ public final class MetroLine {
 
                     best = hi;
                 }
-            } else if (atMax <= 48.0) {
+            } else if (atMax < LEG_LO && this.leg(t, lim, m0, m1, CRUISE_MIN, cap) > LEG_LO) {
+                // Короткий перегон: чуть сбавляем, чтобы ехать не меньше LEG_LO секунд, но не медленнее CRUISE_MIN.
+                lo = CRUISE_MIN;
                 for (int it = 0; it < 22; it++) {
                     double mid = (lo + hi) / 2.0;
-                    if (this.leg(t, lim, m0, m1, mid, cap) > 48.0) {
+                    if (this.leg(t, lim, m0, m1, mid, cap) > LEG_LO) {
                         lo = mid;
                     } else {
                         hi = mid;
@@ -429,6 +436,27 @@ public final class MetroLine {
         float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float)(-Math.toDegrees(Math.atan2(f[1] - r[1], Math.max(1.0E-6, h))));
         return new MetroLine.Pose((f[0] + r[0]) / 2.0, (f[1] + r[1]) / 2.0, (f[2] + r[2]) / 2.0, yaw, pitch);
+    }
+
+    /** Для проверки: время каждого перегона (с) и максимальная скорость на нём (км/ч). */
+    public String legReport(int track) {
+        MetroLine.Track t = this.tracks[track];
+        StringBuilder sb = new StringBuilder();
+        int last = -1;
+        double vmax = 0.0;
+        for (int m = 0; m <= this.n; m++) {
+            vmax = Math.max(vmax, t.v[m]);
+            if (t.stop[m] >= 0) {
+                if (last >= 0) {
+                    sb.append(String.format(java.util.Locale.ROOT, "%.0fс/%dкм/ч ", t.tIn[m] - t.tOut[last], Math.round(vmax * 3.6)));
+                }
+
+                last = m;
+                vmax = 0.0;
+            }
+        }
+
+        return sb.toString().trim();
     }
 
     public double nextArrival(int track, int station, double gameTicks) {

@@ -118,6 +118,21 @@ public class ConflictClientGameTest implements FabricClientGameTest {
             }
             String report = sp.getServer().computeOnServer(s -> analyze(s, tag));
             LOG.info("DKM-CONFLICT: {}", report);
+            // Метро: перегоны и часы при «тормозящем» сервере (10 тиков/с вместо 20).
+            sp.getServer().runOnServer(s -> {
+                MetroLine ml = MetroService.line();
+                LOG.info("DKM-METRO: перегоны, путь 0: {}", ml == null ? "-" : ml.legReport(0));
+                LOG.info("DKM-METRO: перегоны, путь 1: {}", ml == null ? "-" : ml.legReport(1));
+            });
+            sp.getServer().runCommand("tick rate 10");
+            ctx.waitTicks(20);
+            double[] c0 = sp.getServer().computeOnServer(s -> new double[]{MetroService.clock(s.overworld().getGameTime()), s.overworld().getGameTime(), System.nanoTime()});
+            ctx.waitTicks(100);
+            double[] c1 = sp.getServer().computeOnServer(s -> new double[]{MetroService.clock(s.overworld().getGameTime()), s.overworld().getGameTime(), System.nanoTime()});
+            sp.getServer().runCommand("tick rate 20");
+            double real = (c1[2] - c0[2]) / 1e9;
+            LOG.info("DKM-METRO: при 10 тиках/с за {} с реального времени: игровое время +{} тиков, часы метро +{} тиков (нужно ≈{})",
+                    String.format("%.1f", real), (long) (c1[1] - c0[1]), String.format("%.0f", c1[0] - c0[0]), String.format("%.0f", real * 20));
             sp.getServer().runCommand("tp @p " + center[0] + " " + (villageBox.maxY() + 60) + " " + center[2] + " 0 90");
             chunks(ctx, sp);
             ctx.waitTicks(60);

@@ -16,6 +16,7 @@ import com.mavmavcat.domkredit.house.Blueprint;
 import com.mavmavcat.domkredit.house.HouseType;
 import com.mavmavcat.domkredit.market.Coin;
 import com.mavmavcat.domkredit.market.MarketService;
+import com.mavmavcat.domkredit.metro.MetroClock;
 import com.mavmavcat.domkredit.metro.MetroLine;
 import com.mavmavcat.domkredit.metro.MetroService;
 import com.mavmavcat.domkredit.power.Battery;
@@ -2101,7 +2102,7 @@ public class PhoneScreen extends Screen {
 
         Minecraft mc = Minecraft.getInstance();
         if (line != null && mc.level != null && mc.player != null && line.stations.length == stations.size() && stations.size() > 0) {
-            long time = mc.level.getGameTime();
+            double time = MetroClock.metroNow(mc.level.getGameTime());
             int ns = line.stations.length;
             int near = nearestMetro(stations, mc);
             JsonObject so = stations.get(near).getAsJsonObject();

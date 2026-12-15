@@ -131,8 +131,22 @@ public class MetroCarEntity extends Entity {
         return ModEntities.METRO_STAND;
     }
 
+    /** Метро идёт по своим часам (реальное время), электричка (наследник) — по игровому. */
+    protected boolean realClock() {
+        return true;
+    }
+
     protected double time() {
-        return this.level().isClientSide() ? MetroClock.now(this.level().getGameTime()) : this.level().getGameTime();
+        long gt = this.level().getGameTime();
+        if (this.level().isClientSide()) {
+            return this.realClock() ? MetroClock.metroNow(gt) : MetroClock.now(gt);
+        } else {
+            return this.realClock() ? MetroService.clock(gt) : gt;
+        }
+    }
+
+    protected double prevTime(double t) {
+        return this.realClock() ? MetroClock.metroPrev(t) : MetroClock.prev(t);
     }
 
     @Override
@@ -152,7 +166,7 @@ public class MetroCarEntity extends Entity {
             this.deltaYaw = this.placed ? Mth.wrapDegrees(cur.yaw() - before) : 0.0F;
             this.setPos(cur.x(), cur.y(), cur.z());
             if (this.level().isClientSide()) {
-                MetroLine.Pose prev = this.poseAt(MetroClock.prev(t));
+                MetroLine.Pose prev = this.poseAt(this.prevTime(t));
                 this.xo = prev.x();
                 this.yo = prev.y();
                 this.zo = prev.z();

@@ -194,7 +194,7 @@ public class MetroStandEntity extends Entity {
             this.deltaYaw = this.placed ? Mth.wrapDegrees(pose.yaw() - before) : 0.0F;
             this.setPos(cur.x, cur.y, cur.z);
             if (this.level().isClientSide()) {
-                double tp = MetroClock.prev(t);
+                double tp = this.realClock() ? MetroClock.metroPrev(t) : MetroClock.prev(t);
                 Vec3 prev = this.floorAt(this.lastA, this.lastL, tp);
                 this.xo = prev.x;
                 this.yo = prev.y;
@@ -224,8 +224,18 @@ public class MetroStandEntity extends Entity {
         return this.doorsAt(t) > 0.6;
     }
 
+    /** Метро идёт по своим часам (реальное время), электричка (наследник) — по игровому. */
+    protected boolean realClock() {
+        return true;
+    }
+
     protected double time() {
-        return this.level().isClientSide() ? MetroClock.now(this.level().getGameTime()) : this.level().getGameTime();
+        long gt = this.level().getGameTime();
+        if (this.level().isClientSide()) {
+            return this.realClock() ? MetroClock.metroNow(gt) : MetroClock.now(gt);
+        } else {
+            return this.realClock() ? MetroService.clock(gt) : gt;
+        }
     }
 
     public boolean canExit() {

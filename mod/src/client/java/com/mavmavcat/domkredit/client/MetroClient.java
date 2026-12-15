@@ -59,17 +59,21 @@ public final class MetroClient {
                 line = null;
             }
         });
+        ClientPlayNetworking.registerGlobalReceiver(com.mavmavcat.domkredit.net.MetroTimePayload.TYPE, (payload, context) -> MetroClock.metroSync(payload.time()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             line = null;
             MetroClock.reset();
+            MetroClock.metroReset();
             MetroSounds.stopAll();
         });
         WorldRenderEvents.BEFORE_ENTITIES.register(MetroClient::renderTracks);
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (mc.level == null) {
                 MetroClock.reset();
+                MetroClock.metroReset();
             } else {
                 MetroClock.tick(mc.level.getGameTime(), mc.isPaused());
+                MetroClock.metroTick(mc.isPaused());
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(MetroClient::tick);

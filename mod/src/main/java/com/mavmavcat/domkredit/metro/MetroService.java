@@ -8,6 +8,7 @@ import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.net.MetroPayload;
+import com.mavmavcat.domkredit.net.MetroTimePayload;
 import com.mavmavcat.domkredit.net.MetroWalkPayload;
 import com.mavmavcat.domkredit.rail.RailService;
 import com.mavmavcat.domkredit.road.RoadConfig;
@@ -140,6 +141,7 @@ public final class MetroService {
     }
 
     private static void reset() {
+        clock = Double.NaN;
         line = null;
         encoded = null;
         index = null;
@@ -480,8 +482,48 @@ public final class MetroService {
         }
     }
 
+    // Часы метро (в тиках). Идут по реальному времени: если сервер телефона не успевает 20 тиков
+    // в секунду, поезд не замедляется — расписание и км/ч на табло совпадают с тем, что видно.
+    private static double clock = Double.NaN;
+    private static long clockNanos;
+    private static double clockDebt;
+
+    /** Текущее время метро на сервере (для поездов, табло, дверей). */
+    public static double clock(long fallback) {
+        return Double.isNaN(clock) ? fallback : clock;
+    }
+
+    private static void advanceClock(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        long nanos = System.nanoTime();
+        if (Double.isNaN(clock)) {
+            clock = level.getGameTime();
+            clockNanos = nanos;
+            clockDebt = 0.0;
+        } else {
+            double real = (nanos - clockNanos) / 5.0E7;
+            clockNanos = nanos;
+            // Больше 2 с без тиков — это пауза (меню в одиночной игре), её не догоняем.
+            if (real < 40.0) {
+                clockDebt = Math.max(-2.0, Math.min(40.0, clockDebt + real - 1.0));
+            }
+
+            double extra = Math.max(0.0, Math.min(3.0, clockDebt));
+            clockDebt -= extra;
+            clock += 1.0 + extra;
+        }
+
+        if (server.getTickCount() % 10 == 0 && !server.getPlayerList().getPlayers().isEmpty()) {
+            MetroTimePayload pkt = new MetroTimePayload(clock);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                ServerPlayNetworking.send(p, pkt);
+            }
+        }
+    }
+
     public static void tick(MinecraftServer server) {
         if (enabled()) {
+            advanceClock(server);
             if (planning != null && planning.isDone()) {
                 applyPlan(server);
             }
@@ -602,7 +644,7 @@ public final class MetroService {
             }
 
             if (track >= 0 && track <= 1 && train < line.tracks[track].trains) {
-                double head = line.state(track, train, time).head();
+                double head = line.state(track, train, clock(time)).head();
 
                 for (int d = 0; d <= 288; d += 8) {
                     double[] q = line.at(track, head + d);
@@ -706,7 +748,7 @@ public final class MetroService {
 
         for (int d = 0; d < 2; d++) {
             for (int j = 0; j < line.tracks[d].trains; j++) {
-                MetroLine.State s = line.state(d, j, time);
+                MetroLine.State s = line.state(d, j, clock(time));
 
                 for (int c = 0; c < 5; c++) {
                     MetroLine.Pose pose = line.poseAt(d, MetroLine.carCenter(s.head(), c));
@@ -777,7 +819,7 @@ public final class MetroService {
         for (int d = 0; d < 2; d++) {
             for (int j = 0; j < line.tracks[d].trains; j++) {
                 int key = d * 1000 + j;
-                MetroLine.State s = line.state(d, j, time);
+                MetroLine.State s = line.state(d, j, clock(time));
                 int[] mem = TRAINS.computeIfAbsent(key, k -> new int[]{s.station(), 0, s.doors() > 0.0 ? 1 : 0});
                 List<ServerPlayer> riders = new ArrayList<>();
                 List<MetroCarEntity> cars = new ArrayList<>();
@@ -878,7 +920,7 @@ public final class MetroService {
 
                                 if (car.car() == 0 && Math.abs(lat) < 2.2 && along > 6.0 && along < 70.0) {
                                     int tk = car.track() * 1000 + car.train();
-                                    MetroLine.State st = line.state(car.track(), car.train(), time);
+                                    MetroLine.State st = line.state(car.track(), car.train(), clock(time));
                                     Long last = HORN.get(tk);
                                     if (st.speed() > 2.0 && (last == null || time - last > 120L)) {
                                         HORN.put(tk, time);
@@ -1088,7 +1130,7 @@ public final class MetroService {
                             l2 = "Строится";
                             l3 = progress(server) + "%";
                         } else {
-                            double wait = line.nextArrival(d, si, time);
+                            double wait = line.nextArrival(d, si, clock(time));
                             l2 = wait <= 0.0 ? "ПОСАДКА" : "через";
                             l3 = wait <= 0.0 ? "двери открыты" : clock(wait);
                         }
@@ -1158,6 +1200,10 @@ public final class MetroService {
     public static void onJoin(ServerPlayer p) {
         if (encoded != null && enabled()) {
             ServerPlayNetworking.send(p, new MetroPayload(encoded));
+        }
+
+        if (!Double.isNaN(clock)) {
+            ServerPlayNetworking.send(p, new MetroTimePayload(clock));
         }
     }
 

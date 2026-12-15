@@ -62,7 +62,7 @@ public final class MetroSounds {
     static void tick(Minecraft mc) {
         MetroLine l = MetroClient.line;
         if (mc.player != null && mc.level != null && l != null) {
-            double t = MetroClock.now(mc.level.getGameTime());
+            double t = MetroClock.metroNow(mc.level.getGameTime());
             MetroSounds.Ride r = riding(mc);
             if (r != null && (r.track() > 1 || r.train() >= l.tracks[r.track()].trains)) {
                 r = null;
@@ -445,7 +445,7 @@ public final class MetroSounds {
             MetroLine l = MetroClient.line;
             Minecraft mc = Minecraft.getInstance();
             if (l != null && mc.level != null && this.track <= 1 && this.train < l.tracks[this.track].trains) {
-                MetroLine.State s = l.state(this.track, this.train, MetroClock.now(mc.level.getGameTime()));
+                MetroLine.State s = l.state(this.track, this.train, MetroClock.metroNow(mc.level.getGameTime()));
                 MetroLine.Pose q = l.poseAt(this.track, MetroLine.carCenter(s.head(), 2));
                 this.x = q.x();
                 this.y = q.y() + 1.5;

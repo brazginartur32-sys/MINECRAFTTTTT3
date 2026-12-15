@@ -92,6 +92,7 @@ public class DomKredit implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(FadePayload.TYPE, FadePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RoadNetPayload.TYPE, RoadNetPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MetroPayload.TYPE, MetroPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(com.mavmavcat.domkredit.net.MetroTimePayload.TYPE, com.mavmavcat.domkredit.net.MetroTimePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RailRoutePayload.TYPE, RailRoutePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RailRunsPayload.TYPE, RailRunsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PushPayload.TYPE, PushPayload.CODEC);
