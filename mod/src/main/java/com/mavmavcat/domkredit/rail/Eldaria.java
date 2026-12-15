@@ -641,6 +641,7 @@ public class Eldaria extends SavedData {
             case CLEANER -> {
                 int spawned = litter(pl, f, j.quota, rng);
                 first = "На улицах вокруг вас " + spawned + " мешков мусора — соберите их (подберите).";
+                com.mavmavcat.domkredit.DomKredit.LOGGER.info("Эльдария: мусор {} из {} ({})", spawned, j.quota, litterWhy);
             }
             case FISHER -> {
                 if (BankService.count(pl, Items.FISHING_ROD) <= 0) {
@@ -818,42 +819,76 @@ public class Eldaria extends SavedData {
         }
     }
 
+    static String litterWhy = "";
+
     private static int litter(ServerPlayer pl, CityLife.Frame f, int count, Random rng) {
         ServerLevel level = pl.level();
         double[] me = f.local(pl.getX(), pl.getZ());
         int made = 0;
-        for (int tries = 0; tries < 400 && made < count; tries++) {
+        int[] why = new int[4];
+        for (int tries = 0; tries < 600 && made < count; tries++) {
             double a = me[0] + (rng.nextDouble() * 2.0 - 1.0) * 45.0;
             double w = me[1] + (rng.nextDouble() * 2.0 - 1.0) * 45.0;
             if (!CityBuilder.core((int)Math.floor(a), (int)Math.floor(w)) || CityBuilder.PLAN.at((int)Math.floor(a), (int)Math.floor(w)) != null) {
+                why[0]++;
                 continue;
             }
 
             Vec3 v = f.world(a, w, 0.0);
-            BlockPos bp = BlockPos.containing(v);
-            if (!level.hasChunkAt(bp)) {
+            BlockPos bp = ground(level, BlockPos.containing(v));
+            if (bp == null) {
+                why[1]++;
                 continue;
             }
 
-            // поднимаемся до воздуха над мостовой (площадь может быть чуть выше пола города)
-            for (int k = 0; k < 4 && !level.getBlockState(bp).getCollisionShape(level, bp).isEmpty(); k++) {
-                bp = bp.above();
-            }
-
-            if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty() || level.getBlockState(bp.below()).getCollisionShape(level, bp.below()).isEmpty()
-                || level.getBlockState(bp.below()).liquid()) {
-                continue;
-            }
-
-            ItemStack st = carried(pl, rng.nextBoolean() ? Items.BROWN_DYE : Items.GRAY_DYE, CLEANER, "");
-            ItemEntity it = new ItemEntity(level, bp.getX() + 0.5, bp.getY() + 0.1, bp.getZ() + 0.5, st);
-            it.setUnlimitedLifetime();
-            it.setDeltaMovement(Vec3.ZERO);
-            level.addFreshEntity(it);
+            spawnLitter(pl, level, bp, rng);
             made++;
         }
 
+        // на улицах места не нашлось (стройка, вода, тесно) — мешки появляются вокруг самого игрока
+        for (int tries = 0; tries < 200 && made < count; tries++) {
+            BlockPos near = pl.blockPosition().offset(rng.nextInt(15) - 7, 0, rng.nextInt(15) - 7);
+            BlockPos bp = ground(level, near);
+            if (bp == null) {
+                why[2]++;
+                continue;
+            }
+
+            spawnLitter(pl, level, bp, rng);
+            made++;
+        }
+
+        litterWhy = "участки/вне города " + why[0] + ", нет земли " + why[1] + ", рядом нет земли " + why[2];
         return made;
+    }
+
+    /** Ближайший к pos (±4 по высоте) воздух над твёрдой не жидкой опорой, null — нет. */
+    private static BlockPos ground(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) {
+            return null;
+        }
+
+        for (int dy = 0; dy <= 8; dy++) {
+            int off = (dy & 1) == 0 ? dy / 2 : -(dy + 1) / 2;
+            BlockPos bp = pos.above(off);
+            BlockPos below = bp.below();
+            if (level.getBlockState(bp).getCollisionShape(level, bp).isEmpty()
+                && level.getBlockState(bp).getFluidState().isEmpty()
+                && !level.getBlockState(below).getCollisionShape(level, below).isEmpty()
+                && level.getBlockState(below).getFluidState().isEmpty()) {
+                return bp;
+            }
+        }
+
+        return null;
+    }
+
+    private static void spawnLitter(ServerPlayer pl, ServerLevel level, BlockPos bp, Random rng) {
+        ItemStack st = carried(pl, rng.nextBoolean() ? Items.BROWN_DYE : Items.GRAY_DYE, CLEANER, "");
+        ItemEntity it = new ItemEntity(level, bp.getX() + 0.5, bp.getY() + 0.1, bp.getZ() + 0.5, st);
+        it.setUnlimitedLifetime();
+        it.setDeltaMovement(Vec3.ZERO);
+        level.addFreshEntity(it);
     }
 
     /** Ночью в освещённом городе монстры почти не появляются — стража выпускает «хулиганов» у постов сама. */

@@ -113,6 +113,62 @@ public final class MetroClient {
 
     private static void tick(Minecraft mc) {
         MetroSounds.tick(mc);
+        buildAhead(mc);
+    }
+
+    private static net.minecraft.client.renderer.chunk.RenderRegionCache regionCache;
+
+    /**
+     * «Чёрные блоки» в метро: поезд идёт 150+ км/ч, а телефон собирает геометрию чанков в общей очереди —
+     * тоннель впереди иногда ещё не собран, и под землёй на его месте видна чёрная пустота.
+     * Пока игрок едет в метро, секции тоннеля прямо по ходу собираем сразу, без очереди (до 2 за тик).
+     */
+    private static void buildAhead(Minecraft mc) {
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
+
+        net.minecraft.world.entity.Entity v = mc.player.getVehicle();
+        if (!(v instanceof MetroCarEntity) && !(v instanceof MetroStandEntity)) {
+            return;
+        }
+
+        try {
+            net.minecraft.client.renderer.ViewArea area = ((com.mavmavcat.domkredit.client.mixin.LevelRendererAccess)mc.levelRenderer).dkm$viewArea();
+            if (area == null) {
+                return;
+            }
+
+            if (regionCache == null) {
+                regionCache = new net.minecraft.client.renderer.chunk.RenderRegionCache();
+            }
+
+            double yaw = Math.toRadians(v.getYRot());
+            double fx = -Math.sin(yaw);
+            double fz = Math.cos(yaw);
+            Vec3 eye = mc.player.getEyePosition();
+            int built = 0;
+            for (int d = 0; d <= 48 && built < 2; d += 8) {
+                for (int dy : new int[]{0, -4}) {
+                    BlockPos p = BlockPos.containing(eye.x + fx * d, eye.y + dy, eye.z + fz * d);
+                    if (!mc.level.getChunkSource().hasChunk(p.getX() >> 4, p.getZ() >> 4)) {
+                        continue;
+                    }
+
+                    net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection rs =
+                        ((com.mavmavcat.domkredit.client.mixin.ViewAreaAccess)area).dkm$sectionAt(p);
+                    if (rs != null && rs.getSectionMesh() == net.minecraft.client.renderer.chunk.CompiledSectionMesh.UNCOMPILED && rs.hasAllNeighbors()) {
+                        rs.compileSync(regionCache);
+                        built++;
+                        if (built >= 2) {
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError e) {
+            // рендер устроен иначе (другая версия, мод на графику) — просто не помогаем
+        }
     }
 
     private static void renderTracks(WorldRenderContext ctx) {

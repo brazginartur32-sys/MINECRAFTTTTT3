@@ -4,7 +4,9 @@
 	"package": "com.mavmavcat.domkredit.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"HumanoidRenderStateMixin"
+		"HumanoidRenderStateMixin",
+		"LevelRendererAccess",
+		"ViewAreaAccess"
 	],
 	"injectors": {
 		"defaultRequire": 1
