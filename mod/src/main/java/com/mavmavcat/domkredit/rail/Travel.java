@@ -156,14 +156,34 @@ public class Travel extends SavedData {
         }
 
         Country co = Country.get(s);
-        return co.visaFree ? Math.max(visaEnd, d + (c.visaFreeDays - daysAbroad(s, p))) : Math.max(visaEnd, co.graceUntil >= 0L ? co.graceUntil : d);
+        long normal = co.visaFree ? Math.max(visaEnd, d + (c.visaFreeDays - daysAbroad(s, p))) : Math.max(visaEnd, co.graceUntil >= 0L ? co.graceUntil : d);
+        return Math.max(normal, residentUntil(s, p));
+    }
+
+    /** ВНЖ и гражданство Эльдарии: до какого дня можно находиться там без визы (граждане — бессрочно). */
+    private static long residentUntil(MinecraftServer s, Travel.Person tp) {
+        for (Entry<UUID, Travel.Person> e : get(s).people.entrySet()) {
+            if (e.getValue() == tp) {
+                Eldaria.Person ep = Eldaria.get(s).people.get(e.getKey());
+                if (ep == null) {
+                    return Long.MIN_VALUE;
+                }
+
+                return ep.citizen ? Long.MAX_VALUE / 4L : ep.residentUntil;
+            }
+        }
+
+        return Long.MIN_VALUE;
     }
 
     public static String canEnter(ServerPlayer pl) {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
         RailConfig c = RailConfig.get();
-        if (p.banUntil >= today(s)) {
+        if (Eldaria.hasCitizenPassport(pl)) {
+            // гражданин Эльдарии въезжает по своему паспорту — без визы и без срока
+            return null;
+        } else if (p.banUntil >= today(s)) {
             return "Вам запрещён въезд до дня " + (p.banUntil + 1L) + " (депортация).";
         } else if (!passportOk(s, p)) {
             return p.passport.isEmpty()
@@ -171,7 +191,7 @@ public class Travel extends SavedData {
                 : (now(s) < p.passportReady ? "Загранпаспорт ещё не готов." : "Загранпаспорт просрочен.");
         } else if (!hasPassportItem(pl, p.passport)) {
             return "Загранпаспорта нет при себе (его нужно иметь в инвентаре; потеряли — переоформите в Дії).";
-        } else if (visa(s, p, 0) != null) {
+        } else if (visa(s, p, 0) != null || Eldaria.resident(s, pl.getUUID())) {
             return null;
         } else {
             Country co = Country.get(s);
@@ -194,7 +214,7 @@ public class Travel extends SavedData {
     public static String canWork(ServerPlayer pl) {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
-        return visa(s, p, 1) != null ? null : "Нужна рабочая виза (Дія → Подорожі).";
+        return visa(s, p, 1) != null || Eldaria.resident(s, pl.getUUID()) ? null : "Нужна рабочая виза, ВНЖ или гражданство (Дія → Подорожі, «Эльдария» в телефоне).";
     }
 
     public static void stamp(ServerPlayer pl, int kind) {

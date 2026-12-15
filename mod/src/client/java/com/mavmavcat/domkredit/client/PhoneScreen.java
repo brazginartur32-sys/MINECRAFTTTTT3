@@ -880,6 +880,9 @@ public class PhoneScreen extends Screen {
                 break;
             case BORDER:
                 this.drawBorder(g);
+                break;
+            case ELDARIA:
+                this.drawEldaria(g);
         }
     }
 
@@ -1262,6 +1265,7 @@ public class PhoneScreen extends Screen {
             case RAIL -> -13730510;
             case MSG -> -12746794;
             case BORDER -> -14796193;
+            case ELDARIA -> -15054702;
             default -> 0;
         };
     }
@@ -2489,6 +2493,176 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    /** «Эльдария.Онлайн»: работа в Штайнбурге, ВНЖ, гражданство, экзамен, расчётные листки. */
+    private void drawEldaria(GuiGraphics g) {
+        JsonObject e = obj("eld");
+        int y = this.beginPage(g, "Эльдария.Онлайн", -1641478);
+        if (!e.has("status")) {
+            y = this.emptyNote(g, y, "Нет связи с порталом Эльдарии.");
+            this.endPage(g, y);
+            return;
+        }
+
+        boolean inCity = e.get("inCity").getAsBoolean();
+        boolean hall = e.get("townHall").getAsBoolean();
+        String city = e.get("city").getAsString();
+        round(g, 14, y, 148, 40, -15054702, 5);
+        this.fit(g, "Статус: " + e.get("status").getAsString(), 20, y + 5, 136, -1);
+        this.fit(g, "Налог с зарплаты: " + e.get("tax").getAsLong() + " %", 20, y + 17, 136, -2690858);
+        this.fit(g, String.format(java.util.Locale.ROOT, "Индекс зарплат: %.3f · %s", e.get("index").getAsDouble(), inCity ? "вы в городе" : "вы не в " + city), 20, y + 28, 136, -2690858);
+        y += 46;
+        JsonArray jobs = e.getAsJsonArray("jobs");
+        int job = e.get("job").getAsInt();
+        if (e.has("shift")) {
+            JsonObject sh = e.getAsJsonObject("shift");
+            int sj = sh.get("job").getAsInt();
+            JsonObject jo = jobs.get(sj).getAsJsonObject();
+            long left = Math.max(0L, sh.get("left").getAsLong() - ClientState.elapsed());
+            y = this.label(g, y, "Смена: " + jo.get("title").getAsString());
+            round(g, 16, y, 144, 10, -2694954, 4);
+            int need = Math.max(1, sh.get("need").getAsInt());
+            round(g, 16, y, Math.max(6, 144 * Math.min(need, sh.get("done").getAsInt()) / need), 10, -15054702, 4);
+            y += 13;
+            this.fit(g, "Сделано " + sh.get("done").getAsInt() + " из " + need + (sj == 6 ? " постов, монстров " + sh.get("kills").getAsInt() + " из 4" : "")
+                + " · осталось " + left / 1200L + " мин " + left % 1200L / 20L + " с", 16, y, 144, -14671580);
+            y += 12;
+            JsonArray tg = sh.getAsJsonArray("targets");
+            for (int i = 0; i < Math.min(6, tg.size()); i++) {
+                this.fit(g, "• " + tg.get(i).getAsString(), 18, y, 142, -10525848);
+                y += 10;
+            }
+
+            if (sh.has("case")) {
+                JsonObject cs = sh.getAsJsonObject("case");
+                y = this.para(g, "Заявление: " + cs.get("name").getAsString() + " — " + cs.get("kind").getAsString() + ". " + cs.get("facts").getAsString() + ".", 16, y + 2, 144, -14671580, 8) + 2;
+                y = this.para(g, "Правила: виза туристическая — паспорт и без депортаций; рабочая — ещё работа; ВНЖ — ещё жильё и без штрафов; гражданство — ещё экзамен.", 16, y, 144, -10525848, 6) + 2;
+                this.smallButton(g, 14, y, 72, 20, "Одобрить", -13730510, () -> ClientState.send("eld", 10, 0, 0, true));
+                this.smallButton(g, 90, y, 72, 20, "Отказать", -2937041, () -> ClientState.send("eld", 10, 0, 0, false));
+                y += 26;
+            }
+
+            y = this.bigButton(g, y + 2, "Бросить смену (замечание)", -10453621, () -> ClientState.send("eld", 3, 0, 0, false));
+        } else if (job >= 0) {
+            JsonObject jo = jobs.get(job).getAsJsonObject();
+            round(g, 14, y, 148, 40, -1, 5);
+            this.fit(g, jo.get("title").getAsString() + " · " + jo.get("employer").getAsString(), 20, y + 5, 136, -15054702);
+            int next = jo.get("next").getAsInt();
+            this.fit(g, jo.get("grade").getAsString() + ", смен " + jo.get("shifts").getAsInt() + (next > 0 ? " (повышение с " + next + ")" : ""), 20, y + 17, 136, -14671580);
+            this.fit(g, "Ставка " + jo.get("pay").getAsInt() + " т/смена · сегодня ещё " + e.get("todayLeft").getAsInt() + " · замечаний " + e.get("strikes").getAsInt() + "/3", 20, y + 28, 136, -10525848);
+            y += 46;
+            if (inCity) {
+                y = this.bigButton(g, y, "Начать смену", -15054702, () -> ClientState.send("eld", 2, 0, 0, false));
+            } else {
+                y = this.para(g, "Смена начинается в " + city + ": доедьте на электричке.", 16, y, 144, -10525848, 3) + 4;
+            }
+
+            y = this.bigButton(g, y, "Уволиться", -10453621, () -> ClientState.send("eld", 4, 0, 0, false));
+        }
+
+        y = this.label(g, y + 2, "Биржа труда " + city);
+        int access = e.get("access").getAsInt();
+        for (int i = 0; i < jobs.size(); i++) {
+            JsonObject jo = jobs.get(i).getAsJsonObject();
+            int need = jo.get("access").getAsInt();
+            long fired = jo.get("fired").getAsLong();
+            boolean mine = i == job;
+            round(g, 14, y, 148, 34, mine ? -2690858 : -1, 5);
+            this.fit(g, jo.get("title").getAsString() + " — " + jo.get("pay").getAsInt() + " т/смена", 20, y + 4, 136, -14671580);
+            this.fit(g, jo.get("employer").getAsString() + (need == 2 ? " · граждане" : (need == 1 ? " · ВНЖ+" : "")), 20, y + 14, 136, -10525848);
+            this.fit(g, jo.get("grade").getAsString() + ", смен " + jo.get("shifts").getAsInt(), 20, y + 23, 90, -10525848);
+            if (!mine && fired < 0 && access >= need && inCity && !e.has("shift")) {
+                int ji = i;
+                this.smallButton(g, 112, y + 18, 46, 13, "Устроиться", -15054702, () -> ClientState.send("eld", 1, ji, 0, false));
+            } else if (fired >= 0) {
+                this.fit(g, "с дня " + fired, 112, y + 23, 46, -2937041);
+            }
+
+            y += 38;
+        }
+
+        if (access < 0) {
+            y = this.para(g, "Контракт подписывают только с рабочей визой (Дія → Подорожі, по приглашению), ВНЖ или гражданством. Подписать — на месте, в " + city + ".", 16, y, 144, -2937041, 6) + 4;
+        } else if (!inCity) {
+            y = this.para(g, "Устроиться и начать смену можно, когда вы в " + city + ".", 16, y, 144, -10525848, 3) + 4;
+        }
+
+        y = this.label(g, y + 2, "Документы");
+        int apply = e.get("apply").getAsInt();
+        if (apply >= 0) {
+            long al = Math.max(0L, e.get("applyLeft").getAsLong() - ClientState.elapsed());
+            y = this.emptyNote(g, y, "Заявление на " + (apply == 0 ? "ВНЖ" : "гражданство") + " рассматривается: ещё ~" + Math.max(1L, al / 1200L) + " мин.");
+        }
+
+        String refusal = e.get("refusal").getAsString();
+        if (!refusal.isEmpty()) {
+            y = this.para(g, "Последний отказ: " + refusal, 16, y, 144, -2937041, 4) + 4;
+        }
+
+        String place = hall ? "в ратуше" : "онлайн";
+        if (!e.get("citizen").getAsBoolean()) {
+            long res = e.get("resident").getAsLong();
+            String rb = e.get("resBlock").getAsString();
+            round(g, 14, y, 148, 24, -1, 5);
+            this.fit(g, res > 0 ? "ВНЖ: до дня " + res : "ВНЖ: нет", 20, y + 4, 136, -14671580);
+            this.fit(g, "работа по контракту + своё жильё, " + e.get("resFee").getAsInt() + " т", 20, y + 14, 136, -10525848);
+            y += 28;
+            if (rb.isEmpty() && apply < 0) {
+                y = this.bigButton(g, y, "Подать на ВНЖ " + place, -15054702, () -> ClientState.send("eld", 5, 0, 0, false));
+            } else if (!rb.isEmpty()) {
+                y = this.para(g, rb, 16, y, 144, -10525848, 4) + 4;
+            }
+        }
+
+        if (e.get("citizen").getAsBoolean()) {
+            y = this.emptyNote(g, y, "Вы гражданин Эльдарии. Паспорт " + e.get("passport").getAsString() + ": въезд без визы и без срока, налог 6 %, работа в ратуше, дома на 10 % дешевле.");
+        } else if (e.get("approved").getAsBoolean()) {
+            y = this.emptyNote(g, y, "Гражданство одобрено! Осталась присяга — лично, в ратуше " + city + ".");
+            if (hall) {
+                y = this.bigButton(g, y, "Принести присягу", -13730510, () -> ClientState.send("eld", 9, 0, 0, false));
+            }
+        } else {
+            String cb = e.get("citBlock").getAsString();
+            round(g, 14, y, 148, 24, -1, 5);
+            this.fit(g, "Гражданство", 20, y + 4, 136, -14671580);
+            this.fit(g, "ВНЖ 7+ дней, стаж 15 смен, жильё, экзамен, " + e.get("citFee").getAsInt() + " т", 20, y + 14, 136, -10525848);
+            y += 28;
+            if (cb.isEmpty() && apply < 0) {
+                y = this.bigButton(g, y, "Подать на гражданство " + place, -15054702, () -> ClientState.send("eld", 6, 0, 0, false));
+            } else if (!cb.isEmpty()) {
+                y = this.para(g, cb, 16, y, 144, -10525848, 4) + 4;
+            }
+
+            if (!e.get("exam").getAsBoolean()) {
+                if (e.has("examQ")) {
+                    JsonObject q = e.getAsJsonObject("examQ");
+                    y = this.para(g, "Экзамен, вопрос " + q.get("n").getAsInt() + " из " + q.get("of").getAsInt() + ": " + q.get("q").getAsString(), 16, y + 2, 144, -14671580, 4) + 4;
+                    JsonArray opts = q.getAsJsonArray("opts");
+                    for (int i = 0; i < opts.size(); i++) {
+                        int oi = i;
+                        y = this.bigButton(g, y, opts.get(i).getAsString(), -12232092, () -> ClientState.send("eld", 8, oi, 0, false));
+                    }
+                } else if (e.get("examRetry").getAsBoolean()) {
+                    y = this.para(g, "Экзамен не сдан — пересдача завтра.", 16, y, 144, -2937041, 2) + 4;
+                } else {
+                    y = this.bigButton(g, y, "Экзамен о стране (5 вопросов)", -12232092, () -> ClientState.send("eld", 7, 0, 0, false));
+                }
+            } else {
+                y = this.para(g, "Экзамен о стране сдан ✔", 16, y, 144, -13730510, 2) + 4;
+            }
+        }
+
+        JsonArray slips = e.getAsJsonArray("slips");
+        if (slips.size() > 0) {
+            y = this.label(g, y + 2, "Расчётные листки");
+            for (int i = 0; i < slips.size(); i++) {
+                y = this.para(g, slips.get(i).getAsString(), 16, y, 144, -10525848, 4) + 3;
+            }
+        }
+
+        y = this.para(g, "Заработано всего: " + e.get("earned").getAsLong() + " т, налогов уплачено: " + e.get("taxes").getAsLong() + " т. Стаж в Эльдарии: " + e.get("total").getAsInt() + " смен.", 16, y + 2, 144, -14671580, 4);
+        this.endPage(g, y + 4);
+    }
+
     private void drawRail(GuiGraphics g) {
         int y = this.beginPage(g, "Электричка", -919823);
         JsonObject m = obj("rail");
@@ -2645,6 +2819,7 @@ public class PhoneScreen extends Screen {
                 y += 24;
             }
 
+            y = this.bigButton(g, y + 2, "Эльдария: работа, ВНЖ, гражданство", -15054702, () -> this.open(PhoneScreen.Page.ELDARIA));
             // Обмен талеров дома: касса вокзала «Кредитоград-Пассажирский» (раньше — только обменник в Штайнбурге).
             int talers = Minecraft.getInstance().player == null ? 0 : Minecraft.getInstance().player.getInventory().countItem(com.mavmavcat.domkredit.ModItems.TALER);
             if (talers > 0) {
@@ -6116,7 +6291,8 @@ public class PhoneScreen extends Screen {
         METRO,
         RAIL,
         MSG,
-        BORDER;
+        BORDER,
+        ELDARIA;
     }
 
     @Environment(EnvType.CLIENT)

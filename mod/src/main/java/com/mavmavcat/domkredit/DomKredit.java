@@ -116,6 +116,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("Country", () -> Country.tick(server));
             Safe.run("CityLife", () -> CityLife.tick(server));
             Safe.run("Travel", () -> Travel.tick(server));
+            Safe.run("Eldaria", () -> com.mavmavcat.domkredit.rail.Eldaria.tick(server));
             Safe.run("BuildManager", () -> BuildManager.tick(server));
             Safe.run("BankService", () -> BankService.tick(server));
             Safe.run("FoodService", () -> FoodService.tick(server));
@@ -193,6 +194,7 @@ public class DomKredit implements ModInitializer {
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (source.getEntity() instanceof ServerPlayer killer) {
                 JobService.onKill(killer, entity);
+                com.mavmavcat.domkredit.rail.Eldaria.onKill(killer, entity);
             }
         });
         EntitySleepEvents.START_SLEEPING.register((entity, pos) -> {
@@ -264,6 +266,23 @@ public class DomKredit implements ModInitializer {
                     case "city_buy" -> CityLife.marketBuy(p, a.a(), a.b());
                     case "city_clerk" -> CityLife.clerk(p, a.a(), a.b());
                     case "city_taxi" -> CityLife.taxi(p, a.a());
+                    case "eld_open" -> {
+                        BankService.sync(p, true, null, "ELDARIA");
+                        yield null;
+                    }
+                    case "eld" -> switch (a.a()) {
+                        case 1 -> com.mavmavcat.domkredit.rail.Eldaria.sign(p, a.b());
+                        case 2 -> com.mavmavcat.domkredit.rail.Eldaria.startShift(p);
+                        case 3 -> com.mavmavcat.domkredit.rail.Eldaria.abandonShift(p);
+                        case 4 -> com.mavmavcat.domkredit.rail.Eldaria.quit(p);
+                        case 5 -> com.mavmavcat.domkredit.rail.Eldaria.applyResident(p);
+                        case 6 -> com.mavmavcat.domkredit.rail.Eldaria.applyCitizen(p);
+                        case 7 -> com.mavmavcat.domkredit.rail.Eldaria.examStart(p);
+                        case 8 -> com.mavmavcat.domkredit.rail.Eldaria.examAnswer(p, a.b());
+                        case 9 -> com.mavmavcat.domkredit.rail.Eldaria.oath(p);
+                        case 10 -> com.mavmavcat.domkredit.rail.Eldaria.decide(p, a.flag());
+                        default -> null;
+                    };
                     case "travel_passport" -> Travel.applyPassport(p);
                     case "travel_visa" -> Travel.applyVisa(p, a.a());
                     case "travel_job" -> Travel.applyJob(p, a.a());

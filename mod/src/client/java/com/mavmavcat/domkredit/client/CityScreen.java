@@ -107,6 +107,13 @@ public class CityScreen extends TouchScrollScreen {
             case 3:
                 String[] houses = in[0].split(";");
                 int pay = (int)num(in, 1, 0.0);
+                y += 24;
+                // Биржа труда, ВНЖ, гражданство, экзамен и присяга — страница «Эльдария» в телефоне (здесь подача идёт «на месте» — быстрее).
+                this.addRenderableWidget(
+                    Button.builder(Component.literal("Биржа труда, ВНЖ, гражданство →"), bx -> ClientState.send("eld_open", 0, 0, 0, false))
+                        .bounds(x, y - 44, w, 20)
+                        .build()
+                );
                 this.addRenderableWidget(
                     Button.builder(Component.literal("Работа разносчиком (+" + pay + " т)"), bx -> ClientState.send("city_clerk", 0, 0, 0, false))
                         .bounds(x, y - 20, w - 82, 20)
@@ -223,7 +230,7 @@ public class CityScreen extends TouchScrollScreen {
                 break;
             }
             case 3:
-                g.drawCenteredString(this.font, "Ратуша: работа для приезжих и дома на продажу", cx, top - 46, -1);
+                g.drawCenteredString(this.font, "Ратуша: работа, документы и дома на продажу", cx, top - 46, -1);
                 g.drawCenteredString(this.font, wallet, cx, top - 32, -5592406);
                 break;
             case 4: {

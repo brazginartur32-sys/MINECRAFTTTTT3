@@ -713,11 +713,14 @@ public final class CityLife {
             if (river) {
                 String why = RailBorder.canWork(p);
                 if (why != null) {
-                    return "Дом у реки продают только с рабочей визой. " + why;
+                    return "Дом у реки продают только с рабочей визой, ВНЖ или гражданством. " + why;
                 }
             }
 
             int price = river ? c.riverHousePrice : c.housePrice;
+            if (Eldaria.citizen(p.level().getServer(), p.getUUID())) {
+                price = (int)Math.round(price * 0.9);
+            }
             String why = Country.pay(p, price);
             if (why != null) {
                 return why;

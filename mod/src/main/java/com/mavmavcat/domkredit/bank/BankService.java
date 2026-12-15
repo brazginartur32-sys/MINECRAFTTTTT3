@@ -884,6 +884,7 @@ public final class BankService {
         o.add("dtek", DtekService.json(server));
         o.add("homes", AccessRoads.json(p));
         o.add("cityHomes", CityLife.homesJson(p));
+        o.add("eld", com.mavmavcat.domkredit.rail.Eldaria.json(p));
         o.add("metro", MetroService.json(p));
         o.add("rail", RailTickets.json(p));
         JsonArray loans = new JsonArray();

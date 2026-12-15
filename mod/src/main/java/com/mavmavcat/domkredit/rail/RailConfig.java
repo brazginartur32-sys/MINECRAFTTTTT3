@@ -11,8 +11,8 @@ import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class RailConfig {
-    public static final int VERSION = 5;
-    public int version = 5;
+    public static final int VERSION = 6;
+    public int version = 6;
     public boolean enabled = true;
     public double angle = -1.0;
     public boolean fixedStart = false;
@@ -127,7 +127,9 @@ public final class RailConfig {
     public int visaReapplyDays = 2;
     public int visaMinWealth = 100;
     public int warnDays = 2;
-    public String[] vacancies = new String[]{"Разносчик на рынке Штайнбурга", "Помощник пекаря «Брецель»", "Носильщик на вокзале Штайнбург-Центральный"};
+    public String[] vacancies = new String[]{
+        "Почтальон — Почта Эльдарии", "Носильщик — вокзал Штайнбург-Центральный", "Развозчик хлеба — пекарня «Брецель»", "Дворник — Штадтверке Штайнбург", "Рыбак — артель «Набережная»"
+    };
     public int inviteHours = 2;
     public double inviteChance = 0.8;
     public int inviteDays = 7;
@@ -187,7 +189,7 @@ public final class RailConfig {
             DomKredit.LOGGER.warn("Электричка: не удалось прочитать {}, беру значения по умолчанию", file, e);
         }
 
-        if (c == null || c.version < 5) {
+        if (c == null || c.version < 6) {
             c = new RailConfig();
         }
 

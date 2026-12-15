@@ -41,6 +41,8 @@ public class Country extends SavedData {
     public final Map<Integer, String> ownerNames = new HashMap<>();
     /** Купленные дома, где генератор уже заправлен и подключён к свету и технике. */
     public final java.util.Set<Integer> powered = new java.util.HashSet<>();
+    /** Индекс зарплат Эльдарии: растёт почти каждый день (экономика сильнее, чем дома), им умножаются ставки работы. */
+    public double wageIndex = 1.0;
 
     public static Country get(MinecraftServer server) {
         Country c = server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -117,6 +119,19 @@ public class Country extends SavedData {
                     );
                     Relations.daily(server, rng);
                     Travel.daily(server);
+                    double was = c.wageIndex;
+                    c.wageIndex = Math.min(1.6, c.wageIndex * (1.0 + 0.001 + rng.nextDouble() * 0.005));
+                    if (d % 3L == 0L) {
+                        Messenger.post(
+                            server,
+                            3,
+                            String.format(
+                                Locale.ROOT,
+                                "Статистика %s: индекс зарплат %.3f (%+.1f%% за день). Безработица низкая, работодатели %s ищут людей — Биржа труда в ратуше.",
+                                cfg.countryOf, c.wageIndex, (c.wageIndex / was - 1.0) * 100.0, cfg.foreignCity
+                            )
+                        );
+                    }
                 }
             }
         }
@@ -232,6 +247,7 @@ public class Country extends SavedData {
             }
         }
 
+        c.wageIndex = tag.getDoubleOr("wageIndex", 1.0);
         for (int id : tag.getIntArray("powered").orElse(new int[0])) {
             c.powered.add(id);
         }
@@ -270,6 +286,7 @@ public class Country extends SavedData {
 
         tag.put("houses", houses);
         tag.putIntArray("powered", this.powered.stream().mapToInt(Integer::intValue).toArray());
+        tag.putDouble("wageIndex", this.wageIndex);
         return tag;
     }
 }
