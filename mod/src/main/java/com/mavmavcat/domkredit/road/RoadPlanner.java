@@ -584,14 +584,22 @@ final class RoadPlanner {
 
         this.prefetch(pts);
 
-        for (int k = 0; k < 9; k++) {
-            double a = base + (k == 0 ? 0.0 : (k + 1) / 2 * 0.35 * (k % 2 == 0 ? 1 : -1));
+        // Сначала ищем по-настоящему ровное место под всю площадку (парковка 12×13 блоков),
+        // чтобы она не висела над обрывом на подпорной стенке; не нашлось — как раньше.
+        for (int pass = 0; pass < 2; pass++) {
+            for (int k = 0; k < 9; k++) {
+                double a = base + (k == 0 ? 0.0 : (k + 1) / 2 * 0.35 * (k % 2 == 0 ? 1 : -1));
 
-            for (int r = dist; r <= dist + spread; r += 4) {
-                int px = x + (int)Math.round(Math.cos(a) * r);
-                int pz = z + (int)Math.round(Math.sin(a) * r);
-                if (this.t.depth(px, pz) == 0 && this.flat(px, pz, 5, 2) && !this.nearHouse(px, pz, 12) && !this.nearZone(px, pz, Zones.ROAD_MARGIN + 2)) {
-                    return new int[]{px, pz};
+                for (int r = dist; r <= dist + spread; r += 4) {
+                    int px = x + (int)Math.round(Math.cos(a) * r);
+                    int pz = z + (int)Math.round(Math.sin(a) * r);
+                    if (this.t.depth(px, pz) == 0
+                        && this.flat(px, pz, 5, 2)
+                        && (pass == 1 || this.flat(px, pz, 10, 3) && this.flat(px, pz, 14, 4))
+                        && !this.nearHouse(px, pz, 12)
+                        && !this.nearZone(px, pz, Zones.ROAD_MARGIN + 2)) {
+                        return new int[]{px, pz};
+                    }
                 }
             }
         }

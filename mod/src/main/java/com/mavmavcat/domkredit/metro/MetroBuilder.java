@@ -685,10 +685,13 @@ public final class MetroBuilder {
 
                             if (target != null) {
                                 BlockState cur = level.getBlockState(m.set(x, y, z));
+                                // Внутри тоннеля и зала должно быть пусто целиком: любой оставшийся блок
+                                // (доски шахты, руда, булыжник…) поезд проезжает насквозь — у пассажира чёрная вспышка.
+                                boolean clearInside = in[idx] && target.isAir();
                                 if (!cur.equals(target)
                                     && (!onlyWeak || weak(cur))
                                     && (!onlyNatural || RoadBuilder.natural(cur))
-                                    && (p.replaceable(x, y, z, cur) || ours(cur))) {
+                                    && (clearInside || p.replaceable(x, y, z, cur) || ours(cur))) {
                                     if (target.isAir()) {
                                         p.air(x, y, z);
                                     } else {

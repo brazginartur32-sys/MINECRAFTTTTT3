@@ -432,6 +432,10 @@ final class RoadSigns {
                 if (RoadPlaces.hasParking(n.type) && atB && len > 8) {
                     add(net, e, len - 4, 1, 4, "", "");
                     add(net, e, Math.max(0, len - 70), 1, 7, n.name, n.name);
+                    if (len > 40) {
+                        // Название ещё раз у самого въезда на площадку — чтобы было ясно, куда приехал.
+                        add(net, e, len - 16, 1, 7, n.name, n.name);
+                    }
                 }
 
                 if (n.type == 9 && e.a == n.id && e.cls == 2 && len > 8) {

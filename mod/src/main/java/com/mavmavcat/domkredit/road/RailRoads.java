@@ -141,6 +141,7 @@ public final class RailRoads {
             p.cz = sz;
             p.bound = 1500;
             p.maxNodes = 60000;
+            List<int[]> zones = Zones.active();
             RoadPath.Blocked closed = (x, z) -> {
                 double[] wx = sv(r, x + 0.5, z + 0.5);
                 if (wx[0] > 0.0 && wx[0] < r.length && wx[1] > -12.5 && wx[1] < 43.5) {
@@ -153,7 +154,7 @@ public final class RailRoads {
                     }
                 }
 
-                return false;
+                return Zones.near(zones, x, z, Zones.ROAD_MARGIN) != null;
             };
             if (own != null) {
                 List<int[]> path = RoadPath.search(t, closed, sx, sz, Math.round(own[0]), Math.round(own[1]), p);
@@ -174,7 +175,7 @@ public final class RailRoads {
                     }
                 }
 
-                return false;
+                return Zones.near(zones, x, z, Zones.ROAD_MARGIN) != null;
             };
             RoadPath.Params p2 = new RoadPath.Params();
             p2.allowSea = false;

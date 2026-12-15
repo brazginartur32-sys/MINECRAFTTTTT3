@@ -144,8 +144,9 @@ public final class RailPlanner {
             for (int k = 0; k <= len; k += 16) {
                 int cx = (int)Math.floor(ax[0][k]) >> 4;
                 int cz = (int)Math.floor(ax[1][k]) >> 4;
-                for (int dx = -9; dx <= 9; dx++) {
-                    for (int dz = -9; dz <= 9; dz++) {
+                int rr = k >= len - 400 ? 26 : 9;
+                for (int dx = -rr; dx <= rr; dx++) {
+                    for (int dz = -rr; dz <= rr; dz++) {
                         chunks.add(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz));
                     }
                 }
@@ -153,6 +154,29 @@ public final class RailPlanner {
         }
 
         return com.mavmavcat.domkredit.road.Zones.find(level, (int)at[0], (int)at[1], len + 200, p -> chunks.contains(p.toLong()));
+    }
+
+    /** Постройки мира там, где на конечной вырастет Штайнбург (с запасом в обе стороны от пути). */
+    static int cityHits(List<int[]> zones, double[][] ax, int at) {
+        int k = Math.max(1, Math.min(ax[0].length - 2, at));
+        double fx = ax[0][k + 1] - ax[0][k - 1];
+        double fz = ax[1][k + 1] - ax[1][k - 1];
+        double l = Math.hypot(fx, fz);
+        fx /= l;
+        fz /= l;
+        java.util.Set<int[]> hit = new java.util.HashSet<>();
+        for (int a = -152; a <= 152; a += 16) {
+            for (int w = -344; w <= 344; w += 16) {
+                int x = (int)Math.floor(ax[0][k] + fx * a - fz * w);
+                int z = (int)Math.floor(ax[1][k] + fz * a + fx * w);
+                int[] zz = com.mavmavcat.domkredit.road.Zones.near(zones, x, z, 8);
+                if (zz != null) {
+                    hit.add(zz);
+                }
+            }
+        }
+
+        return hit.size();
     }
 
     /** Сколько разных построек мира задевает полоса отвода линии в этом направлении. */
@@ -374,6 +398,7 @@ public final class RailPlanner {
 
             // Через деревню или храм путь не прокладываем: каждая задетая постройка — огромный штраф.
             pen += 1000.0 * zoneHits(zones, axes[a], c.length + 80, c.corridor / 2 + 4);
+            pen += 300.0 * cityHits(zones, axes[a], c.length - 50);
             if (zoneClash(zones, at, Math.toRadians(a * 360.0 / dirs), 60.0)) {
                 pen += 400.0;
             }

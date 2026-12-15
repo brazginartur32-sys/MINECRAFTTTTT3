@@ -1029,7 +1029,8 @@ public final class RoadBuilder {
         }
 
         public boolean guarded(int x, int y, int z) {
-            return Zones.protectedAt(x, y, z)
+            // Метро идёт глубоко под землёй: там важны только сами дома (части построек), а не вся коробка деревни.
+            return (this.metro ? this.pieceAt(x, y, z) : Zones.protectedAt(x, y, z))
                 || RailService.railGuard(x, y, z)
                 || !this.metro && MetroService.guarded(x, y, z)
                 || this.metro && RoadService.protects(x, y, z);
@@ -1050,6 +1051,11 @@ public final class RoadBuilder {
                 }
             }
 
+            return this.pieceAt(x, y, z);
+        }
+
+        /** Блок внутри части «твёрдой» постройки (дом деревни, храм, аванпост…). */
+        boolean pieceAt(int x, int y, int z) {
             this.structures();
 
             for (BoundingBox b : this.pieces) {

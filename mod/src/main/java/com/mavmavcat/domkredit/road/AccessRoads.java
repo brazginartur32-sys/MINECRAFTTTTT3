@@ -179,6 +179,7 @@ public final class AccessRoads {
                 int uz = ux == 0 ? (oz >= 0.0 ? 1 : -1) : 0;
                 int sx = door.getX() + ux * 6;
                 int sz = door.getZ() + uz * 6;
+                List<int[]> zones = Zones.active();
                 RoadPath.Blocked closed = (x, z) -> {
                     if (x >= own[0] - 3 && x <= own[2] + 3 && z >= own[1] - 3 && z <= own[3] + 3) {
                         return true;
@@ -190,7 +191,8 @@ public final class AccessRoads {
                         }
                     }
 
-                    return false;
+                    // Подъезд к дому не режет деревни и постройки мира.
+                    return Zones.near(zones, x, z, 10) != null;
                 };
                 List<int[]> path = RoadPath.search(t, closed, sx, sz, tx, tz, p);
                 if (path != null) {

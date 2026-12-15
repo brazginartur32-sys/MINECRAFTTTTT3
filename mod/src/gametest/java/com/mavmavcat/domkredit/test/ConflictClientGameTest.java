@@ -313,9 +313,44 @@ public class ConflictClientGameTest implements FabricClientGameTest {
             st.append(" вокзал@").append((int) p[0]).append(',').append((int) p[2]).append(d <= 0 ? "(ВНУТРИ)" : "(" + (int) d + " бл)");
         }
         String metro = MetroService.debugObstructions(s);
+        String road = roadHazards(s);
         String file = map(level, tag, hit);
         return "сломано блоков деревни " + damaged + " из " + checked + ", столбцов с дорожным покрытием в коробке деревни "
-                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex + " | метро: " + metro + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+                + roadCols + " | рядом:" + nodes + st + " | примеры:" + ex + " | метро: " + metro + " | трасса: " + road + " | зон " + RoadNet.get(s).zones.size() + " | карта " + file;
+    }
+
+    /** Что лежит/течёт на построенном полотне: вода, лава, сыпучие блоки, мусор-предметы. */
+    private static String roadHazards(MinecraftServer s) {
+        ServerLevel level = s.overworld();
+        RoadNet net = RoadNet.get(s);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int cells = 0, fluid = 0, falling = 0;
+        StringBuilder ex = new StringBuilder();
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i++) {
+                if (e.kind[i] != 0) {
+                    continue;
+                }
+                int x = (int) Math.floor(e.xs[i]);
+                int z = (int) Math.floor(e.zs[i]);
+                if (!level.hasChunk(x >> 4, z >> 4) || !net.built.contains(ChunkPos.asLong(x >> 4, z >> 4))) {
+                    continue;
+                }
+                cells++;
+                int top = (int) Math.floor(e.top(i));
+                for (int y = top; y <= top + 3; y++) {
+                    BlockState bs = level.getBlockState(pos.set(x, y, z));
+                    if (!bs.getFluidState().isEmpty() && (bs.is(Blocks.WATER) || bs.is(Blocks.LAVA))) {
+                        fluid++;
+                        if (ex.length() < 300) ex.append(' ').append(pos.toShortString()).append('=').append(name(bs)).append(';');
+                    } else if (bs.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
+                        falling++;
+                        if (ex.length() < 300) ex.append(' ').append(pos.toShortString()).append('=').append(name(bs)).append(';');
+                    }
+                }
+            }
+        }
+        return "точек полотна " + cells + ", вода/лава на полотне " + fluid + ", сыпучие блоки " + falling + ex;
     }
 
     private static double dist(BoundingBox b, double x, double z) {
