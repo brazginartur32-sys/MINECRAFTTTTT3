@@ -140,6 +140,8 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
         int noChunkHere;
         int noChunkAhead;
         int maxQueue;
+        int unbuiltAhead;
+        int snaps;
         int jerks;
         double maxSpeed;
         double lastSpeed = Double.NaN;
@@ -199,10 +201,22 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
             }
 
             this.maxQueue = Math.max(this.maxQueue, mc.levelRenderer.getSectionRenderDispatcher().getCompileQueueSize());
+            // секция тоннеля впереди ещё не собрана (геометрии нет) — под землёй это тоже чёрная пустота
+            for (int d : new int[]{16, 32}) {
+                BlockPos ahead = BlockPos.containing(eye.x + fx * d, eye.y, eye.z + fz * d);
+                if (!compiled(mc, ahead)) {
+                    this.unbuiltAhead++;
+                    break;
+                }
+            }
             Vec3 pos = v.position();
             if (this.last != null) {
                 double speed = pos.distanceTo(this.last);
-                if (speed < 20.0) {
+                if (speed > 4.0) {
+                    this.snaps++;
+                }
+
+                if (speed < 4.0) {
                     this.maxSpeed = Math.max(this.maxSpeed, speed);
                     if (!Double.isNaN(this.lastSpeed) && Math.abs(speed - this.lastSpeed) > 0.12) {
                         this.jerks++;
@@ -216,8 +230,33 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
         }
 
         String brief() {
-            return String.format(Locale.ROOT, "в вагоне %d/%d тиков, камера в блоке %d, нет чанка впереди/сзади %d, рывков %d, макс %.0f км/ч, очередь сборки %d",
-                this.riding, this.ticks, this.inWall, this.noChunkAhead, this.jerks, this.maxSpeed * 20 * 3.6, this.maxQueue);
+            return String.format(Locale.ROOT, "в вагоне %d/%d тиков, камера в блоке %d, нет чанка впереди/сзади %d, не собрана секция впереди %d, рывков %d, прыжков %d, макс %.0f км/ч, очередь сборки %d",
+                this.riding, this.ticks, this.inWall, this.noChunkAhead, this.unbuiltAhead, this.jerks, this.snaps, this.maxSpeed * 20 * 3.6, this.maxQueue);
+        }
+
+        private static java.lang.reflect.Field viewArea;
+        private static java.lang.reflect.Method sectionAt;
+
+        static boolean compiled(Minecraft mc, BlockPos pos) {
+            try {
+                if (viewArea == null) {
+                    viewArea = net.minecraft.client.renderer.LevelRenderer.class.getDeclaredField("viewArea");
+                    viewArea.setAccessible(true);
+                    sectionAt = net.minecraft.client.renderer.ViewArea.class.getDeclaredMethod("getRenderSectionAt", BlockPos.class);
+                    sectionAt.setAccessible(true);
+                }
+
+                Object va = viewArea.get(mc.levelRenderer);
+                Object rs = va == null ? null : sectionAt.invoke(va, pos);
+                if (rs == null) {
+                    return false;
+                }
+
+                Object mesh = ((net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection)rs).getSectionMesh();
+                return mesh != net.minecraft.client.renderer.chunk.CompiledSectionMesh.UNCOMPILED;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return true;
+            }
         }
 
         String full() {

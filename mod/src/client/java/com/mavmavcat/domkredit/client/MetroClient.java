@@ -71,14 +71,28 @@ public final class MetroClient {
             if (mc.level == null) {
                 MetroClock.reset();
                 MetroClock.metroReset();
+                pauseStart = 0L;
+                com.mavmavcat.domkredit.metro.MetroService.clientPaused = false;
             } else {
                 MetroClock.tick(mc.level.getGameTime(), mc.isPaused());
                 MetroClock.metroTick(mc.isPaused());
+                // одиночная игра: сервер в той же программе — говорим ему о паузе, чтобы часы метро её не «догоняли»
+                boolean paused = mc.isPaused() && mc.hasSingleplayerServer();
+                if (paused && pauseStart == 0L) {
+                    pauseStart = System.nanoTime();
+                    com.mavmavcat.domkredit.metro.MetroService.clientPaused = true;
+                } else if (!paused && pauseStart != 0L) {
+                    com.mavmavcat.domkredit.metro.MetroService.pausedNanos += System.nanoTime() - pauseStart;
+                    pauseStart = 0L;
+                    com.mavmavcat.domkredit.metro.MetroService.clientPaused = false;
+                }
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(MetroClient::tick);
         MetroStandEntity.clientWalker = new MetroClient.Walker();
     }
+
+    private static long pauseStart;
 
     /** Пути метро рисуются в радиусе 84 блоков (на телефоне — меньше, см. MobileConfig). */
     private static final double TRACK_R2 = trackR2();
