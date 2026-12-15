@@ -896,7 +896,13 @@ public final class MetroBuilder {
         int x = st.bx(0, i);
         int z = st.bz(0, i);
         int ground = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
-        return "ступеней " + Math.max(0, last - 3) + ", висит без опоры " + floating + ", конец пола " + r[0][Math.max(0, last)] + " / земля " + ground;
+        StringBuilder prof = new StringBuilder();
+        for (int q = 0; q <= Math.max(0, last); q++) {
+            prof.append(r[0][q]).append('/').append(r[1][q]).append(' ');
+        }
+
+        return "ступеней " + Math.max(0, last - 3) + ", висит без опоры " + floating + ", конец пола " + r[0][Math.max(0, last)] + " / земля " + ground
+            + " у " + x + "," + z + " [пол/грунт: " + prof.toString().trim() + "]";
     }
 
     /**

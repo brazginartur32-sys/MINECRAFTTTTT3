@@ -1252,7 +1252,7 @@ public final class MetroService {
 
         StringBuilder out = new StringBuilder();
         for (MetroLine.Station st : line.stations) {
-            debugBuildAround(server, st.px, st.pz, 5);
+            debugBuildAround(server, st.px, st.pz, 9);
             out.append(' ').append(st.name).append(": ").append(MetroBuilder.exitReport(server.overworld(), st)).append(';');
         }
 
