@@ -7,11 +7,14 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
-/** Часы метро сервера (в тиках): поезда метро идут по реальному времени, а не по игровому. */
-public record MetroTimePayload(double time) implements CustomPacketPayload {
+/**
+ * Часы поездов сервера: time — часы метро (в тиках реального времени), game — игровое время
+ * (по нему идёт электричка). Клиент по ним ведёт поезда плавно ({@link com.mavmavcat.domkredit.metro.SmoothClock}).
+ */
+public record MetroTimePayload(double time, long game) implements CustomPacketPayload {
     public static final Type<MetroTimePayload> TYPE = new Type<>(DomKredit.id("metro_time"));
     public static final StreamCodec<RegistryFriendlyByteBuf, MetroTimePayload> CODEC = StreamCodec.composite(
-        ByteBufCodecs.DOUBLE, MetroTimePayload::time, MetroTimePayload::new
+        ByteBufCodecs.DOUBLE, MetroTimePayload::time, ByteBufCodecs.VAR_LONG, MetroTimePayload::game, MetroTimePayload::new
     );
 
     @Override

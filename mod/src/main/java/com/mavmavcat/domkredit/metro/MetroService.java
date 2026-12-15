@@ -484,9 +484,10 @@ public final class MetroService {
 
     // Часы метро (в тиках). Идут по реальному времени: если сервер телефона не успевает 20 тиков
     // в секунду, поезд не замедляется — расписание и км/ч на табло совпадают с тем, что видно.
+    // Раньше после заминки часы «догоняли» реальное время рывками (до +3 тика за тик), и клиент видел
+    // разгон поезда. Теперь часы — ровная линия реального времени; паузу (больше 2 с без тиков) не догоняем.
     private static double clock = Double.NaN;
     private static long clockNanos;
-    private static double clockDebt;
 
     /** Текущее время метро на сервере (для поездов, табло, дверей). */
     public static double clock(long fallback) {
@@ -499,22 +500,14 @@ public final class MetroService {
         if (Double.isNaN(clock)) {
             clock = level.getGameTime();
             clockNanos = nanos;
-            clockDebt = 0.0;
         } else {
             double real = (nanos - clockNanos) / 5.0E7;
             clockNanos = nanos;
-            // Больше 2 с без тиков — это пауза (меню в одиночной игре), её не догоняем.
-            if (real < 40.0) {
-                clockDebt = Math.max(-2.0, Math.min(40.0, clockDebt + real - 1.0));
-            }
-
-            double extra = Math.max(0.0, Math.min(3.0, clockDebt));
-            clockDebt -= extra;
-            clock += 1.0 + extra;
+            clock += real < 40.0 ? Math.max(0.0, real) : 1.0;
         }
 
         if (server.getTickCount() % 10 == 0 && !server.getPlayerList().getPlayers().isEmpty()) {
-            MetroTimePayload pkt = new MetroTimePayload(clock);
+            MetroTimePayload pkt = new MetroTimePayload(clock, level.getGameTime());
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 ServerPlayNetworking.send(p, pkt);
             }
@@ -1203,7 +1196,7 @@ public final class MetroService {
         }
 
         if (!Double.isNaN(clock)) {
-            ServerPlayNetworking.send(p, new MetroTimePayload(clock));
+            ServerPlayNetworking.send(p, new MetroTimePayload(clock, p.level().getServer().overworld().getGameTime()));
         }
     }
 
@@ -1329,6 +1322,38 @@ public final class MetroService {
         }
 
         return "препятствий в тоннеле " + n + " (проверено чанков " + chunks + " из " + index.size() + ")" + ex;
+    }
+
+    /** Для автотеста: достроить до limit чанков метро за вызов (сколько ещё осталось). */
+    public static int debugBuildSome(MinecraftServer server, int limit) {
+        if (line == null || index == null) {
+            return -1;
+        }
+
+        ServerLevel level = server.overworld();
+        MetroNet net = MetroNet.get(server);
+        List<int[]> houses = RoadService.houseBoxes(server);
+        int left = 0;
+        int done = 0;
+        for (Entry<MetroService.Work> e : index.long2ObjectEntrySet()) {
+            long k = e.getLongKey();
+            if (!net.built.contains(k)) {
+                if (done < limit) {
+                    int cx = ChunkPos.getX(k);
+                    int cz = ChunkPos.getZ(k);
+                    level.getChunk(cx, cz);
+                    MetroService.Work w = e.getValue();
+                    BuildCleanup.run(level, cx, cz, () -> MetroBuilder.build(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), houses));
+                    net.built.add(k);
+                    done++;
+                } else {
+                    left++;
+                }
+            }
+        }
+
+        net.setDirty();
+        return left;
     }
 
     public static Map<Integer, MetroCarEntity> debugCars() {

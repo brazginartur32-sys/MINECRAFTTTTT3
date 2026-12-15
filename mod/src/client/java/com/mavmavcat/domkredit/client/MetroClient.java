@@ -59,7 +59,7 @@ public final class MetroClient {
                 line = null;
             }
         });
-        ClientPlayNetworking.registerGlobalReceiver(com.mavmavcat.domkredit.net.MetroTimePayload.TYPE, (payload, context) -> MetroClock.metroSync(payload.time()));
+        ClientPlayNetworking.registerGlobalReceiver(com.mavmavcat.domkredit.net.MetroTimePayload.TYPE, (payload, context) -> MetroClock.metroSync(payload.time(), payload.game()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             line = null;
             MetroClock.reset();

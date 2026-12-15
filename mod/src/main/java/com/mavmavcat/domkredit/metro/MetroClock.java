@@ -1,6 +1,15 @@
 package com.mavmavcat.domkredit.metro;
 
+/**
+ * Часы поездов на клиенте.
+ * - Электричка идёт по игровому времени сервера ({@link #now}), метро — по своим часам реального времени ({@link #metroNow}).
+ * - Обе — через {@link SmoothClock}: сервер раз в полсекунды шлёт обе отметки, клиент ведёт поезд плавно, без рывков «догнать расписание».
+ * - Пока отметок нет (первые секунды в мире) — как раньше, по игровому времени клиента.
+ */
 public final class MetroClock {
+    private static final SmoothClock RAIL = new SmoothClock(false);
+    private static final SmoothClock METRO = new SmoothClock(true);
+    // запасной вариант до первой отметки: игровое время клиента со сглаживанием
     private static double now = Double.NaN;
     private static double prev;
 
@@ -13,75 +22,62 @@ public final class MetroClock {
             prev = world;
         } else if (!paused) {
             prev = now;
-            now = now + (1.0 + Math.max(-0.35, Math.min(0.35, (world - now) * 0.05)));
+            now = now + (1.0 + Math.max(-0.05, Math.min(0.05, (world - now) * 0.02)));
         }
+
+        RAIL.tick(paused);
     }
 
     public static void reset() {
         now = Double.NaN;
+        RAIL.reset();
     }
 
     public static double now(double fallback) {
-        return Double.isNaN(now) ? fallback : now;
+        return RAIL.ready() ? RAIL.now(fallback) : (Double.isNaN(now) ? fallback : now);
     }
 
     public static double prev(double fallback) {
-        return Double.isNaN(now) ? fallback - 1.0 : prev;
+        return RAIL.ready() ? RAIL.prev(fallback) : (Double.isNaN(now) ? fallback - 1.0 : prev);
     }
 
     public static double at(float partial, double fallback) {
+        if (RAIL.ready()) {
+            return RAIL.at(partial, fallback);
+        }
+
         return Double.isNaN(now) ? fallback - 2.0 + partial : prev + (now - prev) * partial;
     }
 
-    // Часы метро на клиенте. Сервер шлёт своё время метро (оно идёт по реальным секундам, даже если
-    // сервер телефона не успевает 20 тиков в секунду); между пакетами считаем сами, по тикам клиента.
-    private static double mNow = Double.NaN;
-    private static double mPrev;
-    private static double mServer = Double.NaN;
-    private static long mNanos;
-
-    public static void metroSync(double serverTime) {
-        mServer = serverTime;
-        mNanos = System.nanoTime();
+    /** Отметка сервера: часы метро и игровое время (для электрички). */
+    public static void metroSync(double serverTime, long gameTime) {
+        long nanos = System.nanoTime();
+        METRO.sync(serverTime, nanos);
+        RAIL.sync(gameTime, nanos);
     }
 
     public static void metroTick(boolean paused) {
-        if (Double.isNaN(mServer)) {
-            return;
-        }
-
-        long nanos = System.nanoTime();
-        double target = mServer + (nanos - mNanos) / 5.0E7;
-        if (paused) {
-            // На паузе сервер стоит — и мы стоим: сдвигаем опору, чтобы после паузы не прыгнуть вперёд.
-            mServer = Double.isNaN(mNow) ? target : mNow;
-            mNanos = nanos;
-            return;
-        }
-
-        if (Double.isNaN(mNow) || Math.abs(target - mNow) > 60.0) {
-            mNow = target;
-            mPrev = target - 1.0;
-        } else {
-            mPrev = mNow;
-            mNow = mNow + 1.0 + Math.max(-0.35, Math.min(0.35, (target - mNow) * 0.05));
-        }
+        METRO.tick(paused);
     }
 
     public static void metroReset() {
-        mNow = Double.NaN;
-        mServer = Double.NaN;
+        METRO.reset();
     }
 
     public static double metroNow(double fallback) {
-        return Double.isNaN(mNow) ? now(fallback) : mNow;
+        return METRO.ready() ? METRO.now(now(fallback)) : now(fallback);
     }
 
     public static double metroPrev(double fallback) {
-        return Double.isNaN(mNow) ? prev(fallback) : mPrev;
+        return METRO.ready() ? METRO.prev(prev(fallback)) : prev(fallback);
     }
 
     public static double metroAt(float partial, double fallback) {
-        return Double.isNaN(mNow) ? at(partial, fallback) : mPrev + (mNow - mPrev) * partial;
+        return METRO.ready() ? METRO.at(partial, at(partial, fallback)) : at(partial, fallback);
+    }
+
+    /** Для отладки: оценка скорости сервера (1.0 — 20 тиков в секунду). */
+    public static double railRate() {
+        return RAIL.rate();
     }
 }

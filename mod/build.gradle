@@ -64,6 +64,13 @@ loom {
                 if (System.getenv('DKM_CAR_TEST')) {
                     vmArg '-Ddkm.carTest=1'
                 }
+                if (System.getenv('DKM_RIDE_TEST')) {
+                    vmArg '-Ddkm.rideTest=1'
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '12345'}"
+                    vmArg "-Ddkm.rideSeconds=${System.getenv('DKM_RIDE_SECONDS') ?: '180'}"
+                    vmArg "-Ddkm.render=${System.getenv('DKM_RENDER') ?: '6'}"
+                }
                 if (System.getenv('DKM_CONFLICT_TEST')) {
                     vmArg '-Ddkm.conflictTest=1'
                     vmArg '-Xmx4G'
