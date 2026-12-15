@@ -124,18 +124,21 @@ public final class RailPlanner {
         return new RailPlanner.Result(r.quantized(), "", near);
     }
 
-    /** Наземные части метро (павильон, площадка, ступени) и площадки мест — коробки «как у деревни» (kind 0). */
+    /** Вид коробки «постройка мода» (метро, площадка места): весит как деревня, но коробка уже с запасом. */
+    static final int PLACE = 3;
+
+    /** Наземные части метро (павильон, площадка, ступени) и площадки мест — коробки «как у деревни» (PLACE). */
     static List<int[]> builtAvoid(RoadNet roads) {
         List<int[]> out = new ArrayList<>();
         for (int[] b : metroBoxes()) {
-            out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
+            out.add(new int[]{b[0], b[1], b[2], b[3], PLACE, 0, 0});
         }
 
         for (RoadNet.Node n : roads.nodes) {
             if (n.type >= 2 && n.type <= 6) {
                 int[] b = com.mavmavcat.domkredit.road.RoadPlaces.bounds(roads, n);
                 if (b != null) {
-                    out.add(new int[]{b[0], b[1], b[2], b[3], 0, 0, 0});
+                    out.add(new int[]{b[0], b[1], b[2], b[3], PLACE, 0, 0});
                 }
             }
         }
@@ -243,7 +246,7 @@ public final class RailPlanner {
     static double weigh(java.util.Set<int[]> hit) {
         double w = 0.0;
         for (int[] z : hit) {
-            w += z[4] == com.mavmavcat.domkredit.road.Zones.VILLAGE ? 3000.0 : (z[4] == com.mavmavcat.domkredit.road.Zones.SOFT ? 300.0 : 800.0);
+            w += z[4] == com.mavmavcat.domkredit.road.Zones.VILLAGE || z[4] == PLACE ? 3000.0 : (z[4] == com.mavmavcat.domkredit.road.Zones.SOFT ? 300.0 : 800.0);
         }
 
         return w;
@@ -314,6 +317,60 @@ public final class RailPlanner {
         }
 
         return weigh(hit);
+    }
+
+    /**
+     * Штраф направления за постройки по реальному расстоянию — и от путей, и от автотрассы до КПП:
+     * насыпь вплотную к постройке (до 16 блоков от оси) или трасса прямо через площадку весят как деревня;
+     * постройка в полосе отвода, но в стороне — как раньше.
+     */
+    static double corridorPenalty(List<int[]> zones, double[][] ax, double[][] hw, int len, int margin) {
+        double minX = Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (double[][] a : new double[][][]{ax, hw}) {
+            for (int k = 0; k <= len; k += 16) {
+                minX = Math.min(minX, a[0][k]);
+                maxX = Math.max(maxX, a[0][k]);
+                minZ = Math.min(minZ, a[1][k]);
+                maxZ = Math.max(maxZ, a[1][k]);
+            }
+        }
+
+        double pen = 0.0;
+        for (int[] z : zones) {
+            if (z[2] < minX - 80 || z[0] > maxX + 80 || z[3] < minZ - 80 || z[1] > maxZ + 80) {
+                continue;
+            }
+
+            double dA = boxDist(z, ax, len);
+            double dH = boxDist(z, hw, len);
+            int kind = z[4];
+            if (kind == com.mavmavcat.domkredit.road.Zones.VILLAGE) {
+                pen += dA <= margin || dH <= 18 ? 3000.0 : 0.0;
+            } else if (kind == PLACE) {
+                pen += dA <= 30 || dH <= 6 ? 3000.0 : 0.0;
+            } else if (kind == com.mavmavcat.domkredit.road.Zones.SOFT) {
+                pen += dA <= 16 || dH <= 10 ? 800.0 : (dA <= margin || dH <= 18 ? 300.0 : 0.0);
+            } else {
+                pen += dA <= 16 || dH <= 10 ? 3000.0 : (dA <= margin || dH <= 18 ? 800.0 : 0.0);
+            }
+        }
+
+        return pen;
+    }
+
+    /** Ближайшее расстояние от линии (точки через 4 блока) до коробки x0,z0,x1,z1. */
+    static double boxDist(int[] z, double[][] a, int len) {
+        double best = Double.MAX_VALUE;
+        for (int k = 0; k <= len; k += 4) {
+            double dx = Math.max(0.0, Math.max(z[0] - a[0][k], a[0][k] - z[2]));
+            double dz = Math.max(0.0, Math.max(z[1] - a[1][k], a[1][k] - z[3]));
+            double d = dx * dx + dz * dz;
+            if (d < best) {
+                best = d;
+            }
+        }
+
+        return Math.sqrt(best);
     }
 
     /** Линия, сдвинутая вбок от оси на off блоков (в сторону +v, где идёт трасса до КПП). */
@@ -561,7 +618,7 @@ public final class RailPlanner {
             // Через деревню путь не прокладываем: каждая задетая деревня — огромный штраф,
             // прочая постройка (руины портала, храм) — тоже большой.
             double[][] hw = offsetAxis(axes[q], RailRoad.V);
-            pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4, hw, (int)Math.ceil(RailRoad.HALF + RailRoad.EDGE + 8.0));
+            pen += corridorPenalty(zones, axes[q], hw, c.length + 80, c.corridor / 2 + 4);
             // Идти вдоль дороги (а не пересекать её) — плохо: насыпь и дорога наползают друг на друга.
             // 100 блоков вдоль дороги ≈ 65 очков, руина портала — 300; считаем и для путей, и для трассы до КПП
             pen += 5.0 * (roadHits(roadGrid, axes[q], c.length + 80) + roadHits(roadGrid, hw, c.length + 80));
