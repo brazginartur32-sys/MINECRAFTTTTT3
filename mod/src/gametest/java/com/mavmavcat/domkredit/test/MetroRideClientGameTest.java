@@ -52,7 +52,8 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
             boolean planned = false;
             for (int i = 0; i < 25 * 12 && !planned; i++) {
                 ctx.waitTicks(100);
-                planned = sp.getServer().computeOnServer(s -> RoadNet.get(s).ready && MetroNet.get(s).planned && MetroService.line() != null);
+                planned = sp.getServer().computeOnServer(s -> RoadNet.get(s).ready && MetroNet.get(s).planned && MetroService.line() != null
+                    && com.mavmavcat.domkredit.rail.RailNet.get(s).planned);
             }
 
             LOG.info("DKM-RIDE: метро спроектировано={} за {} с", planned, (System.currentTimeMillis() - t0) / 1000L);
@@ -60,17 +61,33 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
                 return;
             }
 
-            int left = Integer.MAX_VALUE;
-            while (left > 0) {
-                left = sp.getServer().computeOnServer(s -> MetroService.debugBuildSome(s, 24));
-                ctx.waitTicks(2);
+            // электричка после проекта просит метро перестроить чанки на пересечении — достраиваем, пока метро не откроется
+            for (int round = 0; round < 40; round++) {
+                int left = Integer.MAX_VALUE;
+                while (left > 0) {
+                    left = sp.getServer().computeOnServer(s -> MetroService.debugBuildSome(s, 24));
+                    ctx.waitTicks(2);
+                }
+
+                ctx.waitTicks(40);
+                if (sp.getServer().computeOnServer(MetroService::open) && sp.getServer().computeOnServer(s -> MetroService.debugBuildSome(s, 0)) == 0) {
+                    break;
+                }
             }
 
             LOG.info("DKM-RIDE: метро построено за {} с, открыто={}", (System.currentTimeMillis() - t0) / 1000L, sp.getServer().computeOnServer(MetroService::open));
+            // встаём на первую станцию: вагоны появляются только рядом с игроком
+            sp.getServer().runOnServer(s -> {
+                com.mavmavcat.domkredit.metro.MetroLine.Station st = MetroService.line().stations[0];
+                ServerPlayer p = s.getPlayerList().getPlayers().get(0);
+                s.overworld().getChunk(st.px >> 4, st.pz >> 4);
+                p.teleportTo(s.overworld(), st.px + 0.5, st.y0 + 3.0, st.pz + 0.5, java.util.Set.of(), 0.0F, 0.0F, false);
+            });
+            sp.getClientWorld().waitForChunksDownload();
             ctx.waitTicks(100);
             // садимся в первый вагон ближайшего к игроку поезда
             boolean seated = false;
-            for (int attempt = 0; attempt < 30 && !seated; attempt++) {
+            for (int attempt = 0; attempt < 60 && !seated; attempt++) {
                 seated = sp.getServer().computeOnServer(MetroRideClientGameTest::board);
                 if (!seated) {
                     ctx.waitTicks(40);
