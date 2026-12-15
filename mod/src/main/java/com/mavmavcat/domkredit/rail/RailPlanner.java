@@ -290,15 +290,55 @@ public final class RailPlanner {
 
     /** Сколько разных построек мира задевает полоса отвода линии в этом направлении. */
     static double zonePenalty(List<int[]> zones, double[][] ax, int len, int margin) {
+        return zonePenalty(zones, ax, len, margin, null, 0);
+    }
+
+    /**
+     * То же, плюс автотрасса до КПП: она идёт сбоку от путей (в {@link RailRoad#V} блоках), поэтому постройки
+     * проверяем и вдоль неё — иначе рельсы проходят мимо кемпинга или озера, а трасса — прямо через площадку.
+     */
+    static double zonePenalty(List<int[]> zones, double[][] ax, int len, int margin, double[][] hw, int hwMargin) {
         java.util.Set<int[]> hit = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (int k = 0; k <= len; k += 4) {
             int[] z = com.mavmavcat.domkredit.road.Zones.near(zones, (int)Math.floor(ax[0][k]), (int)Math.floor(ax[1][k]), margin);
             if (z != null) {
                 hit.add(z);
             }
+
+            if (hw != null) {
+                z = com.mavmavcat.domkredit.road.Zones.near(zones, (int)Math.floor(hw[0][k]), (int)Math.floor(hw[1][k]), hwMargin);
+                if (z != null) {
+                    hit.add(z);
+                }
+            }
         }
 
         return weigh(hit);
+    }
+
+    /** Линия, сдвинутая вбок от оси на off блоков (в сторону +v, где идёт трасса до КПП). */
+    static double[][] offsetAxis(double[][] ax, double off) {
+        int n = ax[0].length;
+        double[][] o = new double[2][n];
+        for (int k = 0; k < n; k++) {
+            int a = Math.max(0, k - 2);
+            int b = Math.min(n - 1, k + 2);
+            double fx = ax[0][b] - ax[0][a];
+            double fz = ax[1][b] - ax[1][a];
+            double l = Math.hypot(fx, fz);
+            if (l < 1.0E-9) {
+                fx = 1.0;
+                fz = 0.0;
+            } else {
+                fx /= l;
+                fz /= l;
+            }
+
+            o[0][k] = ax[0][k] - fz * off;
+            o[1][k] = ax[1][k] + fx * off;
+        }
+
+        return o;
     }
 
     static boolean metroClash(RoadTerrain terrain, double[] at, double yaw, double off) {
@@ -520,9 +560,11 @@ public final class RailPlanner {
 
             // Через деревню путь не прокладываем: каждая задетая деревня — огромный штраф,
             // прочая постройка (руины портала, храм) — тоже большой.
-            pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4);
+            double[][] hw = offsetAxis(axes[q], RailRoad.V);
+            pen += zonePenalty(zones, axes[q], c.length + 80, c.corridor / 2 + 4, hw, (int)Math.ceil(RailRoad.HALF + RailRoad.EDGE + 8.0));
             // Идти вдоль дороги (а не пересекать её) — плохо: насыпь и дорога наползают друг на друга.
-            pen += 5.0 * roadHits(roadGrid, axes[q], c.length + 80); // 100 блоков вдоль дороги ≈ 65, руина портала — 300
+            // 100 блоков вдоль дороги ≈ 65 очков, руина портала — 300; считаем и для путей, и для трассы до КПП
+            pen += 5.0 * (roadHits(roadGrid, axes[q], c.length + 80) + roadHits(roadGrid, hw, c.length + 80));
             pen += cityPenalty(zones, axes[q], c.length - 50);
             if (zoneClash(zones, at, yaw, 60.0)) {
                 pen += 400.0;
