@@ -488,11 +488,10 @@ public final class MetroService {
     // разгон поезда. Теперь часы — ровная линия реального времени; паузу (больше 2 с без тиков) не догоняем.
     private static double clock = Double.NaN;
     private static long clockNanos;
-    // Пауза одиночной игры (меню): её сообщает клиент в той же программе. Паузу часы не догоняют,
-    // а обычную заминку сервера (подгрузка чанков, сохранение) — догоняют, как и клиент, который всё это время вёл поезд дальше.
-    public static volatile boolean clientPaused;
-    public static volatile long pausedNanos;
-    private static long pausedSeen;
+    // Пауза одиночной игры (меню): встроенный сервер сам отмечает время паузы (миксин на tickPaused). Паузу часы
+    // не догоняют, а обычную заминку сервера (подгрузка чанков, сохранение) — догоняют, как и клиент, который всё это
+    // время вёл поезд дальше.
+    public static volatile long pausedAt;
 
     /** Текущее время метро на сервере (для поездов, табло, дверей). */
     public static double clock(long fallback) {
@@ -505,15 +504,12 @@ public final class MetroService {
         if (Double.isNaN(clock)) {
             clock = level.getGameTime();
             clockNanos = nanos;
-        } else if (clientPaused) {
-            clockNanos = nanos;
-            pausedSeen = pausedNanos;
         } else {
-            long paused = pausedNanos;
-            double real = (nanos - clockNanos - (paused - pausedSeen)) / 5.0E7;
-            pausedSeen = paused;
+            double real = (nanos - clockNanos) / 5.0E7;
+            boolean paused = pausedAt > clockNanos;
             clockNanos = nanos;
-            clock += Math.max(0.0, Math.min(1200.0, real));
+            // была пауза — идём на один тик; заминка без паузы — догоняем реальное время (до минуты за раз)
+            clock += paused ? 1.0 : Math.max(0.0, Math.min(1200.0, real));
         }
 
         if (server.getTickCount() % 10 == 0 && !server.getPlayerList().getPlayers().isEmpty()) {

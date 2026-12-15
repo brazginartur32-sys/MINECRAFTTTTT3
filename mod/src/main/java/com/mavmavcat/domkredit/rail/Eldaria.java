@@ -888,6 +888,8 @@ public class Eldaria extends SavedData {
         ItemEntity it = new ItemEntity(level, bp.getX() + 0.5, bp.getY() + 0.1, bp.getZ() + 0.5, st);
         it.setUnlimitedLifetime();
         it.setDeltaMovement(Vec3.ZERO);
+        // мешок «адресный»: подобрать может только этот дворник, и уборка мусора мода (свежая стройка, дороги) его не тронет
+        it.setTarget(pl.getUUID());
         level.addFreshEntity(it);
     }
 
@@ -1370,6 +1372,12 @@ public class Eldaria extends SavedData {
         }
 
         get(s).setDirty();
+    }
+
+    /** Правильный ответ по текущему заявлению (для автотеста делопроизводителя). */
+    public static boolean debugCaseOk(ServerPlayer pl) {
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        return p.caseData != null && caseOk(p.caseData);
     }
 
     public static void debugDecideNow(ServerPlayer pl) {

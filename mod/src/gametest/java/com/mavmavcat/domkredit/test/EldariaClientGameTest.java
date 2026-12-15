@@ -186,8 +186,59 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             this.check("стал гражданином", sp.getServer().computeOnServer(s -> Eldaria.citizen(s, player(s).getUUID())));
             this.check("паспорт гражданина при себе", sp.getServer().computeOnServer(s -> Eldaria.hasCitizenPassport(player(s))));
             this.check("въезд без визы", sp.getServer().computeOnServer(s -> Travel.canEnter(player(s)) == null));
-            String clerkJob = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.CLERK));
-            this.check("гражданину доступна работа в ратуше (" + clerkJob + ")", clerkJob == null);
+            // каменщик: кирпичи на стройку у ратуши (гражданину доступно)
+            sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.MASON));
+            morning(sp);
+            String ms = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
+            this.check("смена каменщика началась (" + ms + ")", ms == null);
+            sp.getServer().runOnServer(s -> BankService.give(player(s), new ItemStack(net.minecraft.world.item.Items.STONE_BRICKS, 48)));
+            tp(ctx, sp, hall);
+            ctx.waitTicks(40);
+            String mst = sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s)));
+            LOG.info("DKM-ELD: после кирпичей: {}", mst);
+            this.check("каменщик сдал кирпичи и получил плату", mst.contains("смена -1") && mst.contains("Каменщик"));
+
+            // делопроизводитель: 6 заявлений, решаем по правилам
+            sp.getServer().runOnServer(s -> Travel.skipDays(s, 1));
+            morning(sp);
+            String cj = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.CLERK));
+            this.check("гражданину доступна работа в ратуше (" + cj + ")", cj == null);
+            String cst = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
+            this.check("смена в ратуше началась (" + cst + ")", cst == null);
+            for (int k = 0; k < 6; k++) {
+                sp.getServer().runOnServer(s -> Eldaria.decide(player(s), Eldaria.debugCaseOk(player(s))));
+            }
+
+            String cs2 = sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s)));
+            LOG.info("DKM-ELD: после заявлений: {}", cs2);
+            this.check("делопроизводитель разобрал 6 заявлений без ошибок", cs2.contains("смена -1") && cs2.contains("Делопроизводитель") && !cs2.contains("ошибки"));
+
+            // ночной сторож: посты и хулиганы
+            sp.getServer().runOnServer(s -> {
+                long tod = Math.floorMod(s.overworld().getDayTime(), 24000L);
+                long to = tod <= 13000L ? 13000L - tod : 24000L - tod + 13000L;
+                for (ServerLevel l : s.getAllLevels()) {
+                    l.setDayTime(l.getDayTime() + to);
+                }
+            });
+            sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.WATCH));
+            String ws = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
+            this.check("ночная смена началась (" + ws + ")", ws == null);
+            for (Vec3 t : sp.getServer().computeOnServer(s -> Eldaria.debugTargets(player(s)))) {
+                tp(ctx, sp, t);
+                ctx.waitTicks(20);
+                sp.getServer().runOnServer(s -> {
+                    ServerPlayer p = player(s);
+                    for (net.minecraft.world.entity.monster.zombie.Zombie z : s.overworld().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, p.getBoundingBox().inflate(200.0))) {
+                        z.hurtServer(s.overworld(), p.damageSources().playerAttack(p), 1000.0F);
+                    }
+                });
+            }
+
+            ctx.waitTicks(20);
+            String wst = sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s)));
+            LOG.info("DKM-ELD: после ночной смены: {}", wst);
+            this.check("сторож обошёл посты и прогнал хулиганов", wst.contains("смена -1") && wst.contains("Ночной сторож"));
             LOG.info("DKM-ELD: итог: {}", (Object) sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s))));
 
             // страница в телефоне
