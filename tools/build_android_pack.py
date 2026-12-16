@@ -14,7 +14,7 @@
 
 Пример:
   python3 tools/build_android_pack.py \
-      --domkredit mod/build/libs/dom-v-kredit-1.25.0.jar \
+      --domkredit mod/build/libs/dom-v-kredit-1.25.1.jar \
       --framework /путь/framework-fabric-1.21.11-0.13.11.jar \
       --furniture /путь/refurbished_furniture-fabric-1.21.11-1.0.23.jar \
       --out android/Dom-v-Kredit-Android-1.21.11.mrpack
@@ -110,7 +110,7 @@ def main():
     ap.add_argument("--framework", required=True)
     ap.add_argument("--furniture", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--version", default="1.25.0")
+    ap.add_argument("--version", default="1.25.1")
     ap.add_argument("--cache", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache"))
     a = ap.parse_args()
 
@@ -132,7 +132,7 @@ def main():
         "game": "minecraft",
         "versionId": a.version,
         "name": "Дом в кредит — Android (Battly)",
-        "summary": "«Дом в кредит» 1.25.0 + мебель для телефона: Fabric 1.21.11, сенсорное управление "
+        "summary": "«Дом в кредит» 1.25.1 + мебель для телефона: Fabric 1.21.11, сенсорное управление "
                    "и оптимизация под Android встроены в мод. Все механики сохранены.",
         "files": files,
         "dependencies": {"minecraft": MINECRAFT, "fabric-loader": FABRIC_LOADER},

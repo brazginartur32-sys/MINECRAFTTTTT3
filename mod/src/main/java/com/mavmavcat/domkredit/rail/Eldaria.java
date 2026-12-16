@@ -101,7 +101,7 @@ public class Eldaria extends SavedData {
         new Eldaria.Job("Дворник", "Штадтверке Штайнбург", 36, 12, 0, 9000,
             "Собрать 12 мешков мусора на улицах рядом с вами (они появятся в начале смены)."),
         new Eldaria.Job("Рыбак", "Рыбная артель «Набережная»", 52, 8, 0, 12000,
-            "Наловить 8 рыб (удочку дадут) и сдать Отто в палатке «Мясо и рыба» на рынке."),
+            "Наловить 8 рыб — любую сырую, кроме фугу (удочку дадут) — и сдать Отто в палатке «Мясо и рыба» на рынке."),
         new Eldaria.Job("Каменщик", "Штайнбау", 68, 48, 1, 12000,
             "Сдать 48 каменных кирпичей на стройку у ратуши. Нужен ВНЖ или гражданство."),
         new Eldaria.Job("Ночной сторож", "Городская стража", 62, 6, 1, 0,
@@ -1085,6 +1085,7 @@ public class Eldaria extends SavedData {
         }
 
         boolean changed = false;
+        navigate(pl, p, me);
         switch (p.shift) {
             case POST, PORTER, BAKERY -> {
                 if (p.shift == PORTER && countCarried(pl, PORTER) > 0) {
@@ -1161,8 +1162,112 @@ public class Eldaria extends SavedData {
         return changed;
     }
 
+    // ===================== навигатор смены =====================
+
+    /**
+     * Навигатор: что у вас в руке, туда и ведём. Письмо/чемодан/хлеб — к дому с адреса на нём, рыба — к Отто,
+     * кирпичи — на стройку у ратуши; ночной сторож — к ближайшему посту. Над хотбаром — стрелка и расстояние,
+     * над дверью — светящийся столб, а от вас в сторону цели — «хлебные крошки» из частиц.
+     */
+    private static void navigate(ServerPlayer pl, Eldaria.Person p, double[] me) {
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return;
+        }
+
+        ItemStack hand = pl.getMainHandItem();
+        double[] goal = null;
+        String what = null;
+        switch (p.shift) {
+            case POST, PORTER, BAKERY -> {
+                if (ours(hand, pl, p.shift)) {
+                    String name = hand.getHoverName().getString();
+                    for (int code : p.targets) {
+                        if (name.contains(address(code))) {
+                            goal = at(code);
+                            what = address(code);
+                            break;
+                        }
+                    }
+
+                    if (goal == null && !p.targets.isEmpty()) {
+                        goal = at(p.targets.get(0));
+                        what = address(p.targets.get(0));
+                    }
+                }
+            }
+            case FISHER -> {
+                if (rawFish(hand)) {
+                    goal = PLACE_AT[9];
+                    what = "Отто, палатка «Мясо и рыба»";
+                } else if (hand.is(Items.FISHING_ROD)) {
+                    goal = PLACE_AT[4];
+                    what = "набережная — ловите рыбу";
+                }
+            }
+            case MASON -> {
+                if (hand.is(Items.STONE_BRICKS)) {
+                    goal = CLERK_AT;
+                    what = "стройка у ратуши";
+                }
+            }
+            case WATCH -> {
+                double best = Double.MAX_VALUE;
+                for (int code : p.targets) {
+                    double[] at = at(code);
+                    double d = Math.hypot(me[0] - at[0], me[1] - at[1]);
+                    if (d < best) {
+                        best = d;
+                        goal = at;
+                        what = "пост «" + address(code) + "»";
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+
+        if (goal == null) {
+            return;
+        }
+
+        Vec3 target = f.world(goal[0], goal[1], 0.0);
+        double dx = target.x - pl.getX();
+        double dz = target.z - pl.getZ();
+        double dist = Math.hypot(dx, dz);
+        // направление к цели относительно взгляда игрока
+        double want = Math.toDegrees(Math.atan2(-dx, dz));
+        double rel = net.minecraft.util.Mth.wrapDegrees(want - pl.getYRot());
+        String[] arrows = new String[]{"⬆ прямо", "⬈ правее", "➡ направо", "⬊ направо и назад", "⬇ назад", "⬋ налево и назад", "⬅ налево", "⬉ левее"};
+        int k = Math.floorMod((int)Math.round(rel / 45.0), 8);
+        String arrow = dist < 4.0 ? "✔ вы на месте" : arrows[k];
+        pl.displayClientMessage(
+            Component.literal("➜ " + what + " · " + Math.round(dist) + " бл · " + arrow).withStyle(ChatFormatting.GOLD), true
+        );
+        ServerLevel level = pl.level();
+        // столб света над дверью (виден издалека, только вам)
+        for (int y = 0; y < 8; y++) {
+            level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false, target.x, target.y + 0.5 + y * 0.9, target.z, 1, 0.05, 0.1, 0.05, 0.0);
+        }
+
+        // «хлебные крошки» по направлению к цели
+        if (dist > 4.0) {
+            double ux = dx / dist;
+            double uz = dz / dist;
+            for (int i = 2; i <= 10; i += 2) {
+                if (i >= dist) {
+                    break;
+                }
+
+                level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, true, false,
+                    pl.getX() + ux * i, pl.getY() + 0.3, pl.getZ() + uz * i, 1, 0.05, 0.05, 0.05, 0.0);
+            }
+        }
+    }
+
     private static boolean rawFish(ItemStack s) {
-        return s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.TROPICAL_FISH) || s.is(Items.PUFFERFISH);
+        // любая сырая рыба, кроме фугу (ядовитая — Отто её не берёт)
+        return s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.TROPICAL_FISH);
     }
 
     private static int takeItems(ServerPlayer pl, java.util.function.Predicate<ItemStack> what, int max) {

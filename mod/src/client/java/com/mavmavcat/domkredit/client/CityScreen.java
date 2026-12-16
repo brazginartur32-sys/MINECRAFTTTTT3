@@ -106,7 +106,6 @@ public class CityScreen extends TouchScrollScreen {
                 break;
             case 3:
                 String[] houses = in[0].split(";");
-                int pay = (int)num(in, 1, 0.0);
                 y += 24;
                 // Биржа труда, ВНЖ, гражданство, экзамен и присяга — страница «Эльдария» в телефоне (здесь подача идёт «на месте» — быстрее).
                 this.addRenderableWidget(
@@ -114,16 +113,7 @@ public class CityScreen extends TouchScrollScreen {
                         .bounds(x, y - 44, w, 20)
                         .build()
                 );
-                this.addRenderableWidget(
-                    Button.builder(Component.literal("Работа разносчиком (+" + pay + " т)"), bx -> ClientState.send("city_clerk", 0, 0, 0, false))
-                        .bounds(x, y - 20, w - 82, 20)
-                        .build()
-                );
-                this.addRenderableWidget(
-                    Button.builder(Component.literal("Бросить"), bx -> ClientState.send("city_clerk", 2, 0, 0, false))
-                        .bounds(x + w - 78, y - 20, 78, 20)
-                        .build()
-                );
+                y -= 22;
                 int row = 0;
 
                 for (String h : houses) {

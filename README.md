@@ -4,6 +4,8 @@
 адаптация под телефоны (Battly Launcher / PojavLauncher): сенсорное управление и облегчённая
 нагрузка на Android. Механики не менялись.
 
+**1.25.1:** навигатор на работе в Штайнбурге (стрелка, расстояние, столб света над дверью), рыбак принимает любую сырую рыбу кроме фугу, подработка разносчиком убрана.
+
 **1.25.0:** Эльдария всерьёз. Работа в Штайнбурге: 8 профессий, смены, разряды, налоги, индекс
 зарплат. ВНЖ и гражданство с экзаменом и присягой — в ратуше или онлайн. В купленном доме генератор
 подключён сразу, а свой дом за границей не поставить. Поезда метро и электрички идут плавно.
@@ -30,8 +32,8 @@
 
 | Путь | Что это |
 |---|---|
-| `mod/` | **Исходники мода** (Gradle). Сборка: `cd mod && ./gradlew build` → `build/libs/dom-v-kredit-1.25.0.jar` |
-| `android/dom-v-kredit-1.25.0.jar` | Собранный мод 1.25.0 (ПК и телефон) |
+| `mod/` | **Исходники мода** (Gradle). Сборка: `cd mod && ./gradlew build` → `build/libs/dom-v-kredit-1.25.1.jar` |
+| `android/dom-v-kredit-1.25.1.jar` | Собранный мод 1.25.1 (ПК и телефон) |
 | `android/dom-v-kredit-controls.json` | Раскладка Battly с джойстиком (и для машины) и Ctrl (бег, «лечь в ванну») |
 | `android/ИНСТРУКЦИЯ_BATTLY.md` | Установка и настройка на телефоне |
 | `tools/build_android_pack.py` | Сборка модпака `.mrpack` для Battly |
@@ -43,7 +45,7 @@
 ```bash
 cd mod && ./gradlew build && cd ..
 python3 tools/build_android_pack.py \
-  --domkredit mod/build/libs/dom-v-kredit-1.25.0.jar \
+  --domkredit mod/build/libs/dom-v-kredit-1.25.1.jar \
   --framework framework-fabric-1.21.11-0.13.11.jar \
   --furniture refurbished_furniture-fabric-1.21.11-1.0.23.jar \
   --out android/Dom-v-Kredit-Android-1.21.11.mrpack
