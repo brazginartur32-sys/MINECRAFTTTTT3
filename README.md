@@ -4,6 +4,10 @@
 адаптация под телефоны (Battly Launcher / PojavLauncher): сенсорное управление и облегчённая
 нагрузка на Android. Механики не менялись.
 
+**1.25.0:** Эльдария всерьёз. Работа в Штайнбурге: 8 профессий, смены, разряды, налоги, индекс
+зарплат. ВНЖ и гражданство с экзаменом и присягой — в ратуше или онлайн. В купленном доме генератор
+подключён сразу, а свой дом за границей не поставить. Поезда метро и электрички идут плавно.
+
 **1.24.0:** постройки мода не мешают друг другу. Дороги объезжают кемпинги, озёра, смотровые и
 карьеры, развилки без ступенек. Электричка обходит метро, площадки мест и не идёт вдоль дорог. Выход
 метро ставится на сторону без дорог. Контролёр проверяет билеты до границы и не пускает высаженного
@@ -26,12 +30,12 @@
 
 | Путь | Что это |
 |---|---|
-| `mod/` | **Исходники мода** (Gradle). Сборка: `cd mod && ./gradlew build` → `build/libs/dom-v-kredit-1.24.0.jar` |
-| `android/dom-v-kredit-1.24.0.jar` | Собранный мод 1.24.0 (ПК и телефон) |
+| `mod/` | **Исходники мода** (Gradle). Сборка: `cd mod && ./gradlew build` → `build/libs/dom-v-kredit-1.25.0.jar` |
+| `android/dom-v-kredit-1.25.0.jar` | Собранный мод 1.25.0 (ПК и телефон) |
 | `android/dom-v-kredit-controls.json` | Раскладка Battly с джойстиком (и для машины) и Ctrl (бег, «лечь в ванну») |
 | `android/ИНСТРУКЦИЯ_BATTLY.md` | Установка и настройка на телефоне |
 | `tools/build_android_pack.py` | Сборка модпака `.mrpack` для Battly |
-| `dom-v-kredit-1.20.2.jar`, `dom-v-kredit-1.13.1.jar` | Прошлые релизы мода (1.21.0–1.23.0 — в истории git) |
+| `dom-v-kredit-1.20.2.jar`, `dom-v-kredit-1.13.1.jar` | Прошлые релизы мода (1.21.0–1.24.0 — в истории git) |
 
 Мебель (MrCrayfish's Refurbished Furniture и Framework) в репозиторий не кладётся: у неё свои
 лицензии, ассеты защищены. Поэтому готовый `.mrpack` собирается скриптом из ваших копий:
@@ -39,7 +43,7 @@
 ```bash
 cd mod && ./gradlew build && cd ..
 python3 tools/build_android_pack.py \
-  --domkredit mod/build/libs/dom-v-kredit-1.24.0.jar \
+  --domkredit mod/build/libs/dom-v-kredit-1.25.0.jar \
   --framework framework-fabric-1.21.11-0.13.11.jar \
   --furniture refurbished_furniture-fabric-1.21.11-1.0.23.jar \
   --out android/Dom-v-Kredit-Android-1.21.11.mrpack
