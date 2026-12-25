@@ -509,7 +509,9 @@ public final class RoadPlaces {
                 int h2 = plan.h2()[k];
                 int full = (h2 % 2 == 0 ? h2 / 2 : (h2 - 1) / 2) - 1;
                 boolean half = h2 % 2 != 0;
-                if (!p.forbidden(x, full, z) && !p.built(x, full, full + 3, z)) {
+                // через проезжую часть тропинка не кладётся: доски поперёк асфальта — ступенька для машины
+                int road = RoadService.footprint(x, z);
+                if (!(road >= 0 && (road & 3) == 0) && !p.forbidden(x, full, z) && !p.built(x, full, full + 3, z)) {
                     p.clearAbove(x, full + 1, z, 4, 8);
                     if (plan.water()[k]) {
                         p.set(x, full, z, Blocks.SPRUCE_PLANKS.defaultBlockState());

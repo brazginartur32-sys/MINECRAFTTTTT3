@@ -248,7 +248,7 @@ public final class RoadJoints {
     }
 
     /**
-     * Дорога задевает полотно трассы, а разница высот — ни стык, ни мост (от блока до четырёх): трасса срезала бы ей край,
+     * Дорога задевает полотно трассы, а разница высот — ни стык, ни мост (от блока до пяти): трасса срезала бы ей край,
      * и рядом осталась бы ступень. Весь такой отрезок привязываем к трассе. Возвращает, нашлось ли новое.
      */
     private static boolean grazes(RoadNet net, List<int[]> idx, int[] h2, LongOpenHashSet low) {
@@ -288,7 +288,7 @@ public final class RoadJoints {
                 }
 
                 int dh = Math.abs(h2[v[i]] - top);
-                bad[i] = by[i] && best < reach && dh > 2 && dh < 10;
+                bad[i] = by[i] && best < reach && dh > 1 && dh < 10;
             }
 
             for (int i = 0; i < e.n(); i++) {
@@ -399,6 +399,15 @@ public final class RoadJoints {
 
         g.spread(up, 1);
         g.spread(down, -1);
+        for (int q = 0; q < idx.size(); q++) {
+            if (net.edges.get(q).id == Integer.getInteger("dkm.joint", -1)) {
+                for (int i = 0; i < Math.min(30, idx.get(q).length); i++) {
+                    int v = idx.get(q)[i];
+                    com.mavmavcat.domkredit.DomKredit.LOGGER.info("AUDIT стык {}: ранг {} гвоздь {} низ {} верх {} хотим {} вышло {}…{}", i, pinRank[v], pin[v], lo[v], hi[v], sum[v] / cnt[v], down[v], up[v]);
+                }
+            }
+        }
+
         for (int i = 0; i < count; i++) {
             up[i] = Math.floorDiv(Math.floorDiv(up[i] + down[i], 2) + 1, 2);
         }

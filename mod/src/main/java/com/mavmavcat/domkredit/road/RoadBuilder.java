@@ -712,14 +712,14 @@ public final class RoadBuilder {
 
     /**
      * Сразу за обочиной обрыв, а места под откос нет (дорога по краю выемки трассы, склон над рекой) — по краю обочины ставится
-     * ограда. Смотрим и на соседние клетки вокруг чанка: сосед мог построиться раньше, чем здесь срезали или насыпали склон.
+     * ограда (срезана вся обочина — по краю полотна). Смотрим и на соседние клетки вокруг чанка: сосед мог построиться раньше, чем здесь срезали или насыпали склон.
      */
     public static void fences(ServerLevel level, int cx, int cz) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = (cx << 4) - 5; x <= (cx << 4) + 20; x++) {
             for (int z = (cz << 4) - 5; z <= (cz << 4) + 20; z++) {
                 int f = RoadService.footprint(x, z);
-                if (f < 0 || (f & 3) != 1 || !settled(level, x, z, cx, cz)) {
+                if (f < 0 || (f & 3) > 1 || !settled(level, x, z, cx, cz)) {
                     continue;
                 }
 
@@ -729,12 +729,12 @@ public final class RoadBuilder {
                 }
 
                 BlockState at = level.getBlockState(pos.set(x, top, z));
-                if (!at.isAir() && !at.canBeReplaced() || !at.getFluidState().isEmpty() || !ground(level.getBlockState(pos.set(x, top - 1, z)))) {
+                if (!at.isAir() && !at.canBeReplaced() && !vegetation(at) || !at.getFluidState().isEmpty() || !ground(level.getBlockState(pos.set(x, top - 1, z)))) {
                     continue;
                 }
 
                 for (Direction d : Direction.Plane.HORIZONTAL) {
-                    if (cliff(level, x, z, top, d.getStepX(), d.getStepZ(), cx, cz, pos)) {
+                    if (cliff(level, x, z, top, d.getStepX(), d.getStepZ(), cx, cz, (f & 3) == 0 ? 1 : 5, pos)) {
                         BlockPos q = new BlockPos(x, top, z);
                         level.setBlock(q, net.minecraft.world.level.block.Block.updateFromNeighbourShapes(RAIL_RIVER, level, q), 3);
                         break;
@@ -754,8 +754,8 @@ public final class RoadBuilder {
     }
 
     /** За обочиной в эту сторону — обрыв: на четыре блока и глубже вплотную или на семь чуть поодаль. */
-    private static boolean cliff(ServerLevel level, int x, int z, int top, int dx, int dz, int cx, int cz, BlockPos.MutableBlockPos pos) {
-        for (int k = 1; k <= 5; k++) {
+    private static boolean cliff(ServerLevel level, int x, int z, int top, int dx, int dz, int cx, int cz, int reach, BlockPos.MutableBlockPos pos) {
+        for (int k = 1; k <= reach; k++) {
             int nx = x + dx * k;
             int nz = z + dz * k;
             if (!settled(level, nx, nz, cx, cz)) {

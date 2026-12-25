@@ -293,7 +293,9 @@ public final class Audit {
             if (Math.abs(o) < 0.3) {
                 if (i + 1 < e.n()) {
                     int u = deck(level, (int)Math.floor(e.xs[i + 1]), (int)Math.floor(e.zs[i + 1]), e.top(i + 1));
-                    if (u != Integer.MIN_VALUE && Math.abs(u - t) > 1) {
+                    // наискосок через угол — две ступени по полблока подряд: это обычный уклон
+                    boolean corner = (int)Math.floor(e.xs[i + 1]) != x && (int)Math.floor(e.zs[i + 1]) != z;
+                    if (u != Integer.MIN_VALUE && Math.abs(u - t) > (corner ? 2 : 1)) {
                         fault(2, net, e, i, String.format(Locale.ROOT, "перепад %.1f, по плану %.1f", (u - t) / 2.0, e.top(i + 1) - top));
                     }
                 }
@@ -342,11 +344,12 @@ public final class Audit {
                 }
 
                 boolean fence = false;
-                for (double o = half + 0.5; o <= half + 3.0; o += 0.5) {
+                for (double o = half - 1.0; o <= half + 3.0; o += 0.5) {
                     int x = (int)Math.floor(e.xs[i] - d[1] * o * side);
                     int z = (int)Math.floor(e.zs[i] + d[0] * o * side);
                     for (int y = (int)Math.floor(top) - 1; y <= top + 1; y++) {
-                        fence |= level.getBlockState(new BlockPos(x, y, z)).is(Blocks.STONE_BRICK_WALL);
+                        BlockState b = level.getBlockState(new BlockPos(x, y, z));
+                        fence |= b.is(Blocks.STONE_BRICK_WALL) || b.is(Blocks.GLASS_PANE) || b.is(Blocks.POLISHED_ANDESITE);
                     }
                 }
 
@@ -1130,8 +1133,9 @@ public final class Audit {
         say("САМА НА СЕБЯ дорога наползает: пар точек %d, худшая высота %.1f %s", hits, worst, at);
         for (String id : System.getProperty("dkm.audit.dump", "").split(",")) {
             RoadNet.Edge e = id.isBlank() ? null : net.edge(Integer.parseInt(id.trim()));
-            for (int i = 0; e != null && i < e.n(); i += 5) {
-                say("  точка %s высота %.1f вид %d%s", where(net, e, i), e.top(i), e.kind[i], rail((int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i])));
+            for (int i = 0; e != null && i < e.n(); i += e.n() <= 150 ? 1 : 5) {
+                say("  точка %s высота %.1f вид %d%s%s", where(net, e, i), e.top(i), e.kind[i], rail((int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i])),
+                    com.mavmavcat.domkredit.road.RoadBuilder.debugCell(net, (int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i])));
             }
         }
     }

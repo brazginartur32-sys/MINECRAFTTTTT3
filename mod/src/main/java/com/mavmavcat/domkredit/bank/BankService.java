@@ -894,8 +894,14 @@ public final class BankService {
         JsonArray loans = new JsonArray();
         List<BankData.Loan> mine = data.loansOf(p.getUUID());
 
+        int paid = 0;
         for (int i = mine.size() - 1; i >= 0; i--) {
             BankData.Loan l = mine.get(i);
+            // из погашенных телефон показывает последние двадцать: за долгую игру их копятся сотни
+            if (l.closed && ++paid > 20) {
+                continue;
+            }
+
             JsonObject j = new JsonObject();
             j.addProperty("id", l.id);
             j.addProperty("house", loanTitle(data, l));
