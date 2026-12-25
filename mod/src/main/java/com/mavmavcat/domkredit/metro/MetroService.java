@@ -447,6 +447,11 @@ public final class MetroService {
         }
     }
 
+    /** Пересечения построенной линии (пусто — кольцо чистое). */
+    public static List<String> debugProblems() {
+        return line == null ? List.of() : MetroLayout.problems(line);
+    }
+
     public static boolean open(MinecraftServer server) {
         return line != null && index != null && MetroNet.get(server).built.size() >= index.size() && countBuilt(server) >= index.size();
     }

@@ -133,11 +133,17 @@ final class RoadPath {
         int ha = t.roadHeight(ax, az);
         int hb = t.roadHeight(bx, bz);
         double slope = Math.abs(hb - ha) / d;
-        if (slope > 0.6) {
+        if (slope > p.slope) {
             return Double.MAX_VALUE;
         }
 
-        double c = d * (1.0 + 5.0 * slope * slope + Math.max(0.0, slope - 0.22) * 6.0);
+        // Дорога поднимается не круче четверти блока на шаг: всё, что круче, превращается в насыпь или выемку.
+        // Поэтому крутой склон стоит дорого — лучше обойти его, чем строить стену.
+        double c = d * (1.0 + 5.0 * slope * slope + Math.max(0.0, slope - 0.22) * 20.0);
+        double nx = -(bz - az) / d;
+        double nz = (bx - ax) / d;
+        int side = Math.abs(t.roadHeight(snap(bx + nx * 8.0), snap(bz + nz * 8.0)) - t.roadHeight(snap(bx - nx * 8.0), snap(bz - nz * 8.0)));
+        c *= 1.0 + Math.max(0.0, side / 16.0 - 0.35) * 1.6;
         if (t.depth(bx, bz) > 0) {
             if (sea(t, bx, bz)) {
                 if (!p.allowSea) {
@@ -155,6 +161,11 @@ final class RoadPath {
         }
 
         return c;
+    }
+
+    /** Боковые точки — тоже по сетке 4×4: их высоты уже посчитаны соседними шагами. */
+    private static int snap(double v) {
+        return (int)Math.round(v / 4.0) * 4;
     }
 
     private static List<int[]> finish(RoadTerrain t, Long2LongOpenHashMap parent, long start, long goal, int x0, int z0, int x1, int z1, RoadPath.Params p) {
@@ -727,6 +738,7 @@ final class RoadPath {
         int seaMax = 180;
         boolean allowSea = true;
         int maxNodes = 30000;
+        double slope = 0.6;
         boolean exhausted;
         int cx;
         int cz;

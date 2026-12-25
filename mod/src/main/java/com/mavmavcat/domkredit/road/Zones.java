@@ -68,6 +68,10 @@ public final class Zones {
         int hcx = x >> 4;
         int hcz = z >> 4;
 
+        record Try(List<StructureSelectionEntry> entries, RandomSpreadStructurePlacement pl, ChunkPos c) {
+        }
+
+        List<Try> tries = new ArrayList<>();
         for (Holder<StructureSet> set : state.possibleStructureSets()) {
             if (!(set.value().placement() instanceof RandomSpreadStructurePlacement pl)) {
                 continue;
@@ -91,34 +95,45 @@ public final class Zones {
             for (int rx = -rc; rx <= rc; rx++) {
                 for (int rz = -rc; rz <= rc; rz++) {
                     ChunkPos c = pl.getPotentialStructureChunk(seed, hcx + rx * spacing, hcz + rz * spacing);
-                    if (Math.hypot(c.getMiddleBlockX() - x, c.getMiddleBlockZ() - z) > r + 160 || !want.test(c)) {
-                        continue;
+                    if (!(Math.hypot(c.getMiddleBlockX() - x, c.getMiddleBlockZ() - z) > r + 160) && want.test(c)) {
+                        tries.add(new Try(entries, pl, c));
                     }
-
-                    StructureStart st;
-                    try {
-                        if (!pl.isStructureChunk(state, c.x, c.z) || !biomeMayFit(level, gen, rs, entries, c)) {
-                            continue;
-                        }
-
-                        st = start(level, gen, rs, templates, seed, entries, c);
-                    } catch (RuntimeException e) {
-                        continue;
-                    }
-
-                    if (st == null || !st.isValid() || st.getStructure().step() != GenerationStep.Decoration.SURFACE_STRUCTURES) {
-                        continue;
-                    }
-
-                    BoundingBox b = st.getBoundingBox();
-                    if (b.maxY() < sea - 1) {
-                        continue;
-                    }
-
-                    Holder<Structure> h = reg.wrapAsHolder(st.getStructure());
-                    int kind = h.is(StructureTags.VILLAGE) ? VILLAGE : (hard(h) ? STRUCTURE : SOFT);
-                    out.add(new int[]{b.minX(), b.minZ(), b.maxX(), b.maxZ(), kind, b.minY(), b.maxY()});
                 }
+            }
+        }
+
+        // Сборка каждой деревни — самое долгое; игра сама делает это в нескольких потоках, делаем так же.
+        int[][] found = new int[tries.size()][];
+        RoadTerrain.parallel(tries.size(), i -> {
+            Try q = tries.get(i);
+            StructureStart st;
+            try {
+                if (!q.pl().isStructureChunk(state, q.c().x, q.c().z) || !biomeMayFit(level, gen, rs, q.entries(), q.c())) {
+                    return;
+                }
+
+                st = start(level, gen, rs, templates, seed, q.entries(), q.c());
+            } catch (RuntimeException e) {
+                return;
+            }
+
+            if (st == null || !st.isValid() || st.getStructure().step() != GenerationStep.Decoration.SURFACE_STRUCTURES) {
+                return;
+            }
+
+            BoundingBox b = st.getBoundingBox();
+            if (b.maxY() < sea - 1) {
+                return;
+            }
+
+            Holder<Structure> h = reg.wrapAsHolder(st.getStructure());
+            int kind = h.is(StructureTags.VILLAGE) ? VILLAGE : (hard(h) ? STRUCTURE : SOFT);
+            found[i] = new int[]{b.minX(), b.minZ(), b.maxX(), b.maxZ(), kind, b.minY(), b.maxY()};
+        });
+
+        for (int[] f : found) {
+            if (f != null) {
+                out.add(f);
             }
         }
 

@@ -70,6 +70,32 @@ public final class CityBuilder {
         return a >= -152 && a <= 152 && w >= -128 && w <= 344;
     }
 
+    /** Проверка готового города (аудит). */
+    public static List<String> audit(ServerLevel level) {
+        return List.of(debugFurniture(level));
+    }
+
+    /** Прямоугольник города в мире: x0, z0, x1, z1. */
+    public static int[] worldBox() {
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return null;
+        }
+
+        int[] out = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (int a : new int[]{-150, 150}) {
+            for (int w : new int[]{-126, 342}) {
+                Vec3 v = f.world(a, w, 0.0);
+                out[0] = Math.min(out[0], (int)v.x);
+                out[1] = Math.min(out[1], (int)v.z);
+                out[2] = Math.max(out[2], (int)v.x);
+                out[3] = Math.max(out[3], (int)v.z);
+            }
+        }
+
+        return out;
+    }
+
     public static String debugFurniture(ServerLevel level) {
         CityLife.Frame f = CityLife.frame();
         if (f == null) {

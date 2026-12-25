@@ -87,9 +87,10 @@ public final class RailCrossings {
         return 2 * f + (yr - f >= 0.55 ? 1 : 0);
     }
 
-    public static LongOpenHashSet adjust(RoadNet net, RailRoute r) {
+    public static LongOpenHashSet adjust(RoadNet net, RailRoute r, com.mavmavcat.domkredit.road.RoadTerrain t) {
         RailCrossings.Grid g = new RailCrossings.Grid(r);
         LongOpenHashSet dirty = new LongOpenHashSet();
+        java.util.Map<Integer, byte[]> pins = new java.util.HashMap<>();
 
         for (RoadNet.Edge e : net.edges) {
             int n = e.n();
@@ -126,12 +127,12 @@ public final class RailCrossings {
                 if (any) {
                     RoadNet.Edge before = copy(e);
                     boolean moved = false;
-                    boolean[] fixed = new boolean[n];
+                    byte[] fixed = new byte[n];
                     boolean changed = false;
 
                     for (int i = 0; i < n; i++) {
                         if (band[i] != Integer.MIN_VALUE) {
-                            fixed[i] = true;
+                            fixed[i] = 1;
                             if (e.ys[i] != band[i]) {
                                 e.ys[i] = (short)band[i];
                                 changed = true;
@@ -157,11 +158,12 @@ public final class RailCrossings {
                                 }
                             }
 
-                            cross |= minAv <= 4.7 + half || i == 0 || j == n - 1;
+                            // у самой развилки дорогу вбок не тянем: узел общий с другими дорогами, и стык бы разъехался
+                            cross |= minAv <= 4.7 + half || i <= 15 || j >= n - 16;
                             if (cross) {
                                 for (int m = i; m <= j; m++) {
                                     short y2 = (short)railTop2(r.at(Mth.clamp(s[m], 0.0, r.length))[1]);
-                                    fixed[m] = true;
+                                    fixed[m] = 2;
                                     if (e.ys[m] != y2) {
                                         e.ys[m] = y2;
                                         changed = true;
@@ -190,11 +192,10 @@ public final class RailCrossings {
                         }
                     }
 
+                    pins.put(e.id, fixed);
                     if (changed) {
-                        smooth(e.ys, fixed);
-                        if (moved) {
-                            net.old.add(before);
-                        }
+                        // старый асфальт убираем и при смене одной только высоты — иначе он остаётся висеть на столбах
+                        net.old.add(before);
 
                         for (int i = 0; i < n; i++) {
                             if (e.ys[i] != before.ys[i] || e.xs[i] != before.xs[i] || e.zs[i] != before.zs[i]) {
@@ -212,55 +213,17 @@ public final class RailCrossings {
             }
         }
 
+        for (RoadNet.Edge e : net.edges) {
+            byte[] fx = pins.get(e.id);
+            if (fx != null && fx.length == e.n()) {
+                pins.put(e.id, com.mavmavcat.domkredit.road.RoadJoints.resample(e, fx));
+            }
+        }
+
+        // высоты — сразу на всю сеть: переезды и трасса до КПП заданы, развилки у всех дорог общие
+        dirty.addAll(com.mavmavcat.domkredit.road.RoadJoints.solve(net, pins));
+        com.mavmavcat.domkredit.road.RoadJoints.viaducts(net, pins, t, dirty);
         return dirty;
-    }
-
-    static void smooth(short[] ys, boolean[] fixed) {
-        int n = ys.length;
-        int[] near = new int[n];
-        Arrays.fill(near, Integer.MAX_VALUE);
-
-        for (int i = 0; i < n; i++) {
-            if (fixed[i]) {
-                near[i] = 0;
-            } else if (i > 0 && near[i - 1] != Integer.MAX_VALUE) {
-                near[i] = near[i - 1] + 1;
-            }
-        }
-
-        for (int i = n - 2; i >= 0; i--) {
-            if (near[i + 1] != Integer.MAX_VALUE) {
-                near[i] = Math.min(near[i], near[i + 1] + 1);
-            }
-        }
-
-        for (int pass = 0; pass < 2; pass++) {
-            for (int i = 1; i < n; i++) {
-                if (!fixed[i]) {
-                    int lo = ys[i - 1] - 1;
-                    int hi = ys[i - 1] + 1;
-                    if (i >= 2 && near[i] <= 40) {
-                        lo = Math.max(lo, ys[i - 2] - 1);
-                        hi = Math.min(hi, ys[i - 2] + 1);
-                    }
-
-                    ys[i] = (short)Mth.clamp(ys[i], lo, hi);
-                }
-            }
-
-            for (int i = n - 2; i >= 0; i--) {
-                if (!fixed[i]) {
-                    int lo = ys[i + 1] - 1;
-                    int hi = ys[i + 1] + 1;
-                    if (i <= n - 3 && near[i] <= 40) {
-                        lo = Math.max(lo, ys[i + 2] - 1);
-                        hi = Math.min(hi, ys[i + 2] + 1);
-                    }
-
-                    ys[i] = (short)Mth.clamp(ys[i], lo, hi);
-                }
-            }
-        }
     }
 
     private static RoadNet.Edge copy(RoadNet.Edge e) {

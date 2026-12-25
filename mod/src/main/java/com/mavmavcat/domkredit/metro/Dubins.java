@@ -21,6 +21,18 @@ final class Dubins {
     }
 
     static List<double[]> path(double x0, double z0, double th0, double x1, double z1, double th1, double r, double step) {
+        List<double[]> best = null;
+        for (List<double[]> p : paths(x0, z0, th0, x1, z1, th1, r, step)) {
+            if (best == null || p.size() < best.size()) {
+                best = p;
+            }
+        }
+
+        return best;
+    }
+
+    /** Все варианты дуг (до шести) — точками через step. Вариант, который не приходит в цель, отбрасывается. */
+    static List<List<double[]>> paths(double x0, double z0, double th0, double x1, double z1, double th1, double r, double step) {
         double dx = x1 - x0;
         double dz = z1 - z0;
         double d = Math.hypot(dx, dz) / r;
@@ -32,26 +44,22 @@ final class Dubins {
         double ca = Math.cos(alpha);
         double cb = Math.cos(beta);
         double cab = Math.cos(alpha - beta);
-        double best = Double.MAX_VALUE;
-        double[] bp = null;
-        int bk = -1;
+        List<List<double[]>> all = new ArrayList<>();
 
         for (int k = 0; k < 6; k++) {
             double[] p = word(k, d, alpha, beta, sa, sb, ca, cb, cab);
             if (p != null) {
-                double len = p[0] + p[1] + p[2];
-                if (len < best) {
-                    best = len;
-                    bp = p;
-                    bk = k;
+                List<double[]> line = trace(KIND[k], p, x0, z0, th0, x1, z1, r, step);
+                if (line != null) {
+                    all.add(line);
                 }
             }
         }
 
-        if (bp == null) {
-            return null;
-        }
+        return all;
+    }
 
+    private static List<double[]> trace(char[] kind, double[] bp, double x0, double z0, double th0, double x1, double z1, double r, double step) {
         List<double[]> out = new ArrayList<>();
         double x = x0;
         double z = z0;
@@ -60,7 +68,7 @@ final class Dubins {
         double carry = 0.0;
 
         for (int seg = 0; seg < 3; seg++) {
-            char c = KIND[bk][seg];
+            char c = kind[seg];
             double len = bp[seg] * r;
             double pos = step - carry;
             double sx = x;
@@ -78,6 +86,10 @@ final class Dubins {
             x = e[0];
             z = e[1];
             th = e[2];
+        }
+
+        if (Math.hypot(x - x1, z - z1) > 0.75) {
+            return null;
         }
 
         double[] last = out.get(out.size() - 1);

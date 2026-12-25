@@ -223,6 +223,12 @@ public final class RoadBuilder {
             || s.is(Items.SEAGRASS);
     }
 
+    /** Покрытие проезжей части (полный блок, плита, разметка, освещённый купол не считается). */
+    public static boolean asphalt(BlockState s) {
+        return s.is(Blocks.POLISHED_DEEPSLATE) || s.is(Blocks.POLISHED_DEEPSLATE_SLAB) || s.is(Blocks.SMOOTH_QUARTZ) || s.is(Blocks.SMOOTH_QUARTZ_SLAB)
+            || s.is(Blocks.PACKED_MUD) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.COARSE_DIRT) || s.is(Blocks.GRAVEL);
+    }
+
     static boolean ours(BlockState s) {
         return s.is(Blocks.POLISHED_DEEPSLATE)
             || s.is(Blocks.POLISHED_DEEPSLATE_SLAB)

@@ -127,64 +127,41 @@ public final class RailRoads {
 
         int y0 = RailRoad.top(r, s0);
         return CompletableFuture.supplyAsync(() -> {
-            float[] own = null;
-            float[] any = null;
-            double bo = Double.MAX_VALUE;
-            double ba = Double.MAX_VALUE;
-
+            // Несколько мест, куда можно выехать, — от лучшего к худшему, не ближе 70 блоков друг к другу.
+            List<float[]> ranked = new ArrayList<>();
             for (float[] q : pts) {
-                double d = Math.sqrt((q[0] - sx) * (q[0] - sx) + (q[1] - sz) * (q[1] - sz));
-                if (!(d > 1400.0)) {
-                    double dy = Math.abs(q[2] - y0);
-                    double score = d + 6.0 * Math.max(0.0, dy - d * 0.2) + dy;
-                    if (score < ba) {
-                        ba = score;
-                        any = q;
-                    }
+                double d = Math.hypot(q[0] - sx, q[1] - sz);
+                if (d > 1400.0) {
+                    continue;
+                }
 
-                    if (score < bo) {
-                        double[] w = sv(r, q[0], q[1]);
-                        if (w[1] > 44.5 || w[0] < 0.0 || w[0] > r.length) {
-                            bo = score;
-                            own = q;
-                        }
+                double dy = Math.abs(q[2] - y0);
+                double[] w = sv(r, q[0], q[1]);
+                boolean own = w[1] > 44.5 || w[0] < 0.0 || w[0] > r.length;
+                ranked.add(new float[]{q[0], q[1], (float)(d + 6.0 * Math.max(0.0, dy - d * 0.2) + dy + (own ? 0.0 : 400.0))});
+            }
+
+            ranked.sort((u, v) -> Float.compare(u[2], v[2]));
+            List<float[]> goals = new ArrayList<>();
+            for (float[] q : ranked) {
+                boolean far = true;
+                for (float[] o : goals) {
+                    far &= Math.hypot(o[0] - q[0], o[1] - q[1]) >= 70.0;
+                }
+
+                if (far) {
+                    goals.add(q);
+                    if (goals.size() >= 6) {
+                        break;
                     }
                 }
             }
 
-            RoadPath.Params p = new RoadPath.Params();
-            p.allowSea = false;
-            p.cx = sx;
-            p.cz = sz;
-            p.bound = 1500;
-            p.maxNodes = 60000;
-            List<int[]> zones = Zones.active();
-            RoadPath.Blocked closed = (x, z) -> {
-                double[] wx = sv(r, x + 0.5, z + 0.5);
-                if (wx[0] > 0.0 && wx[0] < r.length && wx[1] > -12.5 && wx[1] < 43.5) {
-                    return true;
-                }
-
-                for (int[] bx : boxes) {
-                    if (x >= bx[0] - 6 && x <= bx[2] + 6 && z >= bx[1] - 6 && z <= bx[3] + 6) {
-                        return true;
-                    }
-                }
-
-                return Zones.near(zones, x, z, Zones.ROAD_MARGIN) != null;
-            };
-            if (own != null) {
-                List<int[]> path = RoadPath.search(t, closed, sx, sz, Math.round(own[0]), Math.round(own[1]), p);
-                if (path != null) {
-                    return RoadPath.straighten(t, closed, (x, z) -> false, path, p);
-                }
-            }
-
-            float[] to = own != null ? own : any;
-            if (to == null) {
+            if (goals.isEmpty()) {
                 return null;
             }
 
+            List<int[]> zones = Zones.active();
             RoadPath.Blocked houses = (x, z) -> {
                 for (int[] bx : boxes) {
                     if (x >= bx[0] - 6 && x <= bx[2] + 6 && z >= bx[1] - 6 && z <= bx[3] + 6) {
@@ -194,22 +171,52 @@ public final class RailRoads {
 
                 return Zones.near(zones, x, z, Zones.ROAD_MARGIN) != null;
             };
-            RoadPath.Params p2 = new RoadPath.Params();
-            p2.allowSea = false;
-            p2.cx = sx;
-            p2.cz = sz;
-            p2.bound = 1500;
-            p2.maxNodes = 60000;
-            List<int[]> path = RoadPath.search(t, houses, sx, sz, Math.round(to[0]), Math.round(to[1]), p2);
-            if (path != null) {
-                return RoadPath.straighten(t, houses, (x, z) -> false, path, p2);
+            RoadPath.Blocked closed = (x, z) -> {
+                double[] wx = sv(r, x + 0.5, z + 0.5);
+                return wx[0] > 0.0 && wx[0] < r.length && wx[1] > -12.5 && wx[1] < 43.5 || houses.test(x, z);
+            };
+
+            // Сначала — не пересекая пути, потом — с переездом, потом — по крутому склону и через воду.
+            // Прямой линии «напролом» больше нет: именно она уходила сквозь гору или обрывалась в воздухе.
+            for (int hard = 0; hard < 4; hard++) {
+                RoadPath.Blocked no = hard == 0 || hard == 2 ? closed : houses;
+                for (float[] to : goals) {
+                    RoadPath.Params p = new RoadPath.Params();
+                    p.allowSea = hard >= 2;
+                    p.slope = hard >= 2 ? 1.6 : 0.6;
+                    p.cx = sx;
+                    p.cz = sz;
+                    p.bound = 1500;
+                    p.maxNodes = 40000;
+                    List<int[]> path = RoadPath.search(t, no, sx, sz, Math.round(to[0]), Math.round(to[1]), p);
+                    if (path != null) {
+                        return RoadPath.straighten(t, no, (x, z) -> false, path, p);
+                    }
+                }
             }
 
-            List<int[]> line = new ArrayList<>();
-            line.add(new int[]{sx, sz});
-            line.add(new int[]{Math.round(to[0]), Math.round(to[1])});
-            return line;
+            return null;
         });
+    }
+
+    /** Подъезд обрывается у первой же дороги, до которой дошёл: дальше ехать по ней, а не строить вторую рядом. */
+    private static float[][] cutAtRoad(RoadNet net, float[][] line) {
+        int n = line[0].length;
+        for (int i = 14; i < n; i++) {
+            double[] near = nearestRoad(net, line[0][i], line[1][i]);
+            if (near != null && near[2] < 20.0) {
+                RoadNet.Edge e = net.edge((int)near[0]);
+                List<double[]> pts = new ArrayList<>();
+                for (int k = 0; k < i; k++) {
+                    pts.add(new double[]{line[0][k], line[1][k]});
+                }
+
+                pts.add(new double[]{e.xs[(int)near[1]], e.zs[(int)near[1]]});
+                return RoadPath.resample(pts, 1.0);
+            }
+        }
+
+        return line;
     }
 
     private static void apply(MinecraftServer server, RoadNet net, RailRoute r, List<int[]> path) {
@@ -302,7 +309,7 @@ public final class RailRoads {
             pts.addAll(path);
             RoadNet.Edge e = new RoadNet.Edge();
             e.cls = 1;
-            float[][] line = RoadPath.smooth(pts);
+            float[][] line = cutAtRoad(net, RoadPath.smooth(pts));
             e.xs = line[0];
             e.zs = line[1];
             int last = e.n() - 1;
@@ -314,6 +321,7 @@ public final class RailRoads {
                 RoadPath.profile(t, e, RailRoad.top(r, s0), y1, 6, 3, 5);
                 j = net.split(je, (int)near[1]);
             } else {
+                DomKredit.LOGGER.warn("Дороги к электричке: подъезд не дошёл до сети дорог");
                 RoadPath.profile(t, e, RailRoad.top(r, s0), t.surface(Math.round(e.xs[last]), Math.round(e.zs[last])), 6, 3, 5);
                 j = net.addNode(8, "", Math.round(e.xs[last]), (int)Math.floor(e.top(last)), Math.round(e.zs[last]));
             }

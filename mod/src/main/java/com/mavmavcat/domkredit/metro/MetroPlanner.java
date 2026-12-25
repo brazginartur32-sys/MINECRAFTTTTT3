@@ -114,32 +114,28 @@ public final class MetroPlanner {
         if (sites.size() < 3) {
             this.failure = "мало мест для кольца метро: " + sites.size();
         } else {
-            order(sites);
-
-            for (MetroPlanner.Site s : sites) {
-                this.entrance(s);
-            }
-
             double[][] axis = null;
             double[] ys = null;
 
-            for (int pass = 0; pass < 3; pass++) {
-                this.orient(sites);
-                axis = this.centerline(sites);
-                if (axis == null) {
+            while (true) {
+                order(sites);
+                double[][] best = this.lay(sites);
+                if (best != null) {
+                    axis = best;
+                    ys = this.lastProfile;
+                    break;
+                }
+
+                // Кольцо без пересечений с этой станцией не складывается: её обходим. Лучше без одной станции,
+                // чем с тоннелем поперёк чужой платформы.
+                if (sites.size() <= 3) {
+                    this.failure = "не удалось провести кольцо метро без пересечений";
                     return;
                 }
 
-                ys = this.profile(sites, axis);
-
-                for (MetroPlanner.Site s : sites) {
-                    for (int it = 0; it < 3; it++) {
-                        double off = 14 + s.rise + 2;
-                        int gx = (int)Math.floor(s.px - s.dz * off * s.side);
-                        int gz = (int)Math.floor(s.pz + s.dx * off * s.side);
-                        s.rise = Math.max(4, Math.min(110, this.ground(gx, gz) - (s.y0 + 6)));
-                    }
-                }
+                MetroPlanner.Site out = this.worst == null ? sites.get(sites.size() - 1) : this.worst;
+                sites.remove(out);
+                this.log.append("без станции «").append(out.name).append("»; ");
             }
 
             int n = axis[0].length;
@@ -253,22 +249,164 @@ public final class MetroPlanner {
         return this.terrain.surface(x, z) - this.terrain.depth(x, z);
     }
 
-    private void entrance(MetroPlanner.Site s) {
-        int[] radii = s.place.type() == 0 ? new int[]{30, 34, 38, 44, 50, 56} : new int[]{20, 24, 28, 32, 37, 42, 48, 54};
-        int[] at = this.entrance(s, radii, 4);
-        if (at == null) {
-            // Рядом ровного места нет (деревня, обрыв, вода): ищем дальше и чуть менее ровное,
-            // но всё так же не у построек и не у дороги.
-            at = this.entrance(s, new int[]{60, 66, 72, 80, 88, 96, 104}, 6);
+    private double[] lastProfile;
+    private MetroPlanner.Site worst;
+
+    /**
+     * Кольцо через эти станции: раскладка без пересечений + профиль. Глубина станции зависит от рельефа, а место зала —
+     * от глубины (лестница длиннее), поэтому считаем по кругу, пока глубины не сойдутся. null — чисто не вышло.
+     */
+    private double[][] lay(List<MetroPlanner.Site> sites) {
+        this.worst = null;
+        int n = sites.size();
+        for (MetroPlanner.Site s : sites) {
+            if (s.entries == null) {
+                s.entries = this.entrances(s);
+            }
+
+            s.picked = null;
         }
 
-        s.ex = at == null ? s.rx + 24 : at[0];
-        s.ez = at == null ? s.rz : at[1];
+        double[][] axis = null;
+        for (int pass = 0; pass < 7; pass++) {
+            List<MetroLayout.Pose[]> poses = new ArrayList<>();
+            int[] start = new int[n];
+            for (int i = 0; i < n; i++) {
+                MetroPlanner.Site s = sites.get(i);
+                MetroLayout.Pose[] p = this.poses(s, sites.get(Math.floorMod(i - 1, n)), sites.get((i + 1) % n));
+                poses.add(p);
+                for (int k = 0; k < p.length; k++) {
+                    MetroLayout.Pose a = p[k];
+                    MetroLayout.Pose b = s.picked;
+                    if (b != null ? a.entry == b.entry && a.dx == b.dx && a.dz == b.dz && a.side == b.side : a.cost < p[start[i]].cost) {
+                        start[i] = k;
+                    }
+                }
+            }
+
+            MetroLayout lay = new MetroLayout(poses, start);
+            int bad = lay.solve();
+            if (bad > 0) {
+                int top = -1;
+                for (int i = 0; i < n; i++) {
+                    // первую станцию (Кредитоград) не выкидываем
+                    int t = lay.trouble(i);
+                    if (sites.get(i).place.type() != 0 && t > top) {
+                        top = t;
+                        this.worst = sites.get(i);
+                    }
+                }
+
+                return null;
+            }
+
+            for (int i = 0; i < n; i++) {
+                MetroPlanner.Site s = sites.get(i);
+                MetroLayout.Pose p = lay.pose(i);
+                s.picked = p;
+                s.ex = p.ex;
+                s.ez = p.ez;
+                s.dx = p.dx;
+                s.dz = p.dz;
+                s.side = p.side;
+                s.px = p.px;
+                s.pz = p.pz;
+            }
+
+            axis = this.centerline(sites, lay.legs);
+            this.lastProfile = this.profile(sites, axis);
+            boolean same = true;
+            for (MetroPlanner.Site s : sites) {
+                int was = s.rise;
+                s.rise = Math.max(4, Math.min(110, this.ground(s.ex, s.ez) - (s.y0 + 6)));
+                same &= Math.abs(was - s.rise) <= 1;
+            }
+
+            if (same) {
+                break;
+            }
+        }
+
+        // лестница обязана выйти ровно на землю: зал уже стоит, высоту подгоняем под место павильона
+        for (MetroPlanner.Site s : sites) {
+            for (int it = 0; it < 3; it++) {
+                double off = 14 + s.rise + 2;
+                int gx = (int)Math.floor(s.px - s.dz * off * s.side);
+                int gz = (int)Math.floor(s.pz + s.dx * off * s.side);
+                s.rise = Math.max(4, Math.min(110, this.ground(gx, gz) - (s.y0 + 6)));
+            }
+        }
+
+        return axis;
     }
 
-    private int[] entrance(MetroPlanner.Site s, int[] radii, int tol) {
-        int[] best = null;
-        double bs = Double.MAX_VALUE;
+    /** До четырёх мест под вход, по возможности с разных сторон от места. */
+    private List<int[]> entrances(MetroPlanner.Site s) {
+        int[] radii = s.place.type() == 0 ? new int[]{30, 34, 38, 44, 50, 56} : new int[]{20, 24, 28, 32, 37, 42, 48, 54};
+        List<int[]> out = new ArrayList<>();
+        List<double[]> all = this.entrance(s, radii, 4);
+        if (all.isEmpty()) {
+            // Рядом ровного места нет (деревня, обрыв, вода): ищем дальше и чуть менее ровное,
+            // но всё так же не у построек и не у дороги.
+            all = this.entrance(s, new int[]{60, 66, 72, 80, 88, 96, 104}, 6);
+        }
+
+        all.sort((a, b) -> Double.compare(a[2], b[2]));
+        for (double[] c : all) {
+            boolean far = true;
+            for (int[] o : out) {
+                far &= Math.hypot(o[0] - c[0], o[1] - c[1]) >= 24.0;
+            }
+
+            if (far) {
+                out.add(new int[]{(int)c[0], (int)c[1], (int)Math.round(c[2] * 4.0)});
+                if (out.size() >= 4) {
+                    break;
+                }
+            }
+        }
+
+        if (out.isEmpty()) {
+            out.add(new int[]{s.rx + 24, s.rz, 0});
+        }
+
+        return out;
+    }
+
+    private MetroLayout.Pose[] poses(MetroPlanner.Site s, MetroPlanner.Site prev, MetroPlanner.Site next) {
+        List<MetroLayout.Pose> out = new ArrayList<>();
+        double tx = next.rx - prev.rx;
+        double tz = next.rz - prev.rz;
+        double tl = Math.max(1.0, Math.hypot(tx, tz));
+        int off = 14 + s.rise + 2;
+        for (int e = 0; e < s.entries.size(); e++) {
+            int[] at = s.entries.get(e);
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                for (int side : new int[]{1, -1}) {
+                    MetroLayout.Pose p = new MetroLayout.Pose();
+                    p.entry = e;
+                    p.ex = at[0];
+                    p.ez = at[1];
+                    p.dx = d[0];
+                    p.dz = d[1];
+                    p.side = side;
+                    p.px = p.ex + p.dz * off * side;
+                    p.pz = p.ez - p.dx * off * side;
+                    // Ступени выхода идут от павильона наружу (в сторону от тоннеля) до 24 блоков. Если с этой стороны
+                    // дорога или чужая площадка — выход ставим на другую сторону: иначе дорога и метро «берегут» друг
+                    // друга, и на стыке не строит никто — ступени висят без опоры.
+                    p.cost = 400.0 * this.exitClash(p) + (at[2] - s.entries.get(0)[2]) + 60.0 * (1.0 - (d[0] * tx + d[1] * tz) / tl);
+                    out.add(p);
+                }
+            }
+        }
+
+        return out.toArray(new MetroLayout.Pose[0]);
+    }
+
+    /** Подходящие места под павильон: x, z, оценка (меньше — лучше). */
+    private List<double[]> entrance(MetroPlanner.Site s, int[] radii, int tol) {
+        List<double[]> found = new ArrayList<>();
 
         for (int r : radii) {
             for (int a = 0; a < 24; a++) {
@@ -291,20 +429,13 @@ public final class MetroPlanner {
 
                     if (hi - lo <= tol) {
                         double score = r * 0.5 + (hi - lo) * 4 + Math.max(0, lo - this.ground(s.rx, s.rz) + 12) * 0.8;
-                        if (score < bs) {
-                            bs = score;
-                            best = new int[]{x, z};
-                        }
+                        found.add(new double[]{x, z, score});
                     }
                 }
             }
-
-            if (best != null && r >= 26) {
-                break;
-            }
         }
 
-        return best;
+        return found;
     }
 
     private boolean dry(int x, int z) {
@@ -346,47 +477,10 @@ public final class MetroPlanner {
         return false;
     }
 
-    private void orient(List<MetroPlanner.Site> s) {
-        int n = s.size();
-
-        for (int i = 0; i < n; i++) {
-            MetroPlanner.Site a = s.get(Math.floorMod(i - 1, n));
-            MetroPlanner.Site c = s.get(i);
-            MetroPlanner.Site b = s.get((i + 1) % n);
-            double tx = b.ex - a.ex;
-            double tz = b.ez - a.ez;
-            if (Math.abs(tx) >= Math.abs(tz)) {
-                c.dx = tx >= 0.0 ? 1 : -1;
-                c.dz = 0;
-            } else {
-                c.dx = 0;
-                c.dz = tz >= 0.0 ? 1 : -1;
-            }
-
-            double off = 14 + c.rise + 2;
-            double best = Double.MAX_VALUE;
-
-            for (int side : new int[]{1, -1}) {
-                double px = c.ex + c.dz * off * side;
-                double pz = c.ez - c.dx * off * side;
-                // Ступени выхода идут от павильона наружу (в сторону от тоннеля) до 24 блоков. Если с этой стороны
-                // дорога или чужая площадка — выход ставим на другую сторону: иначе дорога и метро «берегут» друг
-                // друга, и на стыке не строит никто — ступени висят без опоры.
-                double d = segDist(px, pz, a.ex, a.ez, b.ex, b.ez) + 1000.0 * this.exitClash(c, side);
-                if (d < best) {
-                    best = d;
-                    c.side = side;
-                    c.px = (int)Math.round(px);
-                    c.pz = (int)Math.round(pz);
-                }
-            }
-        }
-    }
-
     /** Сколько точек будущих ступеней выхода (с площадкой у двери) задевают дорогу или чужую площадку. */
-    private int exitClash(MetroPlanner.Site c, int side) {
-        double ox = -c.dz * side;
-        double oz = c.dx * side;
+    private int exitClash(MetroLayout.Pose c) {
+        double ox = -c.dz * c.side;
+        double oz = c.dx * c.side;
         int n = 0;
         for (int w = 2; w <= 26; w += 2) {
             for (int j = -2; j <= 2; j += 2) {
@@ -401,21 +495,12 @@ public final class MetroPlanner {
         return n;
     }
 
-    private static double segDist(double px, double pz, double ax, double az, double bx, double bz) {
-        double vx = bx - ax;
-        double vz = bz - az;
-        double l2 = vx * vx + vz * vz;
-        double t = l2 < 1.0E-9 ? 0.0 : Math.max(0.0, Math.min(1.0, ((px - ax) * vx + (pz - az) * vz) / l2));
-        return Math.hypot(ax + vx * t - px, az + vz * t - pz);
-    }
-
-    private double[][] centerline(List<MetroPlanner.Site> s) {
+    private double[][] centerline(List<MetroPlanner.Site> s, MetroLayout.Leg[] legs) {
         List<double[]> pts = new ArrayList<>();
         int n = s.size();
 
         for (int i = 0; i < n; i++) {
             MetroPlanner.Site a = s.get(i);
-            MetroPlanner.Site b = s.get((i + 1) % n);
             double ax0 = a.px - a.dx * 34;
             double az0 = a.pz - a.dz * 34;
             double ax1 = a.px + a.dx * 34;
@@ -426,16 +511,7 @@ public final class MetroPlanner {
                 pts.add(new double[]{ax0 + (ax1 - ax0) * f, az0 + (az1 - az0) * f});
             }
 
-            double bx0 = b.px - b.dx * 34;
-            double bz0 = b.pz - b.dz * 34;
-            double gap = Math.hypot(bx0 - ax1, bz0 - az1);
-            double r = Math.max(50.0, Math.min(170.0, gap / 2.4));
-            List<double[]> d = Dubins.path(ax1, az1, Math.atan2(a.dz, a.dx), bx0, bz0, Math.atan2(b.dz, b.dx), r, 1.0);
-            if (d == null) {
-                this.failure = "не удалось провести тоннель " + a.name + " → " + b.name;
-                return null;
-            }
-
+            List<double[]> d = legs[i].path;
             for (int k = 0; k < d.size() - 1; k++) {
                 pts.add(d.get(k));
             }
@@ -520,6 +596,13 @@ public final class MetroPlanner {
             }
 
             cap[k] = g - 11;
+
+            // карьер — яма на 8 блоков: тоннель под ним проходит глубже
+            for (MetroPlanner.Place p : this.places) {
+                if (p.type() == 5 && Math.hypot(p.fx() - xs[k], p.fz() - zs[k]) < 20.0) {
+                    cap[k] -= 10.0;
+                }
+            }
         }
 
         for (int k = 1; k < n; k += 2) {
@@ -652,5 +735,7 @@ public final class MetroPlanner {
         int pz;
         int y0;
         int rise = 12;
+        List<int[]> entries;
+        MetroLayout.Pose picked;
     }
 }

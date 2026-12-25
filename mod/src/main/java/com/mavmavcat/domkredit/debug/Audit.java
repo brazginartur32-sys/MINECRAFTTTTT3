@@ -1,0 +1,419 @@
+package com.mavmavcat.domkredit.debug;
+
+import com.mavmavcat.domkredit.DomKredit;
+import com.mavmavcat.domkredit.metro.MetroNet;
+import com.mavmavcat.domkredit.metro.MetroService;
+import com.mavmavcat.domkredit.rail.RailNet;
+import com.mavmavcat.domkredit.rail.RailService;
+import com.mavmavcat.domkredit.road.RoadJoints;
+import com.mavmavcat.domkredit.road.RoadNet;
+import com.mavmavcat.domkredit.road.RoadService;
+import com.mavmavcat.domkredit.road.RoadTerrain;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap.Types;
+import net.minecraft.world.level.material.MapColor;
+
+/**
+ * Проверка мира без игрока: выключена, пока сервер не запущен с -Ddkm.audit=1 (проект) или 2 (ещё и настоящие блоки).
+ * Печатает строки «AUDIT …» и гасит сервер. Игрокам не мешает: без ключа — одна проверка поля за тик.
+ */
+public final class Audit {
+    private static final int MODE = Integer.getInteger("dkm.audit", 0);
+    private static boolean planned;
+    private static boolean finished;
+    private static long since;
+    private static int spot = -1;
+    private static final List<int[]> SPOTS = new ArrayList<>();
+    private static int bad;
+    private static int seen;
+
+    private Audit() {
+    }
+
+    public static boolean on() {
+        return MODE > 0;
+    }
+
+    private static void say(String f, Object... a) {
+        DomKredit.LOGGER.info("AUDIT " + String.format(Locale.ROOT, f, a));
+    }
+
+    public static void tick(MinecraftServer server) {
+        if (MODE == 0 || finished) {
+            return;
+        }
+
+        if (since == 0L) {
+            since = System.currentTimeMillis();
+        }
+
+        if (!planned) {
+            RoadNet net = RoadNet.get(server);
+            MetroNet m = MetroNet.get(server);
+            RailNet r = RailNet.get(server);
+            if (net.ready && m.planned && (r.planned || !r.failure.isEmpty()) && RoadService.settled(server) && (net.rail >= 3 || !r.failure.isEmpty())) {
+                planned = true;
+                plan(server, net, m, r);
+                if (MODE == 1) {
+                    done(server);
+                }
+            } else if (System.currentTimeMillis() - since > 600000L) {
+                say("НЕ СПЛАНИРОВАНО за 10 минут: дороги %s, метро %s, электричка %s %s, rail=%d", net.ready, m.planned, r.planned, r.failure, net.rail);
+                done(server);
+            }
+
+            return;
+        }
+
+        physical(server);
+    }
+
+    private static void done(MinecraftServer server) {
+        finished = true;
+        say("КОНЕЦ за %d с", (System.currentTimeMillis() - since) / 1000L);
+        server.halt(false);
+    }
+
+    private static void plan(MinecraftServer server, RoadNet net, MetroNet m, RailNet r) {
+        long seed = server.overworld().getSeed();
+        say("сид %d: дорог %d, узлов %d, знаков %d, время плана %d с", seed, net.edges.size(), net.nodes.size(), net.signs.size(), (System.currentTimeMillis() - since) / 1000L);
+        List<String> p = RoadJoints.problems(net);
+        say("СТЫКИ нестыковок %d", p.size());
+        for (String s : p.subList(0, Math.min(12, p.size()))) {
+            say("  %s", s);
+        }
+
+        RoadTerrain t = new RoadTerrain(server.overworld());
+        say("ВЫСОТЫ %s", t.debugCompare(400));
+        int high = 0;
+        int deep = 0;
+        double worstUp = 0.0;
+        double worstDown = 0.0;
+        String upAt = "";
+        String downAt = "";
+        int total = 0;
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i++) {
+                if (e.kind[i] != 0) {
+                    continue;
+                }
+
+                total++;
+                double d = e.top(i) - t.surface((int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i]));
+                if (d > 6.0) {
+                    high++;
+                }
+
+                if (d < -8.0) {
+                    deep++;
+                }
+
+                if (d > worstUp) {
+                    worstUp = d;
+                    upAt = where(net, e, i);
+                }
+
+                if (d < worstDown) {
+                    worstDown = d;
+                    downAt = where(net, e, i);
+                }
+            }
+        }
+
+        say("РЕЛЬЕФ точек %d, выше земли на 6+ %d, глубже 8 %d; выше всего %.1f %s; глубже всего %.1f %s", total, high, deep, worstUp, upAt, worstDown, downAt);
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i++) {
+                int j = i;
+                double w = 0.0;
+                while (j < e.n() && e.kind[j] == 0 && e.top(j) - t.surface((int)Math.floor(e.xs[j]), (int)Math.floor(e.zs[j])) > 6.0) {
+                    w = Math.max(w, e.top(j) - t.surface((int)Math.floor(e.xs[j]), (int)Math.floor(e.zs[j])));
+                    j++;
+                }
+
+                if (j - i > 3) {
+                    say("  насыпь %d бл, до %.1f над землёй %s", j - i, w, where(net, e, i));
+                    i = j;
+                }
+            }
+        }
+
+        near(net);
+        if (MetroService.line() == null) {
+            say("МЕТРО не построено: %s", m.failure);
+        } else {
+            List<String> q = MetroService.debugProblems();
+            say("МЕТРО станций %d, пересечений %d", MetroService.line().stations.length, q.size());
+            for (String s : q.subList(0, Math.min(8, q.size()))) {
+                say("  %s", s);
+            }
+        }
+
+        say("ЭЛЕКТРИЧКА %s %s", r.planned ? "спланирована" : "НЕТ", r.failure);
+        map(server, net);
+    }
+
+    private static String where(RoadNet net, RoadNet.Edge e, int i) {
+        RoadNet.Node a = net.node(e.a);
+        RoadNet.Node b = net.node(e.b);
+        return String.format(Locale.ROOT, "(%.0f,%.0f дорога %d %s→%s точка %d/%d)", e.xs[i], e.zs[i], e.id, name(a), name(b), i, e.n());
+    }
+
+    private static String name(RoadNet.Node n) {
+        return n == null ? "?" : n.type + ":" + n.name;
+    }
+
+    /** Две дороги вплотную на разной высоте — та самая «дорога на столбе рядом с дорогой». */
+    private static void near(RoadNet net) {
+        int hits = 0;
+        String at = "";
+        double worst = 0.0;
+        for (int a = 0; a < net.edges.size(); a++) {
+            RoadNet.Edge e = net.edges.get(a);
+            for (int b = a + 1; b < net.edges.size(); b++) {
+                RoadNet.Edge f = net.edges.get(b);
+                double lim = (e.width() + f.width()) / 2.0 + 1.0;
+                for (int i = 0; i < e.n(); i += 2) {
+                    double best = lim * lim;
+                    int bk = -1;
+                    for (int k = 0; k < f.n(); k += 2) {
+                        double dx = e.xs[i] - f.xs[k];
+                        double dz = e.zs[i] - f.zs[k];
+                        double d = dx * dx + dz * dz;
+                        if (d < best) {
+                            best = d;
+                            bk = k;
+                        }
+                    }
+
+                    if (bk >= 0 && e.kind[i] == 0 && f.kind[bk] == 0) {
+                        double dh = Math.abs(e.top(i) - f.top(bk));
+                        if (dh > 1.5) {
+                            hits++;
+                            if (dh > worst) {
+                                worst = dh;
+                                at = where(net, e, i) + " и " + where(net, f, bk);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        say("РЯДОМ на разной высоте точек %d, худшее %.1f %s", hits, worst, at);
+    }
+
+    /** Карта проекта: рельеф не рисуем (долго), дороги по видам, метро, места. */
+    private static void map(MinecraftServer server, RoadNet net) {
+        int s = 2;
+        int half = 900;
+        BufferedImage im = new BufferedImage(2 * half / s, 2 * half / s, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < im.getWidth(); x++) {
+            for (int z = 0; z < im.getHeight(); z++) {
+                im.setRGB(x, z, 0xF2F2EC);
+            }
+        }
+
+        if (MetroService.line() != null) {
+            var l = MetroService.line();
+            for (int k = 0; k < l.n; k++) {
+                dot(im, l.cx[k], l.cz[k], net, half, s, 0xD04040, 2);
+            }
+
+            for (var st : l.stations) {
+                for (int u = -34; u <= 34; u++) {
+                    for (int v = -10; v <= 10; v++) {
+                        dot(im, st.wx(u, v), st.wz(u, v), net, half, s, 0xF0A0A0, 0);
+                    }
+                }
+            }
+        }
+
+        if (RailService.line() != null) {
+            var rt = RailService.line().route;
+            for (int k = 0; k < rt.length; k += 2) {
+                double[] c = rt.at(k);
+                dot(im, c[0], c[2], net, half, s, 0x207030, 2);
+            }
+        }
+
+        for (RoadNet.Edge e : net.edges) {
+            int col = e.cls == 0 ? 0x303030 : (e.cls == 1 ? 0x5060A0 : 0xA08040);
+            for (int i = 0; i < e.n(); i++) {
+                dot(im, e.xs[i], e.zs[i], net, half, s, e.kind[i] == 0 ? col : 0x40B0E0, 1);
+            }
+        }
+
+        for (RoadNet.Node n : net.nodes) {
+            dot(im, n.x, n.z, net, half, s, n.type == 8 ? 0xFF8000 : 0x8000FF, 2);
+        }
+
+        try {
+            javax.imageio.ImageIO.write(im, "png", new File("audit_plan.png"));
+        } catch (java.io.IOException e) {
+            say("карта не записана: %s", e);
+        }
+    }
+
+    private static void dot(BufferedImage im, double x, double z, RoadNet net, int half, int s, int rgb, int r) {
+        int px = (int)Math.floor((x - net.hubX + half) / s);
+        int pz = (int)Math.floor((z - net.hubZ + half) / s);
+        for (int a = -r / 2; a <= r / 2; a++) {
+            for (int b = -r / 2; b <= r / 2; b++) {
+                if (px + a >= 0 && pz + b >= 0 && px + a < im.getWidth() && pz + b < im.getHeight()) {
+                    im.setRGB(px + a, pz + b, rgb);
+                }
+            }
+        }
+    }
+
+    // ===================== настоящие блоки =====================
+
+    /** Едем по всем развилкам и концам дорог, строим всё вокруг и смотрим, лежит ли асфальт там, где должен. */
+    private static void physical(MinecraftServer server) {
+        RoadNet net = RoadNet.get(server);
+        ServerLevel level = server.overworld();
+        if (spot < 0) {
+            for (RoadNet.Node n : net.nodes) {
+                SPOTS.add(new int[]{n.x, n.z, n.id});
+            }
+
+            spot = 0;
+        }
+
+        if (spot < SPOTS.size()) {
+            int[] s = SPOTS.get(spot++);
+            for (int ox = -1; ox <= 1; ox++) {
+                for (int oz = -1; oz <= 1; oz++) {
+                    RoadService.buildAround(server, s[0] + ox * 32, s[1] + oz * 32);
+                }
+            }
+
+            RoadNet.Node n = net.node(s[2]);
+            check(level, net, n);
+            return;
+        }
+
+        if (spot == SPOTS.size()) {
+            spot++;
+            say("АСФАЛЬТ у узлов: точек %d, без асфальта %d", seen, bad);
+        }
+
+        int[] city = RailService.debugProgress(server);
+        boolean metro = MetroService.line() == null || MetroService.open(server);
+        long sec = (System.currentTimeMillis() - since) / 1000L;
+        if (city[0] >= city[1] && metro || sec > Long.getLong("dkm.audit.max", 900L)) {
+            say("СТРОЙКА электричка и город %d/%d, метро открыто %s", city[0], city[1], metro);
+            for (String l : com.mavmavcat.domkredit.rail.CityBuilder.audit(level)) {
+                say("ГОРОД %s", l);
+            }
+
+            cityPicture(level);
+            done(server);
+        } else if (server.getTickCount() % 400 == 0) {
+            say("стройка %d/%d, метро %d%%, прошло %d с", city[0], city[1], MetroService.progress(server), sec);
+        }
+    }
+
+    private static void check(ServerLevel level, RoadNet net, RoadNet.Node n) {
+        for (RoadNet.Edge e : net.edges) {
+            if (e.a != n.id && e.b != n.id) {
+                continue;
+            }
+
+            boolean start = e.a == n.id;
+            int gap = 0;
+            int miss = 0;
+            int first = -1;
+            for (int q = 0; q < Math.min(e.n(), 40); q++) {
+                int i = start ? q : e.n() - 1 - q;
+                if (e.kind[i] != 0 && e.kind[i] != 3 || Math.hypot(e.xs[i] - net.hubX, e.zs[i] - net.hubZ) < 16.0) {
+                    continue;
+                }
+
+                int x = (int)Math.floor(e.xs[i]);
+                int z = (int)Math.floor(e.zs[i]);
+                if (!net.built.contains(ChunkPos.asLong(x >> 4, z >> 4))) {
+                    continue;
+                }
+
+                gap++;
+                if (!surface(level, x, z, e.top(i))) {
+                    miss++;
+                    if (first < 0) {
+                        first = i;
+                    }
+                }
+            }
+
+            seen += gap;
+            bad += miss;
+            if (miss > 0) {
+                int x = (int)Math.floor(e.xs[first]);
+                int z = (int)Math.floor(e.zs[first]);
+                BlockPos q = BlockPos.containing(x, e.top(first) - 0.75, z);
+                say("  нет асфальта: %d из %d, %s высота %.1f, там %s / %s", miss, gap, where(net, e, first), e.top(first), level.getBlockState(q).getBlock(), level.getBlockState(q.above()).getBlock());
+            }
+        }
+    }
+
+    private static boolean surface(ServerLevel level, int x, int z, double top) {
+        for (int y = (int)Math.floor(top) + 1; y >= (int)Math.floor(top) - 2; y--) {
+            BlockState s = level.getBlockState(new BlockPos(x, y, z));
+            if (com.mavmavcat.domkredit.road.RoadBuilder.asphalt(s)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Город сверху: цвет карты с тенью по высоте — видно улицы, крыши, дыры. */
+    private static void cityPicture(ServerLevel level) {
+        int[] box = com.mavmavcat.domkredit.rail.CityBuilder.worldBox();
+        if (box == null) {
+            return;
+        }
+
+        int k = 3;
+        BufferedImage im = new BufferedImage((box[2] - box[0] + 1) * k, (box[3] - box[1] + 1) * k, BufferedImage.TYPE_INT_RGB);
+        for (int x = box[0]; x <= box[2]; x++) {
+            int last = Integer.MIN_VALUE;
+            for (int z = box[1]; z <= box[3]; z++) {
+                LevelChunk c = level.getChunk(x >> 4, z >> 4);
+                int y = c.getHeight(Types.WORLD_SURFACE, x & 15, z & 15);
+                BlockPos p = new BlockPos(x, y, z);
+                BlockState s = c.getBlockState(p);
+                while (s.getMapColor(level, p) == MapColor.NONE && p.getY() > level.getMinY()) {
+                    p = p.below();
+                    s = c.getBlockState(p);
+                }
+
+                MapColor.Brightness b = last == Integer.MIN_VALUE || p.getY() == last ? MapColor.Brightness.NORMAL : (p.getY() > last ? MapColor.Brightness.HIGH : MapColor.Brightness.LOW);
+                last = p.getY();
+                int rgb = s.is(Blocks.WATER) ? 0x4060E0 : s.getMapColor(level, p).calculateARGBColor(b);
+                for (int a = 0; a < k; a++) {
+                    for (int d = 0; d < k; d++) {
+                        im.setRGB((x - box[0]) * k + a, (z - box[1]) * k + d, rgb & 0xFFFFFF);
+                    }
+                }
+            }
+        }
+
+        try {
+            javax.imageio.ImageIO.write(im, "png", new File("audit_city.png"));
+        } catch (java.io.IOException e) {
+            say("город не записан: %s", e);
+        }
+    }
+}

@@ -59,17 +59,22 @@ public final class RailPlanner {
             LongOpenHashSet roadCells = roadCells(roads, at);
             boolean found = false;
 
-            for (double o : new double[]{60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0, 180.0, 200.0, 220.0}) {
+            // Из свободных мест — самое ровное: вокзал не вырубают в горе и не ставят на столб.
+            double bestRelief = Double.MAX_VALUE;
+            for (double o : OFFS) {
                 if (!metroClash(terrain, at, yaw, o) && !roadClash(roadCells, at, yaw, o) && !zoneClash(avoid, at, yaw, o)) {
-                    off = o;
-                    found = true;
-                    break;
+                    double relief = stationRelief(terrain, at, yaw, o) + Math.abs(o - 60.0) * 0.15;
+                    if (relief < bestRelief - 1.0) {
+                        bestRelief = relief;
+                        off = o;
+                        found = true;
+                    }
                 }
             }
 
             if (!found) {
                 // Главное — не сносить деревню: если идеального места нет, хотя бы без постройки рядом.
-                for (double o : new double[]{60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0, 180.0, 200.0, 220.0}) {
+                for (double o : OFFS) {
                     if (!zoneClash(avoid, at, yaw, o)) {
                         off = o;
                         break;
@@ -195,6 +200,52 @@ public final class RailPlanner {
     }
 
     static final int DIRS = 4;
+    private static final double[] OFFS = {60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 40.0, 180.0, 200.0, 220.0, 250.0, 280.0};
+
+    /**
+     * Насколько неровно место: средний перепад сверх 4 блоков от высоты самой линии. Вокзал с площадью — по сторонам
+     * от путей (a — вдоль, v — вбок), город другой страны — так же, только больше.
+     */
+    static double relief(RoadTerrain terrain, double[] at, double yaw, double off, int a0, int a1, int v0, int v1, int step) {
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        List<int[]> p = new ArrayList<>();
+        for (int a = a0; a <= a1; a += step) {
+            for (int v = v0; v <= v1; v += step) {
+                p.add(new int[]{(int)Math.floor(at[0] + fx * (off + a) - fz * v), (int)Math.floor(at[1] + fz * (off + a) + fx * v), Math.abs(v) <= step ? 1 : 0});
+            }
+        }
+
+        int n = p.size();
+        int[] xs = new int[n];
+        int[] zs = new int[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = p.get(i)[0];
+            zs[i] = p.get(i)[1];
+        }
+
+        terrain.prefetch(xs, zs, n);
+        double level = 0.0;
+        int c = 0;
+        for (int i = 0; i < n; i++) {
+            if (p.get(i)[2] == 1) {
+                level += terrain.surface(xs[i], zs[i]);
+                c++;
+            }
+        }
+
+        level /= Math.max(1, c);
+        double sum = 0.0;
+        for (int i = 0; i < n; i++) {
+            sum += Math.max(0.0, Math.abs(terrain.surface(xs[i], zs[i]) - level) - 4.0) + Math.min(12, terrain.depth(xs[i], zs[i])) * 0.5;
+        }
+
+        return sum / n;
+    }
+
+    static double stationRelief(RoadTerrain terrain, double[] at, double yaw, double off) {
+        return relief(terrain, at, yaw, off, -60, 60, -24, 72, 12);
+    }
 
     /** Постройки мира вдоль всех возможных направлений линии (поиск только рядом с осями). */
     static List<int[]> lineZones(ServerLevel level, double[] at, RailConfig c) {
@@ -625,6 +676,25 @@ public final class RailPlanner {
             pen += cityPenalty(zones, axes[q], c.length - 50);
             if (zoneClash(zones, at, yaw, 60.0)) {
                 pen += 400.0;
+            }
+
+            // Вокзал в горе или в озере, город другой страны на обрыве — тоже плохо (10 блоков перепада ≈ 250 очков).
+            double flat = Double.MAX_VALUE;
+            for (double o : new double[]{60.0, 100.0, 140.0, 180.0}) {
+                flat = Math.min(flat, stationRelief(terrain, at, yaw, o));
+            }
+
+            double other = pen;
+            // квадрат — чтобы гора посреди вокзала перевесила даже пару построек вдоль линии
+            pen += 25.0 * flat + 14.0 * flat * flat;
+            int e = Math.min(axes[q][0].length - 3, c.length - 50);
+            double ey = Math.atan2(-(axes[q][0][e + 2] - axes[q][0][e - 2]), axes[q][1][e + 2] - axes[q][1][e - 2]);
+            pen += 18.0 * relief(terrain, new double[]{axes[q][0][e], axes[q][1][e]}, ey, 0.0, -128, 128, -104, 320, 32);
+
+            if (com.mavmavcat.domkredit.debug.Audit.on()) {
+                com.mavmavcat.domkredit.DomKredit.LOGGER.info(
+                    "AUDIT   линия {}° сдвиг {}: штраф {}, из них вокзал {}, город {}", angle, lat, Math.round(pen), Math.round(25.0 * flat + 14.0 * flat * flat), Math.round(pen - other - 25.0 * flat - 14.0 * flat * flat)
+                );
             }
 
             if (pen < best) {

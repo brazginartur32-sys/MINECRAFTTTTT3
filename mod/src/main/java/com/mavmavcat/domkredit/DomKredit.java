@@ -135,6 +135,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("RoadService", () -> RoadService.tick(server));
             Safe.run("MetroService", () -> MetroService.tick(server));
             Safe.run("RailService", () -> RailService.tick(server));
+            com.mavmavcat.domkredit.debug.Audit.tick(server);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(BankService::resumeBuilds);
         ServerLifecycleEvents.SERVER_STARTED.register(MarketService::onStart);

@@ -298,9 +298,20 @@ public final class RailService {
         RoadNet roads = RoadNet.get(server);
         if (RoadService.enabled() && roads.ready) {
             if (!RailCrossings.indexed() || RailCrossings.indexedVersion() != roads.version && server.getTickCount() % 40 == 21) {
-                LongOpenHashSet dirty = RailCrossings.adjust(roads, line.route);
-                if (!dirty.isEmpty()) {
-                    RoadService.rebuild(roads, dirty);
+                LongOpenHashSet dirty = new LongOpenHashSet();
+                if (roads.rail == 2) {
+                    // Один раз, когда известны и вокзал, и трасса до КПП: переезды, стыки, высоты, знаки. После этого
+                    // сеть больше не меняется, и только теперь дороги начинают строиться (RoadService.settled).
+                    dirty = RailCrossings.adjust(roads, line.route, terrain != null ? terrain : new RoadTerrain(server.overworld()));
+                    com.mavmavcat.domkredit.road.RoadService.settle(roads);
+                    if (!dirty.isEmpty()) {
+                        RoadService.rebuild(roads, dirty);
+                    }
+
+                    List<String> bad = com.mavmavcat.domkredit.road.RoadJoints.problems(roads);
+                    DomKredit.LOGGER.info("Дороги: сеть готова, нестыковок {} {}", bad.size(), bad.size() > 6 ? bad.subList(0, 6) : bad);
+                } else if (roads.rail < 2) {
+                    return;
                 }
 
                 LongOpenHashSet ch = RailCrossings.index(roads, line.route);
@@ -454,6 +465,11 @@ public final class RailService {
                 DomKredit.LOGGER.error("Электричка: ошибка постройки чанка {} {}", ChunkPos.getX(k), ChunkPos.getZ(k), e);
             }
         }
+    }
+
+    /** Сколько чанков электрички и города готово: {готово, всего}. */
+    public static int[] debugProgress(MinecraftServer server) {
+        return index == null ? new int[]{0, line == null ? 0 : 1} : new int[]{RailNet.get(server).done.size(), index.size()};
     }
 
     public static boolean corridorReady() {

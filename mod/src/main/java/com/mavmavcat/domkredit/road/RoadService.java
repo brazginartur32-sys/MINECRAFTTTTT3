@@ -86,6 +86,7 @@ public final class RoadService {
     }
 
     private static void reset() {
+        wasSettled = false;
         RoadPlaces.reset();
         zoning = null;
         Zones.setActive(List.of());
@@ -329,6 +330,14 @@ public final class RoadService {
                 }
 
                 zones(server, net);
+                if (!settled(server)) {
+                    return;
+                }
+
+                if (!wasSettled) {
+                    wasSettled = true;
+                    enqueueLoaded(server);
+                }
 
                 if (server.getTickCount() % 100 == 37) {
                     sweep(server, net);
@@ -581,12 +590,20 @@ public final class RoadService {
         net.format = 2;
         net.decor = 2;
         net.ready = true;
+        RoadJoints.solve(net, new java.util.HashMap<>());
+        if (!com.mavmavcat.domkredit.rail.RailConfig.get().enabled) {
+            // без электрички сеть уже окончательная
+            RoadJoints.viaducts(net, new java.util.HashMap<>(), new RoadTerrain(server.overworld()), new LongOpenHashSet());
+        }
+
         net.version++;
         net.setDirty();
         planLog = plan.log.toString();
         reindex(net);
         enqueueLoaded(server);
     }
+
+    private static boolean wasSettled;
 
     private static void buildQueued(MinecraftServer server, RoadNet net) {
         long start = System.nanoTime();
@@ -629,7 +646,7 @@ public final class RoadService {
 
     public static void buildAround(MinecraftServer server, int x, int z) {
         RoadNet net = ready(server);
-        if (net != null && index != null) {
+        if (net != null && index != null && settled(server)) {
             ServerLevel level = server.overworld();
 
             for (int cx = (x >> 4) - 1; cx <= (x >> 4) + 1; cx++) {
@@ -667,6 +684,24 @@ public final class RoadService {
         net.version++;
         net.setDirty();
         reindex(net);
+    }
+
+    /**
+     * Сеть окончательная: сначала целиком проектируется всё (дороги → метро → электричка → подъезд к вокзалу → переезды),
+     * и только потом дороги строятся — один раз. Раньше они строились сразу, а проект электрички потом менял им
+     * высоты и трассы: оставались куски старого асфальта на столбах и дороги, не доходящие до развилки.
+     */
+    public static boolean settled(MinecraftServer server) {
+        RoadNet net = RoadNet.get(server);
+        com.mavmavcat.domkredit.rail.RailConfig rc = com.mavmavcat.domkredit.rail.RailConfig.get();
+        return net.rail >= 3 || !rc.enabled || !com.mavmavcat.domkredit.rail.RailNet.get(server).failure.isEmpty() || !net.built.isEmpty();
+    }
+
+    /** Вызывается один раз, когда готовы переезды и подъезд к вокзалу. */
+    public static void settle(RoadNet net) {
+        net.rail = 3;
+        RoadSigns.compute(net, RoadConfig.get());
+        net.setDirty();
     }
 
     public static boolean indexed() {
