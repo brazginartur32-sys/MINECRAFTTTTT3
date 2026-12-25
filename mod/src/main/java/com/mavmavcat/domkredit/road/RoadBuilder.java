@@ -1445,11 +1445,15 @@ public final class RoadBuilder {
             BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
             for (int cx = this.minX - 10 >> 4; cx <= this.maxX + 10 >> 4; cx++) {
                 for (int cz = this.minZ - 10 >> 4; cz <= this.maxZ + 10 >> 4; cz++) {
-                    // лиана на краю чанка держится и за соседний: пока его нет, судить не о чем
-                    if (!ChunkReady.has(this.level, cx, cz) || !ChunkReady.has(this.level, cx - 1, cz) || !ChunkReady.has(this.level, cx + 1, cz)
-                        || !ChunkReady.has(this.level, cx, cz - 1) || !ChunkReady.has(this.level, cx, cz + 1)) {
+                    if (!ChunkReady.has(this.level, cx, cz)) {
                         continue;
                     }
+
+                    // лиана на краю чанка держится и за соседний: пока его нет, судить не о чем
+                    int fx = Math.max((cx << 4) + (ChunkReady.has(this.level, cx - 1, cz) ? 0 : 1), this.minX - 10);
+                    int tx = Math.min((cx << 4) + (ChunkReady.has(this.level, cx + 1, cz) ? 15 : 14), this.maxX + 10);
+                    int fz = Math.max((cz << 4) + (ChunkReady.has(this.level, cx, cz - 1) ? 0 : 1), this.minZ - 10);
+                    int tz = Math.min((cz << 4) + (ChunkReady.has(this.level, cx, cz + 1) ? 15 : 14), this.maxZ + 10);
 
                     LevelChunk chunk = this.level.getChunk(cx, cz);
                     LevelChunkSection[] secs = chunk.getSections();
@@ -1460,8 +1464,8 @@ public final class RoadBuilder {
                         }
 
                         for (int y = y0 + 15; y >= y0; y--) {
-                            for (int x = Math.max(cx << 4, this.minX - 10); x <= Math.min((cx << 4) + 15, this.maxX + 10); x++) {
-                                for (int z = Math.max(cz << 4, this.minZ - 10); z <= Math.min((cz << 4) + 15, this.maxZ + 10); z++) {
+                            for (int x = fx; x <= tx; x++) {
+                                for (int z = fz; z <= tz; z++) {
                                     BlockState s = secs[i].getBlockState(x & 15, y & 15, z & 15);
                                     if (!clings(s)) {
                                         continue;
