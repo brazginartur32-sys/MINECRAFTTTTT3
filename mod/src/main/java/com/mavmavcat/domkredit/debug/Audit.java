@@ -306,7 +306,11 @@ public final class Audit {
         int dirt = 0;
         int wall = 0;
         int high = 0;
-        String[] at = new String[]{"", "", "", ""};
+        int piers = 0;
+        int hang = 0;
+        int gap = 0;
+        int maxGap = 0;
+        String[] at = new String[]{"", "", "", "", ""};
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int k = 0; k < r.n; k++) {
             if (!com.mavmavcat.domkredit.rail.RailSpans.debugOn(k) || !RailService.debugBuilt(server, (int)Math.floor(r.x[k]) >> 4, (int)Math.floor(r.z[k]) >> 4)) {
@@ -315,6 +319,22 @@ public final class Audit {
 
             double[] f = r.dir(k);
             int bed = (int)Math.floor(r.y[k]) - 1;
+            gap++;
+            maxGap = Math.max(maxGap, gap);
+            if (com.mavmavcat.domkredit.rail.RailSpans.debugPier(k) < 0.8) {
+                piers++;
+                int y = bed - 2;
+                while (y > bed - 200 && (level.getBlockState(p.set((int)Math.floor(r.x[k]), y, (int)Math.floor(r.z[k]))).is(Blocks.STONE_BRICKS) || level.getBlockState(p).is(Blocks.CHISELED_STONE_BRICKS))) {
+                    y--;
+                }
+
+                gap = 0;
+                if (!level.getBlockState(p).blocksMotion()) {
+                    hang++;
+                    at[4] += String.format(Locale.ROOT, " опора с=%d до %d, путь %d, там %s, дно %d;", k, y, bed, level.getBlockState(p).getBlock(), level.getHeight(Types.OCEAN_FLOOR, p.getX(), p.getZ()));
+                }
+            }
+
             for (int v = -60; v <= 60; v++) {
                 int x = (int)Math.floor(r.x[k] - f[1] * v);
                 int z = (int)Math.floor(r.z[k] + f[0] * v);
@@ -355,7 +375,7 @@ public final class Audit {
                     for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
                         if (level.getBlockState(new BlockPos(x + d.getStepX(), 62, z + d.getStepZ())).isAir()) {
                             wall++;
-                            at[3] += wall % 97 == 1 ? String.format(Locale.ROOT, " вода %d,62,%d с=%d в=%d", x, z, k, v) : "";
+                            at[3] += wall % 97 == 1 || wall < 9 ? String.format(Locale.ROOT, " вода %d,62,%d с=%d в=%d", x, z, k, v) : "";
                         }
                     }
                 }
@@ -364,6 +384,7 @@ public final class Audit {
 
         say("ВИАДУКИ %s; полотна %d, дыр %d, помех поезду %d, земля в воздухе %d, стены воды %d, высота над землёй до %d%s",
             com.mavmavcat.domkredit.rail.RailSpans.describe(), n, hole, block, dirt, wall, high, "");
+        say("  опор %d, не достают до дна %d, самый длинный пролёт %d", piers, hang, maxGap);
         for (String q : at) {
             say("  %s", q.length() > 400 ? q.substring(0, 400) : q);
         }

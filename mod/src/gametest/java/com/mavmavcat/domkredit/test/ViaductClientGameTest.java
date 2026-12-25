@@ -41,7 +41,12 @@ public class ViaductClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-VIA: готово={} {}", ready, sp.getServer().computeOnServer(s -> RailSpans.describe()));
             List<double[]> places = sp.getServer().computeOnServer(s -> RailSpans.debugPlaces());
             int shot = 0;
+            String only = System.getenv("DKM_VIA_ONLY");
             for (int i = 0; i < places.size() && shot < 14; i++) {
+                if (only != null && !("," + only + ",").contains("," + i + ",")) {
+                    continue;
+                }
+
                 double mid = (places.get(i)[0] + places.get(i)[1]) / 2.0;
                 double[] at = sp.getServer().computeOnServer(s -> {
                     RailRoute r = RailService.line().route;
@@ -66,7 +71,7 @@ public class ViaductClientGameTest implements FabricClientGameTest {
                     double yaw = Math.toDegrees(Math.atan2(dx, -dz)) + 25.0 * side;
                     String tp = String.format(Locale.ROOT, "tp @p %.1f %.1f %.1f %.1f 18", at[0] + dx * (side > 0 ? 95 : 55) - at[3] * 30, at[1] + 14, at[2] + dz * (side > 0 ? 95 : 55) - at[4] * 30, yaw);
                     sp.getServer().runCommand(tp);
-                    ctx.waitTicks(160);
+                    ctx.waitTicks(only != null ? 700 : 160);
                     ctx.takeScreenshot(String.format(Locale.ROOT, "via_%s_%d_%s", seed, i, side > 0 ? "right" : "left"));
                     LOG.info("DKM-VIA: снимок {} s={} {}", i, (int)mid, tp);
                     shot++;

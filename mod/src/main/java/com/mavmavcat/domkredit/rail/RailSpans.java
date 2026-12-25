@@ -238,6 +238,10 @@ public final class RailSpans {
         return out;
     }
 
+    public static double debugPier(double s) {
+        return fromPier(s);
+    }
+
     public static int debugInto(double s) {
         return into(s);
     }
