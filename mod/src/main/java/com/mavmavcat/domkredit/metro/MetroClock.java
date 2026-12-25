@@ -9,6 +9,9 @@ package com.mavmavcat.domkredit.metro;
 public final class MetroClock {
     private static final SmoothClock RAIL = new SmoothClock(false);
     private static final SmoothClock METRO = new SmoothClock(true);
+    /** Время суток: часы в руке, в телефоне и на вокзале, положение солнца. */
+    private static final SmoothClock DAY = new SmoothClock(false);
+    private static boolean dayRuns;
     // запасной вариант до первой отметки: игровое время клиента со сглаживанием
     private static double now = Double.NaN;
     private static double prev;
@@ -26,11 +29,35 @@ public final class MetroClock {
         }
 
         RAIL.tick(paused);
+        DAY.tick(paused);
     }
 
     public static void reset() {
         now = Double.NaN;
         RAIL.reset();
+        DAY.reset();
+        dayRuns = false;
+    }
+
+    /** Отметка сервера о времени суток (раз в секунду). Возвращает, что показывать: плавное время, а не скачок. */
+    public static long daySync(long day, boolean runs) {
+        if (!runs || !dayRuns) {
+            // время остановлено командой или только что пошло — показываем как есть
+            DAY.reset();
+        }
+
+        dayRuns = runs;
+        if (!runs) {
+            return day;
+        }
+
+        DAY.sync(day, System.nanoTime());
+        double shown = DAY.now(day);
+        return Math.abs(shown - day) > 60.0 ? day : (long)Math.floor(shown);
+    }
+
+    public static long dayNow(long fallback) {
+        return dayRuns && DAY.ready() ? (long)Math.floor(DAY.now(fallback)) : fallback;
     }
 
     public static double now(double fallback) {

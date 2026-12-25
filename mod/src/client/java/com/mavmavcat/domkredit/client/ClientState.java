@@ -362,7 +362,7 @@ public final class ClientState {
 
     public static long gameTime() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.level == null ? 0L : mc.level.getGameTime();
+        return mc.level == null ? 0L : (long)com.mavmavcat.domkredit.metro.MetroClock.now(mc.level.getGameTime());
     }
 
     public static long elapsed() {

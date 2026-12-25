@@ -853,7 +853,7 @@ public final class MetroBuilder {
         return Component.literal(s);
     }
 
-    static BlockPos boardPos(MetroLine.Station st, int track) {
+    public static BlockPos boardPos(MetroLine.Station st, int track) {
         int i = track == 0 ? 8 : -9;
         return new BlockPos(st.bx(9, i), st.y0 + 3, st.bz(9, i));
     }

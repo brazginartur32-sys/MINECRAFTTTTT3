@@ -2,316 +2,287 @@ package com.mavmavcat.domkredit.rail;
 
 import com.mavmavcat.domkredit.house.Blueprint;
 import com.mavmavcat.domkredit.house.Furniture;
-import com.mavmavcat.domkredit.house.Houses;
+import com.mavmavcat.domkredit.metro.MetroService;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos.MutableBlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LanternBlock;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoorHingeSide;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.phys.Vec3;
 
+/** Стройка Штайнбурга: столбик за столбиком по плану (CityPlan), чертежам зданий (CityArch) и улицам (CityDecor). */
 public final class CityBuilder {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     static CityPlan PLAN = new CityPlan();
-    private static Set<Integer> plannedOwned;
-    public static final int VERSION = 2;
-    private static Blueprint mansionBp;
+    private static Set<Integer> plannedOwned = Set.of();
+    private static CityDecor decor;
+    /** Версия города: выросла — старый город в мире перестраивается (купленные дома остаются). */
+    public static final int VERSION = 3;
     public static final int EDGE = 24;
-    private static final BlockState[] PLASTER = new BlockState[]{
-        Blocks.WHITE_TERRACOTTA.defaultBlockState(),
-        Blocks.CALCITE.defaultBlockState(),
-        Blocks.YELLOW_TERRACOTTA.defaultBlockState(),
-        Blocks.SMOOTH_SANDSTONE.defaultBlockState(),
-        Blocks.PINK_TERRACOTTA.defaultBlockState(),
-        Blocks.LIGHT_GRAY_TERRACOTTA.defaultBlockState(),
-        Blocks.CYAN_TERRACOTTA.defaultBlockState(),
-        Blocks.ORANGE_TERRACOTTA.defaultBlockState()
-    };
-    private static final Block[] ROOF = new Block[]{
-        Blocks.BRICK_STAIRS, Blocks.MUD_BRICK_STAIRS, Blocks.RED_NETHER_BRICK_STAIRS, Blocks.DEEPSLATE_TILE_STAIRS, Blocks.GRANITE_STAIRS
-    };
-    private static final Block[] ROOF_SLAB = new Block[]{
-        Blocks.BRICK_SLAB, Blocks.MUD_BRICK_SLAB, Blocks.RED_NETHER_BRICK_SLAB, Blocks.DEEPSLATE_TILE_SLAB, Blocks.GRANITE_SLAB
-    };
+    private static final int LOW = 8;
+    private static final int HIGH = 52;
 
     private CityBuilder() {
     }
 
     static void replan(Set<Integer> owned) {
         if (!owned.equals(plannedOwned)) {
+            // план меняют только дома, купленные в старом городе: их места остаются за хозяевами
+            boolean old = false;
+            for (int id : owned) {
+                old |= PLAN.byId(id) == null;
+            }
+
+            for (int id : plannedOwned) {
+                old |= !owned.contains(id) && CityPlanOld.find(id) != null && id < CityPlan.RIVER_ID;
+            }
+
             plannedOwned = new HashSet<>(owned);
-            PLAN = new CityPlan(plannedOwned);
-            CityLife.replanned();
+            if (old) {
+                PLAN = new CityPlan(plannedOwned);
+                decor = null;
+                CityArch.reset();
+                CityLife.replanned();
+            }
         }
+    }
+
+    static synchronized CityDecor decor() {
+        if (decor == null) {
+            decor = new CityDecor(PLAN);
+        }
+
+        return decor;
     }
 
     public static boolean inCity(int a, int w) {
         return a >= -152 && a <= 152 && w >= -128 && w <= 344;
     }
 
-    /** Проверка готового города (аудит). */
-    public static List<String> audit(ServerLevel level) {
-        return List.of(debugFurniture(level));
+    static boolean core(int a, int w) {
+        return a >= -128 && a <= 128 && w >= -104 && w <= 320;
     }
 
-    /** Прямоугольник города в мире: x0, z0, x1, z1. */
-    public static int[] worldBox() {
-        CityLife.Frame f = CityLife.frame();
-        if (f == null) {
-            return null;
-        }
-
-        int[] out = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
-        for (int a : new int[]{-150, 150}) {
-            for (int w : new int[]{-126, 342}) {
-                Vec3 v = f.world(a, w, 0.0);
-                out[0] = Math.min(out[0], (int)v.x);
-                out[1] = Math.min(out[1], (int)v.z);
-                out[2] = Math.max(out[2], (int)v.x);
-                out[3] = Math.max(out[3], (int)v.z);
-            }
-        }
-
-        return out;
-    }
-
-    public static String debugFurniture(ServerLevel level) {
-        CityLife.Frame f = CityLife.frame();
-        if (f == null) {
-            return "города нет";
-        }
-
-        int houses = 0;
-        int furnished = 0;
-        int items = 0;
-        int beds = 0;
-        int ladders = 0;
-
-        for (CityPlan.Parcel p : PLAN.parcels) {
-            if ((p.kind() == 0 || p.kind() == 1) && houses < 24) {
-                houses++;
-                int here = 0;
-
-                for (int a = p.a0(); a <= p.a1(); a++) {
-                    for (int w = p.w0(); w <= p.w1(); w++) {
-                        Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
-
-                        for (int dy = 1; dy <= 16; dy++) {
-                            BlockState s = level.getBlockState(BlockPos.containing(v.x, f.g() + dy, v.z));
-                            if (Furniture.isFurniture(s)) {
-                                here++;
-                            }
-
-                            if (s.getBlock() instanceof BedBlock) {
-                                beds++;
-                            }
-
-                            if (s.is(Blocks.LADDER)) {
-                                ladders++;
-                            }
-                        }
-                    }
-                }
-
-                items += here;
-                furnished += here > 0 ? 1 : 0;
-            }
-        }
-
-        return "домов "
-            + houses
-            + ", с мебелью "
-            + furnished
-            + ", предметов мебели "
-            + items
-            + ", кроватей (по половинкам) "
-            + beds
-            + ", ступеней лестниц "
-            + ladders;
-    }
-
-    public static double[] debugHouseView() {
-        for (CityPlan.Parcel p : PLAN.parcels) {
-            if (p.kind() == 0 && p.w0() > 0) {
-                double[] e = CityLife.cell(p, 2);
-                boolean alongFront = p.front() >= 2;
-                int depth = alongFront ? p.w1() - p.w0() + 1 : p.a1() - p.a0() + 1;
-                double[] t = CityLife.cell(p, depth - 3);
-                Vec3 a = CityLife.point(e[0], e[1], 2.6);
-                Vec3 b = CityLife.point(t[0], t[1], 1.4);
-                return new double[]{a.x, a.y, a.z, b.x, b.y, b.z};
-            }
-        }
-
-        return null;
-    }
-
-    private static void mansion(
-        ServerLevel level, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later
-    ) {
-        if (!Country.get(level.getServer()).owners.containsKey(p.id())) {
-            if (mansionBp == null) {
-                mansionBp = Houses.mansion(true);
-            }
-
-            Blueprint bp = mansionBp;
-            int width = p.a1() - p.a0() + 1;
-            int depth = p.w1() - p.w0() + 1;
-            int u = a - p.a0();
-            int t = w - p.w0();
-            Direction out = right.getOpposite();
-            Direction plusU = along;
-            int bx = u - (width - bp.width) / 2;
-            int bz = t - Math.max(1, (depth - bp.depth) / 2);
-
-            Rotation rot = switch (out) {
-                case EAST -> Rotation.CLOCKWISE_90;
-                case SOUTH -> Rotation.CLOCKWISE_180;
-                case WEST -> Rotation.COUNTERCLOCKWISE_90;
-                default -> Rotation.NONE;
-            };
-            boolean mirror = rot.rotate(Direction.EAST) != plusU;
-            boolean inside = bx >= 0 && bx < bp.width && bz >= 0 && bz < bp.depth;
-
-            for (int y = Math.min(0, bp.minY); y <= 24; y++) {
-                pos.set(x, g - 1 + y, z);
-                BlockState st;
-                if (inside && y < bp.height && bp.has(bx, y, bz)) {
-                    st = bp.get(bx, y, bz);
-                    if (mirror) {
-                        st = st.mirror(Mirror.FRONT_BACK);
-                    }
-
-                    st = st.rotate(rot);
-                } else {
-                    if (y < 0) {
-                        continue;
-                    }
-
-                    if (y == 0) {
-                        st = t == 0
-                            ? Blocks.SMOOTH_STONE.defaultBlockState()
-                            : (Math.abs(u - width / 2) <= 1 && bz < 0 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState());
-                    } else if (y != 1 || inside || t <= 0 || u != 0 && u != width - 1 && t != depth - 1) {
-                        st = AIR;
-                    } else {
-                        st = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
-                    }
-                }
-
-                if (level.getBlockState(pos) != st) {
-                    RailBuilder.put(level, pos, st, 2);
-                }
-            }
-
-            if (t == 0 && u == width / 2 + 3) {
-                BlockPos sp = new BlockPos(x, g, z);
-                later.add(() -> sign(level, sp, out, "ПРОДАЁТСЯ", CityPlan.title(p), "в ратуше"));
-            }
-        }
-    }
-
-    /**
-     * Что стоит внутри обычного дома в клетке (a, w) на высоте dy над полом — так же, как ставит стройка
-     * (для особняков — null: у них свой чертёж). Нужно, чтобы найти место генератора в уже построенном доме.
-     */
-    static BlockState interior(CityPlan.Parcel p, int a, int w, int dy, Direction along, Direction right) {
-        if (CityPlan.mansion(p) || !p.contains(a, w)) {
-            return null;
-        }
-
-        boolean alongFront = p.front() >= 2;
-        int width = alongFront ? p.a1() - p.a0() + 1 : p.w1() - p.w0() + 1;
-        int depth = alongFront ? p.w1() - p.w0() + 1 : p.a1() - p.a0() + 1;
-        int u = alongFront ? a - p.a0() : w - p.w0();
-
-        int t = switch (p.front()) {
-            case 0 -> a - p.a0();
-            case 1 -> p.a1() - a;
-            case 2 -> w - p.w0();
-            default -> p.w1() - w;
-        };
-
-        Direction out = switch (p.front()) {
-            case 0 -> along.getOpposite();
-            case 1 -> along;
-            case 2 -> right.getOpposite();
-            default -> right;
-        };
-        int seed = Mth.murmurHash3Mixer(p.id() * -1640531527);
-        int floors = p.kind() == 3 ? 3 : 2 + Math.floorMod(seed, 3);
-        boolean shop = p.kind() == 1;
-        Direction plusU = alongFront ? along : right;
-        boolean inside = u >= 1 && u <= width - 2 && t > 1 && t < depth - 2;
-        return inside && dy >= 1 && dy < floors * 4 ? CityInterior.at(p, width, depth, floors, seed, shop, u, dy, t, out, plusU) : null;
+    static boolean station(int a, int w) {
+        return Math.abs(a) <= 36 && w >= 10 && w <= 44;
     }
 
     public static int[] forSaleIds() {
         return PLAN.forSale().stream().mapToInt(CityPlan.Parcel::id).toArray();
     }
 
-    static boolean core(int a, int w) {
-        return a >= -128 && a <= 128 && w >= -104 && w <= 320;
-    }
+    // ===================== столбик =====================
 
     static void column(
         ServerLevel level, int x, int z, int a, int w, int g, int nat, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later
     ) {
         int ground = g - 1;
         if (!core(a, w)) {
-            double da = Math.max(0, Math.max(-128 - a, a - 112 - 16));
-            double dw = Math.max(0, Math.max(-104 - w, w - 300 - 20));
+            double da = Math.max(0, Math.max(-128 - a, a - 128));
+            double dw = Math.max(0, Math.max(-104 - w, w - 320));
             double f = Mth.clamp(Math.max(da, dw) / 24.0, 0.0, 1.0);
             int t = (int)Math.round(ground + (nat - 1 - ground) * f);
             fill(level, x, z, t, nat, Blocks.GRASS_BLOCK.defaultBlockState(), pos);
+            return;
+        }
+
+        CityPlan.Parcel p = PLAN.at(a, w);
+        if (p != null && Country.get(level.getServer()).owners.containsKey(p.id())) {
+            // купленный дом не трогаем никогда: там вещи хозяина
+            return;
+        }
+
+        BlockState[] col = new BlockState[LOW + HIGH + 1];
+        for (int i = 0; i < LOW - 2; i++) {
+            col[i] = Blocks.STONE.defaultBlockState();
+        }
+
+        col[LOW - 2] = Blocks.DIRT.defaultBlockState();
+        col[LOW - 1] = Blocks.DIRT.defaultBlockState();
+        col[LOW] = CityDecor.surface(a, w);
+        for (int i = LOW + 1; i <= LOW + HIGH; i++) {
+            col[i] = AIR;
+        }
+
+        if (p != null) {
+            parcel(level, col, x, z, a, w, g, p, along, right, later);
+        } else if (station(a, w)) {
+            stationHall(col, a, w, right);
         } else {
-            boolean river = w >= 268 && w <= 300;
-            int floor = river ? ground - 6 : ground;
-            fill(level, x, z, floor, nat, surface(a, w, floor), pos);
-            if (!river) {
-                CityPlan.Parcel p = PLAN.at(a, w);
-                if (p != null) {
-                    if (CityPlan.mansion(p)) {
-                        mansion(level, x, z, a, w, g, p, along, right, pos, later);
-                    } else {
-                        house(level, x, z, a, w, g, p, along, right, pos, later);
-                    }
-                } else if (station(a, w)) {
-                    stationHall(level, x, z, a, w, g, along, right, pos);
-                } else if (Math.abs(a) <= 12 && w > 190 && w <= 212) {
-                    townHall(level, x, z, a, w, g, along, right, pos);
-                } else if (a >= 58 && a <= 82 && w >= 192 && w <= 218) {
-                    church(level, x, z, a, w, g, pos);
-                } else {
-                    decor(level, x, z, a, w, g, along, right, pos, later);
+            CityDecor d = decor();
+            if (w >= CityPlan.RIVER_W0 && w <= CityPlan.RIVER_W1) {
+                col[LOW - 7] = CityDecor.surface(a, w);
+                for (int y = -6; y <= -2; y++) {
+                    col[LOW + y] = Blocks.WATER.defaultBlockState();
                 }
-            } else {
-                for (int y = floor + 1; y <= ground - 2; y++) {
-                    pos.set(x, y, z);
-                    RailBuilder.put(level, pos, Blocks.WATER.defaultBlockState(), 2);
+
+                col[LOW - 1] = AIR;
+                col[LOW] = AIR;
+            }
+
+            Rotation rot = rotation(along);
+            for (int y = -7; y <= HIGH; y++) {
+                if (d.has(a, y, w)) {
+                    col[LOW + y] = d.at(a, y, w).rotate(rot);
                 }
             }
+
+            for (CityDecor.Board bd : d.boards(a, w)) {
+                BlockPos sp = new BlockPos(x, g - 1 + bd.y(), z);
+                Direction face = rot.rotate(bd.face());
+                later.add(() -> sign(level, sp, face, bd.standing(), bd.text()));
+            }
+        }
+
+        place(level, col, x, z, ground, nat, pos, later);
+    }
+
+    private static Rotation rotation(Direction along) {
+        return switch (along) {
+            case SOUTH -> Rotation.CLOCKWISE_90;
+            case WEST -> Rotation.CLOCKWISE_180;
+            case NORTH -> Rotation.COUNTERCLOCKWISE_90;
+            default -> Rotation.NONE;
+        };
+    }
+
+    private static void parcel(
+        ServerLevel level, BlockState[] col, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, List<Runnable> later
+    ) {
+        CityArch.Built built = CityArch.of(PLAN, p);
+        Blueprint b = built.b;
+        int u = p.u(a, w);
+        int t = p.t(a, w);
+        Direction out = switch (p.front()) {
+            case 0 -> along.getOpposite();
+            case 1 -> along;
+            case 2 -> right.getOpposite();
+            default -> right;
+        };
+        Direction plusU = p.front() >= 2 ? along : right;
+        Rotation rot = rotation(out.getClockWise());
+        boolean mirror = rot.rotate(Direction.EAST) != plusU;
+        for (int y = Math.max(-LOW + 1, Math.min(0, b.minY)); y <= Math.min(HIGH, b.height); y++) {
+            if (b.has(u, y, t)) {
+                col[LOW + y] = turn(b.get(u, y, t), mirror, rot);
+            } else if (y == 0) {
+                col[LOW] = Blocks.SMOOTH_STONE.defaultBlockState();
+            }
+        }
+
+        for (CityArch.Plate pl : built.plates) {
+            if (pl.x() == u && pl.z() == t) {
+                BlockPos sp = new BlockPos(x, g - 1 + pl.y(), z);
+                Direction f = pl.facing();
+                Direction face = rot.rotate(mirror && f.getAxis() == Direction.Axis.X ? f.getOpposite() : f);
+                later.add(() -> sign(level, sp, face, false, pl.text()));
+            }
+        }
+
+        if ((p.kind() == CityPlan.SALE || p.kind() == CityPlan.RIVER_HOUSE) && t == 0 && u == p.width() / 2 + 2) {
+            col[LOW + 1] = AIR;
+            BlockPos sp = new BlockPos(x, g, z);
+            String[] title = CityArch.wrap(CityPlan.title(p));
+            String price = CityLife.price(p) + " талеров";
+            later.add(() -> sign(level, sp, out, true, new String[]{"ПРОДАЁТСЯ", title[0].isEmpty() ? title[1] : title[0] + " " + title[1], price, "в ратуше"}));
+        }
+    }
+
+    /** Поворот (и отражение) блока чертежа; у ступеней сами меняем левый угол на правый — в игре это не всегда так. */
+    static BlockState turn(BlockState s, boolean mirror, Rotation rot) {
+        if (mirror) {
+            if (s.getBlock() instanceof StairBlock) {
+                Direction f = s.getValue(StairBlock.FACING);
+                StairsShape sh = switch (s.getValue(StairBlock.SHAPE)) {
+                    case INNER_LEFT -> StairsShape.INNER_RIGHT;
+                    case INNER_RIGHT -> StairsShape.INNER_LEFT;
+                    case OUTER_LEFT -> StairsShape.OUTER_RIGHT;
+                    case OUTER_RIGHT -> StairsShape.OUTER_LEFT;
+                    default -> StairsShape.STRAIGHT;
+                };
+                s = s.setValue(StairBlock.FACING, f.getAxis() == Direction.Axis.X ? f.getOpposite() : f).setValue(StairBlock.SHAPE, sh);
+            } else {
+                s = s.mirror(Mirror.FRONT_BACK);
+            }
+        }
+
+        return s.rotate(rot);
+    }
+
+    /**
+     * Столбик ставится всегда, что бы тут ни было раньше (руины на дне, старый город, вода): дом не может остаться с дырой.
+     * Не трогаем только тоннель метро и сундуки с вещами.
+     */
+    private static void place(ServerLevel level, BlockState[] col, int x, int z, int ground, int nat, MutableBlockPos pos, List<Runnable> later) {
+        for (int y = Math.min(ground - LOW, nat) - 3; y < ground - LOW; y++) {
+            pos.set(x, y, z);
+            BlockState cur = level.getBlockState(pos);
+            if (cur.isAir() || !cur.getFluidState().isEmpty() || !cur.isCollisionShapeFullBlock(level, pos)) {
+                put(level, pos, cur, Blocks.STONE.defaultBlockState());
+            }
+        }
+
+        int top = Math.max(ground + HIGH, nat + 30);
+        for (int y = ground - LOW; y <= top; y++) {
+            int i = y - (ground - LOW);
+            BlockState want = i < col.length ? col[i] : AIR;
+            pos.set(x, y, z);
+            BlockState cur = level.getBlockState(pos);
+            if (cur != want) {
+                put(level, pos, cur, want);
+            }
+
+            if (Furniture.isFurniture(want)) {
+                BlockPos q = pos.immutable();
+                later.add(() -> connect(level, q));
+            }
+        }
+    }
+
+    private static void put(ServerLevel level, BlockPos pos, BlockState cur, BlockState want) {
+        if (MetroService.guarded(pos.getX(), pos.getY(), pos.getZ())) {
+            return;
+        }
+
+        if (cur.hasBlockEntity()) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof Container c && !c.isEmpty()) {
+                return;
+            }
+        }
+
+        // без «пересчёта соседей»: все соединения и углы уже посчитаны в чертеже, а двери и кровати не осыпаются на полпути
+        level.setBlock(pos, want, 18);
+    }
+
+    /** Мебель сама решает, как соединиться с соседней (диван, стол, кухня). */
+    private static void connect(ServerLevel level, BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        BlockState u = Block.updateFromNeighbourShapes(s, level, pos);
+        if (!u.equals(s) && !u.isAir()) {
+            level.setBlock(pos, u, 18);
         }
     }
 
@@ -331,245 +302,39 @@ public final class CityBuilder {
         }
     }
 
-    private static BlockState surface(int a, int w, int y) {
-        int h = Mth.murmurHash3Mixer(a * 73856093 ^ w * 19349663);
-        if (w >= 268) {
-            return Blocks.SAND.defaultBlockState();
-        } else if (w >= 259) {
-            return (a & 1) == 0 ? Blocks.STONE_BRICKS.defaultBlockState() : Blocks.POLISHED_ANDESITE.defaultBlockState();
+    static void sign(ServerLevel level, BlockPos pos, Direction face, boolean standing, String[] text) {
+        BlockState st;
+        if (standing) {
+            int rot = switch (face) {
+                case SOUTH -> 0;
+                case WEST -> 4;
+                case NORTH -> 8;
+                default -> 12;
+            };
+            st = Blocks.DARK_OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, rot);
         } else {
-            boolean square = w <= 74 && Math.abs(a) <= 34 && w > 44 || w >= 150 && w <= 190 && Math.abs(a) <= 24;
-            if (square) {
-                int ring = (int)Math.round(Math.hypot(a, w - (w <= 74 ? 60 : 170)));
-                return ring % 4 == 0
-                    ? Blocks.POLISHED_ANDESITE.defaultBlockState()
-                    : ((a + w & 1) == 0 ? Blocks.STONE_BRICKS.defaultBlockState() : Blocks.CHISELED_STONE_BRICKS.defaultBlockState());
-            } else if (Math.abs(a) <= 4 && w > 74) {
-                return Math.abs(a) == 4 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
-            } else if (w < 0) {
-                return (h & 7) == 0 ? Blocks.GRASS_BLOCK.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState();
-            } else {
-                return (h & 7) < 2
-                    ? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
-                    : ((h & 7) < 3 ? Blocks.ANDESITE.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState());
+            st = Blocks.DARK_OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, face);
+        }
+
+        level.setBlock(pos, st, 18);
+        if (level.getBlockEntity(pos) instanceof SignBlockEntity sb) {
+            var t = sb.getFrontText().setColor(net.minecraft.world.item.DyeColor.WHITE).setHasGlowingText(false);
+            for (int i = 0; i < 4; i++) {
+                t = t.setMessage(i, Component.literal(i < text.length ? text[i] : ""));
             }
+
+            sb.setText(t, true);
+            if (standing) {
+                sb.setText(t, false);
+            }
+
+            sb.setWaxed(true);
+            sb.setChanged();
         }
     }
 
-    private static void house(
-        ServerLevel level, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later
-    ) {
-        boolean alongFront = p.front() >= 2;
-        int width = alongFront ? p.a1() - p.a0() + 1 : p.w1() - p.w0() + 1;
-        int depth = alongFront ? p.w1() - p.w0() + 1 : p.a1() - p.a0() + 1;
-        int u = alongFront ? a - p.a0() : w - p.w0();
-
-        int t = switch (p.front()) {
-            case 0 -> a - p.a0();
-            case 1 -> p.a1() - a;
-            case 2 -> w - p.w0();
-            default -> p.w1() - w;
-        };
-
-        Direction out;
-        Direction var51 = out = switch (p.front()) {
-            case 0 -> along.getOpposite();
-            case 1 -> along;
-            case 2 -> right.getOpposite();
-            default -> right;
-        };
-        int seed = Mth.murmurHash3Mixer(p.id() * -1640531527);
-        int floors = p.kind() == 3 ? 3 : 2 + Math.floorMod(seed, 3);
-        int h = floors * 4;
-        BlockState wall = PLASTER[Math.floorMod(seed >> 4, PLASTER.length)];
-        boolean timber = Math.floorMod(seed >> 8, 3) == 0;
-        if (timber) {
-            wall = Blocks.CALCITE.defaultBlockState();
-        }
-
-        int ri = Math.floorMod(seed >> 12, ROOF.length);
-        boolean shop = p.kind() == 1;
-        Direction plusU = alongFront ? along : right;
-        boolean sideOpen = u == 0 && PLAN.at(alongFront ? p.a0() - 1 : a, alongFront ? w : p.w0() - 1) == null
-            || u == width - 1 && PLAN.at(alongFront ? p.a1() + 1 : a, alongFront ? w : p.w1() + 1) == null;
-        int body0i = 1;
-        int body1i = depth - 2;
-        boolean inside = u >= 1 && u <= width - 2 && t > body0i && t < body1i;
-        if (Country.get(level.getServer()).owners.containsKey(p.id())) {
-            if (inside) {
-                for (int dy = 1; dy < h; dy++) {
-                    BlockState f = CityInterior.at(p, width, depth, floors, seed, shop, u, dy, t, out, plusU);
-                    pos.set(x, g + dy, z);
-                    if (f != null && level.getBlockState(pos).isAir()) {
-                        RailBuilder.put(level, pos, f, 2);
-                    }
-                }
-            }
-        } else {
-            if (t == 0 || t == depth - 1) {
-                pos.set(x, g - 1, z);
-                RailBuilder.put(level, pos, Blocks.SMOOTH_STONE.defaultBlockState(), 2);
-            }
-
-            int body0 = 1;
-            int body1 = depth - 2;
-            boolean bodyCol = t >= body0 && t <= body1;
-            boolean edgeU = u == 0 || u == width - 1;
-            boolean edgeT = t == body0 || t == body1;
-            int half = (body1 - body0) / 2;
-            int k = Math.min(t - body0, body1 - t);
-            int roofY = g + h + Math.max(0, bodyCol ? k : -1);
-
-            for (int y = g; y <= g + h + half + 3; y++) {
-                pos.set(x, y, z);
-                BlockState st = null;
-                int dy = y - g;
-                if (!bodyCol) {
-                    if (dy != h - 1 + 1 || t != 0 && t != depth - 1) {
-                        if (dy >= 0 && dy < h) {
-                            st = shop && t == 0 && dy == 3 ? awning(seed) : AIR;
-                            if (!shop || t != 0 || dy != 3) {
-                                st = flowers(u, dy, width, t, seed)
-                                    ? Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)
-                                    : AIR;
-                            }
-                        } else {
-                            st = AIR;
-                        }
-                    } else {
-                        Direction in = t == 0 ? out.getOpposite() : out;
-                        st = ROOF[ri].defaultBlockState().setValue(StairBlock.FACING, in);
-                    }
-                } else if (dy == 0) {
-                    st = Blocks.SPRUCE_PLANKS.defaultBlockState();
-                } else if (dy < h) {
-                    if (!edgeU && !edgeT) {
-                        BlockState f = CityInterior.at(p, width, depth, floors, seed, shop, u, dy, t, out, plusU);
-                        st = f != null
-                            ? f
-                            : (dy % 4 == 0 ? Blocks.SPRUCE_PLANKS.defaultBlockState() : (dy % 4 == 3 && u == width / 2 && t == body0 + half ? lamp() : AIR));
-                    } else {
-                        st = wallBlock(u, t, dy, width, body0, body1, wall, timber, shop, out, seed, sideOpen);
-                    }
-                } else {
-                    int over = dy - h;
-                    if (over < k) {
-                        st = edgeU ? (sideOpen && over == 1 && t == body0 + half ? Blocks.GLASS_PANE.defaultBlockState() : wall) : AIR;
-                    } else if (over != k) {
-                        st = AIR;
-                    } else {
-                        boolean ridge = (body1 - body0) % 2 == 0 && k == half;
-                        if (ridge) {
-                            st = ROOF_SLAB[ri].defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-                        } else {
-                            Direction in = t - body0 < body1 - t ? out.getOpposite() : out;
-                            st = ROOF[ri].defaultBlockState().setValue(StairBlock.FACING, in);
-                        }
-                    }
-
-                    if (u == width - 2 && t == body0 + Math.max(1, half - 1) && over >= k && over <= k + 2) {
-                        st = Blocks.BRICKS.defaultBlockState();
-                    }
-                }
-
-                if (st != null) {
-                    RailBuilder.put(level, pos, st, 2);
-                }
-            }
-
-            if (bodyCol && t == body0 && u == width / 2) {
-                Direction face = out;
-                pos.set(x, g + 1, z);
-                RailBuilder.put(
-                    level,
-                    pos,
-                    Blocks.SPRUCE_DOOR
-                        .defaultBlockState()
-                        .setValue(DoorBlock.FACING, face.getOpposite())
-                        .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)
-                        .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT),
-                    2
-                );
-                pos.set(x, g + 2, z);
-                RailBuilder.put(
-                    level,
-                    pos,
-                    Blocks.SPRUCE_DOOR
-                        .defaultBlockState()
-                        .setValue(DoorBlock.FACING, face.getOpposite())
-                        .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER)
-                        .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT),
-                    2
-                );
-            }
-
-            if ((p.kind() == 2 || p.kind() == 3) && t == 0 && u == width / 2 + 2) {
-                BlockPos sp = new BlockPos(x, g, z);
-                String title = CityPlan.title(p);
-                later.add(() -> sign(level, sp, out, "ПРОДАЁТСЯ", title, "нужна раб. виза"));
-            }
-        }
-    }
-
-    private static BlockState wallBlock(
-        int u, int t, int dy, int width, int body0, int body1, BlockState wall, boolean timber, boolean shop, Direction out, int seed, boolean sideOpen
-    ) {
-        boolean front = t == body0;
-        boolean back = t == body1;
-        boolean corner = (u == 0 || u == width - 1) && (front || back);
-        if (dy == 1 && !shop) {
-            return Blocks.STONE_BRICKS.defaultBlockState();
-        }
-
-        if (!timber || !corner && dy % 4 != 0 && (!front && !back && !sideOpen || Math.floorMod(!front && !back ? t : u, 4) != 0)) {
-            if (corner) {
-                return wall;
-            }
-
-            if (sideOpen && !front && !back) {
-                int fy = dy % 4;
-                return (fy == 2 || fy == 3) && Math.floorMod(t - body0, 2) == 0 ? Blocks.GLASS_PANE.defaultBlockState() : wall;
-            }
-
-            if (front || back) {
-                if (front && u == width / 2 && dy <= 2) {
-                    return AIR;
-                }
-
-                if (shop && front && dy <= 3 && u > 0 && u < width - 1) {
-                    return dy == 3 ? Blocks.DARK_OAK_PLANKS.defaultBlockState() : Blocks.GLASS_PANE.defaultBlockState();
-                }
-
-                int fy = dy % 4;
-                if ((fy == 2 || fy == 3) && u % 2 == 1 && u > 0 && u < width - 1) {
-                    return Blocks.GLASS_PANE.defaultBlockState();
-                }
-            }
-
-            return wall;
-        } else {
-            return Blocks.DARK_OAK_LOG.defaultBlockState();
-        }
-    }
-
-    private static boolean flowers(int u, int dy, int width, int t, int seed) {
-        return t == 0 && dy % 4 == 1 && dy >= 5 && u % 2 == 1 && u > 0 && u < width - 1 && Math.floorMod(seed >> 16, 2) == 0;
-    }
-
-    private static BlockState awning(int seed) {
-        Block[] wool = new Block[]{Blocks.RED_WOOL, Blocks.GREEN_WOOL, Blocks.BLUE_WOOL, Blocks.YELLOW_WOOL};
-        return wool[Math.floorMod(seed >> 20, wool.length)].defaultBlockState();
-    }
-
-    private static BlockState lamp() {
-        return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
-    }
-
-    static boolean station(int a, int w) {
-        return Math.abs(a) <= 36 && w >= 10 && w <= 44;
-    }
-
-    private static void stationHall(ServerLevel level, int x, int z, int a, int w, int g, Direction along, Direction right, MutableBlockPos pos) {
+    /** Вокзал: зал со стеклянным сводом и двумя башнями; пол — вровень с площадью и платформами. */
+    private static void stationHall(BlockState[] col, int a, int w, Direction right) {
         int aa = Math.abs(a);
         int w0 = 10;
         int w1 = 44;
@@ -581,7 +346,6 @@ public final class CityBuilder {
         boolean perimeter = aa == 36 || w == w0 || w == w1;
 
         for (int dy = 0; dy <= 30; dy++) {
-            pos.set(x, g + dy, z);
             BlockState st = AIR;
             if (dy == 0) {
                 st = (a + w & 1) == 0 ? Blocks.POLISHED_DIORITE.defaultBlockState() : Blocks.SMOOTH_QUARTZ.defaultBlockState();
@@ -636,7 +400,7 @@ public final class CityBuilder {
                 st = AIR;
             }
 
-            RailBuilder.put(level, pos, st, 2);
+            col[LOW + dy] = st;
         }
     }
 
@@ -674,206 +438,139 @@ public final class CityBuilder {
         }
     }
 
-    private static void townHall(ServerLevel level, int x, int z, int a, int w, int g, Direction along, Direction right, MutableBlockPos pos) {
-        int aa = Math.abs(a);
-        int w0 = 191;
-        int w1 = 212;
-        boolean perimeter = aa == 12 || w == w0 || w == w1;
-        boolean tower = aa <= 3 && w >= w0 && w <= w0 + 6;
-        int eaves = 13;
+    // ===================== проверка готового города =====================
 
-        for (int dy = 0; dy <= 34; dy++) {
-            pos.set(x, g + dy, z);
-            BlockState st = AIR;
-            if (dy == 0) {
-                st = Blocks.POLISHED_ANDESITE.defaultBlockState();
-            } else if (tower && dy > eaves) {
-                int top = 28;
-                boolean tw = aa == 3 || w == w0 || w == w0 + 6;
-                if (dy <= top) {
-                    st = !tw
-                        ? (dy == top ? Blocks.STONE_BRICKS.defaultBlockState() : AIR)
-                        : (
-                            w == w0 && aa <= 1 && dy >= 20 && dy <= 23
-                                ? Blocks.SMOOTH_QUARTZ.defaultBlockState()
-                                : (dy % 5 == 0 ? Blocks.CHISELED_STONE_BRICKS.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState())
-                        );
-                } else {
-                    int r = 3 - (dy - top - 1) / 2;
-                    st = r >= 0 && aa <= r && Math.abs(w - (w0 + 3)) <= r ? Blocks.OXIDIZED_COPPER.defaultBlockState() : AIR;
-                }
-            } else if (perimeter && dy <= eaves) {
-                boolean door = w == w0 && aa <= 1 && dy <= 4;
-                if (door) {
-                    st = AIR;
-                } else if (dy != 1 && dy != eaves && dy % 5 != 0) {
-                    if (aa % 3 != 1 || dy % 5 != 2 && dy % 5 != 3) {
-                        st = Blocks.YELLOW_TERRACOTTA.defaultBlockState();
-                    } else {
-                        st = Blocks.GLASS_PANE.defaultBlockState();
-                    }
-                } else {
-                    st = Blocks.STONE_BRICKS.defaultBlockState();
-                }
-            } else if (dy > eaves && !tower) {
-                int k = Math.min(w - w0, w1 - w);
-                int over = dy - eaves - 1;
-                if (over < k && aa < 12) {
-                    st = AIR;
-                } else if (over == k) {
-                    st = Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, w - w0 < w1 - w ? right : right.getOpposite());
-                } else if (over < k && aa == 12) {
-                    st = Blocks.YELLOW_TERRACOTTA.defaultBlockState();
-                }
-            } else if (dy % 5 == 0 && dy < eaves) {
-                st = Blocks.SPRUCE_PLANKS.defaultBlockState();
-            }
-
-            RailBuilder.put(level, pos, st, 2);
+    /** Проверка готового города (аудит): каждый столбик сверяется с чертежом, блоки — стоят ли они законно. */
+    public static List<String> audit(ServerLevel level) {
+        CityLife.Frame f = CityLife.frame();
+        List<String> out = new ArrayList<>();
+        if (f == null) {
+            return List.of("города нет");
         }
-    }
 
-    private static void church(ServerLevel level, int x, int z, int a, int w, int g, MutableBlockPos pos) {
-        int la = a - 58;
-        int lw = w - 192;
-        int wa = 24;
-        int ww = 26;
-        boolean spire = la >= wa / 2 - 3 && la <= wa / 2 + 3 && lw <= 6;
-        boolean perimeter = la == 0 || la == wa || lw == 0 || lw == ww;
-
-        for (int dy = 0; dy <= 44; dy++) {
-            pos.set(x, g + dy, z);
-            BlockState st = AIR;
-            if (dy == 0) {
-                st = Blocks.STONE_BRICKS.defaultBlockState();
-            } else if (spire) {
-                int sa = Math.abs(la - wa / 2);
-                int top = 24;
-                if (dy <= top) {
-                    boolean wall = sa == 3 || lw == 0 || lw == 6;
-                    st = !wall
-                        ? AIR
-                        : (
-                            lw == 0 && sa <= 1 && dy <= 5
-                                ? AIR
-                                : (dy >= 14 && dy <= 18 && sa <= 1 ? Blocks.GLASS_PANE.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState())
-                        );
-                } else {
-                    int r = 3 - (dy - top) / 4;
-                    st = r >= 0 && sa <= r && Math.abs(lw - 3) <= r
-                        ? Blocks.DEEPSLATE_TILES.defaultBlockState()
-                        : (dy <= top + 18 && sa == 0 && lw == 3 ? Blocks.LIGHTNING_ROD.defaultBlockState() : AIR);
-                }
-            } else if (perimeter && dy <= 11) {
-                st = (la % 4 == 2 || lw % 4 == 2) && dy >= 3 && dy <= 9
-                    ? Blocks.GLASS_PANE.defaultBlockState()
-                    : (dy == 11 ? Blocks.STONE_BRICK_SLAB.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState());
-            } else if (dy > 11) {
-                int k = Math.min(la, wa - la);
-                int over = dy - 12;
-                if (over == k) {
-                    st = Blocks.DEEPSLATE_TILES.defaultBlockState();
-                } else if (over < k && (lw == 0 || lw == ww)) {
-                    st = Blocks.STONE_BRICKS.defaultBlockState();
-                }
-            } else if (dy == 1 && lw > 8 && lw < ww - 3 && la % 3 != 0 && la > 2 && la < wa - 2) {
-                st = Blocks.SPRUCE_SLAB.defaultBlockState();
-            }
-
-            RailBuilder.put(level, pos, st, 2);
-        }
-    }
-
-    private static void decor(ServerLevel level, int x, int z, int a, int w, int g, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later) {
-        double fd = Math.hypot(a, w - 60);
-        if (fd <= 6.5) {
-            pos.set(x, g, z);
-            if (fd > 5.5) {
-                RailBuilder.put(level, pos, Blocks.STONE_BRICK_WALL.defaultBlockState(), 2);
-            } else if (fd <= 1.2) {
-                for (int y = g; y <= g + 3; y++) {
-                    pos.set(x, y, z);
-                    RailBuilder.put(level, pos, y == g + 3 ? Blocks.WATER.defaultBlockState() : Blocks.CHISELED_STONE_BRICKS.defaultBlockState(), 2);
-                }
-            } else {
-                pos.set(x, g - 1, z);
-                RailBuilder.put(level, pos, Blocks.WATER.defaultBlockState(), 2);
-            }
-        } else {
-            boolean lampSpot = Math.abs(a) == 5 && w > 74 && Math.floorMod(w, 12) == 0
-                || w == 74 && Math.floorMod(a, 10) == 5
-                || w == 260 && Math.floorMod(a, 12) == 0;
-            if (lampSpot) {
-                for (int y = g; y <= g + 3; y++) {
-                    pos.set(x, y, z);
-                    RailBuilder.put(level, pos, y == g + 3 ? Blocks.LANTERN.defaultBlockState() : Blocks.DARK_OAK_FENCE.defaultBlockState(), 2);
-                }
-            } else if (w == 267) {
-                pos.set(x, g, z);
-                RailBuilder.put(level, pos, Blocks.STONE_BRICK_WALL.defaultBlockState(), 2);
-            } else {
-                if (Math.abs(a) == 7 && w > 76 && Math.floorMod(w, 12) == 6 && PLAN.at(a, w) == null) {
-                    later.add(() -> tree(level, x, g, z));
+        Map<String, Integer> loose = new TreeMap<>();
+        Map<String, String> where = new TreeMap<>();
+        int holes = 0;
+        int doors = 0;
+        int beds = 0;
+        int furniture = 0;
+        int cells = 0;
+        String hole = "";
+        for (int a = -128; a <= 128; a++) {
+            for (int w = -104; w <= 320; w++) {
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                BlockPos base = BlockPos.containing(v.x, f.g() - 1, v.z);
+                if (!level.hasChunkAt(base)) {
+                    continue;
                 }
 
-                if (w >= 156 && w <= 184 && Math.abs(a) >= 8 && Math.abs(a) <= 20 && Math.floorMod(a, 8) < 4 && Math.floorMod(w, 10) < 4) {
-                    boolean post = Math.floorMod(a, 8) == 0 || Math.floorMod(a, 8) == 3;
-                    boolean counter = Math.floorMod(w, 10) == 0;
-                    if (post && (Math.floorMod(w, 10) == 0 || Math.floorMod(w, 10) == 3)) {
-                        for (int y = g; y <= g + 2; y++) {
-                            pos.set(x, y, z);
-                            RailBuilder.put(level, pos, Blocks.SPRUCE_FENCE.defaultBlockState(), 2);
-                        }
-                    } else if (counter) {
-                        pos.set(x, g, z);
-                        RailBuilder.put(level, pos, Blocks.BARREL.defaultBlockState(), 2);
+                cells++;
+                if (Math.abs(w) <= 13 || w >= 266 && w <= 302) {
+                    continue;
+                }
+
+                BlockState g0 = level.getBlockState(base);
+                if (g0.isAir() || !g0.getFluidState().isEmpty() && PLAN.at(a, w) == null && Math.hypot(a, w - 60) > 7) {
+                    holes++;
+                    hole = a + "," + w + " " + g0.getBlock().getName().getString();
+                }
+
+                for (int y = 0; y <= HIGH; y++) {
+                    BlockPos q = base.above(y);
+                    BlockState s = level.getBlockState(q);
+                    if (s.isAir()) {
+                        continue;
                     }
 
-                    pos.set(x, g + 3, z);
-                    Block[] wool = new Block[]{Blocks.RED_WOOL, Blocks.WHITE_WOOL};
-                    RailBuilder.put(level, pos, wool[Math.floorMod(a + w, 2)].defaultBlockState(), 2);
-                }
-            }
-        }
-    }
+                    if (s.getBlock() instanceof DoorBlock) {
+                        doors++;
+                    } else if (s.getBlock() instanceof BedBlock) {
+                        beds++;
+                    } else if (Furniture.isFurniture(s)) {
+                        furniture++;
+                    }
 
-    private static void tree(ServerLevel level, int x, int g, int z) {
-        MutableBlockPos p = new MutableBlockPos();
-
-        for (int i = 0; i < 4; i++) {
-            p.set(x, g + i, z);
-            RailBuilder.put(level, p, Blocks.OAK_LOG.defaultBlockState(), 2);
-        }
-
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                for (int dy = 3; dy <= 5; dy++) {
-                    if (Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - 4) * 2 <= 3) {
-                        p.set(x + dx, g + dy, z + dz);
-                        if (level.getBlockState(p).isAir()) {
-                            RailBuilder.put(level, p, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true), 2);
-                        }
+                    if (!s.canSurvive(level, q)) {
+                        String name = s.getBlock().getName().getString();
+                        loose.merge(name, 1, Integer::sum);
+                        CityPlan.Parcel p = PLAN.at(a, w);
+                        where.putIfAbsent(name, a + "," + w + " +" + y + (p == null ? "" : " " + p.type() + " u" + p.u(a, w) + " t" + p.t(a, w) + " " + CityPlan.title(p)));
                     }
                 }
             }
         }
+
+        out.add(String.format("клеток %d, дыр в земле %d %s, дверей %d, кроватей %d, мебели %d, участков %d", cells, holes, hole, doors / 2, beds / 2, furniture, PLAN.parcels.size()));
+        loose.forEach((k, n) -> out.add("не держится: " + k + " ×" + n + ", например " + where.get(k)));
+        out.addAll(ways(level, f));
+        out.addAll(CityFolk.report());
+        out.addAll(CityFolk.spots(level, f));
+        return out;
     }
 
-    private static void sign(ServerLevel level, BlockPos pos, Direction face, String l0, String l1, String l2) {
-        int rot = switch (face) {
-            case SOUTH -> 0;
-            case WEST -> 4;
-            case NORTH -> 8;
-            default -> 12;
-        };
-        RailBuilder.put(level, pos, Blocks.DARK_OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, rot), 3);
-        if (level.getBlockEntity(pos) instanceof SignBlockEntity sb) {
-            sb.setText(sb.getFrontText().setMessage(0, Component.literal(l0)).setMessage(1, Component.literal(l1)).setMessage(2, Component.literal(l2)), true);
-            sb.setChanged();
+    /** Все ли двери выходят на свободное место и проходимы ли улицы. */
+    private static List<String> ways(ServerLevel level, CityLife.Frame f) {
+        List<String> out = new ArrayList<>();
+        int blocked = 0;
+        for (CityPlan.Parcel p : PLAN.parcels) {
+            if (!CityPlan.building(p)) {
+                continue;
+            }
+
+            for (int t = -2; t <= 1; t++) {
+                double[] q = p.aw(p.width() / 2, t);
+                Vec3 v = f.world(q[0], q[1], 0.0);
+                BlockPos bp = BlockPos.containing(v.x, f.g(), v.z);
+                for (int dy = 0; dy < 2; dy++) {
+                    BlockState s = level.getBlockState(bp.above(dy));
+                    if (!s.getCollisionShape(level, bp.above(dy)).isEmpty() && !(s.getBlock() instanceof DoorBlock)) {
+                        blocked++;
+                        out.add("вход загорожен: " + CityPlan.title(p) + " " + p.type() + " t" + t + " +" + dy + " " + s.getBlock().getName().getString());
+                    }
+                }
+            }
         }
+
+        if (blocked == 0) {
+            out.add("все входы свободны");
+        }
+
+        return out;
     }
 
-    private static BlockState stairs(Block b, Direction f, boolean top) {
-        return b.defaultBlockState().setValue(StairBlock.FACING, f).setValue(StairBlock.HALF, top ? Half.TOP : Half.BOTTOM);
+    /** Откуда смотреть на обычный дом (для снимков автотеста): глаз и точка взгляда. */
+    public static double[] debugHouseView() {
+        for (CityPlan.Parcel p : PLAN.parcels) {
+            if (p.type() == CityPlan.Type.TOWNHOUSE && p.depth() >= 12) {
+                double[] e = p.aw(p.width() / 2.0, 2.5);
+                double[] t = p.aw(p.width() / 2.0, 8);
+                Vec3 a = CityLife.point(e[0], e[1], 1.6);
+                Vec3 b = CityLife.point(t[0], t[1], 1.0);
+                return new double[]{a.x, a.y, a.z, b.x, b.y, b.z};
+            }
+        }
+
+        return null;
+    }
+
+    /** Прямоугольник города в мире: x0, z0, x1, z1. */
+    public static int[] worldBox() {
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return null;
+        }
+
+        int[] out = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (int a : new int[]{-150, 150}) {
+            for (int w : new int[]{-126, 342}) {
+                Vec3 v = f.world(a, w, 0.0);
+                out[0] = Math.min(out[0], (int)v.x);
+                out[1] = Math.min(out[1], (int)v.z);
+                out[2] = Math.max(out[2], (int)v.x);
+                out[3] = Math.max(out[3], (int)v.z);
+            }
+        }
+
+        return out;
     }
 }

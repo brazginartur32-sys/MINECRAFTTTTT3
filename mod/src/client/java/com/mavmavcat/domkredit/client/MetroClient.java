@@ -97,7 +97,46 @@ public final class MetroClient {
         return r * r;
     }
 
+    /** Табло на платформах: секунды до поезда считаются здесь, по тем же часам, по которым едут поезда. */
+    private static void boards(Minecraft mc) {
+        MetroLine l = line;
+        if (l == null || mc.level == null || mc.player == null) {
+            return;
+        }
+
+        for (int si = 0; si < l.stations.length; si++) {
+            MetroLine.Station st = l.stations[si];
+            if (mc.player.distanceToSqr(st.px, st.y0, st.pz) > 6400.0) {
+                continue;
+            }
+
+            for (int d = 0; d < 2; d++) {
+                net.minecraft.core.BlockPos pos = com.mavmavcat.domkredit.metro.MetroBuilder.boardPos(st, d);
+                if (!(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign)) {
+                    continue;
+                }
+
+                net.minecraft.world.level.block.entity.SignText t = sign.getFrontText();
+                if (!t.getMessage(0, false).getString().startsWith("→") || t.getMessage(1, false).getString().equals("Строится")) {
+                    continue;
+                }
+
+                double wait = l.nextArrival(d, si, MetroClock.metroNow(mc.level.getGameTime()));
+                String l2 = wait <= 0.0 ? "ПОСАДКА" : "через";
+                String l3 = wait <= 0.0 ? "двери открыты" : com.mavmavcat.domkredit.metro.MetroService.clock(wait);
+                if (!t.getMessage(2, false).getString().equals(l3) || !t.getMessage(1, false).getString().equals(l2)) {
+                    sign.setText(
+                        t.setMessage(1, net.minecraft.network.chat.Component.literal(l2))
+                            .setMessage(2, net.minecraft.network.chat.Component.literal(l3).withStyle(net.minecraft.ChatFormatting.AQUA)),
+                        true
+                    );
+                }
+            }
+        }
+    }
+
     private static void tick(Minecraft mc) {
+        boards(mc);
         MetroSounds.tick(mc);
         buildAhead(mc);
     }

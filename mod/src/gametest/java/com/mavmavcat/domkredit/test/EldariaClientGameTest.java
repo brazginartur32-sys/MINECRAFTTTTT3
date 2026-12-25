@@ -87,6 +87,8 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             String signed = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.POST));
             this.check("контракт почтальона подписан (" + signed + ")", signed == null);
             morning(sp);
+            tp(ctx, sp, office(sp, Eldaria.POST));
+            ctx.waitTicks(20);
             String start = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
             this.check("смена почтальона началась (" + start + ")", start == null);
             int letters = sp.getServer().computeOnServer(s -> countJob(player(s)));
@@ -103,11 +105,16 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
             // дворник: мусор появляется на улицах
             sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.CLEANER));
+            // смену берут издалека: начинается она только у начальника
             tp(ctx, sp, sp.getServer().computeOnServer(s -> Eldaria.debugPlace(1)));
-            ctx.waitTicks(40);
+            ctx.waitTicks(20);
             String cs = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
-            this.check("смена дворника началась (" + cs + ")", cs == null);
-            ctx.waitTicks(10);
+            this.check("смена дворника взята (" + cs + ")", cs == null);
+            ctx.waitTicks(30);
+            this.check("до места работы смена не идёт", sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s))).contains("этап 0"));
+            tp(ctx, sp, office(sp, Eldaria.CLEANER));
+            ctx.waitTicks(40);
+            this.check("у начальника смена пошла", sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s))).contains("этап 1"));
             List<Vec3> litter = sp.getServer().computeOnServer(s -> {
                 ServerLevel level = s.overworld();
                 ServerPlayer p = player(s);
@@ -150,7 +157,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             sp.getServer().runOnServer(s -> Travel.skipDays(s, 1));
             morning(sp);
             sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.POST));
-            tp(ctx, sp, hall);
+            tp(ctx, sp, office(sp, Eldaria.POST));
             ctx.waitTicks(20);
             sp.getServer().runOnServer(s -> Eldaria.startShift(player(s)));
             for (Vec3 t : sp.getServer().computeOnServer(s -> Eldaria.debugTargets(player(s)))) {
@@ -186,14 +193,20 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             this.check("стал гражданином", sp.getServer().computeOnServer(s -> Eldaria.citizen(s, player(s).getUUID())));
             this.check("паспорт гражданина при себе", sp.getServer().computeOnServer(s -> Eldaria.hasCitizenPassport(player(s))));
             this.check("въезд без визы", sp.getServer().computeOnServer(s -> Travel.canEnter(player(s)) == null));
-            // каменщик: кирпичи на стройку у ратуши (гражданину доступно)
+            // каменщик: три партии с Грузового двора на стройку (гражданину доступно)
             sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.MASON));
             morning(sp);
             String ms = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
             this.check("смена каменщика началась (" + ms + ")", ms == null);
-            sp.getServer().runOnServer(s -> BankService.give(player(s), new ItemStack(net.minecraft.world.item.Items.STONE_BRICKS, 48)));
-            tp(ctx, sp, hall);
+            tp(ctx, sp, office(sp, Eldaria.MASON));
             ctx.waitTicks(40);
+            for (int k = 0; k < 3; k++) {
+                tp(ctx, sp, sp.getServer().computeOnServer(s -> Eldaria.debugBrickYard()));
+                ctx.waitTicks(30);
+                tp(ctx, sp, office(sp, Eldaria.MASON));
+                ctx.waitTicks(30);
+            }
+
             String mst = sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s)));
             LOG.info("DKM-ELD: после кирпичей: {}", mst);
             this.check("каменщик сдал кирпичи и получил плату", mst.contains("смена -1") && mst.contains("Каменщик"));
@@ -203,6 +216,8 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             morning(sp);
             String cj = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.CLERK));
             this.check("гражданину доступна работа в ратуше (" + cj + ")", cj == null);
+            tp(ctx, sp, office(sp, Eldaria.CLERK));
+            ctx.waitTicks(20);
             String cst = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
             this.check("смена в ратуше началась (" + cst + ")", cst == null);
             for (int k = 0; k < 6; k++) {
@@ -222,11 +237,13 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 }
             });
             sp.getServer().runOnServer(s -> Eldaria.sign(player(s), Eldaria.WATCH));
+            tp(ctx, sp, office(sp, Eldaria.WATCH));
+            ctx.waitTicks(20);
             String ws = sp.getServer().computeOnServer(s -> Eldaria.startShift(player(s)));
             this.check("ночная смена началась (" + ws + ")", ws == null);
             for (Vec3 t : sp.getServer().computeOnServer(s -> Eldaria.debugTargets(player(s)))) {
                 tp(ctx, sp, t);
-                ctx.waitTicks(20);
+                ctx.waitTicks(40);
                 sp.getServer().runOnServer(s -> {
                     ServerPlayer p = player(s);
                     for (net.minecraft.world.entity.monster.zombie.Zombie z : s.overworld().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, p.getBoundingBox().inflate(200.0))) {
@@ -265,6 +282,10 @@ public class EldariaClientGameTest implements FabricClientGameTest {
     }
 
     /** Утро (7:00) того же игрового дня — без «time set», который отматывает дни назад. */
+    private static Vec3 office(TestSingleplayerContext sp, int job) {
+        return sp.getServer().computeOnServer(s -> Eldaria.debugOffice(job));
+    }
+
     private static void morning(TestSingleplayerContext sp) {
         sp.getServer().runOnServer(s -> {
             long t = s.overworld().getDayTime();

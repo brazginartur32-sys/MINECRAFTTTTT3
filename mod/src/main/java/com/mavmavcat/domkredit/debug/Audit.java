@@ -76,7 +76,81 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 3) {
+            int left = RailService.debugBuildCity(server, 4000L);
+            if (left == 0) {
+                for (String l : com.mavmavcat.domkredit.rail.CityBuilder.audit(server.overworld())) {
+                    say("ГОРОД %s", l);
+                }
+
+                cityPicture(server.overworld(), 400, "audit_city.png");
+                cityPicture(server.overworld(), 2, "audit_floor.png");
+                cityPicture(server.overworld(), 7, "audit_floor2.png");
+                oblique(server.overworld(), 1, "audit_south.png");
+                oblique(server.overworld(), -1, "audit_north.png");
+                done(server);
+            } else {
+                say("город: осталось %d", left);
+            }
+
+            return;
+        }
+
         physical(server);
+    }
+
+    /** Косой вид на город: крыши и фасады, смотрящие на зрителя (side 1 — со стороны реки, −1 — со стороны путей). */
+    private static void oblique(ServerLevel level, int side, String file) {
+        int k = 6;
+        int h = 46;
+        int na = 257;
+        int nw = 425;
+        BufferedImage im = new BufferedImage(na * k, nw * 3 + h * k + 40, BufferedImage.TYPE_INT_RGB);
+        for (int i = 0; i < nw; i++) {
+            int w = side > 0 ? -104 + i : 320 - i;
+            for (int j = 0; j < na; j++) {
+                int a = side > 0 ? -128 + j : 128 - j;
+                net.minecraft.world.phys.Vec3 v = com.mavmavcat.domkredit.rail.CityLife.point(a + 0.5, w + 0.5, 0.0);
+                if (v == null) {
+                    return;
+                }
+
+                BlockPos base = BlockPos.containing(v);
+                LevelChunk c = level.getChunk(base.getX() >> 4, base.getZ() >> 4);
+                for (int y = -2; y < h; y++) {
+                    BlockPos p = base.above(y);
+                    BlockState s = c.getBlockState(p);
+                    MapColor mc = s.getMapColor(level, p);
+                    if (s.isAir() || mc == MapColor.NONE && !s.getSoundType().equals(net.minecraft.world.level.block.SoundType.GLASS)) {
+                        continue;
+                    }
+
+                    int rgb = mc == MapColor.NONE ? 0xA8D8F0 : mc.col;
+                    int px = j * k;
+                    int py = 20 + i * 3 + (h - y) * k;
+                    boolean thin = !s.isCollisionShapeFullBlock(level, p);
+                    for (int dx = 0; dx < k; dx++) {
+                        for (int dy = -3; dy < k; dy++) {
+                            double f = dy < 0 ? 1.0 : (thin ? 0.86 : 0.72);
+                            if (dy == k - 1 || dx == 0 && dy >= 0) {
+                                f -= 0.1;
+                            }
+
+                            int col = (int)((rgb >> 16 & 255) * f) << 16 | (int)((rgb >> 8 & 255) * f) << 8 | (int)((rgb & 255) * f);
+                            if (py + dy >= 0 && py + dy < im.getHeight()) {
+                                im.setRGB(px + dx, py + dy, col);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            javax.imageio.ImageIO.write(im, "png", new File(file));
+        } catch (java.io.IOException e) {
+            say("вид не записан: %s", e);
+        }
     }
 
     private static void done(MinecraftServer server) {
@@ -318,7 +392,7 @@ public final class Audit {
                 say("ГОРОД %s", l);
             }
 
-            cityPicture(level);
+            cityPicture(level, 400, "audit_city.png");
             done(server);
         } else if (server.getTickCount() % 400 == 0) {
             say("стройка %d/%d, метро %d%%, прошло %d с", city[0], city[1], MetroService.progress(server), sec);
@@ -358,6 +432,22 @@ public final class Audit {
 
             seen += gap;
             bad += miss;
+            if (miss > 0 && Boolean.getBoolean("dkm.audit.points")) {
+                StringBuilder sb = new StringBuilder();
+                for (int q = 0; q < Math.min(e.n(), 40); q++) {
+                    int i = start ? q : e.n() - 1 - q;
+                    int x = (int)Math.floor(e.xs[i]);
+                    int z = (int)Math.floor(e.zs[i]);
+                    if (e.kind[i] == 0 && net.built.contains(ChunkPos.asLong(x >> 4, z >> 4)) && !surface(level, x, z, e.top(i))) {
+                        int hy = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+                        sb.append(String.format(" %d(%d,%d h%.1f земля %d %s%s)", i, x, z, e.top(i), hy, level.getBlockState(new BlockPos(x, hy, z)).getBlock().getName().getString(),
+                            com.mavmavcat.domkredit.road.Zones.protectedAt(x, (int)e.top(i) - 1, z) ? " зона" : ""));
+                    }
+                }
+
+                say("  точки дороги %d (вид %d):%s", e.id, e.cls, sb);
+            }
+
             if (miss > 0) {
                 int x = (int)Math.floor(e.xs[first]);
                 int z = (int)Math.floor(e.zs[first]);
@@ -379,19 +469,20 @@ public final class Audit {
     }
 
     /** Город сверху: цвет карты с тенью по высоте — видно улицы, крыши, дыры. */
-    private static void cityPicture(ServerLevel level) {
+    private static void cityPicture(ServerLevel level, int above, String file) {
         int[] box = com.mavmavcat.domkredit.rail.CityBuilder.worldBox();
         if (box == null) {
             return;
         }
 
-        int k = 3;
+        int k = above < 20 ? 6 : 3;
+        int feet = (int)Math.floor(com.mavmavcat.domkredit.rail.CityLife.point(0.0, 60.0, 0.0).y);
         BufferedImage im = new BufferedImage((box[2] - box[0] + 1) * k, (box[3] - box[1] + 1) * k, BufferedImage.TYPE_INT_RGB);
         for (int x = box[0]; x <= box[2]; x++) {
             int last = Integer.MIN_VALUE;
             for (int z = box[1]; z <= box[3]; z++) {
                 LevelChunk c = level.getChunk(x >> 4, z >> 4);
-                int y = c.getHeight(Types.WORLD_SURFACE, x & 15, z & 15);
+                int y = Math.min(c.getHeight(Types.WORLD_SURFACE, x & 15, z & 15), feet + above - 1);
                 BlockPos p = new BlockPos(x, y, z);
                 BlockState s = c.getBlockState(p);
                 while (s.getMapColor(level, p) == MapColor.NONE && p.getY() > level.getMinY()) {
@@ -411,7 +502,7 @@ public final class Audit {
         }
 
         try {
-            javax.imageio.ImageIO.write(im, "png", new File("audit_city.png"));
+            javax.imageio.ImageIO.write(im, "png", new File(file));
         } catch (java.io.IOException e) {
             say("город не записан: %s", e);
         }

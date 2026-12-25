@@ -27,6 +27,8 @@ public class CityNpcEntity extends ModNpc {
     public static final int BORDER = 5;
     public static final int CUSTOMS = 6;
     public static final int PASSENGER = 7;
+    /** Начальник на работе (или Биржа труда): нанимает и выдаёт задания. */
+    public static final int BOSS = 8;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> SKIN = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> NAME = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.STRING);
@@ -143,7 +145,8 @@ public class CityNpcEntity extends ModNpc {
 
     @Override
     public boolean isPushable() {
-        return this.role() == 0;
+        // жители идут по своей полосе и друг друга не толкают — иначе у дверей собиралась толпа
+        return false;
     }
 
     @Override

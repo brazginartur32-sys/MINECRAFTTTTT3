@@ -47,34 +47,22 @@ public final class CityLife {
     static final int MARKET_SLOT = 1001;
     static final int CLERK_SLOT = 1010;
     static final int TAXI_SLOT = 1011;
+    /** Начальники мастерских и контор: 1020 + номер профессии, 1030 — Биржа труда. */
+    static final int BOSS_SLOT = 1020;
+    static final int LABOUR_SLOT = 1030;
     static final double[][] STALLS = new double[][]{{9.5, 161.5}, {-14.5, 161.5}, {17.5, 171.5}, {-14.5, 181.5}};
     public static final String[] TAXI_NAMES = new String[]{"Вокзал", "Рыночная площадь", "Ратуша", "Церковь", "Набережная", "Мой дом"};
     static final int TAXI_HOME = 5;
-    private static final double[][] TAXI_TO = new double[][]{{12.0, 52.0}, {0.0, 146.0}, {0.0, 188.0}, {70.0, 188.0}, {20.0, 262.0}};
+    private static final double[][] TAXI_TO = new double[][]{{12.5, 50.5}, {0.5, 158.5}, {0.5, 188.5}, {70.5, 188.5}, {20.5, 262.5}};
+    static final String[] BOSS = new String[]{
+        "Курт Штемпель (почта)", "Йохан Кофферман (багаж)", "Густав Мельник (пекарня)", "Ингрид Бланк (Штадтверке)",
+        "Дядя Хеннинг (артель)", "Вольфганг Цигель (Штайнбау)", "Капитан Вахтель (стража)", "Фрау Актенбаум (канцелярия)"
+    };
+    private static final String LABOUR = "Лизель Арбайт (Биржа труда)";
     private static final Map<Integer, UUID> NPCS = new HashMap<>();
-    private static final Map<UUID, int[]> JOBS = new HashMap<>();
+    private static final Map<Integer, double[]> POSTS = new HashMap<>();
     private static CityLife.Frame frame;
     private static RailRoute frameOf;
-    private static List<CityPlan.Parcel> homes;
-    private static final String[] JOB_TITLE = new String[]{
-        "торгую на рынке", "работаю на вокзале", "служу в ратуше", "держу лавку на нашей улице", "служу при церкви", "рыбачу на набережной"
-    };
-    private static final Map<Integer, double[]> STROLL = new HashMap<>();
-    private static final Map<Integer, Long> PAUSE = new HashMap<>();
-    private static final double[][] POI = new double[][]{
-        {-18.0, 56.0},
-        {18.0, 64.0},
-        {0.0, 90.0},
-        {0.0, 120.0},
-        {-16.0, 160.0},
-        {16.0, 178.0},
-        {70.0, 186.0},
-        {-60.0, 262.0},
-        {0.0, 262.0},
-        {60.0, 262.0},
-        {2.0, 140.0},
-        {-2.0, 108.0}
-    };
 
     private CityLife() {
     }
@@ -112,25 +100,6 @@ public final class CityLife {
         }
     }
 
-    private static List<CityPlan.Parcel> homes() {
-        if (homes == null) {
-            homes = new ArrayList<>();
-
-            for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-                if (p.kind() == 0 && p.w0() > 0) {
-                    homes.add(p);
-                }
-            }
-        }
-
-        return homes;
-    }
-
-    static CityPlan.Parcel home(int i) {
-        List<CityPlan.Parcel> h = homes();
-        return h.get(Math.floorMod(i * 37 + 11, h.size()));
-    }
-
     static double[] door(CityPlan.Parcel p, boolean inside) {
         return cell(p, inside ? 3 : 0);
     }
@@ -145,67 +114,6 @@ public final class CityLife {
             case 1 -> new double[]{p.a1() - t + 0.5, p.w0() + u};
             case 2 -> new double[]{p.a0() + u, p.w0() + t + 0.5};
             default -> new double[]{p.a0() + u, p.w1() - t + 0.5};
-        };
-    }
-
-    static double[] work(int i) {
-        int k = i % JOB_TITLE.length;
-        double j = i * 7 % 9 - 4;
-
-        return switch (k) {
-            case 0 -> new double[]{STALLS[i % STALLS.length][0], STALLS[i % STALLS.length][1] - 3.0, 0.0};
-            case 1 -> new double[]{j * 3.0, 27.0, 1.0};
-            case 2 -> new double[]{j, 202.0, 1.0};
-            case 3 -> {
-                for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-                    if (p.kind() == 1 && Math.floorMod(p.id() + i, 3) == 0) {
-                        double[] d = door(p, false);
-                        yield new double[]{d[0], d[1], 0.0};
-                    }
-                }
-
-                yield new double[]{0.0, 120.0, 0.0};
-            }
-            case 4 -> new double[]{70.0 + j, 189.0, 0.0};
-            default -> new double[]{-40 + i * 6 % 80, 261.0, 0.0};
-        };
-    }
-
-    static double[] leisure(int i) {
-        double j = i * 5 % 11 - 5;
-
-        return switch (i % 3) {
-            case 0 -> new double[]{j * 2.0, 58.0, 0.0};
-            case 1 -> new double[]{-30 + i * 9 % 60, 262.0, 0.0};
-            default -> new double[]{j * 3.0, 146.0, 0.0};
-        };
-    }
-
-    static int phase(int i, long day) {
-        long t = Math.floorMod(day - i * 90L, 24000);
-        if (t < 1500L) {
-            return 0;
-        } else if (t < 10000L) {
-            return 1;
-        } else if (t < 12500L) {
-            return 2;
-        } else {
-            return t < 13500L ? 0 : 3;
-        }
-    }
-
-    static double[] target(int i, long day) {
-        return switch (phase(i, day)) {
-            case 0 -> {
-                double[] d = door(home(i), false);
-                yield new double[]{d[0], d[1], 0.0};
-            }
-            case 1 -> work(i);
-            case 2 -> leisure(i);
-            default -> {
-                double[] d = door(home(i), true);
-                yield new double[]{d[0], d[1], 1.0};
-            }
         };
     }
 
@@ -231,70 +139,70 @@ public final class CityLife {
             power(server, false);
         }
 
-        if (server.getTickCount() % 20 == 0) {
-            CityLife.Frame f = frame();
-            if (f != null) {
-                ServerLevel level = server.overworld();
-                boolean near = false;
+        if (server.getTickCount() % 10 != 0) {
+            return;
+        }
 
-                for (ServerPlayer p : level.players()) {
-                    if (Math.abs(p.getX() - f.bx()) < 260.0 && Math.abs(p.getZ() - f.bz()) < 260.0 && p.isAlive()) {
-                        near = true;
-                        break;
-                    }
+        CityLife.Frame f = frame();
+        if (f == null) {
+            return;
+        }
+
+        ServerLevel level = server.overworld();
+        List<ServerPlayer> near = new ArrayList<>();
+        for (ServerPlayer p : level.players()) {
+            if (Math.abs(p.getX() - f.bx()) < 460.0 && Math.abs(p.getZ() - f.bz()) < 460.0 && p.isAlive()) {
+                double[] aw = f.local(p.getX(), p.getZ());
+                if (aw[0] > -220.0 && aw[0] < 220.0 && aw[1] > -190.0 && aw[1] < 400.0) {
+                    near.add(p);
                 }
+            }
+        }
 
-                Vec3 st = f.world(0.0, 30.0, 1.0);
-                boolean built = RailNet.get(server).done.contains(ChunkPos.asLong((int)Math.floor(st.x) >> 4, (int)Math.floor(st.z) >> 4));
-                if (near && built) {
-                    RailConfig c = RailConfig.get();
+        Vec3 st = f.world(0.0, 30.0, 1.0);
+        boolean built = RailNet.get(server).done.contains(ChunkPos.asLong((int)Math.floor(st.x) >> 4, (int)Math.floor(st.z) >> 4));
+        if (near.isEmpty() || !built) {
+            clear(level);
+            return;
+        }
 
-                    for (int i = 0; i < c.cityResidents; i++) {
-                        double[] t = target(i, level.getDayTime());
-                        ensure(level, f, i, 0, i % 6, name(i), t);
+        CityFolk.tick(level, f, near);
+        if (server.getTickCount() % 20 == 0) {
+            staff(server, level, f, near);
+        }
+    }
+
+    /** Те, кто всегда на своём посту: обменник, торговцы, чиновник, таксист и начальники работ. */
+    private static void staff(MinecraftServer server, ServerLevel level, CityLife.Frame f, List<ServerPlayer> near) {
+        RailConfig c = RailConfig.get();
+        ensure(level, f, near, EXCHANGE_SLOT, CityNpcEntity.EXCHANGE, 6, c.cityStaff[0]);
+        for (int k = 0; k < STALLS.length; k++) {
+            ensure(level, f, near, MARKET_SLOT + k, CityNpcEntity.MARKET, 7 + k % 2, c.cityStaff[1 + k]);
+        }
+
+        ensure(level, f, near, CLERK_SLOT, CityNpcEntity.CLERK, 9, c.cityStaff[5]);
+        ensure(level, f, near, TAXI_SLOT, CityNpcEntity.TAXI, 10, c.cityStaff[6]);
+        for (int j = 0; j < BOSS.length; j++) {
+            ensure(level, f, near, BOSS_SLOT + j, CityNpcEntity.BOSS, (j * 5 + 2) % 11, BOSS[j]);
+        }
+
+        ensure(level, f, near, LABOUR_SLOT, CityNpcEntity.BOSS, 7, LABOUR);
+        Country co = Country.get(server);
+        CityLife.CityGoods.factor = co.marketFactor;
+        String rate = String.format(Locale.ROOT, "%.3f|%.3f|%.3f", co.rate, co.yesterday, c.exchangeSpread);
+        String houses = housesInfo(server);
+
+        for (Entry<Integer, UUID> e : NPCS.entrySet()) {
+            if (level.getEntity(e.getValue()) instanceof CityNpcEntity npc) {
+                switch (npc.role()) {
+                    case CityNpcEntity.EXCHANGE -> npc.setInfo(rate);
+                    case CityNpcEntity.MARKET -> npc.setInfo(e.getKey() - MARKET_SLOT + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission
+                        + "|" + String.format(Locale.ROOT, "%.3f", co.marketFactor));
+                    case CityNpcEntity.CLERK -> npc.setInfo(houses);
+                    case CityNpcEntity.TAXI -> npc.setInfo(c.taxiFare + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
+                    case CityNpcEntity.BOSS -> npc.setInfo(e.getKey() == LABOUR_SLOT ? "-1" : String.valueOf(e.getKey() - BOSS_SLOT));
+                    default -> {
                     }
-
-                    ensure(level, f, 1000, 1, 6, c.cityStaff[0], new double[]{15.5, 11.5, 1.0});
-
-                    for (int k = 0; k < STALLS.length; k++) {
-                        ensure(level, f, 1001 + k, 2, 7 + k % 2, c.cityStaff[1 + k], new double[]{STALLS[k][0], STALLS[k][1], 0.0});
-                    }
-
-                    ensure(level, f, 1010, 3, 9, c.cityStaff[5], new double[]{0.5, 200.5, 1.0});
-                    ensure(level, f, 1011, 4, 10, c.cityStaff[6], new double[]{12.5, 52.5, 0.0});
-                    Country co = Country.get(server);
-                    CityLife.CityGoods.factor = co.marketFactor;
-                    String rate = String.format(Locale.ROOT, "%.3f|%.3f|%.3f", co.rate, co.yesterday, c.exchangeSpread);
-                    String houses = housesInfo(server);
-
-                    for (Entry<Integer, UUID> e : NPCS.entrySet()) {
-                        if (level.getEntity(e.getValue()) instanceof CityNpcEntity npc) {
-                            switch (npc.role()) {
-                                case 1:
-                                    npc.setInfo(rate);
-                                    break;
-                                case 2:
-                                    npc.setInfo(
-                                        e.getKey()
-                                            - 1001
-                                            + "|"
-                                            + String.format(Locale.ROOT, "%.3f", co.rate)
-                                            + "|"
-                                            + c.cardCommission
-                                            + "|"
-                                            + String.format(Locale.ROOT, "%.3f", co.marketFactor)
-                                    );
-                                    break;
-                                case 3:
-                                    npc.setInfo(houses);
-                                    break;
-                                case 4:
-                                    npc.setInfo(c.taxiFare + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
-                            }
-                        }
-                    }
-                } else {
-                    clear(level);
                 }
             }
         }
@@ -313,15 +221,6 @@ public final class CityLife {
 
         Country co = Country.get(server);
         ServerLevel level = server.overworld();
-        RailLine l = RailService.line();
-        if (l == null) {
-            return;
-        }
-
-        RailRoute r = l.route;
-        double[] ef = r.dir(r.stops[r.stops.length - 1].s());
-        Direction along = RailStations.cardinal(ef[0], ef[1]);
-        Direction right = RailStations.cardinal(-ef[1], ef[0]);
         for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
             UUID owner = co.owners.get(p.id());
             if (owner == null || co.powered.contains(p.id())) {
@@ -341,8 +240,6 @@ public final class CityLife {
 
             List<BlockPos> furniture = new ArrayList<>();
             boolean generator = false;
-            BlockPos genAt = null;
-            BlockState genState = null;
             for (int a = p.a0(); a <= p.a1(); a++) {
                 for (int w = p.w0(); w <= p.w1(); w++) {
                     Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
@@ -352,21 +249,9 @@ public final class CityLife {
                         if (com.mavmavcat.domkredit.house.Furniture.isFurniture(st)) {
                             furniture.add(q);
                             generator |= isGenerator(st);
-                        } else if (genAt == null && st.isAir()) {
-                            BlockState want = CityBuilder.interior(p, a, w, dy, along, right);
-                            if (want != null && isGenerator(want)) {
-                                genAt = q;
-                                genState = want;
-                            }
                         }
                     }
                 }
-            }
-
-            if (!generator && genAt != null) {
-                level.setBlock(genAt, genState, 3);
-                furniture.add(genAt);
-                generator = true;
             }
 
             int links = generator ? com.mavmavcat.domkredit.house.Furniture.wire(level, furniture) : 0;
@@ -401,27 +286,51 @@ public final class CityLife {
         return true;
     }
 
-    private static void ensure(ServerLevel level, CityLife.Frame f, int slot, int role, int skin, String name, double[] at) {
+    private static void ensure(ServerLevel level, CityLife.Frame f, List<ServerPlayer> near, int slot, int role, int skin, String name) {
+        double[] at = post(slot);
+        if (at == null) {
+            return;
+        }
+
+        Vec3 p = f.world(at[0], at[1], 0.0);
+        double d = Double.MAX_VALUE;
+        for (ServerPlayer pl : near) {
+            d = Math.min(d, Math.hypot(pl.getX() - p.x, pl.getZ() - p.z));
+        }
+
         UUID id = NPCS.get(slot);
-        if (id == null || !(level.getEntity(id) instanceof CityNpcEntity npc && npc.isAlive())) {
-            double[] spot = at;
-            if (role == 0 && at[2] < 0.5) {
-                spot = near(level, f, at, 12.0, slot, level.getGameTime());
+        Entity e = id == null ? null : level.getEntity(id);
+        if (e instanceof CityNpcEntity npc && npc.isAlive()) {
+            if (d > 100.0) {
+                npc.discard();
+                NPCS.remove(slot);
             }
 
-            Vec3 p = f.world(spot[0], spot[1], spot[2]);
-            if (level.hasChunkAt(BlockPos.containing(p))) {
-                CityNpcEntity npc = ModEntities.CITY_NPC.create(level, EntitySpawnReason.EVENT);
-                if (npc != null) {
-                    npc.slot = slot;
-                    npc.setup(role, skin, name);
-                    npc.setPos(p.x, p.y, p.z);
-                    npc.setYRot(level.random.nextFloat() * 360.0F);
-                    level.addFreshEntity(npc);
-                    NPCS.put(slot, npc.getUUID());
-                }
-            }
+            return;
         }
+
+        BlockPos bp = BlockPos.containing(p);
+        if (d > 80.0 || !level.isPositionEntityTicking(bp) || level.getBlockState(bp.below()).isAir()) {
+            return;
+        }
+
+        CityNpcEntity npc = ModEntities.CITY_NPC.create(level, EntitySpawnReason.EVENT);
+        if (npc != null) {
+            npc.slot = slot;
+            npc.setup(role, skin, name);
+            npc.setPos(p.x, p.y, p.z);
+            face(npc, f, at);
+            level.addFreshEntity(npc);
+            NPCS.put(slot, npc.getUUID());
+        }
+    }
+
+    private static void face(CityNpcEntity npc, CityLife.Frame f, double[] at) {
+        Vec3 d = f.world(at[2], at[3], 0.0).subtract(f.world(0.0, 0.0, 0.0));
+        float yaw = (float)Math.toDegrees(Math.atan2(-d.x, d.z));
+        npc.setYRot(yaw);
+        npc.setYBodyRot(yaw);
+        npc.setYHeadRot(yaw);
     }
 
     private static void clear(ServerLevel level) {
@@ -433,20 +342,20 @@ public final class CityLife {
         }
 
         NPCS.clear();
+        CityFolk.clear(level);
     }
 
     static void replanned() {
-        homes = null;
+        POSTS.clear();
+        CityFolk.replanned();
     }
 
     public static void reset() {
-        STROLL.clear();
-        PAUSE.clear();
         NPCS.clear();
-        JOBS.clear();
+        POSTS.clear();
+        CityFolk.reset();
         frame = null;
         frameOf = null;
-        homes = null;
     }
 
     public static int population(MinecraftServer server) {
@@ -458,152 +367,123 @@ public final class CityLife {
             }
         }
 
-        return n;
+        return n + CityFolk.alive(server.overworld());
     }
 
     public static CityNpcEntity debugNpc(MinecraftServer server, int slot) {
+        if (slot < EXCHANGE_SLOT) {
+            return CityFolk.npc(server.overworld(), slot);
+        }
+
         UUID id = NPCS.get(slot);
         return id != null && server.overworld().getEntity(id) instanceof CityNpcEntity n ? n : null;
     }
 
     static void idle(CityNpcEntity npc) {
-        if (npc.tickCount % 40 == 0 && npc.level() instanceof ServerLevel level) {
-            CityLife.Frame f = frame();
-            if (f == null || npc.slot < 0 || !NPCS.containsKey(npc.slot)) {
+        if (!(npc.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        CityLife.Frame f = frame();
+        if (f == null || npc.slot < 0) {
+            npc.discard();
+        } else if (npc.role() == CityNpcEntity.RESIDENT) {
+            CityFolk.drive(npc, level, f);
+        } else if (npc.tickCount % 40 == 0) {
+            double[] at = post(npc.slot);
+            if (at == null || !npc.getUUID().equals(NPCS.get(npc.slot))) {
                 npc.discard();
-            } else if (npc.role() != 0) {
-                double[] at = post(npc.slot);
-                Vec3 t = f.world(at[0], at[1], at[2]);
-                if (npc.position().distanceTo(t) > 1.2) {
-                    npc.teleportTo(t.x, t.y, t.z);
-                }
-            } else {
-                long now = level.getGameTime();
-                long day = level.getDayTime();
-                int i = npc.slot;
-                int phase = phase(i, day);
-                double[] goal = target(i, day);
-                if (phase != 3) {
-                    double[] st = STROLL.get(i);
-                    Vec3 sp = st == null ? null : f.world(st[0], st[1], st[2]);
-                    boolean reached = sp == null || npc.position().distanceTo(sp) < 2.2;
-                    long pause = PAUSE.getOrDefault(i, 0L);
-                    if (reached && now >= pause) {
-                        st = i % 3 == 0 && phase != 0 ? poi(level, f, i, now) : near(level, f, goal, 7.0, i, now);
-                        STROLL.put(i, st);
-                        PAUSE.put(i, now + 20L * (4 + Math.floorMod(i * 31 + now / 40L, 10)));
-                    } else if (reached) {
-                        npc.getNavigation().stop();
-                        return;
-                    }
+                return;
+            }
 
-                    goal = st;
-                }
+            Vec3 t = f.world(at[0], at[1], 0.0);
+            if (npc.position().distanceTo(t) > 0.8) {
+                npc.teleportTo(t.x, t.y, t.z);
+            }
 
-                Vec3 t = f.world(goal[0], goal[1], goal[2]);
-                double d = npc.position().distanceTo(t);
-                if (d < 2.0) {
-                    npc.getNavigation().stop();
-                } else {
-                    boolean watched = level.getNearestPlayer(npc, 24.0) != null || level.getNearestPlayer(t.x, t.y, t.z, 24.0, false) != null;
-                    if (watched || !(d > 90.0) && !npc.getNavigation().isStuck()) {
-                        if (npc.getNavigation().isDone() || npc.getNavigation().isStuck()) {
-                            Vec3 step = t;
-                            if (d > 28.0) {
-                                Vec3 dir = t.subtract(npc.position()).normalize();
-                                step = npc.position().add(dir.scale(24.0));
-                                step = new Vec3(step.x, t.y, step.z);
-                            }
-
-                            npc.getNavigation().moveTo(step.x, step.y, step.z, 0.7);
-                        }
-                    } else {
-                        npc.teleportTo(t.x, t.y, t.z);
-                    }
-                }
+            if (level.getNearestPlayer(npc, 8.0) == null) {
+                face(npc, f, at);
             }
         }
     }
 
-    private static double[] near(ServerLevel level, CityLife.Frame f, double[] at, double r, int i, long now) {
-        Random rng = new Random(i * 7919L + now / 20L);
-
-        for (int k = 0; k < 10; k++) {
-            double a = at[0] + (rng.nextDouble() * 2.0 - 1.0) * r;
-            double w = at[1] + (rng.nextDouble() * 2.0 - 1.0) * r;
-            if (street(level, f, a, w)) {
-                return new double[]{a, w, 0.0};
-            }
-        }
-
-        return new double[]{at[0], at[1], at[2]};
-    }
-
-    private static double[] poi(ServerLevel level, CityLife.Frame f, int i, long now) {
-        double[] p = POI[Math.floorMod(i * 5 + (int)(now / 1200L), POI.length)];
-        return near(level, f, new double[]{p[0], p[1], 0.0}, 4.0, i, now);
-    }
-
-    private static boolean street(ServerLevel level, CityLife.Frame f, double a, double w) {
-        if (CityBuilder.PLAN.at((int)Math.floor(a), (int)Math.floor(w)) != null) {
-            return false;
-        }
-
-        Vec3 v = f.world(a, w, 0.0);
-        BlockPos p = BlockPos.containing(v);
-        return !level.hasChunkAt(p)
-            ? false
-            : level.getBlockState(p).getCollisionShape(level, p).isEmpty()
-                && level.getBlockState(p.above()).getCollisionShape(level, p.above()).isEmpty()
-                && !level.getBlockState(p.below()).getCollisionShape(level, p.below()).isEmpty()
-                && !level.getBlockState(p.below()).liquid();
-    }
-
+    /** Пост: {a, w, куда смотреть по a, по w}; null — такого места в городе нет. */
     static double[] post(int slot) {
-        if (slot == 1000) {
-            return new double[]{15.5, 11.5, 1.0};
-        } else if (slot >= 1001 && slot < 1001 + STALLS.length) {
-            double[] s = STALLS[slot - 1001];
-            return new double[]{s[0], s[1], 0.0};
-        } else {
-            return slot == 1010 ? new double[]{0.5, 200.5, 1.0} : new double[]{12.5, 52.5, 0.0};
+        double[] have = POSTS.get(slot);
+        if (have != null || POSTS.containsKey(slot)) {
+            return have;
         }
+
+        double[] at;
+        if (slot == EXCHANGE_SLOT) {
+            at = new double[]{15.5, 11.5, 0.0, 1.0};
+        } else if (slot >= MARKET_SLOT && slot < MARKET_SLOT + STALLS.length) {
+            double[] s = STALLS[slot - MARKET_SLOT];
+            at = new double[]{s[0], s[1], 0.0, -1.0};
+        } else if (slot == TAXI_SLOT) {
+            at = new double[]{12.5, 52.5, -1.0, 0.0};
+        } else if (slot == BOSS_SLOT + Eldaria.PORTER) {
+            at = new double[]{-17.5, 11.5, 0.0, 1.0};
+        } else if (slot == CLERK_SLOT) {
+            at = desk(CityPlan.Type.TOWNHALL, 0);
+        } else if (slot == BOSS_SLOT + Eldaria.CLERK) {
+            at = desk(CityPlan.Type.TOWNHALL, 1);
+        } else if (slot == LABOUR_SLOT) {
+            at = desk(CityPlan.Type.LABOUR, 0);
+        } else {
+            CityPlan.Type t = office(slot - BOSS_SLOT);
+            at = t == null ? null : desk(t, 0);
+        }
+
+        POSTS.put(slot, at);
+        return at;
+    }
+
+    /** Где начинается работа этой профессии (вокзал — не участок, поэтому null). */
+    static CityPlan.Type office(int job) {
+        return switch (job) {
+            case Eldaria.POST -> CityPlan.Type.POST;
+            case Eldaria.BAKERY -> CityPlan.Type.BAKERY;
+            case Eldaria.CLEANER -> CityPlan.Type.DEPOT;
+            case Eldaria.FISHER -> CityPlan.Type.ARTEL;
+            case Eldaria.MASON -> CityPlan.Type.BUILDERS;
+            case Eldaria.WATCH -> CityPlan.Type.GUARD;
+            case Eldaria.CLERK -> CityPlan.Type.TOWNHALL;
+            default -> null;
+        };
+    }
+
+    private static double[] desk(CityPlan.Type type, int k) {
+        CityPlan.Parcel p = CityBuilder.PLAN.byType(type);
+        if (p == null) {
+            return null;
+        }
+
+        List<double[]> staff = CityArch.of(CityBuilder.PLAN, p).staff;
+        if (k >= staff.size()) {
+            return null;
+        }
+
+        double[] s = staff.get(k);
+        int turn = (int)s[2];
+        double[] at = p.aw(s[0], s[1]);
+        double[] to = p.aw(s[0] + (turn == 2 ? -1 : (turn == 3 ? 1 : 0)), s[1] + (turn == 0 ? -1 : (turn == 1 ? 1 : 0)));
+        return new double[]{at[0], at[1], to[0] - at[0], to[1] - at[1]};
     }
 
     static void talk(ServerPlayer p, CityNpcEntity npc) {
         long day = p.level().getDayTime();
         long hour = (day / 1000L + 6L) % 24L;
-        String hello = hour < 11L ? "Доброе утро" : (hour < 18L ? "Добрый день" : "Добрый вечер");
-        int i = npc.slot;
-
-        String what = switch (phase(i, day)) {
-            case 0 -> hour < 12L ? "Скоро на работу — я " + JOB_TITLE[i % JOB_TITLE.length].replaceFirst("^\\S+ ", "") : "Вот и домой пора.";
-            case 1 -> "Я " + JOB_TITLE[i % JOB_TITLE.length] + ", сейчас как раз смена.";
-            case 2 -> "Смена кончилась — гуляю, погода хорошая.";
-            default -> "Поздно уже, иду спать.";
-        };
+        String hello = hour < 5L || hour >= 22L ? "Доброй ночи" : (hour < 11L ? "Доброе утро" : (hour < 18L ? "Добрый день" : "Добрый вечер"));
         Country c = Country.get(p.level().getServer());
         RailConfig cfg = RailConfig.get();
         String rate = c.rate > c.yesterday + 0.005 ? "талер опять подорожал" : (c.rate < c.yesterday - 0.005 ? "талер чуть подешевел" : "курс стоит");
-        npc.sayTo(p, hello + "! Я " + npc.name() + ". " + what + " А " + rate + ": " + Country.fmt(c.rate) + " меди за " + cfg.currency + ".");
+        npc.sayTo(p, hello + "! Я " + npc.name() + ". " + CityFolk.busy(npc.slot, p.level()) + " А " + rate + ": " + Country.fmt(c.rate) + " меди за " + cfg.currency + ".");
     }
 
     public static void opened(ServerPlayer p, CityNpcEntity npc) {
-        if (npc.role() == 2) {
-            int stall = npc.slot - 1001;
-            int[] job = JOBS.get(p.getUUID());
-            if (job != null) {
-                RailConfig c = RailConfig.get();
-                if (job[2] == 0 && stall == job[0]) {
-                    job[2] = 1;
-                    say(p, "Посылка у вас. Несите её в палатку «" + CityLife.CityGoods.STALL[job[1]] + "».");
-                } else if (job[2] == 1 && stall == job[1]) {
-                    JOBS.remove(p.getUUID());
-                    BankService.give(p, new ItemStack(ModItems.TALER, c.jobPay));
-                    say(p, "Доставлено! Оплата: " + c.jobPay + " " + c.currency + ". Ещё работа — в ратуше.");
-                    Travel.illegalWork(p);
-                }
-            }
+        if (npc.role() == CityNpcEntity.BOSS) {
+            Eldaria.met(p, npc.slot - BOSS_SLOT);
         }
     }
 
@@ -661,42 +541,9 @@ public final class CityLife {
             return "Чиновник далеко.";
         }
 
-        RailConfig c = RailConfig.get();
-        if (op == 0) {
-            // Подработку разносчиком по рынку (беготня за 14 т) закрыли: настоящая работа — на Бирже труда («Эльдария»).
-            if (!JOBS.containsKey(p.getUUID())) {
-                return "Подработки разносчиком больше нет — работа теперь на Бирже труда: кнопка выше или «Эльдария» в телефоне.";
-            }
-
-            if (JOBS.containsKey(p.getUUID())) {
-                return "Сначала доставьте посылку, которую уже взяли.";
-            }
-
-            if (RailBorder.canWork(p) != null) {
-                say(p, "Без рабочей визы работать запрещено: при проверке — штраф, повторно — депортация. Решайте сами.");
-            }
-
-            int from = p.getRandom().nextInt(STALLS.length);
-            int to = (from + 1 + p.getRandom().nextInt(STALLS.length - 1)) % STALLS.length;
-            JOBS.put(p.getUUID(), new int[]{from, to, 0});
-            say(
-                p,
-                "Работа разносчиком: заберите посылку в палатке «"
-                    + CityLife.CityGoods.STALL[from]
-                    + "» на рынке и отнесите в «"
-                    + CityLife.CityGoods.STALL[to]
-                    + "». Оплата — "
-                    + c.jobPay
-                    + " "
-                    + c.currency
-                    + "."
-            );
-            return null;
+        if (op != 1) {
+            return "Работа — на Бирже труда (Вокзальная улица, у площади) или у самих начальников: почта, пекарня, артель…";
         } else {
-            if (op == 2) {
-                return JOBS.remove(p.getUUID()) == null ? "Работы у вас нет." : null;
-            }
-
             CityPlan.Parcel house = null;
 
             for (CityPlan.Parcel h : CityBuilder.PLAN.forSale()) {
@@ -714,6 +561,10 @@ public final class CityLife {
                 return co.owners.get(house.id()).equals(p.getUUID()) ? "Этот дом уже ваш." : "Дом уже продан.";
             }
 
+            if (!built(p.level().getServer(), house)) {
+                return "Этот дом ещё достраивают — загляните чуть позже.";
+            }
+
             boolean river = house.kind() == 3;
             if (river) {
                 String why = RailBorder.canWork(p);
@@ -722,7 +573,7 @@ public final class CityLife {
                 }
             }
 
-            int price = river ? c.riverHousePrice : c.housePrice;
+            int price = price(house);
             if (Eldaria.citizen(p.level().getServer(), p.getUUID())) {
                 price = (int)Math.round(price * 0.9);
             }
@@ -756,6 +607,40 @@ public final class CityLife {
         }
     }
 
+    /** Цена дома: таунхаус дешевле особняка вдвое, вилла — на четверть, дом у реки — самый дорогой. */
+    static int price(CityPlan.Parcel p) {
+        RailConfig c = RailConfig.get();
+        if (p.kind() == CityPlan.RIVER_HOUSE) {
+            return c.riverHousePrice;
+        }
+
+        return switch (p.type()) {
+            case TOWNHOUSE -> (int)Math.round(c.housePrice * 0.45);
+            case VILLA -> (int)Math.round(c.housePrice * 0.75);
+            default -> c.housePrice;
+        };
+    }
+
+    /** Дом достроен целиком (все его чанки готовы): недостроенный продавать нельзя — купленное стройка больше не трогает. */
+    private static boolean built(MinecraftServer server, CityPlan.Parcel p) {
+        CityLife.Frame f = frame();
+        if (f == null) {
+            return false;
+        }
+
+        RailNet net = RailNet.get(server);
+        for (int a = p.a0(); a <= p.a1(); a++) {
+            for (int w = p.w0(); w <= p.w1(); w++) {
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                if (!net.done.contains(ChunkPos.asLong((int)Math.floor(v.x) >> 4, (int)Math.floor(v.z) >> 4))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     static CityPlan.Parcel ownHome(ServerPlayer p) {
         Country co = Country.get(p.level().getServer());
 
@@ -772,7 +657,7 @@ public final class CityLife {
         double[] d = door(h, false);
         int dist = (int)Math.round(Math.hypot(d[0], d[1] - 60.0));
         String side = d[0] < -6.0 ? " левее главной улицы" : (d[0] > 6.0 ? " правее главной улицы" : " на главной улице");
-        return "Он в " + dist + " блоках от фонтана на привокзальной площади," + side + (h.kind() == 3 ? ", на набережной." : ".");
+        return "Адрес: " + CityBuilder.PLAN.address(h) + " — " + dist + " блоков от фонтана на привокзальной площади," + side + ".";
     }
 
     public static JsonArray homesJson(ServerPlayer p) {
@@ -872,7 +757,7 @@ public final class CityLife {
                 .append(':')
                 .append(river ? 1 : (CityPlan.mansion(h) ? 2 : 0))
                 .append(':')
-                .append(river ? c.riverHousePrice : c.housePrice)
+                .append(price(h))
                 .append(':')
                 .append(co.ownerNames.getOrDefault(h.id(), ""))
                 .append(':')
@@ -895,7 +780,7 @@ public final class CityLife {
 
         CityLife.Frame f = frame();
         if (h != null && f != null) {
-            double[] d = cell(h, 1);
+            double[] d = cell(h, CityArch.doorZ(CityArch.of(CityBuilder.PLAN, h).b, h.width() / 2));
             BlockPos pos = BlockPos.containing(f.world(d[0], d[1], 1.0));
             p.level().getChunk(pos);
             String block = p.level().getBlockState(pos).getBlock().getName().getString();
@@ -904,6 +789,19 @@ public final class CityLife {
         } else {
             return "нет дома";
         }
+    }
+
+    /** Для автотеста: точка в d шагах перед тем, кто стоит на посту slot. */
+    public static Vec3 debugPost(int slot, double d) {
+        CityLife.Frame f = frame();
+        double[] at = post(slot);
+        return f == null || at == null ? null : f.world(at[0] + at[2] * d, at[1] + at[3] * d, 0.0);
+    }
+
+    /** Для автотеста: жители рядом с игроками (см. CityFolk.trace). */
+    public static List<double[]> debugFolk(MinecraftServer server) {
+        CityLife.Frame f = frame();
+        return f == null ? List.of() : CityFolk.trace(server.overworld(), f);
     }
 
     /** Для автотеста: где дверь купленного игроком дома. */
@@ -916,10 +814,6 @@ public final class CityLife {
 
         double[] d = door(h, false);
         return f.world(d[0], d[1], 0.0);
-    }
-
-    public static int[] debugJob(ServerPlayer p) {
-        return JOBS.get(p.getUUID());
     }
 
     public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
@@ -941,7 +835,8 @@ public final class CityLife {
             }
 
             CityPlan.Parcel p = CityBuilder.PLAN.at(a, w);
-            if (p == null) {
+            if (p == null || p.kind() == CityPlan.SHOP || p.kind() == CityPlan.CIVIC || p.kind() == CityPlan.GREEN) {
+                // магазины и конторы открыты для всех
                 return InteractionResult.PASS;
             }
 

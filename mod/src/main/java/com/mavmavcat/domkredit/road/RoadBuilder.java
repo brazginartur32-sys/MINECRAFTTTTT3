@@ -226,7 +226,7 @@ public final class RoadBuilder {
     /** Покрытие проезжей части (полный блок, плита, разметка, освещённый купол не считается). */
     public static boolean asphalt(BlockState s) {
         return s.is(Blocks.POLISHED_DEEPSLATE) || s.is(Blocks.POLISHED_DEEPSLATE_SLAB) || s.is(Blocks.SMOOTH_QUARTZ) || s.is(Blocks.SMOOTH_QUARTZ_SLAB)
-            || s.is(Blocks.PACKED_MUD) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.COARSE_DIRT) || s.is(Blocks.GRAVEL);
+            || s.is(Blocks.PACKED_MUD) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.COARSE_DIRT) || s.is(Blocks.GRAVEL) || s.is(Blocks.ANDESITE_SLAB);
     }
 
     static boolean ours(BlockState s) {
@@ -683,7 +683,8 @@ public final class RoadBuilder {
     static void hazards(RoadBuilder.Painter p, Map<Long, RoadBuilder.Cell> cells) {
         it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap level = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
         level.defaultReturnValue(Integer.MAX_VALUE);
-        LongOpenHashSet deck = new LongOpenHashSet();
+        // высота полотна именно в этой клетке: по соседям её брать нельзя — на подъёме гравийная тропа сама оказывалась «упавшим гравием»
+        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap deck = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
         LongOpenHashSet bridge = new LongOpenHashSet();
 
         for (Entry<Long, RoadBuilder.Cell> en : cells.entrySet()) {
@@ -697,7 +698,7 @@ public final class RoadBuilder {
 
             int full = (c.h2 % 2 == 0 ? c.h2 / 2 : (c.h2 - 1) / 2) - 1;
             if (c.role <= 2) {
-                deck.add(BlockPos.asLong(x, 0, z));
+                deck.put(BlockPos.asLong(x, 0, z), c.h2 % 2 == 0 ? full : full + 1);
             }
 
             for (int dx = -2; dx <= 2; dx++) {
@@ -719,10 +720,11 @@ public final class RoadBuilder {
             }
 
             int full = en.getIntValue();
-            boolean onDeck = deck.contains(k);
+            boolean onDeck = deck.containsKey(k);
+            int own = onDeck ? deck.get(k) : full;
             for (int y = full - 2; y <= full + 40; y++) {
                 BlockState s = p.get(x, y, z);
-                if (y > full && (s.is(Blocks.WATER) || s.is(Blocks.LAVA))) {
+                if (y > own && (s.is(Blocks.WATER) || s.is(Blocks.LAVA))) {
                     if (onDeck) {
                         p.air(x, y, z);
                     } else {
@@ -730,7 +732,7 @@ public final class RoadBuilder {
                     }
                 } else if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock && natural(s)) {
                     BlockState below = p.get(x, y - 1, z);
-                    if (onDeck && y > full) {
+                    if (onDeck && y > own) {
                         p.air(x, y, z);
                     } else if (hollow(below)) {
                         p.set(x, y, z, stable(s));

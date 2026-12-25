@@ -345,7 +345,7 @@ public final class RailService {
         }
 
         CityBuilder.replan(Country.get(server).owners.keySet());
-        if (net.city < 2) {
+        if (net.city < CityBuilder.VERSION) {
             RailRoute.Stop fin = line.route.stops[line.route.stops.length - 1];
             int n = 0;
 
@@ -357,7 +357,8 @@ public final class RailService {
                 }
             }
 
-            net.city = 2;
+            net.city = CityBuilder.VERSION;
+            Eldaria.cityRebuilt(server);
             net.setDirty();
             orderPos = 0;
             DomKredit.LOGGER.info("Электричка: город другой страны перестраивается ({} чанков)", n);
@@ -470,6 +471,41 @@ public final class RailService {
     /** Сколько чанков электрички и города готово: {готово, всего}. */
     public static int[] debugProgress(MinecraftServer server) {
         return index == null ? new int[]{0, line == null ? 0 : 1} : new int[]{RailNet.get(server).done.size(), index.size()};
+    }
+
+    /** Для аудита: построить только город, прямо сейчас (budgetMs за вызов). Возвращает, сколько чанков осталось. */
+    public static int debugBuildCity(MinecraftServer server, long budgetMs) {
+        if (index == null || line == null) {
+            return Integer.MAX_VALUE;
+        }
+
+        RailNet net = RailNet.get(server);
+        ServerLevel level = server.overworld();
+        RailRoute.Stop fin = line.route.stops[line.route.stops.length - 1];
+        List<int[]> houses = RoadService.houseBoxes(server);
+        long until = System.nanoTime() + budgetMs * 1000000L;
+        int left = 0;
+        for (Entry<int[]> e : index.long2ObjectEntrySet()) {
+            long k = e.getLongKey();
+            if (net.done.contains(k)) {
+                continue;
+            }
+
+            RailBuilder.Place pl = RailBuilder.place(line.route, ChunkPos.getX(k) * 16 + 8, ChunkPos.getZ(k) * 16 + 8, e.getValue()[0], e.getValue()[1]);
+            if (!CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()))) {
+                continue;
+            }
+
+            if (System.nanoTime() < until) {
+                level.getChunk(ChunkPos.getX(k), ChunkPos.getZ(k));
+                buildChunk(level, k, houses);
+                net.done.add(k);
+            } else {
+                left++;
+            }
+        }
+
+        return left;
     }
 
     public static boolean corridorReady() {

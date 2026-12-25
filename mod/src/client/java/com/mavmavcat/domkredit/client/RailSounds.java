@@ -220,7 +220,7 @@ final class RailSounds {
                 if (st >= 0) {
                     boolean same = (int)p[0] == st;
                     double ps = same ? p[1] : -1.0;
-                    if (crossedUp(ps, s[1], 1.5) && r.doors(mc.level.getGameTime() + 30L) > 0.0) {
+                    if (crossedUp(ps, s[1], 1.5) && r.doors(MetroClock.now(mc.level.getGameTime()) + 30.0) > 0.0) {
                         oneShot(mc, MetroClient.SND_DOOR_OPEN, 1.0F, 0.9F, at);
                     }
 

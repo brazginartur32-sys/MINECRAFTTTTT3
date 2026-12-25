@@ -213,7 +213,9 @@ public final class RailBuilder {
                     && !RailRoad.underStation(r, pl)
                     && !CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()))
                     && RoadService.footprint(x, z) >= 0;
-                if (!inHouse(x, z, houses) && !road && (onBed || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, pos))) {
+                // Штайнбург строится целиком, что бы ни было на этом месте раньше: дом с дырой до воды никому не нужен
+                boolean core = CityBuilder.core((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
+                if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, pos))) {
                     column(level, chunk, r, x, z, pl, pos, minY, terrain, later);
                 }
             }

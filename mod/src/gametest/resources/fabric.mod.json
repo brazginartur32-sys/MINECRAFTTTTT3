@@ -16,7 +16,8 @@
 			"com.mavmavcat.domkredit.test.CarShowcaseClientGameTest",
 			"com.mavmavcat.domkredit.test.PhoneSweepClientGameTest",
 			"com.mavmavcat.domkredit.test.MetroRideClientGameTest",
-			"com.mavmavcat.domkredit.test.EldariaClientGameTest"
+			"com.mavmavcat.domkredit.test.EldariaClientGameTest",
+			"com.mavmavcat.domkredit.test.TownClientGameTest"
 		]
 	}
 }

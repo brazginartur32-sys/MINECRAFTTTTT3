@@ -26,6 +26,78 @@ public class CityScreen extends TouchScrollScreen {
         this.npc = npc;
     }
 
+    private static com.google.gson.JsonObject eld() {
+        com.google.gson.JsonObject d = ClientState.data;
+        return d.has("eld") && d.get("eld").isJsonObject() ? d.getAsJsonObject("eld") : new com.google.gson.JsonObject();
+    }
+
+    /** Состояние экрана: при изменении кнопки собираются заново. */
+    private String key() {
+        if (this.npc.role() != CityNpcEntity.BOSS) {
+            return this.npc.info();
+        }
+
+        com.google.gson.JsonObject e = eld();
+        String shift = e.has("shift") ? e.getAsJsonObject("shift").get("job") + "/" + e.getAsJsonObject("shift").get("stage") : "-";
+        return this.npc.info() + e.has("status") + (e.has("job") ? e.get("job").toString() + e.get("access") + e.get("todayLeft") : "") + shift;
+    }
+
+    private Button button(String text, int x, int y, int w, Runnable run) {
+        return this.addRenderableWidget(Button.builder(Component.literal(text), bx -> run.run()).bounds(x, y, w, 20).build());
+    }
+
+    /** Начальник: устроиться, начать смену, уволиться. Биржа труда: все места сразу. */
+    private int boss(int x, int y, int w) {
+        com.google.gson.JsonObject e = eld();
+        if (!e.has("jobs")) {
+            return y;
+        }
+
+        int own = (int)num(this.info(), 0, -1.0);
+        com.google.gson.JsonArray jobs = e.getAsJsonArray("jobs");
+        int job = e.get("job").getAsInt();
+        int access = e.get("access").getAsInt();
+        boolean shift = e.has("shift");
+        if (own < 0) {
+            y -= 20;
+            for (int i = 0; i < jobs.size(); i++) {
+                com.google.gson.JsonObject j = jobs.get(i).getAsJsonObject();
+                int need = j.get("access").getAsInt();
+                int id = i;
+                String lack = access < 0 ? " (нужна виза)" : (need == 2 ? " (граждане)" : " (ВНЖ)");
+                Button b = this.button(
+                    (i == job ? "✔ " : "") + j.get("title").getAsString() + " — " + j.get("pay").getAsInt() + " т" + (access < need ? lack : ""),
+                    x, y, w, () -> ClientState.send("eld", 1, id, 0, false)
+                );
+                b.active = i != job && access >= need && !shift && j.get("fired").getAsLong() < 0L;
+                y += 22;
+            }
+
+            this.button("ВНЖ, гражданство, экзамен →", x, y + 4, w, () -> ClientState.send("eld_open", 0, 0, 0, false));
+            return y + 26;
+        }
+
+        com.google.gson.JsonObject j = jobs.get(own).getAsJsonObject();
+        y += 14;
+        if (job != own) {
+            Button b = this.button("Устроиться: " + j.get("pay").getAsInt() + " т за смену", x, y, w, () -> ClientState.send("eld", 1, own, 0, false));
+            b.active = access >= j.get("access").getAsInt() && !shift && j.get("fired").getAsLong() < 0L;
+            y += 22;
+        } else if (!shift) {
+            Button b = this.button("Начать смену (сегодня ещё " + e.get("todayLeft").getAsInt() + ")", x, y, w, () -> ClientState.send("eld", 2, 0, 0, false));
+            b.active = e.get("todayLeft").getAsInt() > 0;
+            y += 22;
+            this.button("Уволиться", x, y, w, () -> ClientState.send("eld", 4, 0, 0, false));
+            y += 22;
+        } else {
+            this.button("Бросить смену (замечание)", x, y, w, () -> ClientState.send("eld", 3, 0, 0, false));
+            y += 22;
+        }
+
+        this.button("Подробно в телефоне →", x, y, w, () -> ClientState.send("eld_open", 0, 0, 0, false));
+        return y + 22;
+    }
+
     private String[] info() {
         return this.npc.info().split("\\|", -1);
     }
@@ -58,7 +130,7 @@ public class CityScreen extends TouchScrollScreen {
 
     @Override
     protected void init() {
-        this.shown = this.npc.info();
+        this.shown = this.key();
         int w = 240;
         int x = (this.width - w) / 2;
         int y = this.height / 2 - 40;
@@ -151,6 +223,9 @@ public class CityScreen extends TouchScrollScreen {
                 }
 
                 y += CityLife.TAXI_NAMES.length * 22 - 14;
+                break;
+            case CityNpcEntity.BOSS:
+                y = this.boss(x, y, w);
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("Спасибо, до свидания"), bx -> this.onClose()).bounds(x, y + 8, w, 20).build());
@@ -161,7 +236,7 @@ public class CityScreen extends TouchScrollScreen {
     public void tick() {
         super.tick();
         if (this.npc.isAlive() && (Minecraft.getInstance().player == null || !(Minecraft.getInstance().player.distanceTo(this.npc) > 8.0F))) {
-            if (!this.npc.info().equals(this.shown)) {
+            if (!this.key().equals(this.shown)) {
                 this.rebuildWidgets();
             }
         } else {
@@ -234,6 +309,33 @@ public class CityScreen extends TouchScrollScreen {
                     -5592406
                 );
                 g.drawCenteredString(this.font, wallet, cx, this.height - 44, -5592406);
+                break;
+            }
+            case CityNpcEntity.BOSS: {
+                com.google.gson.JsonObject e = eld();
+                int own = (int)num(in, 0, -1.0);
+                if (!e.has("jobs")) {
+                    g.drawCenteredString(this.font, "Минутку, ищу ваши бумаги…", cx, top - 40, -1);
+                } else if (own < 0) {
+                    g.drawCenteredString(this.font, "Биржа труда: выберите работу — начинать у начальника", cx, top - 46, -1);
+                    g.drawCenteredString(this.font, "Ваш статус: " + e.get("status").getAsString(), cx, top - 34, -5592406);
+                } else {
+                    com.google.gson.JsonObject j = e.getAsJsonArray("jobs").get(own).getAsJsonObject();
+                    g.drawCenteredString(this.font, j.get("title").getAsString() + " · " + j.get("employer").getAsString(), cx, top - 48, -1);
+                    int ty = top - 36;
+                    for (net.minecraft.util.FormattedCharSequence s : this.font.split(Component.literal(j.get("desc").getAsString()), 300)) {
+                        g.drawCenteredString(this.font, s, cx, ty, -2236963);
+                        ty += 10;
+                    }
+
+                    String mine = "Ваш разряд: " + j.get("grade").getAsString() + ", смен отработано " + j.get("shifts").getAsInt();
+                    if (e.has("shift") && e.getAsJsonObject("shift").get("job").getAsInt() == own) {
+                        com.google.gson.JsonObject sh = e.getAsJsonObject("shift");
+                        mine = "Смена идёт: сделано " + sh.get("done").getAsInt() + " из " + sh.get("need").getAsInt();
+                    }
+
+                    g.drawCenteredString(this.font, mine, cx, ty + 2, -11654);
+                }
             }
         }
 

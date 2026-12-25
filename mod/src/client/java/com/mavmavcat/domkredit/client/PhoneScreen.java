@@ -2519,13 +2519,19 @@ public class PhoneScreen extends Screen {
             JsonObject jo = jobs.get(sj).getAsJsonObject();
             long left = Math.max(0L, sh.get("left").getAsLong() - ClientState.elapsed());
             y = this.label(g, y, "Смена: " + jo.get("title").getAsString());
+            boolean onWay = sh.get("stage").getAsInt() == 0;
+            if (onWay) {
+                y = this.para(g, "Идите на место: " + sh.get("place").getAsString() + ". Там получите задание и вещи, время пойдёт оттуда же.", 16, y, 144, -14671580, 7) + 4;
+            } else {
             round(g, 16, y, 144, 10, -2694954, 4);
             int need = Math.max(1, sh.get("need").getAsInt());
             round(g, 16, y, Math.max(6, 144 * Math.min(need, sh.get("done").getAsInt()) / need), 10, -15054702, 4);
             y += 13;
-            this.fit(g, "Сделано " + sh.get("done").getAsInt() + " из " + need + (sj == 6 ? " постов, монстров " + sh.get("kills").getAsInt() + " из 4" : "")
+            this.fit(g, "Сделано " + sh.get("done").getAsInt() + " из " + need + (sj == 6 ? " постов, хулиганов " + sh.get("kills").getAsInt() + " из 4" : "")
                 + " · осталось " + left / 1200L + " мин " + left % 1200L / 20L + " с", 16, y, 144, -14671580);
             y += 12;
+            }
+
             JsonArray tg = sh.getAsJsonArray("targets");
             for (int i = 0; i < Math.min(6, tg.size()); i++) {
                 this.fit(g, "• " + tg.get(i).getAsString(), 18, y, 142, -10525848);
@@ -2541,7 +2547,7 @@ public class PhoneScreen extends Screen {
                 y += 26;
             }
 
-            y = this.bigButton(g, y + 2, "Бросить смену (замечание)", -10453621, () -> ClientState.send("eld", 3, 0, 0, false));
+            y = this.bigButton(g, y + 2, onWay ? "Не пойду сегодня" : "Бросить смену (замечание)", -10453621, () -> ClientState.send("eld", 3, 0, 0, false));
         } else if (job >= 0) {
             JsonObject jo = jobs.get(job).getAsJsonObject();
             round(g, 14, y, 148, 40, -1, 5);
@@ -2550,6 +2556,7 @@ public class PhoneScreen extends Screen {
             this.fit(g, jo.get("grade").getAsString() + ", смен " + jo.get("shifts").getAsInt() + (next > 0 ? " (повышение с " + next + ")" : ""), 20, y + 17, 136, -14671580);
             this.fit(g, "Ставка " + jo.get("pay").getAsInt() + " т/смена · сегодня ещё " + e.get("todayLeft").getAsInt() + " · замечаний " + e.get("strikes").getAsInt() + "/3", 20, y + 28, 136, -10525848);
             y += 46;
+            y = this.para(g, "Место работы: " + jo.get("place").getAsString() + ".", 16, y, 144, -10525848, 5) + 4;
             if (inCity) {
                 y = this.bigButton(g, y, "Начать смену", -15054702, () -> ClientState.send("eld", 2, 0, 0, false));
             } else {
@@ -2699,7 +2706,7 @@ public class PhoneScreen extends Screen {
                 }
             }
 
-            long now = mc.level.getGameTime();
+            double now = MetroClock.now(mc.level.getGameTime());
             y = this.label(g, y, "Табло: «" + r.stops[near].name() + "» (" + Gps.fmt((float)nd) + ")");
 
             for (int dir = 0; dir < 2; dir++) {
@@ -6118,6 +6125,12 @@ public class PhoneScreen extends Screen {
 
     private static long timeNow() {
         JsonObject d = ClientState.data;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && d.has("day")) {
+            // те же часы, что в руке и на вокзале: время суток мира, без догонялок с сервером
+            return mc.level.getDayTime() - (d.get("day").getAsLong() - 1L) * 24000L;
+        }
+
         long time = d.has("time") ? d.get("time").getAsLong() : 0L;
         return time + ClientState.elapsed();
     }

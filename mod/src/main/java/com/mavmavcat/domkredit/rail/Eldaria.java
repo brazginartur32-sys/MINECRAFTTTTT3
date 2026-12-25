@@ -50,9 +50,9 @@ import net.minecraft.world.phys.Vec3;
  * (ВНЖ, стаж, дом, экзамен, чистая репутация) → присяга в ратуше и паспорт гражданина.
  * Подать можно на месте, в ратуше (решение быстрее), или онлайн из телефона («Эльдария»).
  *
- * Работа: 8 профессий с настоящими делами в городе (письма, чемоданы, хлеб, мусор, рыба,
- * кирпичи, ночной обход, разбор заявлений в ратуше). Смена — задание на 5–10 минут,
- * до 2 смен в игровой день. Разряд растёт со стажем (×1,0 → ×1,75), зарплаты растут вместе
+ * Работа: 8 профессий, у каждой своё место и свой начальник (почта, вокзал, пекарня, Штадтверке, артель,
+ * стройка, стража, канцелярия). Смена: прийти на место → получить задание и вещи → сделать дело в городе.
+ * Задание на 5–10 минут, до 2 смен в игровой день. Разряд растёт со стажем (×1,0 → ×1,75), зарплаты растут вместе
  * с индексом зарплат страны, налог зависит от статуса (виза 15 %, ВНЖ 10 %, гражданство 6 %).
  */
 public class Eldaria extends SavedData {
@@ -74,13 +74,12 @@ public class Eldaria extends SavedData {
     // --- места города (координаты в системе города: a — поперёк, w — вдоль главной улицы) ---
     static final String[] PLACE = new String[]{
         "Вокзал", "Рыночная площадь", "Ратуша", "Церковь", "Набережная", "Западная набережная", "Восточная набережная",
-        "Палатка «Овощи и фрукты»", "Пекарня «Брецель»", "Палатка «Мясо и рыба»", "Палатка «Мёд и сувениры»", "Фонтан на привокзальной площади"
+        "Палатка «Овощи и фрукты»", "Палатка «Брецель»", "Палатка «Мясо и рыба»", "Палатка «Мёд и сувениры»", "Фонтан на привокзальной площади"
     };
     static final double[][] PLACE_AT = new double[][]{
-        {12.0, 52.0}, {0.0, 146.0}, {0.0, 188.0}, {70.0, 188.0}, {20.0, 262.0}, {-60.0, 262.0}, {60.0, 262.0},
-        {9.5, 161.5}, {-14.5, 161.5}, {17.5, 171.5}, {-14.5, 181.5}, {0.0, 64.0}
+        {0.5, 48.5}, {0.5, 158.5}, {0.5, 188.5}, {70.5, 188.5}, {20.5, 262.5}, {-59.5, 262.5}, {60.5, 262.5},
+        {9.5, 159.4}, {-14.5, 159.4}, {17.5, 169.4}, {-14.5, 179.4}, {9.5, 70.5}
     };
-    static final double[] CLERK_AT = new double[]{0.5, 200.5};
 
     // --- профессии ---
     public static final int POST = 0;
@@ -93,21 +92,21 @@ public class Eldaria extends SavedData {
     public static final int CLERK = 7;
     public static final Eldaria.Job[] JOBS = new Eldaria.Job[]{
         new Eldaria.Job("Почтальон", "Почта Эльдарии", 44, 6, 0, 9000,
-            "Разнести 6 писем по домам Штайнбурга. Письма выдают в начале смены, адрес — на конверте."),
+            "Забрать на почте 6 писем и разнести по домам: улица и номер — на конверте и на табличке у двери."),
         new Eldaria.Job("Носильщик", "Вокзал Штайнбург-Центральный", 40, 4, 0, 9000,
-            "Отнести 4 чемодана с вокзала по адресам. С чемоданом идёшь медленнее."),
+            "Взять у багажной стойки на вокзале 4 чемодана: один — в гостиницу, три — по домам. С ними идёшь медленнее."),
         new Eldaria.Job("Развозчик хлеба", "Пекарня «Брецель»", 38, 5, 0, 9000,
-            "Развезти 5 корзин свежего хлеба: палатки рынка и дома горожан. Хлеб не есть!"),
+            "Забрать в пекарне 5 корзин хлеба и разнести: палатка на рынке, кафе, гостиница, школа и дом. Хлеб не есть!"),
         new Eldaria.Job("Дворник", "Штадтверке Штайнбург", 36, 12, 0, 9000,
-            "Собрать 12 мешков мусора на улицах рядом с вами (они появятся в начале смены)."),
+            "Получить задание в Штадтверке и собрать 12 мешков мусора на улицах вокруг: навигатор ведёт к ближайшему."),
         new Eldaria.Job("Рыбак", "Рыбная артель «Набережная»", 52, 8, 0, 12000,
-            "Наловить 8 рыб — любую сырую, кроме фугу (удочку дадут) — и сдать Отто в палатке «Мясо и рыба» на рынке."),
+            "Взять в артели удочку, наловить на набережной 8 рыб (любую сырую, кроме фугу) и сдать их там же, дяде Хеннингу."),
         new Eldaria.Job("Каменщик", "Штайнбау", 68, 48, 1, 12000,
-            "Сдать 48 каменных кирпичей на стройку у ратуши. Нужен ВНЖ или гражданство."),
+            "Перенести с Грузового двора на стройку «Штайнбау» 48 кирпичей — три ходки по 16. Нужен ВНЖ или гражданство."),
         new Eldaria.Job("Ночной сторож", "Городская стража", 62, 6, 1, 0,
-            "Ночью обойти 6 постов города и прогнать 4 монстров. Смена с 18:00 до рассвета. Нужен ВНЖ или гражданство."),
+            "Ночью обойти 6 постов и прогнать 4 хулиганов — они ждут у постов. С 18:00 до рассвета. Нужен ВНЖ или гражданство."),
         new Eldaria.Job("Делопроизводитель ратуши", "Магистрат Штайнбурга", 95, 6, 2, 6000,
-            "Разобрать 6 заявлений (визы, ВНЖ, гражданство) по правилам. Ошибка — минус 15 % к оплате. Только для граждан.")
+            "В канцелярии ратуши разобрать 6 заявлений (визы, ВНЖ, гражданство) по правилам. Ошибка — минус 15 % к оплате. Только для граждан.")
     };
     static final String[] GRADE = new String[]{"Стажёр", "Работник", "Старший", "Мастер"};
     static final int[] GRADE_FROM = new int[]{0, 5, 15, 30};
@@ -205,7 +204,8 @@ public class Eldaria extends SavedData {
     /** В ратуше (рядом с чиновником) — подача «на месте». */
     static boolean atTownHall(ServerPlayer pl) {
         double[] aw = local(pl);
-        return aw != null && Math.hypot(aw[0] - CLERK_AT[0], aw[1] - CLERK_AT[1]) <= 16.0;
+        double[] at = CityLife.post(CityLife.CLERK_SLOT);
+        return aw != null && at != null && Math.hypot(aw[0] - at[0], aw[1] - at[1]) <= 16.0;
     }
 
     static double[] local(ServerPlayer pl) {
@@ -486,7 +486,7 @@ public class Eldaria extends SavedData {
         }
 
         if (!CityLife.inCity(pl)) {
-            return "Контракт подписывают на месте — в Штайнбурге (Биржа труда в ратуше или в телефоне, когда вы в городе).";
+            return "Контракт подписывают на месте — в Штайнбурге: на Бирже труда, у начальника или в телефоне, когда вы в городе.";
         }
 
         if (p.shift >= 0) {
@@ -516,7 +516,7 @@ public class Eldaria extends SavedData {
         p.strikes = 0;
         e.setDirty();
         tell(pl, j.employer, "Контракт подписан: «" + j.title + "». Ставка — " + wage(s, job, p.shifts[job]) + " т за смену (" + GRADE[grade(p.shifts[job])] + "), до "
-            + DAILY_SHIFTS + " смен в день. Начать смену — в телефоне («Эльдария») или в ратуше.");
+            + DAILY_SHIFTS + " смен в день. Место работы: " + officeName(job) + ". Смену можно начать у начальника или в телефоне («Эльдария»).");
         return null;
     }
 
@@ -570,28 +570,81 @@ public class Eldaria extends SavedData {
         }
 
         long tod = Math.floorMod(pl.level().getDayTime(), 24000L);
-        long t = now(s);
-        long until;
         if (p.job == WATCH) {
-            if (tod < 12000L || tod > 23000L) {
-                return "Ночная стража заступает с 18:00 до 5:00.";
+            if (tod < 12000L || tod > 22000L) {
+                return "Ночная стража заступает с 18:00 до 4:00.";
             }
-
-            until = t + (24000L - tod);
-        } else {
-            if (tod > 14000L) {
-                return "Дневные смены — с 6:00 до 20:00. Ночью работает только стража.";
-            }
-
-            until = t + j.time;
+        } else if (tod > 14000L) {
+            return "Дневные смены — с 6:00 до 20:00. Ночью работает только стража.";
         }
 
-        CityLife.Frame f = CityLife.frame();
-        if (f == null) {
+        if (CityLife.frame() == null || office(p.job) == null) {
             return "Город ещё строится.";
         }
 
-        int slots = p.job == POST || p.job == PORTER || p.job == BAKERY ? j.quota : (p.job == FISHER ? 1 : 0);
+        p.shift = p.job;
+        p.stage = 0;
+        p.started = now(s);
+        p.deadline = now(s) + 9000L;
+        p.need = j.quota;
+        p.done = 0;
+        p.kills = 0;
+        p.spawned = 0;
+        p.waiting = 0;
+        p.mistakes = 0;
+        p.targets.clear();
+        p.caseData = null;
+        e.setDirty();
+        if (atOffice(pl, p.job)) {
+            begin(pl, p);
+        } else {
+            tell(pl, j.employer, "Ждём вас на смене: " + officeName(p.job) + ". Навигатор ведёт — идите по зелёным искрам. Задание и вещи получите на месте, время пойдёт оттуда же.");
+        }
+
+        return null;
+    }
+
+    /** Место работы: клетка у стойки начальника. */
+    static double[] office(int job) {
+        return CityLife.post(CityLife.BOSS_SLOT + job);
+    }
+
+    static boolean atOffice(ServerPlayer pl, int job) {
+        double[] me = local(pl);
+        double[] at = office(job);
+        return me != null && at != null && Math.hypot(me[0] - at[0], me[1] - at[1]) <= 6.5;
+    }
+
+    /** «Почта Эльдарии — Вокзальная улица, 5, спросить: Курт Штемпель». */
+    static String officeName(int job) {
+        CityPlan.Type t = CityLife.office(job);
+        CityPlan.Parcel p = t == null ? null : CityBuilder.PLAN.byType(t);
+        String boss = CityLife.BOSS[job];
+        int k = boss.indexOf(" (");
+        return (p == null ? "вокзал, багажная стойка" : CityPlan.title(p) + " (" + CityBuilder.PLAN.address(p) + ")") + ", спросить: " + (k > 0 ? boss.substring(0, k) : boss);
+    }
+
+    /** Поговорил с начальником (job) или с Биржей труда (job вне списка). */
+    static void met(ServerPlayer pl, int job) {
+        Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
+        if (p.shift >= 0 && p.shift == job && p.stage == 0) {
+            begin(pl, p);
+        }
+
+        BankService.sync(pl, false, null);
+    }
+
+    /** Пришёл на место: задание, вещи, и только теперь пошло время. */
+    private static void begin(ServerPlayer pl, Eldaria.Person p) {
+        MinecraftServer s = pl.level().getServer();
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return;
+        }
+
+        int job = p.shift;
+        Eldaria.Job j = JOBS[job];
+        int slots = job == POST || job == PORTER || job == BAKERY ? j.quota : (job == FISHER || job == MASON ? 1 : 0);
         int free = 0;
         for (int i = 0; i < 36; i++) {
             if (pl.getInventory().getItem(i).isEmpty()) {
@@ -599,48 +652,46 @@ public class Eldaria extends SavedData {
             }
         }
 
+        long t = now(s);
         if (free < slots) {
-            return "Освободите место в инвентаре: для смены нужно " + slots + " свободных ячеек (сейчас " + free + ").";
+            if (t - p.nagged > 200L) {
+                p.nagged = t;
+                tell(pl, j.employer, "Освободите место в инвентаре: для смены нужно " + slots + " свободных ячеек (сейчас " + free + ").");
+            }
+
+            return;
         }
 
+        long tod = Math.floorMod(pl.level().getDayTime(), 24000L);
+        long until = job == WATCH ? t + Math.max(4000L, 24000L - tod) : t + j.time;
         Random rng = new Random(pl.getUUID().getMostSignificantBits() ^ t);
-        p.shift = p.job;
+        long d = today(s);
+        if (p.day != d) {
+            p.day = d;
+            p.today = 0;
+        }
+
+        p.stage = 1;
         p.started = t;
         p.deadline = until;
-        p.need = j.quota;
-        p.done = 0;
-        p.kills = 0;
-        p.mistakes = 0;
         p.targets.clear();
         p.today++;
         String first = "";
-        switch (p.job) {
+        switch (job) {
             case POST, PORTER, BAKERY -> {
-                List<CityPlan.Parcel> homes = homes();
-                for (int i = 0; i < j.quota; i++) {
-                    if (p.job == BAKERY && i < 3) {
-                        // хлеб — сначала в палатки рынка (кроме самой пекарни)
-                        int[] stalls = new int[]{7, 9, 10};
-                        p.targets.add(-(stalls[i] + 1));
-                    } else if (p.job == PORTER && i == 0) {
-                        p.targets.add(-(2 + 1));
-                    } else if (!homes.isEmpty()) {
-                        p.targets.add(homes.get(rng.nextInt(homes.size())).id());
-                    } else {
-                        p.targets.add(-(1 + 1));
-                    }
-                }
-
-                Item item = p.job == POST ? Items.PAPER : (p.job == PORTER ? Items.LEATHER : Items.BREAD);
+                p.targets.addAll(route(job, j.quota, rng));
+                p.need = p.targets.size();
+                Item item = job == POST ? Items.PAPER : (job == PORTER ? Items.LEATHER : Items.BREAD);
                 for (int code : p.targets) {
-                    BankService.give(pl, carried(pl, item, p.job, address(code)));
+                    BankService.give(pl, carried(pl, item, job, code));
                 }
 
-                first = p.job == POST ? "Письма у вас: адрес на каждом конверте." : (p.job == PORTER ? "Чемоданы у вас (с ними вы медленнее)." : "Корзины с хлебом у вас.");
+                first = job == POST ? "Письма у вас: возьмите конверт в руку — навигатор поведёт к этому дому."
+                    : (job == PORTER ? "Чемоданы у вас (с ними вы медленнее): возьмите чемодан в руку — навигатор покажет, куда его." : "Корзины у вас: возьмите корзину в руку — навигатор покажет, кому она.");
             }
             case CLEANER -> {
                 int spawned = litter(pl, f, j.quota, rng);
-                first = "На улицах вокруг вас " + spawned + " мешков мусора — соберите их (подберите).";
+                first = "На улицах вокруг " + spawned + " мешков — подберите их, навигатор ведёт к ближайшему.";
                 com.mavmavcat.domkredit.DomKredit.LOGGER.info("Эльдария: мусор {} из {} ({})", spawned, j.quota, litterWhy);
             }
             case FISHER -> {
@@ -648,29 +699,83 @@ public class Eldaria extends SavedData {
                     BankService.give(pl, new ItemStack(Items.FISHING_ROD));
                 }
 
-                first = "Удочка у вас. Ловите на набережной, сдавайте Отто в палатке «Мясо и рыба».";
+                first = "Удочка у вас. Ловите прямо напротив, на набережной, и несите рыбу сюда.";
             }
-            case MASON -> first = "Несите каменные кирпичи (48) на стройку у ратуши — к господину Аммерману.";
+            case MASON -> first = "Кирпич — на Грузовом дворе у путей: берите по 16 и несите сюда, на стройку. Свои каменные кирпичи тоже примем.";
             case WATCH -> {
                 for (int k : new int[]{0, 11, 1, 2, 3, 4}) {
                     p.targets.add(-(k + 1));
                 }
 
-                int made = prowlers(pl, f, rng);
-                first = "Обойдите посты (вокзал, фонтан, рынок, ратуша, церковь, набережная) и прогоните 4 монстров в городе"
-                    + (made > 0 ? " — у постов уже бродят " + made + "." : ".");
+                first = "Посты: вокзал, фонтан, рынок, ратуша, церковь, набережная. У постов бродят хулиганы — прогоните четверых.";
             }
             case CLERK -> {
                 newCase(p, rng);
-                first = "Заявления — в телефоне («Эльдария»): одобрить или отказать по правилам.";
+                first = "Заявления — в телефоне («Эльдария»): одобрить или отказать по правилам, не уходя из ратуши.";
             }
             default -> {
             }
         }
 
+        get(s).setDirty();
+        BankService.sync(pl, false, null);
+        tell(pl, j.employer, "Смена началась. " + first + " Время — до " + clock(until - t + tod) + ".");
+    }
+
+    /** Кому нести: адреса рядом друг с другом и по порядку, чтобы не бегать через весь город туда-обратно. */
+    private static List<Integer> route(int job, int quota, Random rng) {
+        List<Integer> out = new ArrayList<>();
+        if (job == BAKERY) {
+            out.add(-(7 + 1));
+            for (CityPlan.Type t : new CityPlan.Type[]{CityPlan.Type.CAFE, CityPlan.Type.HOTEL, CityPlan.Type.SCHOOL}) {
+                CityPlan.Parcel p = CityBuilder.PLAN.byType(t);
+                if (p != null) {
+                    out.add(p.id());
+                }
+            }
+        } else if (job == PORTER) {
+            CityPlan.Parcel p = CityBuilder.PLAN.byType(CityPlan.Type.HOTEL);
+            if (p != null) {
+                out.add(p.id());
+            }
+        }
+
+        List<CityPlan.Parcel> homes = homes();
+        double[] from = office(job);
+        while (out.size() < quota && !homes.isEmpty()) {
+            double[] at = from;
+            homes.sort((u, v) -> Double.compare(far(u, at), far(v, at)));
+            CityPlan.Parcel p = homes.remove(rng.nextInt(Math.min(homes.size(), out.isEmpty() ? 24 : 9)));
+            out.add(p.id());
+            from = CityLife.door(p, false);
+        }
+
+        return out;
+    }
+
+    private static double far(CityPlan.Parcel p, double[] at) {
+        double[] d = CityLife.door(p, false);
+        return Math.abs(d[0] - at[0]) + Math.abs(d[1] - at[1]);
+    }
+
+    /** Город перестроили: старые адреса и вещи больше не годятся — смена просто снимается, без замечаний. */
+    static void cityRebuilt(MinecraftServer s) {
+        Eldaria e = get(s);
+        for (Entry<UUID, Eldaria.Person> en : e.people.entrySet()) {
+            Eldaria.Person p = en.getValue();
+            if (p.shift >= 0) {
+                p.shift = -1;
+                p.targets.clear();
+                p.caseData = null;
+                p.today = Math.max(0, p.today - 1);
+                ServerPlayer pl = s.getPlayerList().getPlayer(en.getKey());
+                if (pl != null) {
+                    tell(pl, "Биржа труда", "Штайнбург перестраивается, поэтому смену сняли — без замечаний. Начните новую, когда достроят.");
+                }
+            }
+        }
+
         e.setDirty();
-        tell(pl, j.employer, "Смена началась: " + j.desc + " " + first + " Время — до " + clock(until - t + tod) + ".");
-        return null;
     }
 
     static String clock(long tod) {
@@ -688,6 +793,14 @@ public class Eldaria extends SavedData {
             return "Смены нет.";
         }
 
+        if (p.stage == 0) {
+            // ещё не дошёл до места — передумать можно без последствий
+            tell(pl, JOBS[p.shift].employer, "Хорошо, сегодня не ждём.");
+            p.shift = -1;
+            e.setDirty();
+            return null;
+        }
+
         abandon(pl, p, "смена брошена");
         e.setDirty();
         return null;
@@ -696,7 +809,9 @@ public class Eldaria extends SavedData {
     private static void abandon(ServerPlayer pl, Eldaria.Person p, String why) {
         Eldaria.Job j = JOBS[p.shift];
         removeCarried(pl);
+        clearLitter(pl);
         p.shift = -1;
+        p.stage = 0;
         p.targets.clear();
         p.strikes++;
         String fired = "";
@@ -713,7 +828,7 @@ public class Eldaria extends SavedData {
     static List<CityPlan.Parcel> homes() {
         List<CityPlan.Parcel> out = new ArrayList<>();
         for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-            if (p.kind() == 0 && p.w0() > 0) {
+            if (p.kind() == CityPlan.HOUSE && p.w0() > 0) {
                 out.add(p);
             }
         }
@@ -727,15 +842,14 @@ public class Eldaria extends SavedData {
             return k >= 0 && k < PLACE.length ? PLACE[k] : "город";
         }
 
-        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-            if (p.id() == code) {
-                double[] d = CityLife.door(p, false);
-                String side = d[0] < -6.0 ? "левее главной" : (d[0] > 6.0 ? "правее главной" : "главная улица");
-                return CityPlan.title(p) + " (" + side + ", " + (int)Math.round(d[1]) + " бл. от вокзала)";
-            }
+        CityPlan.Parcel p = CityBuilder.PLAN.byId(code);
+        if (p == null) {
+            return "дом";
         }
 
-        return "дом";
+        String title = CityPlan.title(p);
+        String street = CityBuilder.PLAN.address(p);
+        return title.equals(street) ? street : title + " (" + street + ")";
     }
 
     static double[] at(int code) {
@@ -744,25 +858,23 @@ public class Eldaria extends SavedData {
             return PLACE_AT[Math.max(0, Math.min(PLACE_AT.length - 1, k))];
         }
 
-        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-            if (p.id() == code) {
-                return CityLife.door(p, false);
-            }
-        }
-
-        return PLACE_AT[1];
+        CityPlan.Parcel p = CityBuilder.PLAN.byId(code);
+        return p != null ? CityLife.door(p, false) : PLACE_AT[1];
     }
 
-    static ItemStack carried(ServerPlayer pl, Item item, int job, String address) {
+    static ItemStack carried(ServerPlayer pl, Item item, int job, int code) {
+        String address = code == 0 ? "" : address(code);
         ItemStack st = new ItemStack(item);
         CompoundTag tag = new CompoundTag();
         tag.putString("eldOwner", pl.getUUID().toString());
         tag.putInt("eldJob", job);
+        tag.putInt("eldCode", code);
         st.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         String name = switch (job) {
             case POST -> "Письмо: " + address;
             case PORTER -> "Чемодан: " + address;
             case BAKERY -> "Корзина хлеба: " + address;
+            case MASON -> "Кирпич для Штайнбау";
             default -> "Мешок мусора";
         };
         st.set(DataComponents.CUSTOM_NAME, Component.literal(name).withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GOLD)));
@@ -779,6 +891,10 @@ public class Eldaria extends SavedData {
         return t.getIntOr("eldJob", -1) == job && (job == CLEANER || pl.getUUID().toString().equals(t.getStringOr("eldOwner", "")));
     }
 
+    private static int code(ItemStack st) {
+        return st.has(DataComponents.CUSTOM_DATA) ? st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getIntOr("eldCode", 0) : 0;
+    }
+
     private static int countCarried(ServerPlayer pl, int job) {
         int n = 0;
         Inventory inv = pl.getInventory();
@@ -791,12 +907,12 @@ public class Eldaria extends SavedData {
         return n;
     }
 
-    private static int takeCarried(ServerPlayer pl, int job, int max, String nameHas) {
+    private static int takeCarried(ServerPlayer pl, int job, int max, int code) {
         int n = 0;
         Inventory inv = pl.getInventory();
         for (int i = 0; i < inv.getContainerSize() && n < max; i++) {
             ItemStack st = inv.getItem(i);
-            if (ours(st, pl, job) && (nameHas == null || st.getHoverName().getString().contains(nameHas))) {
+            if (ours(st, pl, job) && (code == 0 || code(st) == code)) {
                 int k = Math.min(max - n, st.getCount());
                 st.shrink(k);
                 n += k;
@@ -827,9 +943,11 @@ public class Eldaria extends SavedData {
         int made = 0;
         int[] why = new int[4];
         for (int tries = 0; tries < 600 && made < count; tries++) {
-            double a = me[0] + (rng.nextDouble() * 2.0 - 1.0) * 45.0;
-            double w = me[1] + (rng.nextDouble() * 2.0 - 1.0) * 45.0;
-            if (!CityBuilder.core((int)Math.floor(a), (int)Math.floor(w)) || CityBuilder.PLAN.at((int)Math.floor(a), (int)Math.floor(w)) != null) {
+            double a = Math.floor(me[0] + (rng.nextDouble() * 2.0 - 1.0) * 48.0) + 0.5;
+            double w = Math.floor(me[1] + (rng.nextDouble() * 2.0 - 1.0) * 48.0) + 0.5;
+            int ia = (int)Math.floor(a);
+            int iw = (int)Math.floor(w);
+            if (!CityBuilder.core(ia, iw) || CityBuilder.PLAN.at(ia, iw) != null || CityDecor.street(ia, iw) == 0 || iw < 40) {
                 why[0]++;
                 continue;
             }
@@ -884,7 +1002,7 @@ public class Eldaria extends SavedData {
     }
 
     private static void spawnLitter(ServerPlayer pl, ServerLevel level, BlockPos bp, Random rng) {
-        ItemStack st = carried(pl, rng.nextBoolean() ? Items.BROWN_DYE : Items.GRAY_DYE, CLEANER, "");
+        ItemStack st = carried(pl, rng.nextBoolean() ? Items.BROWN_DYE : Items.GRAY_DYE, CLEANER, 0);
         ItemEntity it = new ItemEntity(level, bp.getX() + 0.5, bp.getY() + 0.1, bp.getZ() + 0.5, st);
         it.setUnlimitedLifetime();
         it.setDeltaMovement(Vec3.ZERO);
@@ -893,28 +1011,18 @@ public class Eldaria extends SavedData {
         level.addFreshEntity(it);
     }
 
-    /** Ночью в освещённом городе монстры почти не появляются — стража выпускает «хулиганов» у постов сама. */
-    private static int prowlers(ServerPlayer pl, CityLife.Frame f, Random rng) {
+    /** Ночью в освещённом городе монстры почти не появляются — у поста, к которому подходит сторож, ждёт «хулиган». */
+    private static boolean prowler(ServerPlayer pl, CityLife.Frame f, double[] at, Random rng) {
         ServerLevel level = pl.level();
-        int made = 0;
-        for (int tries = 0; tries < 60 && made < 4; tries++) {
-            double[] at = PLACE_AT[new int[]{1, 2, 3, 4, 11}[rng.nextInt(5)]];
-            double a = at[0] + (rng.nextDouble() * 2.0 - 1.0) * 8.0;
-            double w = at[1] + (rng.nextDouble() * 2.0 - 1.0) * 8.0;
+        for (int tries = 0; tries < 24; tries++) {
+            double a = at[0] + (rng.nextDouble() * 2.0 - 1.0) * 7.0;
+            double w = at[1] + (rng.nextDouble() * 2.0 - 1.0) * 7.0;
             if (CityBuilder.PLAN.at((int)Math.floor(a), (int)Math.floor(w)) != null) {
                 continue;
             }
 
-            BlockPos bp = BlockPos.containing(f.world(a, w, 0.0));
-            if (!level.hasChunkAt(bp)) {
-                continue;
-            }
-
-            for (int k = 0; k < 4 && !level.getBlockState(bp).getCollisionShape(level, bp).isEmpty(); k++) {
-                bp = bp.above();
-            }
-
-            if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty() || !level.getBlockState(bp.above()).getCollisionShape(level, bp.above()).isEmpty()) {
+            BlockPos bp = ground(level, BlockPos.containing(f.world(a, w, 0.0)));
+            if (bp == null || !level.getBlockState(bp.above()).getCollisionShape(level, bp.above()).isEmpty()) {
                 continue;
             }
 
@@ -922,12 +1030,23 @@ public class Eldaria extends SavedData {
             if (z != null) {
                 z.snapTo(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5, rng.nextFloat() * 360.0F, 0.0F);
                 z.setCustomName(Component.literal("Хулиган"));
+                z.addTag("domkredit_prowler");
                 level.addFreshEntity(z);
-                made++;
+                return true;
             }
         }
 
-        return made;
+        return false;
+    }
+
+    private static List<ItemEntity> bags(ServerPlayer pl, double r) {
+        return pl.level().getEntitiesOfClass(ItemEntity.class, pl.getBoundingBox().inflate(r, 12.0, r), it -> ours(it.getItem(), pl, CLEANER));
+    }
+
+    private static void clearLitter(ServerPlayer pl) {
+        for (ItemEntity it : bags(pl, 96.0)) {
+            it.discard();
+        }
     }
 
     // --- разбор заявлений (делопроизводитель) ---
@@ -965,6 +1084,10 @@ public class Eldaria extends SavedData {
         Eldaria.Person p = e.of(pl.getUUID());
         if (p.shift != CLERK || p.caseData == null) {
             return "Сейчас нет заявлений.";
+        }
+
+        if (!atTownHall(pl)) {
+            return "Документы из ратуши не выносят: вернитесь к столу в канцелярию.";
         }
 
         boolean right = approve == caseOk(p.caseData);
@@ -1006,7 +1129,27 @@ public class Eldaria extends SavedData {
                 changed = true;
             }
 
-            if (p.shift >= 0) {
+            if (p.shift < 0) {
+                if (s.getTickCount() % 200 == 103) {
+                    // остатки снятой смены (город перестроили, игрок выходил)
+                    removeCarried(pl);
+                }
+            } else if (p.stage == 0) {
+                if (t > p.deadline) {
+                    tell(pl, JOBS[p.shift].employer, "Вы не пришли — смену отдали другому. Замечания нет, приходите ещё.");
+                    p.shift = -1;
+                    changed = true;
+                } else if (atOffice(pl, p.shift)) {
+                    begin(pl, p);
+                } else {
+                    double[] me = local(pl);
+                    if (me != null && CityLife.inCity(pl)) {
+                        double[] at = office(p.shift);
+                        CityPlan.Type ty = CityLife.office(p.shift);
+                        guide(pl, me, at, ty == null ? null : CityBuilder.PLAN.byType(ty), "на смену: " + JOBS[p.shift].employer);
+                    }
+                }
+            } else {
                 if (t > p.deadline) {
                     timeout(pl, p);
                     changed = true;
@@ -1097,7 +1240,7 @@ public class Eldaria extends SavedData {
                     double[] at = at(code);
                     if (Math.hypot(me[0] - at[0], me[1] - at[1]) <= 3.5) {
                         String addr = address(code);
-                        if (takeCarried(pl, p.shift, 1, addr) > 0 || takeCarried(pl, p.shift, 1, null) > 0) {
+                        if (takeCarried(pl, p.shift, 1, code) > 0) {
                             p.targets.remove(i);
                             p.done++;
                             tell(pl, JOBS[p.shift].employer, "Доставлено: " + addr + " (" + p.done + " из " + p.need + ").");
@@ -1108,30 +1251,50 @@ public class Eldaria extends SavedData {
                 }
             }
             case CLEANER -> {
-                int got = takeCarried(pl, CLEANER, p.need - p.done, null);
+                int got = takeCarried(pl, CLEANER, p.need - p.done, 0);
                 if (got > 0) {
                     p.done += got;
                     pl.displayClientMessage(Component.literal("Мусор: " + p.done + " из " + p.need).withStyle(ChatFormatting.GOLD), true);
                     changed = true;
+                } else if (now(pl.level().getServer()) % 200L < 10L && bags(pl, 64.0).isEmpty()) {
+                    // все мешки поблизости собраны или пропали — появляются новые на ближайших улицах
+                    CityLife.Frame f = CityLife.frame();
+                    if (f != null) {
+                        litter(pl, f, p.need - p.done, new Random(now(pl.level().getServer())));
+                    }
                 }
             }
             case FISHER -> {
-                double[] st = PLACE_AT[9];
-                if (Math.hypot(me[0] - st[0], me[1] - st[1]) <= 5.0) {
+                if (atOffice(pl, FISHER)) {
                     int got = takeItems(pl, Eldaria::rawFish, p.need - p.done);
                     if (got > 0) {
                         p.done += got;
-                        tell(pl, JOBS[FISHER].employer, "Отто принял рыбу: " + p.done + " из " + p.need + ".");
+                        tell(pl, JOBS[FISHER].employer, "Дядя Хеннинг принял рыбу: " + p.done + " из " + p.need + ".");
                         changed = true;
                     }
                 }
             }
             case MASON -> {
-                if (Math.hypot(me[0] - CLERK_AT[0], me[1] - CLERK_AT[1]) <= 8.0) {
-                    int got = takeItems(pl, st -> st.is(Items.STONE_BRICKS), p.need - p.done);
+                int load = countCarried(pl, MASON);
+                if (atOffice(pl, MASON)) {
+                    int got = takeCarried(pl, MASON, p.need - p.done, 0);
+                    if (got < p.need - p.done) {
+                        got += takeItems(pl, st -> st.is(Items.STONE_BRICKS), p.need - p.done - got);
+                    }
+
                     if (got > 0) {
                         p.done += got;
-                        tell(pl, JOBS[MASON].employer, "Прораб принял кирпичи: " + p.done + " из " + p.need + ".");
+                        tell(pl, JOBS[MASON].employer, "Прораб принял кирпич: " + p.done + " из " + p.need + "." + (p.done < p.need ? " Следующая партия — на Грузовом дворе." : ""));
+                        changed = true;
+                    }
+                } else if (load == 0) {
+                    CityPlan.Parcel yard = brickYard();
+                    double[] at = yard == null ? PLACE_AT[0] : CityLife.door(yard, false);
+                    if (Math.hypot(me[0] - at[0], me[1] - at[1]) <= 4.5) {
+                        ItemStack st = carried(pl, Items.STONE_BRICKS, MASON, 0);
+                        st.setCount(Math.min(16, p.need - p.done));
+                        BankService.give(pl, st);
+                        tell(pl, "Грузовой двор", "Партия кирпича ваша (" + st.getCount() + " шт.) — несите на стройку «Штайнбау».");
                         changed = true;
                     }
                 }
@@ -1139,13 +1302,28 @@ public class Eldaria extends SavedData {
             case WATCH -> {
                 for (int i = 0; i < p.targets.size(); i++) {
                     double[] at = at(p.targets.get(i));
-                    if (Math.hypot(me[0] - at[0], me[1] - at[1]) <= 5.0) {
+                    double away = Math.hypot(me[0] - at[0], me[1] - at[1]);
+                    CityLife.Frame f = CityLife.frame();
+                    if (away <= 26.0 && f != null && p.spawned < 4 && (p.waiting & 1 << -p.targets.get(i)) == 0) {
+                        p.waiting |= 1 << -p.targets.get(i);
+                        p.spawned += prowler(pl, f, at, new Random(now(pl.level().getServer()))) ? 1 : 0;
+                    }
+
+                    if (away <= 5.0) {
                         String name = address(p.targets.get(i));
                         p.targets.remove(i);
                         p.done++;
-                        tell(pl, JOBS[WATCH].employer, "Пост «" + name + "» обойдён (" + p.done + " из " + p.need + "), монстров прогнано " + p.kills + " из 4.");
+                        tell(pl, JOBS[WATCH].employer, "Пост «" + name + "» обойдён (" + p.done + " из " + p.need + "), хулиганов прогнано " + p.kills + " из 4.");
                         changed = true;
                         break;
+                    }
+                }
+
+                if (p.targets.isEmpty() && p.kills < 4 && now(pl.level().getServer()) % 200L < 10L) {
+                    // посты обойдены, а хулиганов не хватило (разбежались, сгорели) — ещё один рядом
+                    CityLife.Frame f = CityLife.frame();
+                    if (f != null && pl.level().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, pl.getBoundingBox().inflate(24.0)).isEmpty()) {
+                        prowler(pl, f, me, new Random(now(pl.level().getServer())));
                     }
                 }
             }
@@ -1165,103 +1343,140 @@ public class Eldaria extends SavedData {
     // ===================== навигатор смены =====================
 
     /**
-     * Навигатор: что у вас в руке, туда и ведём. Письмо/чемодан/хлеб — к дому с адреса на нём, рыба — к Отто,
-     * кирпичи — на стройку у ратуши; ночной сторож — к ближайшему посту. Над хотбаром — стрелка и расстояние,
-     * над дверью — светящийся столб, а от вас в сторону цели — «хлебные крошки» из частиц.
+     * Навигатор: что у вас в руке, туда и ведём. Письмо, чемодан или корзина — к дому с адреса, рыба — в артель,
+     * кирпичи — на стройку; сторожа — к ближайшему посту, дворника — к ближайшему мешку.
      */
     private static void navigate(ServerPlayer pl, Eldaria.Person p, double[] me) {
-        CityLife.Frame f = CityLife.frame();
-        if (f == null) {
-            return;
-        }
-
         ItemStack hand = pl.getMainHandItem();
-        double[] goal = null;
-        String what = null;
         switch (p.shift) {
             case POST, PORTER, BAKERY -> {
-                if (ours(hand, pl, p.shift)) {
-                    String name = hand.getHoverName().getString();
-                    for (int code : p.targets) {
-                        if (name.contains(address(code))) {
-                            goal = at(code);
-                            what = address(code);
-                            break;
-                        }
+                int code = ours(hand, pl, p.shift) ? code(hand) : 0;
+                if (code != 0 && p.targets.contains(code)) {
+                    guide(pl, me, at(code), code > 0 ? CityBuilder.PLAN.byId(code) : null, address(code));
+                } else if (!p.targets.isEmpty()) {
+                    int next = p.targets.get(0);
+                    guide(pl, me, at(next), next > 0 ? CityBuilder.PLAN.byId(next) : null, address(next));
+                }
+            }
+            case CLEANER -> {
+                ItemEntity best = null;
+                for (ItemEntity it : bags(pl, 64.0)) {
+                    if (best == null || it.distanceToSqr(pl) < best.distanceToSqr(pl)) {
+                        best = it;
                     }
+                }
 
-                    if (goal == null && !p.targets.isEmpty()) {
-                        goal = at(p.targets.get(0));
-                        what = address(p.targets.get(0));
-                    }
+                CityLife.Frame f = CityLife.frame();
+                if (best != null && f != null) {
+                    guide(pl, me, f.local(best.getX(), best.getZ()), null, "мешок мусора (" + p.done + " из " + p.need + ")");
                 }
             }
             case FISHER -> {
-                if (rawFish(hand)) {
-                    goal = PLACE_AT[9];
-                    what = "Отто, палатка «Мясо и рыба»";
-                } else if (hand.is(Items.FISHING_ROD)) {
-                    goal = PLACE_AT[4];
-                    what = "набережная — ловите рыбу";
+                int fish = 0;
+                Inventory inv = pl.getInventory();
+                for (int i = 0; i < inv.getContainerSize(); i++) {
+                    fish += rawFish(inv.getItem(i)) ? inv.getItem(i).getCount() : 0;
+                }
+
+                if (rawFish(hand) || fish >= p.need - p.done) {
+                    guide(pl, me, office(FISHER), CityBuilder.PLAN.byType(CityPlan.Type.ARTEL), "сдать рыбу дяде Хеннингу");
+                } else if (Math.hypot(me[0] - PLACE_AT[4][0], me[1] - PLACE_AT[4][1]) > 12.0) {
+                    guide(pl, me, PLACE_AT[4], null, "набережная — ловите рыбу (" + (p.done + fish) + " из " + p.need + ")");
                 }
             }
             case MASON -> {
-                if (hand.is(Items.STONE_BRICKS)) {
-                    goal = CLERK_AT;
-                    what = "стройка у ратуши";
+                if (countCarried(pl, MASON) > 0 || hand.is(Items.STONE_BRICKS)) {
+                    guide(pl, me, office(MASON), CityBuilder.PLAN.byType(CityPlan.Type.BUILDERS), "стройка «Штайнбау»");
+                } else {
+                    CityPlan.Parcel yard = brickYard();
+                    guide(pl, me, yard == null ? PLACE_AT[0] : CityLife.door(yard, false), yard, "Грузовой двор — за кирпичом");
                 }
             }
             case WATCH -> {
                 double best = Double.MAX_VALUE;
-                for (int code : p.targets) {
-                    double[] at = at(code);
+                int code = 0;
+                for (int c : p.targets) {
+                    double[] at = at(c);
                     double d = Math.hypot(me[0] - at[0], me[1] - at[1]);
                     if (d < best) {
                         best = d;
-                        goal = at;
-                        what = "пост «" + address(code) + "»";
+                        code = c;
                     }
+                }
+
+                if (code != 0) {
+                    guide(pl, me, at(code), null, "пост «" + address(code) + "»");
+                }
+            }
+            case CLERK -> {
+                if (!atTownHall(pl)) {
+                    guide(pl, me, office(CLERK), CityBuilder.PLAN.byType(CityPlan.Type.TOWNHALL), "канцелярия ратуши");
                 }
             }
             default -> {
             }
         }
+    }
 
-        if (goal == null) {
+    /** Грузовой двор с кирпичом — западный, у путей. */
+    private static CityPlan.Parcel brickYard() {
+        return CityBuilder.PLAN.byType(CityPlan.Type.GOODS);
+    }
+
+    /**
+     * Ведёт по улицам, а не напрямик сквозь дома: над хотбаром — цель, сколько идти и куда повернуть,
+     * впереди — дорожка из искр, у самой цели — столб света.
+     */
+    private static void guide(ServerPlayer pl, double[] me, double[] goal, CityPlan.Parcel p, String what) {
+        CityLife.Frame f = CityLife.frame();
+        if (f == null || goal == null) {
             return;
         }
 
-        Vec3 target = f.world(goal[0], goal[1], 0.0);
-        double dx = target.x - pl.getX();
-        double dz = target.z - pl.getZ();
-        double dist = Math.hypot(dx, dz);
-        // направление к цели относительно взгляда игрока
-        double want = Math.toDegrees(Math.atan2(-dx, dz));
-        double rel = net.minecraft.util.Mth.wrapDegrees(want - pl.getYRot());
-        String[] arrows = new String[]{"⬆ прямо", "⬈ правее", "➡ направо", "⬊ направо и назад", "⬇ назад", "⬋ налево и назад", "⬅ налево", "⬉ левее"};
-        int k = Math.floorMod((int)Math.round(rel / 45.0), 8);
-        String arrow = dist < 4.0 ? "✔ вы на месте" : arrows[k];
-        pl.displayClientMessage(
-            Component.literal("➜ " + what + " · " + Math.round(dist) + " бл · " + arrow).withStyle(ChatFormatting.GOLD), true
-        );
-        ServerLevel level = pl.level();
-        // столб света над дверью (виден издалека, только вам)
-        for (int y = 0; y < 8; y++) {
-            level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false, target.x, target.y + 0.5 + y * 0.9, target.z, 1, 0.05, 0.1, 0.05, 0.0);
+        CityWays ways = CityWays.get();
+        CityWays.Path path;
+        if (Math.hypot(goal[0] - me[0], goal[1] - me[1]) < 14.0) {
+            path = new CityWays.Path(List.of(me, goal));
+        } else {
+            CityPlan.Parcel here = CityBuilder.PLAN.at((int)Math.floor(me[0]), (int)Math.floor(me[1]));
+            double[] front = p != null ? p.aw(p.width() / 2, -1) : goal;
+            List<double[]> pts = new ArrayList<>();
+            pts.add(me);
+            double[] out = me;
+            if (here != null && here != p) {
+                out = here.aw(here.width() / 2, -1);
+                pts.add(out);
+            }
+
+            CityWays.Path streets = ways.route(out, here != null ? ways.anchor(here) : ways.nearest(me[0], me[1]), front, p != null ? ways.anchor(p) : ways.nearest(goal[0], goal[1]));
+            for (int i = 1; i < streets.a.length; i++) {
+                pts.add(new double[]{streets.a[i], streets.w[i]});
+            }
+
+            pts.add(goal);
+            path = new CityWays.Path(pts);
         }
 
-        // «хлебные крошки» по направлению к цели
-        if (dist > 4.0) {
-            double ux = dx / dist;
-            double uz = dz / dist;
-            for (int i = 2; i <= 10; i += 2) {
-                if (i >= dist) {
-                    break;
-                }
-
-                level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, true, false,
-                    pl.getX() + ux * i, pl.getY() + 0.3, pl.getZ() + uz * i, 1, 0.05, 0.05, 0.05, 0.0);
+        double dist = path.length();
+        double[] ahead = path.at(Math.min(7.0, dist));
+        Vec3 look = f.world(ahead[0], ahead[1], 0.0);
+        double want = Math.toDegrees(Math.atan2(-(look.x - pl.getX()), look.z - pl.getZ()));
+        double rel = net.minecraft.util.Mth.wrapDegrees(want - pl.getYRot());
+        String[] arrows = new String[]{"⬆ прямо", "⬈ правее", "➡ направо", "⬊ назад и направо", "⬇ назад", "⬋ назад и налево", "⬅ налево", "⬉ левее"};
+        String arrow = dist < 3.5 ? "✔ вы на месте" : arrows[Math.floorMod((int)Math.round(rel / 45.0), 8)];
+        pl.displayClientMessage(Component.literal("➜ " + what + " · " + Math.round(dist) + " бл · " + arrow).withStyle(ChatFormatting.GOLD), true);
+        ServerLevel level = pl.level();
+        Vec3 target = f.world(goal[0], goal[1], 0.0);
+        if (Math.hypot(target.x - pl.getX(), target.z - pl.getZ()) < 48.0) {
+            for (int y = 0; y < 8; y++) {
+                level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false, target.x, target.y + 0.5 + y * 0.9, target.z, 1, 0.05, 0.1, 0.05, 0.0);
             }
+        }
+
+        for (double q = 2.0; q <= 18.0 && q < dist; q += 2.0) {
+            double[] c = path.at(q);
+            Vec3 v = f.world(c[0], c[1], 0.0);
+            level.sendParticles(pl, net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, true, false, v.x, v.y + 0.35, v.z, 1, 0.05, 0.05, 0.05, 0.0);
         }
     }
 
@@ -1294,7 +1509,7 @@ public class Eldaria extends SavedData {
         Eldaria.Person p = e.people.get(pl.getUUID());
         if (p != null && p.shift == WATCH && p.kills < 4) {
             p.kills++;
-            pl.displayClientMessage(Component.literal("Стража: монстров прогнано " + p.kills + " из 4").withStyle(ChatFormatting.GOLD), true);
+            pl.displayClientMessage(Component.literal("Стража: хулиганов прогнано " + p.kills + " из 4").withStyle(ChatFormatting.GOLD), true);
             e.setDirty();
         }
     }
@@ -1321,6 +1536,7 @@ public class Eldaria extends SavedData {
         p.earned += net;
         p.taxes += tax;
         p.shift = -1;
+        p.stage = 0;
         p.targets.clear();
         p.caseData = null;
         if (p.strikes > 0 && p.total % 5 == 0) {
@@ -1416,6 +1632,7 @@ public class Eldaria extends SavedData {
             jo.addProperty("next", g + 1 < GRADE_FROM.length ? GRADE_FROM[g + 1] : -1);
             jo.addProperty("access", j.access);
             jo.addProperty("desc", j.desc);
+            jo.addProperty("place", officeName(i));
             jo.addProperty("fired", p.firedJob == i && p.firedUntil >= d ? p.firedUntil + 1L : -1L);
             jobs.add(jo);
         }
@@ -1424,6 +1641,8 @@ public class Eldaria extends SavedData {
         if (p.shift >= 0) {
             JsonObject sh = new JsonObject();
             sh.addProperty("job", p.shift);
+            sh.addProperty("stage", p.stage);
+            sh.addProperty("place", officeName(p.shift));
             sh.addProperty("done", p.done);
             sh.addProperty("need", p.need);
             sh.addProperty("kills", p.kills);
@@ -1512,12 +1731,27 @@ public class Eldaria extends SavedData {
 
     public static Vec3 debugClerk() {
         CityLife.Frame f = CityLife.frame();
-        return f == null ? null : f.world(CLERK_AT[0], CLERK_AT[1] - 3.0, 0.0);
+        double[] at = CityLife.post(CityLife.CLERK_SLOT);
+        return f == null || at == null ? null : f.world(at[0], at[1] - 4.0, 0.0);
+    }
+
+    /** Точка в двух шагах от начальника (туда приходит игрок). */
+    public static Vec3 debugOffice(int job) {
+        CityLife.Frame f = CityLife.frame();
+        double[] at = office(job);
+        return f == null || at == null ? null : f.world(at[0] + at[2] * 3.0, at[1] + at[3] * 3.0, 0.0);
+    }
+
+    public static Vec3 debugBrickYard() {
+        CityLife.Frame f = CityLife.frame();
+        CityPlan.Parcel y = brickYard();
+        double[] at = y == null ? null : CityLife.door(y, false);
+        return f == null || at == null ? null : f.world(at[0], at[1], 0.0);
     }
 
     public static String debugState(ServerPlayer pl) {
         Eldaria.Person p = get(pl.level().getServer()).of(pl.getUUID());
-        return "работа " + p.job + ", смена " + p.shift + " (" + p.done + "/" + p.need + "), стаж " + p.total + ", сегодня " + p.today + ", замечаний " + p.strikes
+        return "работа " + p.job + ", смена " + p.shift + " этап " + p.stage + " (" + p.done + "/" + p.need + "), стаж " + p.total + ", сегодня " + p.today + ", замечаний " + p.strikes
             + ", ВНЖ до " + p.residentUntil + ", гражданин " + p.citizen + ", одобрено " + p.citizenApproved + ", экзамен " + p.exam + ", заявление " + p.applyKind
             + ", отказ «" + p.refusal + "», заработано " + p.earned + ", листок: " + (p.slips.isEmpty() ? "-" : p.slips.get(p.slips.size() - 1));
     }
@@ -1556,6 +1790,9 @@ public class Eldaria extends SavedData {
             p.earned = c.getLongOr("earned", 0L);
             p.taxes = c.getLongOr("taxes", 0L);
             p.shift = c.getIntOr("shift", -1);
+            p.stage = c.getIntOr("stage", 1);
+            p.spawned = c.getIntOr("spawned", 0);
+            p.waiting = c.getIntOr("waiting", 0);
             p.started = c.getLongOr("started", 0L);
             p.deadline = c.getLongOr("deadline", 0L);
             p.need = c.getIntOr("need", 0);
@@ -1612,6 +1849,9 @@ public class Eldaria extends SavedData {
             c.putLong("earned", p.earned);
             c.putLong("taxes", p.taxes);
             c.putInt("shift", p.shift);
+            c.putInt("stage", p.stage);
+            c.putInt("spawned", p.spawned);
+            c.putInt("waiting", p.waiting);
             c.putLong("started", p.started);
             c.putLong("deadline", p.deadline);
             c.putInt("need", p.need);
@@ -1668,6 +1908,11 @@ public class Eldaria extends SavedData {
         public long earned;
         public long taxes;
         public int shift = -1;
+        /** 0 — идёт на место работы, 1 — смена началась. */
+        public int stage;
+        int spawned;
+        int waiting;
+        long nagged;
         public long started;
         public long deadline;
         public int need;

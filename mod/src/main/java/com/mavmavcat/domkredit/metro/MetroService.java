@@ -1131,9 +1131,10 @@ public final class MetroService {
                             l2 = "Строится";
                             l3 = progress(server) + "%";
                         } else {
-                            double wait = line.nextArrival(d, si, clock(time));
-                            l2 = wait <= 0.0 ? "ПОСАДКА" : "через";
-                            l3 = wait <= 0.0 ? "двери открыты" : clock(wait);
+                            // отсчёт до поезда рисует клиент по своим плавным часам (MetroClient.boards):
+                            // с сервера он приходил раз в секунду с задержкой, и секунды на табло прыгали
+                            l2 = "";
+                            l3 = "";
                         }
 
                         String text = next + "|" + l2 + "|" + l3;

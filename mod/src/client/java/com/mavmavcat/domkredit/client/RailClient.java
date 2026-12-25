@@ -208,7 +208,7 @@ public final class RailClient {
         if (!((p[0] - cam.x) * (p[0] - cam.x) + (p[2] - cam.z) * (p[2] - cam.z) > BOARD_R2) && !view.behind(p[0], p[1] - 2.0, p[2], 4.0)) {
             double[] f = r.dir(r.stops[0].s());
             float yaw = (float)Math.toDegrees(Math.atan2(-f[1], f[0]));
-            long now = mc.level.getGameTime();
+            double now = com.mavmavcat.domkredit.metro.MetroClock.now(mc.level.getGameTime());
             // Табло меняется только раз в игровой тик: строки считаем один раз на тик, а не каждый кадр.
             long dkmR0 = PerfTimer.start();
             if (boardLine == l && boardTick == now && boardRows != null) {
@@ -263,7 +263,7 @@ public final class RailClient {
             }
 
             boardLine = l;
-            boardTick = now;
+            boardTick = (long)now;
             boardRows = seqs;
             boardColors = colors;
             PerfTimer.stop("railBoardRows", dkmR0);
