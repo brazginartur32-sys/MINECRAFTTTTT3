@@ -46,7 +46,8 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
             mc.options.simulationDistance().set(5);
         });
         try (TestSingleplayerContext sp = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(seed)).create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            // чанки ждём сами: пока сервер занят планом мира, штатное ожидание не дожидается
+            ctx.waitTicks(200);
             sp.getServer().runCommand("gamemode creative @p");
             long t0 = System.currentTimeMillis();
             boolean planned = false;
@@ -114,7 +115,7 @@ public class MetroRideClientGameTest implements FabricClientGameTest {
                 s.overworld().getChunk(st.px >> 4, st.pz >> 4);
                 p.teleportTo(s.overworld(), st.px + 0.5, st.y0 + 3.0, st.pz + 0.5, java.util.Set.of(), 0.0F, 0.0F, false);
             });
-            sp.getClientWorld().waitForChunksDownload();
+            ctx.waitTicks(100);
             ctx.waitTicks(100);
             // садимся в первый вагон ближайшего к игроку поезда
             boolean seated = false;

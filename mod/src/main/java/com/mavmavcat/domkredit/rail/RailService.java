@@ -494,6 +494,26 @@ public final class RailService {
         return index == null ? new int[]{0, line == null ? 0 : 1} : new int[]{RailNet.get(server).done.size(), index.size()};
     }
 
+    /** Для аудита: построить путь в этом чанке прямо сейчас. */
+    public static boolean debugBuildChunk(MinecraftServer server, int cx, int cz) {
+        long k = ChunkPos.asLong(cx, cz);
+        RailNet net = RailNet.get(server);
+        if (index == null || !index.containsKey(k) || net.done.contains(k)) {
+            return false;
+        }
+
+        ServerLevel level = server.overworld();
+        level.getChunk(cx, cz);
+        buildChunk(level, k, RoadService.houseBoxes(server));
+        net.done.add(k);
+        return true;
+    }
+
+    /** Для аудита: построен ли путь в этом чанке. */
+    public static boolean debugBuilt(MinecraftServer server, int cx, int cz) {
+        return RailNet.get(server).done.contains(ChunkPos.asLong(cx, cz));
+    }
+
     /** Для аудита: построить только город, прямо сейчас (budgetMs за вызов). Возвращает, сколько чанков осталось. */
     public static int debugBuildCity(MinecraftServer server, long budgetMs) {
         if (index == null || line == null) {

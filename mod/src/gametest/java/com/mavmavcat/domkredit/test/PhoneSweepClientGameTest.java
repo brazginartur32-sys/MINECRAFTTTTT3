@@ -30,7 +30,7 @@ public class PhoneSweepClientGameTest implements FabricClientGameTest {
             return;
         }
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            ctx.waitTicks(200); // пока сервер занят планом мира, штатное ожидание чанков не дожидается
             sp.getServer().runOnServer(s -> {
                 ServerPlayer p = s.getPlayerList().getPlayers().get(0);
                 for (net.minecraft.world.item.Item it : new net.minecraft.world.item.Item[]{

@@ -34,7 +34,7 @@ public class PhoneTouchClientGameTest implements FabricClientGameTest {
         cfg.backNavigates = "on";
 
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            ctx.waitTicks(200); // пока сервер занят планом мира, штатное ожидание чанков не дожидается
             ctx.waitTicks(20);
 
             // 1. Телефон открывает сервер мода — как при использовании предмета «телефон».

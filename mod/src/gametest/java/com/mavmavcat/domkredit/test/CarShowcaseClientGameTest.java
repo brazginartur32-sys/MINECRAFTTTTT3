@@ -34,7 +34,7 @@ public class CarShowcaseClientGameTest implements FabricClientGameTest {
             mc.options.hideGui = false;
         });
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            ctx.waitTicks(200); // пока сервер занят планом мира, штатное ожидание чанков не дожидается
             int[] base = sp.getServer().computeOnServer(s -> {
                 ServerLevel level = s.overworld();
                 ServerPlayer p = s.getPlayerList().getPlayers().get(0);
@@ -74,7 +74,7 @@ public class CarShowcaseClientGameTest implements FabricClientGameTest {
                 double cx = x0 + 4 + k * 7 + 0.5;
                 String id = k < CarType.values().length ? CarType.values()[k].id : "taxi";
                 sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.1f %.1f -39 18", cx - 4.0, y0 + 2.6, z0 + 0.5 - 5.0));
-                sp.getClientWorld().waitForChunksDownload();
+                ctx.waitTicks(100);
                 ctx.waitTicks(15);
                 ctx.takeScreenshot("car_front_" + id);
                 sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.1f %.1f 141 18", cx + 4.0, y0 + 2.6, z0 + 0.5 + 5.0));

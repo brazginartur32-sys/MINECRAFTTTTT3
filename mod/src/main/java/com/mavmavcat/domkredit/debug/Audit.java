@@ -108,7 +108,82 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 5) {
+            border(server);
+            return;
+        }
+
         physical(server);
+    }
+
+    private static final List<double[]> WAY = new ArrayList<>();
+    private static int way;
+
+    /**
+     * Трасса до границы: у домашнего вокзала, у КПП и на въезде в Штайнбург сначала строятся дороги, поверх — путь
+     * (так же, как в игре), потом смотрим, что на всех дорогах в этих местах есть полотно.
+     */
+    private static void border(MinecraftServer server) {
+        var r = RailService.line().route;
+        if (WAY.isEmpty()) {
+            double kpp = com.mavmavcat.domkredit.rail.RailRoad.border(r);
+            for (double[] s : new double[][]{{0.0, 420.0}, {kpp - 160.0, kpp + 160.0}, {r.length - 420.0, r.length - 200.0}}) {
+                for (double q = s[0]; q <= s[1]; q += 14.0) {
+                    WAY.add(r.at(Math.max(0.0, Math.min(r.length, q))));
+                }
+            }
+        }
+
+        long until = System.nanoTime() + 3_000_000_000L;
+        while (way < WAY.size() && System.nanoTime() < until) {
+            double[] c = WAY.get(way++);
+            int cx = (int)Math.floor(c[0]) >> 4;
+            int cz = (int)Math.floor(c[2]) >> 4;
+            RoadService.buildAround(server, (int)c[0], (int)c[2]);
+            for (int dx = -4; dx <= 4; dx++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    RailService.debugBuildChunk(server, cx + dx, cz + dz);
+                }
+            }
+        }
+
+        if (way < WAY.size()) {
+            say("трасса: участок %d из %d", way, WAY.size());
+            return;
+        }
+
+        ServerLevel level = server.overworld();
+        RoadNet net = RoadNet.get(server);
+        int n = 0;
+        int miss = 0;
+        for (RoadNet.Edge e : net.edges) {
+            int run = 0;
+            for (int i = 0; i <= e.n(); i++) {
+                boolean gap = false;
+                if (i < e.n() && (e.kind[i] == 0 || e.kind[i] == 3)) {
+                    int x = (int)Math.floor(e.xs[i]);
+                    int z = (int)Math.floor(e.zs[i]);
+                    if (RailService.debugBuilt(server, x >> 4, z >> 4) && (e.kind[i] == 3 || net.built.contains(ChunkPos.asLong(x >> 4, z >> 4)))) {
+                        n++;
+                        gap = !surface(level, x, z, e.top(i));
+                    }
+                }
+
+                if (gap) {
+                    miss++;
+                    run++;
+                } else if (run > 0) {
+                    int k = i - 1;
+                    BlockPos q = BlockPos.containing(e.xs[k], e.top(k) - 0.75, e.zs[k]);
+                    say("  нет полотна %d бл, вид %d: %s высота %.1f, там %s%s", run, e.kind[k], where(net, e, k), e.top(k), level.getBlockState(q).getBlock(),
+                        RailService.debugAt(q.getX(), q.getZ()));
+                    run = 0;
+                }
+            }
+        }
+
+        say("ТРАССА точек %d, без полотна %d", n, miss);
+        done(server);
     }
 
     /**
