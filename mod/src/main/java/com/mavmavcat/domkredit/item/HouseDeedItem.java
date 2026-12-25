@@ -137,6 +137,9 @@ public class HouseDeedItem extends Item {
                 if (clash != null) {
                     ModChat.send(p, BankService.bank("Здесь уже стоит «" + clash + "». Выберите другое место или поверните дом (Shift+ПКМ)."));
                     return InteractionResult.FAIL;
+                } else if (BuildManager.taken(p.level(), b, pos, pd.rotation()) instanceof String busy) {
+                    ModChat.send(p, BankService.bank("Здесь строить нельзя: тут " + busy + ". Отойдите в сторону или поверните дом (Shift+ПКМ)."));
+                    return InteractionResult.FAIL;
                 } else {
                     BuildManager.clearPending(p);
                     h.placed = true;

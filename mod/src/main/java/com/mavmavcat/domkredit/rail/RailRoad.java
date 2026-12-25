@@ -239,7 +239,14 @@ public final class RailRoad {
                         }
                     }
                 }
-            } else if (asphalt) {
+            } else if (asphalt || joined(x, z, t2)) {
+                if (!asphalt) {
+                    // обочина трассы, а поперёк идёт обычная дорога: асфальт сходится без полоски травы
+                    int f = com.mavmavcat.domkredit.road.RoadService.footprint(x, z) >> 2;
+                    slab = (f & 1) != 0;
+                    full = (slab ? (f - 1) / 2 : f / 2) - 1;
+                }
+
                 for (int y = full - 1; y > full - 14; y--) {
                     pos.set(x, y, z);
                     BlockState cur = level.getBlockState(pos);
@@ -265,6 +272,12 @@ public final class RailRoad {
                 }
             }
         }
+    }
+
+    /** На обочину трассы выходит обычная дорога почти той же высоты. */
+    private static boolean joined(int x, int z, int top2) {
+        int f = com.mavmavcat.domkredit.road.RoadService.footprint(x, z);
+        return f >= 0 && (f & 3) == 0 && Math.abs((f >> 2) - top2) <= 3;
     }
 
     static void city(ServerLevel level, RailRoute r, int x, int z, RailBuilder.Place pl, int g, MutableBlockPos pos) {

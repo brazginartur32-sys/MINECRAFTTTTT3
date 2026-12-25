@@ -39,7 +39,41 @@ final class RoadPath {
         return d > 0 && (d >= 5 || t.ocean(x, z));
     }
 
+    /** Сколько клеток назад смотреть, не вернулась ли дорога к самой себе. */
+    private static final int BACK = 14;
+
     static List<int[]> search(RoadTerrain t, RoadPath.Blocked blocked, int x0, int z0, int x1, int z1, RoadPath.Params p) {
+        boolean[] cut = new boolean[1];
+        List<int[]> path = search(t, blocked, x0, z0, x1, z1, p, true, cut);
+        if (path == null && cut[0] && !p.exhausted) {
+            // без тесного серпантина пути нет — лучше такой, чем никакого
+            path = search(t, blocked, x0, z0, x1, z1, p, false, cut);
+        }
+
+        return path;
+    }
+
+    /**
+     * Серпантин на крутом склоне не наползает сам на себя: новая клетка не ближе двух клеток к пройденному, кроме последних шагов.
+     * Иначе соседние петли легли бы внахлёст на разной высоте.
+     */
+    private static boolean folds(Long2LongOpenHashMap parent, long k, long start, int nx, int nz) {
+        long a = k;
+        for (int m = 1; m <= BACK && a != start; m++) {
+            a = parent.get(a);
+            int dx = Math.abs(kx(a) - nx);
+            int dz = Math.abs(kz(a) - nz);
+            if (m == 1 ? dx + dz < 2 : Math.max(dx, dz) < 2) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<int[]> search(
+        RoadTerrain t, RoadPath.Blocked blocked, int x0, int z0, int x1, int z1, RoadPath.Params p, boolean apart, boolean[] cut
+    ) {
         int sx = Math.floorDiv(x0, 8);
         int sz = Math.floorDiv(z0, 8);
         int gx = Math.floorDiv(x1, 8);
@@ -106,6 +140,11 @@ final class RoadPath {
                         if (c != Double.MAX_VALUE) {
                             double ng = gk + c;
                             if (ng < g.get(nk)) {
+                                if (apart && folds(parent, k, start, nx, nz)) {
+                                    cut[0] = true;
+                                    continue;
+                                }
+
                                 g.put(nk, ng);
                                 parent.put(nk, k);
                                 open.add(new RoadPath.Item(ng + heuristic(nx, nz, gx, gz), nk));

@@ -211,6 +211,8 @@ public final class UtilityService {
             if (h.off()) {
                 restored = true;
                 reconnect(server, h);
+                // платят и с телефона, когда дом далеко и не загружен: свет дадут, как только он окажется рядом
+                com.mavmavcat.domkredit.power.DtekService.reconnectLater(server, (h.house != null ? "h" : "s") + h.id);
             }
 
             h.set(h.next(), 0, 0L, false);

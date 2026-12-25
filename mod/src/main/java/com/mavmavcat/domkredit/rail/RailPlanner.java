@@ -73,11 +73,15 @@ public final class RailPlanner {
             }
 
             if (!found) {
-                // Главное — не сносить деревню: если идеального места нет, хотя бы без постройки рядом.
+                // Главное — не сносить деревню: если идеального места нет, берём то, где вокзал меньше всего задевает дороги.
+                int least = Integer.MAX_VALUE;
                 for (double o : OFFS) {
                     if (!zoneClash(avoid, at, yaw, o)) {
-                        off = o;
-                        break;
+                        int hit = roadCount(roadCells, at, yaw, o) + (metroClash(terrain, at, yaw, o) ? 1000 : 0);
+                        if (hit < least) {
+                            least = hit;
+                            off = o;
+                        }
                     }
                 }
             }
@@ -513,22 +517,28 @@ public final class RailPlanner {
     }
 
     static boolean roadClash(LongOpenHashSet cells, double[] at, double yaw, double off) {
+        return roadCount(cells, at, yaw, off) > 0;
+    }
+
+    /** Сколько клеток дорог попадает под здание вокзала и площадь перед ним. */
+    static int roadCount(LongOpenHashSet cells, double[] at, double yaw, double off) {
         double fx = -Math.sin(yaw);
         double fz = Math.cos(yaw);
         double cx = at[0] + fx * off;
         double cz = at[1] + fz * off;
+        int hit = 0;
 
         for (int a = -24; a <= 24; a += 2) {
             for (int v = 8; v <= 35; v += 2) {
                 int x = (int)Math.floor(cx + fx * a - fz * v);
                 int z = (int)Math.floor(cz + fz * a + fx * v);
                 if (cells.contains(TreeTidy.key(x, z))) {
-                    return true;
+                    hit++;
                 }
             }
         }
 
-        return false;
+        return hit;
     }
 
     static double[] anchor(ServerLevel level, RoadNet roads, RailConfig c) {
@@ -658,12 +668,16 @@ public final class RailPlanner {
                 }
             }
 
-            if (metroClash(terrain, at, yaw, 60.0)) {
-                pen += 40.0;
+            // Где вдоль линии вокзал встаёт свободно: ни на дороге, ни на метро, ни на постройке.
+            List<Double> free = new ArrayList<>();
+            for (double o : OFFS) {
+                if (free.size() < 4 && !roadClash(townRoads, at, yaw, o) && !zoneClash(zones, at, yaw, o) && !metroClash(terrain, at, yaw, o)) {
+                    free.add(o);
+                }
             }
 
-            if (roadClash(townRoads, at, yaw, 60.0)) {
-                pen += 25.0;
+            if (free.isEmpty()) {
+                pen += 4000.0;
             }
 
             // Через деревню путь не прокладываем: каждая задетая деревня — огромный штраф,
@@ -680,7 +694,7 @@ public final class RailPlanner {
 
             // Вокзал в горе или в озере, город другой страны на обрыве — тоже плохо (10 блоков перепада ≈ 250 очков).
             double flat = Double.MAX_VALUE;
-            for (double o : new double[]{60.0, 100.0, 140.0, 180.0}) {
+            for (double o : free.isEmpty() ? List.of(60.0, 100.0, 140.0, 180.0) : free) {
                 flat = Math.min(flat, stationRelief(terrain, at, yaw, o));
             }
 

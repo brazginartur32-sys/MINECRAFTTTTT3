@@ -2622,6 +2622,10 @@ public class PhoneScreen extends Screen {
 
         if (e.get("citizen").getAsBoolean()) {
             y = this.emptyNote(g, y, "Вы гражданин Эльдарии. Паспорт " + e.get("passport").getAsString() + ": въезд без визы и без срока, налог 6 %, работа в ратуше, дома на 10 % дешевле.");
+            if (e.has("passportLost") && e.get("passportLost").getAsBoolean()) {
+                y = this.para(g, "Паспорта при себе нет. Потеряли — закажите новый, старый номер аннулируют.", 16, y, 144, -2937041, 3) + 4;
+                y = this.bigButton(g, y, "Новый паспорт — " + e.get("passportFee").getAsInt() + " т", -15054702, () -> ClientState.send("eld", 11, 0, 0, false));
+            }
         } else if (e.get("approved").getAsBoolean()) {
             y = this.emptyNote(g, y, "Гражданство одобрено! Осталась присяга — лично, в ратуше " + city + ".");
             if (hall) {
@@ -4786,13 +4790,18 @@ public class PhoneScreen extends Screen {
                     double tp = dbl(ord, 0);
                     double sl = dbl(ord, 1);
                     this.fit(g, "TP " + (tp > 0.0 ? q(tp, this.mktQuote) : "—") + " · SL " + (sl > 0.0 ? q(sl, this.mktQuote) : "—"), 18, y + 23, 136, -7630952);
-                    this.fit(g, "Сработает — продам всё за " + Coin.ORE_SHORT[this.mktQuote], 18, y + 33, 136, -7630952);
+                    boolean ordered = tp > 0.0 || sl > 0.0;
+                    int payIn = ordered && ord.size() > 2 ? Math.max(0, Math.min(Coin.ORE_SHORT.length - 1, ord.get(2).getAsInt())) : this.mktQuote;
+                    this.fit(g, "Сработает — продам всё за " + Coin.ORE_SHORT[payIn], 18, y + 33, 136, -7630952);
                     y += 48;
-                    y = this.tpSlRows(g, y, this.mktTp, this.mktSl, (tpI, slI) -> {
-                        this.mktTp = tpI;
-                        this.mktSl = slI;
-                        ClientState.send("mkt_spot_tpsl", this.mktCoin, tpI, slI, this.mktQuote, false);
-                    });
+                    // подсвечено то, что стоит на самой монете, а не последнее нажатое на другой
+                    y = this.tpSlRows(
+                        g,
+                        y,
+                        presetOf(tp, entry, true, MarketService.TP_PCT),
+                        presetOf(sl, entry, false, MarketService.SL_PCT),
+                        (tpI, slI) -> ClientState.send("mkt_spot_tpsl", this.mktCoin, tpI, slI, this.mktQuote, false)
+                    );
                 }
 
                 y = this.amountStepper(g, y, bal);

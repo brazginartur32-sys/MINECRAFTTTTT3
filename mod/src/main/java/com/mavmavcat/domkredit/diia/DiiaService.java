@@ -392,6 +392,13 @@ public final class DiiaService {
                 switch (s.state) {
                     case 0:
                         if (t >= s.due && p != null) {
+                            if (far(p, s)) {
+                                // хозяин в другом измерении или за границей — инспектор зайдёт, когда он вернётся
+                                s.due = t + 1200L;
+                                data.setDirty();
+                                continue;
+                            }
+
                             ServerLevel level = BuildManager.levelOf(server, dummy(s));
                             if (!DwellingScanner.scan(level, s.inside).enclosed) {
                                 s.state = -1;
@@ -433,6 +440,10 @@ public final class DiiaService {
                                 s.state = 6;
                                 data.setDirty();
                                 sendInspector(p, s, true);
+                            } else if (com.mavmavcat.domkredit.rail.Country.away(p)) {
+                                s.due = t + 24000L;
+                                data.setDirty();
+                                tell(p, "Ви за кордоном — огляд будинку перенесено на завтра без штрафу.");
                             } else {
                                 data.addFine(p.getUUID(), 1);
                                 s.due = t + 24000L;
@@ -469,6 +480,10 @@ public final class DiiaService {
 
             data.selfBuilt.removeIf(sx -> sx.state < 0);
         }
+    }
+
+    private static boolean far(ServerPlayer p, BankData.SelfBuilt s) {
+        return !p.level().dimension().identifier().toString().equals(s.dimension) || com.mavmavcat.domkredit.rail.Country.away(p);
     }
 
     private static void sendInspector(ServerPlayer p, BankData.SelfBuilt s, boolean inspection) {

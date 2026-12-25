@@ -251,6 +251,11 @@ public final class RoadBuilder {
         return s.isAir() || s.is(Blocks.WATER) || s.is(Blocks.LAVA) || vegetation(s) || terrain(s);
     }
 
+    /** То, на чём нельзя стоять: пустота или рыхлый снег (в нём проваливаются). */
+    static boolean loose(BlockState s) {
+        return hollow(s) || s.is(Blocks.POWDER_SNOW);
+    }
+
     static boolean hollow(BlockState s) {
         return s.isAir() || s.is(Blocks.WATER) || s.is(Blocks.LAVA) || vegetation(s) && !s.is(BlockTags.LOGS);
     }
@@ -439,12 +444,12 @@ public final class RoadBuilder {
         int s = p.soil(x, z, Math.min(g, top) - 1, top - 13);
         if (s < top - tol) {
             for (int y = s; y < top - 1; y++) {
-                if (hollow(p.get(x, y, z))) {
+                if (loose(p.get(x, y, z))) {
                     p.set(x, y, z, Blocks.DIRT.defaultBlockState());
                 }
             }
 
-            if (hollow(p.get(x, top - 1, z))) {
+            if (loose(p.get(x, top - 1, z))) {
                 p.set(x, top - 1, z, Blocks.GRASS_BLOCK.defaultBlockState());
             }
         }
@@ -471,8 +476,10 @@ public final class RoadBuilder {
             }
         }
 
-        int g = p.soil(x, z, Math.min(surf, above) - 1, below - 13);
-        if (g < below && below - g <= 12) {
+        // у самой дороги засыпаем и глубокий провал (расщелину, обрыв, устье пещеры): рядом с обочиной ямы быть не должно
+        int deep = d <= 3 ? 40 : 12;
+        int g = p.soil(x, z, Math.min(surf, above) - 1, below - deep - 1);
+        if (g < below && below - g <= deep) {
             for (int y = g; y <= below; y++) {
                 if (p.get(x, y, z).is(Blocks.WATER)) {
                     return;
@@ -481,12 +488,12 @@ public final class RoadBuilder {
 
             if (!p.built(x, g, below, z)) {
                 for (int y = g; y < below; y++) {
-                    if (hollow(p.get(x, y, z))) {
-                        p.set(x, y, z, Blocks.DIRT.defaultBlockState());
+                    if (loose(p.get(x, y, z))) {
+                        p.set(x, y, z, below - y > 4 ? Blocks.STONE.defaultBlockState() : Blocks.DIRT.defaultBlockState());
                     }
                 }
 
-                if (hollow(p.get(x, below, z))) {
+                if (loose(p.get(x, below, z))) {
                     p.set(x, below, z, Blocks.GRASS_BLOCK.defaultBlockState());
                 }
             }
@@ -674,6 +681,27 @@ public final class RoadBuilder {
         p.finish();
         net.legacy.remove(key);
         return p.placed;
+    }
+
+    /** Проверка мира: почему в этой клетке не легло полотно. */
+    public static String debugWhy(ServerLevel level, List<int[]> houses, int x, int z, double top) {
+        RoadBuilder.Painter p = new RoadBuilder.Painter(level, x >> 4 << 4, z >> 4 << 4, (x >> 4 << 4) + 15, (z >> 4 << 4) + 15, houses);
+        int full = (int)Math.floor(top) - 1;
+        int to = Math.max(full + 4, Math.min(full + 61, p.surfaceTop(x, z)));
+        StringBuilder b = new StringBuilder(p.forbidden(x, full, z) ? " запретная зона" : "");
+        if (p.guarded(x, full, z)) {
+            b.append(" под охраной");
+        }
+
+        for (int y = full; y <= to; y++) {
+            BlockState s = p.get(x, y, z);
+            if (!p.replaceable(x, y, z, s)) {
+                b.append(" не трогаем ").append(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath()).append(" +").append(y - full);
+                break;
+            }
+        }
+
+        return b.toString();
     }
 
     /**
@@ -1395,7 +1423,7 @@ public final class RoadBuilder {
             for (int d = 0; d < maxDepth; d++) {
                 int yy = y - d;
                 BlockState s = this.get(x, yy, z);
-                if (!RoadBuilder.hollow(s)) {
+                if (!RoadBuilder.loose(s)) {
                     return;
                 }
 
@@ -1417,7 +1445,7 @@ public final class RoadBuilder {
         int soil(int x, int z, int from, int to) {
             for (int y = from; y >= to; y--) {
                 BlockState s = this.get(x, y, z);
-                if (!s.isAir() && !RoadBuilder.hollow(s) && !RoadBuilder.vegetation(s)) {
+                if (!s.isAir() && !RoadBuilder.loose(s) && !RoadBuilder.vegetation(s)) {
                     return y + 1;
                 }
             }

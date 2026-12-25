@@ -113,7 +113,234 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 7) {
+            roads(server);
+            return;
+        }
+
         physical(server);
+    }
+
+    private static int roadEdge;
+    private static int roadAt;
+    private static final int[] ROAD = new int[12];
+    private static final String[] ROAD_NAMES = {"точек", "дыр в полотне", "ступенек", "над дорогой мешает", "жидкость", "обрыв у обочины", "стена у обочины", "песок над дорогой", "полотно висит", "предметы", "чанк не построен"};
+    private static final java.util.Map<String, Integer> ROAD_SAID = new java.util.HashMap<>();
+
+    /** Вся сеть дорог настоящими блоками: каждая точка по всей ширине, ступеньки, что торчит над асфальтом, ямы у обочин. */
+    private static void roads(MinecraftServer server) {
+        RoadNet net = RoadNet.get(server);
+        ServerLevel level = server.overworld();
+        if (!RoadService.indexed()) {
+            return;
+        }
+
+        long until = System.nanoTime() + 2_000_000_000L;
+        while (System.nanoTime() < until) {
+            if (roadEdge >= net.edges.size()) {
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < ROAD_NAMES.length; i++) {
+                    b.append(i == 0 ? "" : ", ").append(ROAD_NAMES[i]).append(' ').append(ROAD[i]);
+                }
+
+                say("ВСЕ ДОРОГИ: %s", b);
+                done(server);
+                return;
+            }
+
+            RoadNet.Edge e = net.edges.get(roadEdge);
+            if (roadAt >= e.n()) {
+                roadEdge++;
+                roadAt = 0;
+                continue;
+            }
+
+            int i0 = roadAt;
+            roadAt += 12;
+            boolean mine = false;
+            for (int i = i0; i < Math.min(e.n(), i0 + 12); i++) {
+                mine |= e.kind[i] != 3;
+            }
+
+            if (!mine) {
+                continue;
+            }
+
+            int m = Math.min(e.n() - 1, i0 + 6);
+            int mx = (int)Math.floor(e.xs[m]);
+            int mz = (int)Math.floor(e.zs[m]);
+            RoadService.buildAround(server, mx, mz);
+            if (RailService.near(mx, mz)) {
+                // как в игре: сначала дороги, поверх — путь со своими переездами и трассой
+                for (int dx = -16; dx <= 16; dx += 16) {
+                    for (int dz = -16; dz <= 16; dz += 16) {
+                        RoadService.buildAround(server, mx + dx, mz + dz);
+                    }
+                }
+
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        RailService.debugBuildChunk(server, (mx >> 4) + dx, (mz >> 4) + dz);
+                    }
+                }
+            }
+
+            for (int i = i0; i < Math.min(e.n(), i0 + 12); i++) {
+                point(level, net, e, i);
+            }
+        }
+
+        if (server.getTickCount() % 8 == 0) {
+            say("дороги: %d из %d, точек %d", roadEdge, net.edges.size(), ROAD[0]);
+        }
+    }
+
+    private static void fault(int kind, RoadNet net, RoadNet.Edge e, int i, String more) {
+        ROAD[kind]++;
+        // подряд идущие точки одной беды — одна строка
+        int n = ROAD_SAID.merge(kind + ":" + e.id + ":" + i / 40, 1, Integer::sum);
+        if (n <= (kind == 1 ? 4 : 1) && ROAD_SAID.size() < 900) {
+            say("  %s: %s вид %d высота %.1f %s", ROAD_NAMES[kind], where(net, e, i), e.kind[i], e.top(i), more);
+        }
+    }
+
+    /** Верх полотна в половинках блока рядом с высотой top или MIN_VALUE. */
+    private static int deck(ServerLevel level, int x, int z, double top) {
+        for (int y = (int)Math.floor(top) + 1; y >= (int)Math.floor(top) - 2; y--) {
+            BlockState s = level.getBlockState(new BlockPos(x, y, z));
+            if (com.mavmavcat.domkredit.road.RoadBuilder.asphalt(s)) {
+                return s.getBlock() instanceof net.minecraft.world.level.block.SlabBlock ? 2 * y + 1 : 2 * y + 2;
+            }
+        }
+
+        return Integer.MIN_VALUE;
+    }
+
+    /** Настил переезда: твёрдый верх рядом с высотой дороги и свободно над ним. */
+    private static boolean crossed(ServerLevel level, int x, int z, double top) {
+        for (int y = (int)Math.floor(top) + 1; y >= (int)Math.floor(top) - 2; y--) {
+            BlockPos q = new BlockPos(x, y, z);
+            if (level.getBlockState(q).blocksMotion()) {
+                return !level.getBlockState(q.above()).blocksMotion() && !level.getBlockState(q.above(2)).blocksMotion();
+            }
+        }
+
+        return false;
+    }
+
+    private static void point(ServerLevel level, RoadNet net, RoadNet.Edge e, int i) {
+        if (e.kind[i] == 3 || Math.hypot(e.xs[i] - net.hubX, e.zs[i] - net.hubZ) < 16.0) {
+            return;
+        }
+
+        ROAD[0]++;
+        float[] d = e.dir(i);
+        double half = e.width() / 2.0;
+        double top = e.top(i);
+        for (double o = -half + 0.5; o <= half - 0.45; o += 0.5) {
+            int x = (int)Math.floor(e.xs[i] - d[1] * o);
+            int z = (int)Math.floor(e.zs[i] + d[0] * o);
+            int t = deck(level, x, z, top);
+            if (t == Integer.MIN_VALUE && !RoadService.debugBuilt(level.getServer(), x, z)) {
+                fault(10, net, e, i, RoadService.debugWork(level, x, z));
+                continue;
+            }
+
+            if (t == Integer.MIN_VALUE && RailService.crossing(x, z) && crossed(level, x, z, top)) {
+                continue;
+            }
+
+            if (t == Integer.MIN_VALUE) {
+                BlockPos q = new BlockPos(x, (int)Math.floor(top) - 1, z);
+                fault(1, net, e, i, String.format(Locale.ROOT, "сбоку %.1f, там %s над ним %s%s%s%s", o, level.getBlockState(q).getBlock(), level.getBlockState(q.above()).getBlock(),
+                    com.mavmavcat.domkredit.road.Zones.protectedAt(x, q.getY(), z) ? " зона" : "", MetroService.guarded(x, q.getY(), z) ? " метро" : "",
+                    RailService.railGuard(x, q.getY(), z) ? " путь" : "")
+                    + com.mavmavcat.domkredit.road.RoadBuilder.debugWhy(level, RoadService.houseBoxes(level.getServer()), x, z, top) + " " + x + "," + z + rail(x, z));
+                continue;
+            }
+
+            int feet = Math.floorDiv(t, 2);
+            boolean wet = false;
+            boolean stop = false;
+            for (int y = feet; y <= feet + 3; y++) {
+                BlockState s = level.getBlockState(new BlockPos(x, y, z));
+                wet |= !s.getFluidState().isEmpty();
+                stop |= y * 2 >= t && s.blocksMotion() && !(s.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock && y > feet + 2);
+            }
+
+            if (wet) {
+                fault(4, net, e, i, String.format(Locale.ROOT, "сбоку %.1f", o));
+            }
+
+            if (stop && Math.abs(o) <= half - 0.9) {
+                StringBuilder b = new StringBuilder();
+                for (int y = feet; y <= feet + 3; y++) {
+                    b.append(' ').append(level.getBlockState(new BlockPos(x, y, z)).getBlock().getName().getString());
+                }
+
+                fault(3, net, e, i, String.format(Locale.ROOT, "сбоку %.1f:%s", o, b));
+            }
+
+            for (int y = feet + 4; y < feet + 24; y++) {
+                if (level.getBlockState(new BlockPos(x, y, z)).getBlock() instanceof net.minecraft.world.level.block.FallingBlock && level.getBlockState(new BlockPos(x, y - 1, z)).isAir()) {
+                    fault(7, net, e, i, "");
+                    break;
+                }
+            }
+
+            if (Math.abs(o) < 0.3) {
+                if (i + 1 < e.n()) {
+                    int u = deck(level, (int)Math.floor(e.xs[i + 1]), (int)Math.floor(e.zs[i + 1]), e.top(i + 1));
+                    if (u != Integer.MIN_VALUE && Math.abs(u - t) > 1) {
+                        fault(2, net, e, i, String.format(Locale.ROOT, "перепад %.1f, по плану %.1f", (u - t) / 2.0, e.top(i + 1) - top));
+                    }
+                }
+
+                BlockState under = level.getBlockState(new BlockPos(x, Math.floorDiv(t - 1, 2) - 1, z));
+                if (e.kind[i] == 0 && !under.blocksMotion()) {
+                    fault(8, net, e, i, "снизу " + under.getBlock().getName().getString());
+                }
+            }
+        }
+
+        // обочина: на земле рядом с дорогой не должно быть ни ямы, ни стены
+        if (e.kind[i] == 0 && i > 14 && i < e.n() - 15) {
+            for (int side = -1; side <= 1; side += 2) {
+                int worst = 0;
+                int wall = 0;
+                for (double o = half + 1.5; o <= half + 4.5; o++) {
+                    int x = (int)Math.floor(e.xs[i] - d[1] * o * side);
+                    int z = (int)Math.floor(e.zs[i] + d[0] * o * side);
+                    int foot = RoadService.footprint(x, z);
+                    if (foot >= 0 && (foot & 3) == 0) {
+                        break;
+                    }
+
+                    int y = (int)Math.floor(top) + 12;
+                    while (y > top - 24 && !firm(level, x, y, z)) {
+                        y--;
+                    }
+
+                    int drop = (int)Math.floor(top) - 1 - y;
+                    boolean water = !level.getBlockState(new BlockPos(x, y + 1, z)).getFluidState().isEmpty();
+                    worst = Math.max(worst, water ? 0 : drop);
+                    wall = o < half + 2.0 ? -drop : (o < half + 3.0 ? Math.min(wall, -drop) : wall);
+                }
+
+                if (worst > 6) {
+                    fault(5, net, e, i, String.format(Locale.ROOT, "сторона %d глубина %d", side, worst));
+                }
+
+                if (wall > 4) {
+                    fault(6, net, e, i, String.format(Locale.ROOT, "сторона %d высота %d", side, wall));
+                }
+            }
+        }
+    }
+
+    private static boolean firm(ServerLevel level, int x, int y, int z) {
+        BlockState s = level.getBlockState(new BlockPos(x, y, z));
+        return s.blocksMotion() && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.is(net.minecraft.tags.BlockTags.LEAVES);
     }
 
     private static final List<double[]> WAY = new ArrayList<>();
@@ -521,6 +748,21 @@ public final class Audit {
         server.halt(false);
     }
 
+    /** Место относительно путей: вдоль и поперёк. */
+    private static String rail(int x, int z) {
+        if (RailService.line() == null) {
+            return "";
+        }
+
+        var r = RailService.line().route;
+        int k = r.nearest(x + 0.5, z + 0.5, -1, 0);
+        double[] c = r.at(k);
+        double[] f = r.dir(k);
+        double dx = x + 0.5 - c[0];
+        double dz = z + 0.5 - c[2];
+        return String.format(Locale.ROOT, " [путь: вдоль %.1f, поперёк %.1f, вокзал %.1f]", k + dx * f[0] + dz * f[1], -dx * f[1] + dz * f[0], r.stops[0].s());
+    }
+
     /** Где полотну не дадут лечь: чужая охраняемая зона, метро или путь. По всей ширине всех дорог. */
     private static void blocked(RoadNet net) {
         int[] n = new int[3];
@@ -546,7 +788,7 @@ public final class Audit {
                     if (why >= 0) {
                         n[why]++;
                         if (ex[why].isEmpty()) {
-                            ex[why] = ", например " + x + "," + z + " " + where(net, e, i);
+                            ex[why] = ", например " + x + "," + z + " " + where(net, e, i) + rail(x, z);
                         }
                     }
                 }
@@ -715,6 +957,26 @@ public final class Audit {
         }
 
         say("РЯДОМ на разной высоте точек %d, худшее %.1f %s", hits, worst, at);
+        hits = 0;
+        worst = 0.0;
+        at = "";
+        for (RoadNet.Edge e : net.edges) {
+            double lim = e.width() + 1.0;
+            for (int i = 0; i < e.n(); i++) {
+                for (int k = i + 16; k < e.n(); k++) {
+                    if (e.kind[i] == 0 && e.kind[k] == 0 && Math.hypot(e.xs[i] - e.xs[k], e.zs[i] - e.zs[k]) < lim) {
+                        double dh = Math.abs(e.top(i) - e.top(k));
+                        hits++;
+                        if (dh >= worst) {
+                            worst = dh;
+                            at = where(net, e, i) + " и точка " + k;
+                        }
+                    }
+                }
+            }
+        }
+
+        say("САМА НА СЕБЯ дорога наползает: пар точек %d, худшая высота %.1f %s", hits, worst, at);
     }
 
     /** Карта проекта: рельеф не рисуем (долго), дороги по видам, метро, места. */

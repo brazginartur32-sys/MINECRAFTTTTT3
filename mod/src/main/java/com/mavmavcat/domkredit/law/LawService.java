@@ -630,6 +630,12 @@ public final class LawService {
     }
 
     private static void trackBlasts(MinecraftServer server) {
+        // взрывы важны только у проданных домов — без них не перебираем каждый тик всех существ мира
+        BankData bank = BankData.get(server);
+        if (fuses.isEmpty() && bank.houses.stream().allMatch(h -> h.soldTo.isEmpty()) && bank.selfBuilt.stream().allMatch(s -> s.soldTo.isEmpty())) {
+            return;
+        }
+
         Map<Entity, BlockPos> seen = new HashMap<>();
 
         for (ServerLevel level : server.getAllLevels()) {
@@ -956,7 +962,8 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
-        if (now >= rec.nextPatrol && p.level() == p.level().getServer().overworld()) {
+        // в Эльдарии своя стража: наш участковый ждёт, пока разыскиваемый вернётся
+        if (now >= rec.nextPatrol && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
             for (PoliceEntity e : p.level().getEntitiesOfClass(PoliceEntity.class, p.getBoundingBox().inflate(160.0))) {
                 if (p.getUUID().equals(e.target())) {
                     return;

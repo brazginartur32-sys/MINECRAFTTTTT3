@@ -809,6 +809,15 @@ public final class RoadService {
         return RoadNet.get(server).built.contains(ChunkPos.asLong(x >> 4, z >> 4));
     }
 
+    /** Почему дорога в этом чанке не построена. */
+    public static String debugWork(ServerLevel level, int x, int z) {
+        RoadNet net = RoadNet.get(level.getServer());
+        long k = ChunkPos.asLong(x >> 4, z >> 4);
+        return (index == null || !index.containsKey(k) ? "нет в списке работ" : "в списке работ")
+            + (net.legacy.contains(k) ? ", перестройка" : "")
+            + (level.areEntitiesLoaded(k) ? "" : ", существа не загружены");
+    }
+
     public static void debugReindex(MinecraftServer server) {
         reindex(RoadNet.get(server));
     }

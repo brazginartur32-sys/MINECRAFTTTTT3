@@ -77,7 +77,7 @@ public class RouterBlockEntity extends BlockEntity {
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, RouterBlockEntity be) {
         if (Math.floorMod(level.getGameTime() + pos.hashCode(), 20L) == 0L && level instanceof ServerLevel sl) {
-            if (be.link != null && !level.getBlockState(be.link).is(ModBlocks.SOCKET) && level.isLoaded(be.link)) {
+            if (be.link != null && level.isLoaded(be.link) && !level.getBlockState(be.link).is(ModBlocks.SOCKET)) {
                 if (be.boughtCable) {
                     Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, new ItemStack(ModItems.CABLE));
                 }

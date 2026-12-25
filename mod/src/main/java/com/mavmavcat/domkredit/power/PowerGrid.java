@@ -46,6 +46,10 @@ public final class PowerGrid {
             }
         }
 
+        for (BoundingBox b : com.mavmavcat.domkredit.rail.CityLife.homes(server)) {
+            out.add(new PowerGrid.Area(Level.OVERWORLD.identifier().toString(), b.inflatedBy(1), null, null));
+        }
+
         areas = out;
         builtTick = t;
         builtFor = server;
@@ -78,6 +82,8 @@ public final class PowerGrid {
             return PowerGrid.State.GAZEBO;
         } else if (a.unpaid()) {
             return PowerGrid.State.UNPAID;
+        } else if (a.abroad()) {
+            return PowerGrid.State.ON;
         } else {
             return DtekService.outageNow(level.getServer()) ? PowerGrid.State.OUTAGE : PowerGrid.State.ON;
         }
@@ -126,8 +132,13 @@ public final class PowerGrid {
     }
 
     private record Area(String dim, BoundingBox box, BankData.OwnedHouse house, BankData.SelfBuilt self) {
+        /** Дом в Штайнбурге: своя энергосеть. */
+        boolean abroad() {
+            return this.house == null && this.self == null;
+        }
+
         boolean unpaid() {
-            return this.house != null ? this.house.utilOff && this.house.soldTo.isEmpty() : this.self.utilOff && this.self.soldTo.isEmpty();
+            return !this.abroad() && ( this.house != null ? this.house.utilOff && this.house.soldTo.isEmpty() : this.self.utilOff && this.self.soldTo.isEmpty());
         }
 
         boolean gazebo() {

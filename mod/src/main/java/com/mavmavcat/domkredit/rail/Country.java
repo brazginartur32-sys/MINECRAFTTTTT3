@@ -55,6 +55,11 @@ public class Country extends SavedData {
         return c;
     }
 
+    /** Игрок сейчас за границей: наши коллекторы, участковый и инспекторы туда не ездят — ждут дома. */
+    public static boolean away(net.minecraft.server.level.ServerPlayer p) {
+        return p.level() == p.level().getServer().overworld() && foreignAt(p.getX(), p.getZ());
+    }
+
     /**
      * Территория Эльдарии: всё, что за линией границы, — ближайшая точка пути электрички лежит за КПП
      * (до 2500 блоков в сторону от пути). Здесь свой дом поставить нельзя — только купить в ратуше.

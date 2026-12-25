@@ -302,6 +302,10 @@ public final class SaleService {
             return "Долг по кредиту (" + BankService.money(debt, sale.currency) + ") больше суммы сделки.";
         }
 
+        // долг за коммуналку с продажей не сгорает: его удерживают из суммы сделки (сколько хватит)
+        int owed = home.bank != null ? home.bank.utilOwed : home.own.utilOwed;
+        int utilities = owed > 0 ? Math.min(price - debt, BankService.convertUp(owed, 4, sale.currency)) : 0;
+
         if (debt > 0) {
             BankData.Loan l = data.loan(home.bank.loanId);
             l.paymentsMade = l.paymentsTotal;
@@ -311,7 +315,7 @@ public final class SaleService {
             CollectorEntity.dismiss(p, l.id, true);
         }
 
-        int net = price - debt;
+        int net = price - debt - utilities;
         if (net > 0) {
             BankService.give(p, new ItemStack(HouseType.currencyItem(sale.currency), net));
         }
@@ -342,7 +346,10 @@ public final class SaleService {
             + buyer
             + ", цена "
             + BankService.money(price, sale.currency)
-            + (debt > 0 ? ". Кредит закрыт (" + debt + "), вам — " + net : ". Вам — " + net)
+            + (debt > 0 ? ". Кредит закрыт (" + debt + ")" : "")
+            + (utilities > 0 ? ". Долг за коммуналку удержан (" + utilities + ")" : "")
+            + ". Вам — "
+            + net
             + ".";
         ModChat.send(p, tag(msg));
         return msg;

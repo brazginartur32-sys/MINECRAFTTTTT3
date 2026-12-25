@@ -66,6 +66,7 @@ public class Eldaria extends SavedData {
     public static final int RESIDENT_RENEW = 15;
     public static final int RESIDENT_PROBATION = 3;
     public static final int CITIZEN_FEE = 400;
+    public static final int PASSPORT_FEE = 40;
     public static final int CITIZEN_STAGE = 15;
     public static final int CITIZEN_RESIDENT_DAYS = 7;
     public static final int DAILY_SHIFTS = 2;
@@ -370,6 +371,37 @@ public class Eldaria extends SavedData {
         return null;
     }
 
+    /** Паспорт гражданина потерян (сгорел, утонул): новый взамен, старый номер больше не действует. */
+    public static String reissue(ServerPlayer pl) {
+        MinecraftServer s = pl.level().getServer();
+        Eldaria e = get(s);
+        Eldaria.Person p = e.of(pl.getUUID());
+        if (!p.citizen) {
+            return "Вы не гражданин " + RailConfig.get().countryOf + ".";
+        }
+
+        if (hasCitizenPassport(pl)) {
+            return "Паспорт гражданина у вас при себе.";
+        }
+
+        String why = Country.pay(pl, PASSPORT_FEE);
+        if (why != null) {
+            return why;
+        }
+
+        String old = p.passport;
+        int no = Math.floorMod(pl.getUUID().hashCode() * 17 + (int)now(s), 1000000);
+        p.passport = String.format(Locale.ROOT, "ЭЛ %06d", no);
+        if (p.passport.equals(old)) {
+            p.passport = String.format(Locale.ROOT, "ЭЛ %06d", (no + 1) % 1000000);
+        }
+
+        e.setDirty();
+        BankService.give(pl, citizenPassport(pl, p));
+        tell(pl, "Эльдария.Онлайн", "Паспорт " + old + " аннулирован, вместо него выдан " + p.passport + ". Держите его при себе на границе.");
+        return "Новый паспорт у вас.";
+    }
+
     static ItemStack citizenPassport(ServerPlayer pl, Eldaria.Person p) {
         ItemStack st = new ItemStack(ModItems.PASSPORT);
         CompoundTag tag = new CompoundTag();
@@ -528,11 +560,19 @@ public class Eldaria extends SavedData {
             return "Вы нигде не работаете.";
         }
 
-        if (p.shift >= 0) {
+        // третье замечание само снимает с работы (p.job = -1), поэтому место запоминаем заранее; не начатая смена — не нарушение
+        int job = p.job;
+        if (p.shift >= 0 && p.stage > 0) {
             abandon(pl, p, "смена прервана: увольнение");
         }
 
-        tell(pl, JOBS[p.job].employer, "Вы уволились по собственному желанию. Стаж сохраняется.");
+        p.shift = -1;
+        if (p.job < 0) {
+            e.setDirty();
+            return null;
+        }
+
+        tell(pl, JOBS[job].employer, "Вы уволились по собственному желанию. Стаж сохраняется.");
         p.job = -1;
         e.setDirty();
         return null;
@@ -1582,6 +1622,8 @@ public class Eldaria extends SavedData {
         o.addProperty("citizen", p.citizen);
         o.addProperty("approved", p.citizenApproved);
         o.addProperty("passport", p.passport);
+        o.addProperty("passportLost", p.citizen && !hasCitizenPassport(pl));
+        o.addProperty("passportFee", PASSPORT_FEE);
         o.addProperty("resident", p.residentUntil >= d ? p.residentUntil + 1L : -1L);
         o.addProperty("inCity", CityLife.inCity(pl));
         o.addProperty("townHall", atTownHall(pl));

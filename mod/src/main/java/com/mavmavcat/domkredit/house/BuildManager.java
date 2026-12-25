@@ -128,6 +128,53 @@ public final class BuildManager {
         return null;
     }
 
+    /** Дороги, метро, железная дорога, места на карте и деревни: дом поверх них не ставится. null — место свободно. */
+    public static String taken(ServerLevel level, Blueprint b, BlockPos origin, int rot) {
+        if (level != level.getServer().overworld()) {
+            return null;
+        }
+
+        BoundingBox box = bounds(b, origin, rot);
+        com.mavmavcat.domkredit.road.RoadNet roads = com.mavmavcat.domkredit.road.RoadService.ready(level.getServer());
+        if (roads != null) {
+            for (com.mavmavcat.domkredit.road.RoadNet.Node n : roads.nodes) {
+                int[] q = n.type == 7 ? null : com.mavmavcat.domkredit.road.RoadPlaces.bounds(roads, n);
+                if (q != null && box.maxX() >= q[0] && box.minX() <= q[2] && box.maxZ() >= q[1] && box.minZ() <= q[3]) {
+                    return "место «" + n.name + "»";
+                }
+            }
+        }
+
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                if (com.mavmavcat.domkredit.rail.RailService.reserved(x, box.minY(), z)) {
+                    return "железная дорога и трасса до границы";
+                }
+
+                for (int y = box.minY(); y <= box.maxY(); y++) {
+                    if (com.mavmavcat.domkredit.road.RoadService.protects(x, y, z)) {
+                        return "дорога";
+                    }
+
+                    if (com.mavmavcat.domkredit.metro.MetroService.guarded(x, y, z)) {
+                        return "метро";
+                    }
+                }
+            }
+        }
+
+        for (int x = box.minX(); x <= box.maxX() + 3; x += 4) {
+            for (int z = box.minZ(); z <= box.maxZ() + 3; z += 4) {
+                BlockPos q = new BlockPos(Math.min(x, box.maxX()), origin.getY() + 1, Math.min(z, box.maxZ()));
+                if (level.structureManager().getStructureWithPieceAt(q, net.minecraft.tags.StructureTags.VILLAGE).isValid()) {
+                    return "деревня";
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static BuildManager.Pending pending(ServerPlayer p) {
         BuildManager.Pending pd = PENDING.get(p.getUUID());
         if (pd != null && pd.expires < p.level().getGameTime()) {

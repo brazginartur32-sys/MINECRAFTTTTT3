@@ -103,8 +103,17 @@ public final class CityBuilder {
             double da = Math.max(0, Math.max(-128 - a, a - 128));
             double dw = Math.max(0, Math.max(-104 - w, w - 320));
             double f = Mth.clamp(Math.max(da, dw) / 24.0, 0.0, 1.0);
+            // море, озеро, река у края города: берег плавно уходит под воду, а вода остаётся на месте —
+            // иначе вокруг города стоял бы сухой ров со стенами воды
+            int water = water(level, x, z, nat, pos);
+            if (water >= ground) {
+                // озеро выше города: насыпь поднимается до самой воды и держит её
+                nat = Math.max(nat, water + 1);
+                water = Integer.MIN_VALUE;
+            }
+
             int t = (int)Math.round(ground + (nat - 1 - ground) * f);
-            fill(level, x, z, t, nat, Blocks.GRASS_BLOCK.defaultBlockState(), pos);
+            fill(level, x, z, t, nat, water, Blocks.GRASS_BLOCK.defaultBlockState(), pos);
             return;
         }
 
@@ -295,7 +304,17 @@ public final class CityBuilder {
         }
     }
 
-    private static void fill(ServerLevel level, int x, int z, int top, int nat, BlockState surface, MutableBlockPos pos) {
+    /** Верх воды над дном в этой клетке или MIN_VALUE. */
+    private static int water(ServerLevel level, int x, int z, int nat, MutableBlockPos pos) {
+        int y = nat;
+        while (y < nat + 80 && level.getBlockState(pos.set(x, y, z)).getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+            y++;
+        }
+
+        return y > nat ? y - 1 : Integer.MIN_VALUE;
+    }
+
+    private static void fill(ServerLevel level, int x, int z, int top, int nat, int water, BlockState surface, MutableBlockPos pos) {
         int from = Math.min(top, nat) - 3;
         int to = Math.max(top, nat) + 30;
 
@@ -304,6 +323,11 @@ public final class CityBuilder {
             BlockState cur = level.getBlockState(pos);
             if (!keeps(level, pos, cur)) {
                 BlockState want = y < top - 2 ? Blocks.STONE.defaultBlockState() : (y < top ? Blocks.DIRT.defaultBlockState() : (y == top ? surface : AIR));
+                if (y <= water && y >= top) {
+                    // под водой — песок, а не трава, выше — сама вода
+                    want = y == top ? (water > top ? Blocks.SAND.defaultBlockState() : surface) : Blocks.WATER.defaultBlockState();
+                }
+
                 if (cur != want) {
                     RailBuilder.put(level, pos, want, 2);
                 }
@@ -508,10 +532,84 @@ public final class CityBuilder {
 
         out.add(String.format("клеток %d, дыр в земле %d %s, дверей %d, кроватей %d, мебели %d, участков %d", cells, holes, hole, doors / 2, beds / 2, furniture, PLAN.parcels.size()));
         loose.forEach((k, n) -> out.add("не держится: " + k + " ×" + n + ", например " + where.get(k)));
+        out.addAll(outskirts(level, f));
         out.addAll(ways(level, f));
         out.addAll(CityFolk.report());
         out.addAll(CityFolk.spots(level, f));
         return out;
+    }
+
+    /** Окраина: полоса вокруг города без ям, обрывов и стен воды. */
+    private static List<String> outskirts(ServerLevel level, CityLife.Frame f) {
+        int cliffs = 0;
+        int walls = 0;
+        int pits = 0;
+        int cells = 0;
+        String cliff = "";
+        String wall = "";
+        String pit = "";
+        int[][] tops = new int[321][489];
+        for (int a = -160; a <= 160; a++) {
+            for (int w = -136; w <= 352; w++) {
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                int x = (int)Math.floor(v.x);
+                int z = (int)Math.floor(v.z);
+                level.getChunk(x >> 4, z >> 4);
+                int y = f.g() + 90;
+                while (y > f.g() - 90) {
+                    BlockState s = level.getBlockState(new BlockPos(x, y, z));
+                    if (RailBuilder.firm(s) || !s.getFluidState().isEmpty()) {
+                        break;
+                    }
+
+                    y--;
+                }
+
+                tops[a + 160][w + 136] = y;
+            }
+        }
+
+        for (int a = -158; a <= 158; a++) {
+            for (int w = -134; w <= 350; w++) {
+                // полоса путей, шоссе и сама застройка проверяются отдельно
+                if (core(a, w) || Math.abs(w) <= 14 || w >= 26 && w <= 50) {
+                    continue;
+                }
+
+                cells++;
+                int t = tops[a + 160][w + 136];
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                int x = (int)Math.floor(v.x);
+                int z = (int)Math.floor(v.z);
+                boolean inside = inCity(a, w);
+                int low = 0;
+                for (int[] o : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    int n = tops[a + o[0] + 160][w + o[1] + 136];
+                    low += n - t >= 3 ? 1 : 0;
+                    if (inside && t - n > 5) {
+                        cliffs++;
+                        cliff = a + "," + w + " (" + x + "," + t + "," + z + ") перепад " + (t - n);
+                    }
+
+                    Vec3 u = f.world(a + o[0] + 0.5, w + o[1] + 0.5, 0.0);
+                    for (int y = Math.max(n + 1, t - 20); y <= t; y++) {
+                        BlockPos me = new BlockPos(x, y, z);
+                        if (!level.getBlockState(me).getFluidState().isEmpty() && level.getBlockState(BlockPos.containing(u.x, y, u.z)).isAir()) {
+                            walls++;
+                            wall = a + "," + w + " (" + x + "," + y + "," + z + ")";
+                            break;
+                        }
+                    }
+                }
+
+                if (inside && low >= 3) {
+                    pits++;
+                    pit = a + "," + w + " (" + x + "," + t + "," + z + ")";
+                }
+            }
+        }
+
+        return List.of(String.format("окраина: клеток %d, ям %d %s, обрывов выше 5 блоков %d %s, стен воды %d %s", cells, pits, pit, cliffs, cliff, walls, wall));
     }
 
     /** Все ли двери выходят на свободное место и проходимы ли улицы. */

@@ -586,8 +586,58 @@ public class Travel extends SavedData {
                         t.setDirty();
                     }
 
-                    police(pl);
+                    if (!police(pl)) {
+                        whereabouts(pl, p);
+                    }
                 }
+            }
+        }
+    }
+
+    /** Сколько проверок подряд штамп не сходится с тем, где человек на самом деле. */
+    private static final java.util.Map<UUID, Integer> ASTRAY = new java.util.HashMap<>();
+
+    /**
+     * Штампы и настоящее место должны сходиться. Погиб в Штайнбурге и очнулся дома — выезд отмечается сам, а то через
+     * положенный срок прямо дома арестовали бы «за просрочку», а у границы утащили на чужую сторону. Очнулся в своём доме в
+     * Штайнбурге (или обошёл КПП лесом) — въезд отмечается, если на него есть право, иначе везут домой.
+     */
+    private static void whereabouts(ServerPlayer pl, Travel.Person p) {
+        UUID id = pl.getUUID();
+        RailLine l = RailService.line();
+        if (l == null || pl.isSpectator() || pl.isCreative() || !pl.isAlive() || pl.isPassenger() || LawService.jailed(pl)) {
+            ASTRAY.remove(id);
+            return;
+        }
+
+        boolean foreign = pl.level() == pl.level().getServer().overworld() && Country.foreignAt(pl.getX(), pl.getZ());
+        boolean astray = p.abroad ? !foreign : CityLife.inCity(pl);
+        if (astray && p.abroad && pl.level() == pl.level().getServer().overworld()) {
+            // у самой границы за этим следит погранзастава
+            double b = RailRoad.barrierS(l.route);
+            double[] c = l.route.at(b);
+            astray = Math.hypot(c[0] - pl.getX(), c[2] - pl.getZ()) > 200.0;
+        }
+
+        if (!astray) {
+            ASTRAY.remove(id);
+        } else if (ASTRAY.merge(id, 1, Integer::sum) >= 4) {
+            ASTRAY.remove(id);
+            if (p.abroad) {
+                stamp(pl, 0);
+                tell(pl, "Ви вже вдома — штамп про виїзд поставлено автоматично.");
+            } else if (canEnter(pl) == null) {
+                stamp(pl, 1);
+                tell(pl, "Ви в " + RailConfig.get().foreignCity + " — штамп про в'їзд поставлено автоматично.");
+            } else {
+                RailRoute.Stop home = l.route.stops[0];
+                double[] a = l.route.at(home.s());
+                double[] f = l.route.dir(home.s());
+                pl.teleportTo(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+                ModChat.send(
+                    pl,
+                    Country.tag("Полиция " + RailConfig.get().countryOf, "У вас нет штампа о въезде: " + canEnter(pl) + " Вас отвезли на вокзал «" + home.name() + "».")
+                );
             }
         }
     }

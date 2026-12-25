@@ -83,6 +83,21 @@ public final class TaxiService {
         RIDES.clear();
     }
 
+    /** Игрок вышел из игры: заказ снимается, оплаченная, но не состоявшаяся поездка возвращается деньгами. */
+    public static void onLeave(ServerPlayer p) {
+        TaxiService.Ride r = RIDES.remove(p.getUUID());
+        if (r != null) {
+            TaxiEntity t = taxi(p.level().getServer(), r);
+            if (t != null) {
+                t.vanish();
+            }
+
+            if (r.paid && r.state < 5) {
+                BankService.give(p, new ItemStack(COPPER, 5));
+            }
+        }
+    }
+
     public static void reset() {
         RIDES.clear();
         LAST_TRIP.clear();
@@ -95,6 +110,10 @@ public final class TaxiService {
 
         if (p.level().dimension() != Level.OVERWORLD) {
             return "Сюда такси не ездит. Возвращайтесь в обычный мир!";
+        }
+
+        if (com.mavmavcat.domkredit.rail.Country.away(p)) {
+            return "За границу наше такси не ездит: через КПП — только электричкой или на своей машине.";
         }
 
         if (prepaid) {
@@ -354,6 +373,12 @@ public final class TaxiService {
         if (r.search.done && now - r.stateAt >= 50L) {
             ServerLevel level = server.overworld();
             TaxiEntity old = taxi(server, r);
+            if (r.search.result != null && com.mavmavcat.domkredit.rail.Country.foreignAt(r.search.result.getX(), r.search.result.getZ())) {
+                // лес или деревня нашлись уже за линией границы — такси мимо паспортного контроля не возит
+                r.search.result = null;
+                r.search.fail = "Ближайшее такое место — уже за границей, а такси через КПП не ездит.";
+            }
+
             if (r.search.result == null) {
                 if (r.paidNow) {
                     BankService.give(p, new ItemStack(COPPER, 5));

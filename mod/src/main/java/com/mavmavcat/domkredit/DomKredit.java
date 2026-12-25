@@ -164,6 +164,7 @@ public class DomKredit implements ModInitializer {
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             FoodService.onLeave(handler.getPlayer());
+            TaxiService.onLeave(handler.getPlayer());
             MarketService.onLeave(handler.getPlayer());
             FurnitureService.onLeave(handler.getPlayer());
             ModChat.forget(handler.getPlayer());
@@ -282,6 +283,7 @@ public class DomKredit implements ModInitializer {
                         case 8 -> com.mavmavcat.domkredit.rail.Eldaria.examAnswer(p, a.b());
                         case 9 -> com.mavmavcat.domkredit.rail.Eldaria.oath(p);
                         case 10 -> com.mavmavcat.domkredit.rail.Eldaria.decide(p, a.flag());
+                        case 11 -> com.mavmavcat.domkredit.rail.Eldaria.reissue(p);
                         default -> null;
                     };
                     case "travel_passport" -> Travel.applyPassport(p);

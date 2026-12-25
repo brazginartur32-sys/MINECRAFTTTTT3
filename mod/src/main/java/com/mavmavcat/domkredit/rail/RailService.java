@@ -574,6 +574,42 @@ public final class RailService {
         }
     }
 
+    /** Земля под путь, вокзал или трассу до границы — даже если они здесь ещё не построены. */
+    public static boolean reserved(int x, int y0, int z) {
+        RailLine l = line;
+        Long2ObjectOpenHashMap<int[]> idx = index;
+        int[] range = l == null || idx == null ? null : idx.get(ChunkPos.asLong(x >> 4, z >> 4));
+        if (range == null) {
+            return false;
+        }
+
+        RailRoute r = l.route;
+        RailBuilder.Place pl = RailBuilder.place(r, x + 0.5, z + 0.5, range[0], range[1]);
+        if (pl.s() < -4.0 || pl.s() > r.length + 4.0) {
+            return false;
+        }
+
+        double s = Math.max(0.0, Math.min(r.length, pl.s()));
+        if (s > r.tunnelFrom && s < r.tunnelTo) {
+            return Math.abs(pl.v()) <= 8.5 && y0 <= r.at(s)[1] + 11.0 || RailRoad.strip(r, pl, 1.0) && y0 <= RailRoad.top(r, s) + 8;
+        }
+
+        return Math.abs(pl.v()) <= 9.0 || RailRoad.strip(r, pl, 1.0) || RailRoad.underStation(r, pl);
+    }
+
+    /** Для аудита: рядом (±1 чанк) строится путь. */
+    public static boolean near(int x, int z) {
+        for (int dx = -1; index != null && dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (index.containsKey(ChunkPos.asLong((x >> 4) + dx, (z >> 4) + dz))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /** Для аудита: здесь переезд — его кладут строители пути. */
     public static boolean crossing(int x, int z) {
         return RailCrossings.crossTop(x, z) != Integer.MIN_VALUE;

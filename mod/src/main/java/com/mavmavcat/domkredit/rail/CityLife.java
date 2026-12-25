@@ -233,7 +233,9 @@ public final class CityLife {
         ServerLevel level = server.overworld();
         for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
             UUID owner = co.owners.get(p.id());
-            if (owner == null || co.powered.contains(p.id())) {
+            boolean wired = co.powered.contains(p.id());
+            boolean socketed = co.powered.contains(-1 - p.id());
+            if (owner == null || wired && socketed) {
                 continue;
             }
 
@@ -245,6 +247,13 @@ public final class CityLife {
             }
 
             if (!near || !loaded(level, f, p)) {
+                continue;
+            }
+
+            int sockets = socketed ? 0 : sockets(level, f, p);
+            co.powered.add(-1 - p.id());
+            co.setDirty();
+            if (wired) {
                 continue;
             }
 
@@ -266,17 +275,121 @@ public final class CityLife {
 
             int links = generator ? com.mavmavcat.domkredit.house.Furniture.wire(level, furniture) : 0;
             co.powered.add(p.id());
-            co.setDirty();
             ServerPlayer op = server.getPlayerList().getPlayer(owner);
             if (op != null) {
                 say(
                     op,
                     generator
-                        ? CityPlan.title(p) + ": электричество подключено — генератор заправлен углём, к свету и технике протянуто проводов: " + links + "."
+                        ? CityPlan.title(p) + ": электричество подключено — генератор заправлен углём, к свету и технике протянуто проводов: " + links
+                            + (sockets > 0 ? ". Розетки: " + sockets + " — для телефона, повербанка и роутера." : ".")
                         : CityPlan.title(p) + ": генератора в доме нет — поставьте свой и протяните провода гаечным ключом."
                 );
             }
         }
+    }
+
+    /** Дома, купленные в городе: там есть ток для розеток (своя энергосеть, графики ДТЕК её не касаются). */
+    public static List<net.minecraft.world.level.levelgen.structure.BoundingBox> homes(MinecraftServer server) {
+        List<net.minecraft.world.level.levelgen.structure.BoundingBox> out = new ArrayList<>();
+        CityLife.Frame f = frame();
+        if (f == null) {
+            return out;
+        }
+
+        Country co = Country.get(server);
+        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
+            if (co.owners.get(p.id()) != null) {
+                out.add(
+                    net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                        BlockPos.containing(f.world(p.a0() + 0.5, p.w0() + 0.5, -4.0)), BlockPos.containing(f.world(p.a1() + 0.5, p.w1() + 0.5, 30.0))
+                    )
+                );
+            }
+        }
+
+        return out;
+    }
+
+    /** Две розетки у пола в разных углах дома: ближе к мебели, не у двери и не у воды. */
+    private static int sockets(ServerLevel level, CityLife.Frame f, CityPlan.Parcel p) {
+        List<BlockPos> put = new ArrayList<>();
+        for (int n = 0; n < 2; n++) {
+            BlockPos best = null;
+            Direction face = null;
+            double score = -1.0E9;
+            for (int a = p.a0() + 1; a < p.a1(); a++) {
+                for (int w = p.w0() + 1; w < p.w1(); w++) {
+                    Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                    for (int dy = 0; dy <= 8; dy++) {
+                        BlockPos q = BlockPos.containing(v.x, f.g() + dy, v.z);
+                        if (!level.getBlockState(q).isAir()
+                            || !level.getBlockState(q.above()).isAir()
+                            || !level.getBlockState(q.below()).isFaceSturdy(level, q.below(), Direction.UP)
+                            || put.stream().anyMatch(o -> o.distSqr(q) < 25.0)) {
+                            continue;
+                        }
+
+                        double s = around(level, q) - dy * 0.5;
+                        if (s <= score) {
+                            continue;
+                        }
+
+                        for (Direction d : Direction.Plane.HORIZONTAL) {
+                            BlockPos wall = q.relative(d);
+                            if (com.mavmavcat.domkredit.house.HouseSockets.wall(level, wall)
+                                && level.getBlockState(wall).isFaceSturdy(level, wall, d.getOpposite())
+                                && level.getBlockState(q.relative(d.getOpposite())).isAir()) {
+                                best = q;
+                                face = d.getOpposite();
+                                score = s;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (best == null) {
+                break;
+            }
+
+            level.setBlock(
+                best,
+                com.mavmavcat.domkredit.ModBlocks.SOCKET.defaultBlockState().setValue(com.mavmavcat.domkredit.power.SocketBlock.FACING, face),
+                3
+            );
+            put.add(best);
+        }
+
+        return put.size();
+    }
+
+    /** Насколько место подходит для розетки: в комнате (есть потолок), рядом мебель, но не дверь, не плита и не раковина. */
+    private static double around(ServerLevel level, BlockPos q) {
+        boolean roof = false;
+        for (int dy = 2; dy <= 8 && !roof; dy++) {
+            roof = !level.getBlockState(q.above(dy)).isAir();
+        }
+
+        if (!roof) {
+            return -1.0E9;
+        }
+
+        double s = 0.0;
+        for (BlockPos o : BlockPos.betweenClosed(q.offset(-2, 0, -2), q.offset(2, 1, 2))) {
+            BlockState st = level.getBlockState(o);
+            String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+            boolean close = Math.abs(o.getX() - q.getX()) <= 1 && Math.abs(o.getZ() - q.getZ()) <= 1;
+            if (close && (path.contains("door") || path.endsWith("_sink") || path.endsWith("_stove") || path.endsWith("_bath") || path.endsWith("_basin"))) {
+                return -1.0E9;
+            }
+
+            if (com.mavmavcat.domkredit.house.Furniture.isFurniture(st)) {
+                s++;
+            }
+        }
+
+        return s;
     }
 
     private static boolean isGenerator(BlockState s) {

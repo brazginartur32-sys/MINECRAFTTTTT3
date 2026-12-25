@@ -143,12 +143,18 @@ public final class DtekService {
                     }
 
                     if ((w.flags & 4) == 0 && now >= w.end) {
+                        // отключение, которое проспали целиком, никто не видел: «свет вернулся» тут ни к чему
+                        boolean seen = (w.flags & 2) != 0;
                         w.flags |= 7;
                         changed = true;
                         DtekService.Window n = next(d, now);
+                        if (!seen && n != null) {
+                            continue;
+                        }
+
                         broadcast(
                             server,
-                            "Світло повернулося. "
+                            (seen ? "Світло повернулося. " : "")
                                 + (
                                     n == null
                                         ? "Графіки відключень завершено — енергосистема стабілізувалася."
@@ -264,6 +270,13 @@ public final class DtekService {
                 d.setDirty();
             }
         }
+    }
+
+    /** Дом надо снова подключить, как только он загрузится и по графику будет свет. */
+    public static void reconnectLater(MinecraftServer server, String key) {
+        DtekService.Data d = data(server);
+        d.cut.add(key);
+        d.setDirty();
     }
 
     private static void restore(MinecraftServer server, DtekService.Data d) {

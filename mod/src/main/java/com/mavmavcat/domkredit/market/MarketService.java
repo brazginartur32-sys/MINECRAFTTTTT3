@@ -47,6 +47,8 @@ public final class MarketService {
     private static final Map<UUID, MarketService.Watch> WATCH = new HashMap<>();
     private static int newsVersion = 1;
     private static int nextNews = 30;
+    private static long lastNs;
+    private static double owed;
     private static final Map<UUID, Integer> SLOW = new HashMap<>();
     private static final double DIAMOND = 48.0;
     private static final double SELF_DECAY = Math.exp(-9.259259259259259E-5);
@@ -113,49 +115,66 @@ public final class MarketService {
         WATCH.remove(p.getUUID());
     }
 
+    /**
+     * Секунда рынка — настоящая секунда. Раньше она отмерялась двадцатью тиками, и когда серверу было тяжело, биржа шла
+     * медленнее часов и отставала. Пауза в одиночной игре рынок не двигает.
+     */
     public static void tick(MinecraftServer server) {
-        if (server.getTickCount() % 20 == 3) {
-            MarketData d = MarketData.get(server);
-            ensureHistory(d);
-            d.sec++;
-
-            for (MarketData.Account a : d.accounts.values()) {
-                if (!a.selfImpact.isEmpty()) {
-                    a.selfImpact.replaceAll((k, v) -> v * SELF_DECAY);
-                    a.selfImpact.values().removeIf(v -> Math.abs(v) < 1.0E-5);
-                }
+        long ns = System.nanoTime();
+        double dt = (ns - lastNs) / 1.0E9;
+        lastNs = ns;
+        owed += dt > 0.0 && dt < 2.5 ? dt : 0.05;
+        if (owed >= 1.0) {
+            int steps = Math.min(3, (int)owed);
+            owed = Math.min(1.0, owed - steps);
+            for (int i = 0; i < steps; i++) {
+                second(server);
             }
 
-            double dg = PriceModel.globalStep(d.global, RNG);
-
-            for (Coin c : Coin.values()) {
-                double[] s = d.state(c);
-                double before = PriceModel.price(s);
-                double jump = PriceModel.step(c, s, dg, RNG);
-                double after = PriceModel.price(s);
-                double[] b = MarketHistory.bar(c, before, after, s[7], RNG);
-                d.history.get(c.ticker).put(d.sec, after, b[0], b[1], b[2]);
-                if (jump != 0.0) {
-                    publish(server, d, MarketNews.jump(c, jump, d.sec));
-                }
-            }
-
-            if (--nextNews <= 0) {
-                nextNews = 30 + RNG.nextInt(51);
-                publish(server, d, MarketNews.random(d::state, RNG, d.sec));
-            }
-
-            MarketService.LiveMarket view = new MarketService.LiveMarket(server, d);
-
-            for (Whale w : d.whales) {
-                WhaleBrain.think(w, view);
-            }
-
-            d.setDirty();
-            checkOrders(server, d);
-            checkLiquidations(server, d);
-            pushWatchers(server, d);
+            pushWatchers(server);
         }
+    }
+
+    private static void second(MinecraftServer server) {
+        MarketData d = MarketData.get(server);
+        ensureHistory(d);
+        d.sec++;
+
+        for (MarketData.Account a : d.accounts.values()) {
+            if (!a.selfImpact.isEmpty()) {
+                a.selfImpact.replaceAll((k, v) -> v * SELF_DECAY);
+                a.selfImpact.values().removeIf(v -> Math.abs(v) < 1.0E-5);
+            }
+        }
+
+        double dg = PriceModel.globalStep(d.global, RNG);
+
+        for (Coin c : Coin.values()) {
+            double[] s = d.state(c);
+            double before = PriceModel.price(s);
+            double jump = PriceModel.step(c, s, dg, RNG);
+            double after = PriceModel.price(s);
+            double[] b = MarketHistory.bar(c, before, after, s[7], RNG);
+            d.history.get(c.ticker).put(d.sec, after, b[0], b[1], b[2]);
+            if (jump != 0.0) {
+                publish(server, d, MarketNews.jump(c, jump, d.sec));
+            }
+        }
+
+        if (--nextNews <= 0) {
+            nextNews = 30 + RNG.nextInt(51);
+            publish(server, d, MarketNews.random(d::state, RNG, d.sec));
+        }
+
+        MarketService.LiveMarket view = new MarketService.LiveMarket(server, d);
+
+        for (Whale w : d.whales) {
+            WhaleBrain.think(w, view);
+        }
+
+        d.setDirty();
+        checkOrders(server, d);
+        checkLiquidations(server, d);
     }
 
     private static void publish(MinecraftServer server, MarketData d, MarketNews.News n) {
@@ -248,7 +267,7 @@ public final class MarketService {
         d.setDirty();
     }
 
-    private static void pushWatchers(MinecraftServer server, MarketData d) {
+    private static void pushWatchers(MinecraftServer server) {
         Iterator<Entry<UUID, MarketService.Watch>> it = WATCH.entrySet().iterator();
 
         while (it.hasNext()) {
@@ -370,6 +389,7 @@ public final class MarketService {
             String moved = impact(p, d, c, qty * price(d, c) / 48.0, -1, "продал");
             double got = qty * price(d, c) / Coin.ORE_VALUE[ore] * 0.999;
             double left = have - qty;
+            a.realized += got * Coin.ORE_VALUE[ore] - qty * a.avgEntry.getOrDefault(c.ticker, price(d, c));
             if (left <= 1.0E-12) {
                 a.holdings.remove(c.ticker);
                 a.avgEntry.remove(c.ticker);
@@ -579,6 +599,14 @@ public final class MarketService {
         return res;
     }
 
+    /**
+     * Цена исполнения приказа. Обычно это сама цена приказа, но если рынок уже ушёл дальше неё (или приказ поставили задним
+     * числом), сделка идёт по рынку: стоп-лосс не может вернуть деньги, которые уже потеряны.
+     */
+    private static double fill(double order, double hi, double lo, boolean rising) {
+        return rising ? Math.max(order, lo) : Math.min(order, hi);
+    }
+
     private static void checkOrders(MinecraftServer server, MarketData d) {
         for (Entry<UUID, MarketData.Account> e : d.accounts.entrySet()) {
             MarketData.Account a = e.getValue();
@@ -594,7 +622,7 @@ public final class MarketService {
                     boolean slHit = pos.sl > 0.0 && (pos.isLong ? lo <= pos.sl : hi >= pos.sl);
                     boolean tpHit = pos.tp > 0.0 && (pos.isLong ? hi >= pos.tp : lo <= pos.tp);
                     if (slHit || tpHit) {
-                        double at = slHit ? pos.sl : pos.tp;
+                        double at = slHit ? fill(pos.sl, hi, lo, !pos.isLong) : fill(pos.tp, hi, lo, pos.isLong);
                         String res = settle(d, a, pos, at, slHit ? "Стоп-лосс" : "Тейк-профит");
                         if (p != null) {
                             ModChat.send(
@@ -633,11 +661,11 @@ public final class MarketService {
                     boolean tpHit = v[0] > 0.0 && hi >= v[0];
                     if (slHit || tpHit) {
                         int ore = Math.max(0, Math.min(5, (int)v[2]));
-                        double at = slHit ? v[1] : v[0];
+                        double at = slHit ? fill(v[1], hi, lo, false) : fill(v[0], hi, lo, true);
                         double got = qty * at / Coin.ORE_VALUE[ore] * 0.999;
                         double avg = a.avgEntry.getOrDefault(c.ticker, at);
                         a.balance[ore] = a.balance[ore] + got;
-                        a.realized += qty * (at - avg);
+                        a.realized += got * Coin.ORE_VALUE[ore] - qty * avg;
                         a.holdings.remove(c.ticker);
                         a.avgEntry.remove(c.ticker);
                         a.lastBuy.remove(c.ticker);
@@ -831,6 +859,7 @@ public final class MarketService {
             JsonArray oj = new JsonArray();
             oj.add(so == null ? 0.0 : round(so[0]));
             oj.add(so == null ? 0.0 : round(so[1]));
+            oj.add(so == null ? -1 : (int)so[2]);
             orders.add(oj);
         }
 

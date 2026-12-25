@@ -132,6 +132,10 @@ public final class Network {
             return new Network.Place(4, "Высоко в горах — отличная связь");
         }
 
+        if (com.mavmavcat.domkredit.rail.CityLife.inCity(level, pos)) {
+            return new Network.Place(4, "Штайнбург — отличная связь (роуминг)");
+        }
+
         if (PowerGrid.nearHouse(level, pos, 6)) {
             return new Network.Place(3, "Дом — хорошая связь");
         }
@@ -197,10 +201,10 @@ public final class Network {
         }
     }
 
-    private static Network.Place weather(ServerLevel level, Network.Place p) {
+    private static Network.Place weather(ServerLevel level, Network.Place p, BlockPos pos) {
         int lv = p.level();
         String where = p.where();
-        if (lv > 1 && DtekService.outageNow(level.getServer())) {
+        if (lv > 1 && DtekService.outageNow(level.getServer()) && !com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX() + 0.5, pos.getZ() + 0.5)) {
             lv--;
             where = where + "; отключение света — вышки на резерве";
         }
@@ -262,7 +266,7 @@ public final class Network {
             place = new Network.Place(0, dead);
         }
 
-        place = weather(level, place);
+        place = weather(level, place, pos);
         int lv = place.level();
 
         double mbps = switch (lv) {
@@ -299,7 +303,7 @@ public final class Network {
                 } else {
                     int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
                     BlockPos at = new BlockPos(x, y, z);
-                    out[j * 9 + i] = router(level, at) != null ? 5 : weather(level, mobile(level, at)).level();
+                    out[j * 9 + i] = router(level, at) != null ? 5 : weather(level, mobile(level, at), at).level();
                 }
             }
         }

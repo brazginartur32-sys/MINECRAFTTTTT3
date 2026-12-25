@@ -34,6 +34,8 @@ public final class ClientState {
     private static long latestAtMs;
     private static double secMs = 1000.0;
     private static double jitMs = 30.0;
+    /** Раз во сколько секунд рынка приходят котировки: при слабой связи реже, и запас нужен больше. */
+    private static double gapSec = 1.0;
     private static double clock = Double.NaN;
     private static long clockNs;
     private static double rate = 1.0;
@@ -159,6 +161,7 @@ public final class ClientState {
         latestSec = -1L;
         secMs = 1000.0;
         jitMs = 30.0;
+        gapSec = 1.0;
         clock = Double.NaN;
         rate = 1.0;
         brake = 1.0;
@@ -179,6 +182,7 @@ public final class ClientState {
         long sec = m.has("sec") ? m.get("sec").getAsLong() : -1L;
         if (sec > latestSec) {
             if (latestSec >= 0L && sec - latestSec <= 10L) {
+                gapSec += (sec - latestSec - gapSec) * 0.3;
                 double per = (double)(now - latestAtMs) / (sec - latestSec);
                 if (per < 5000.0) {
                     jitMs = jitMs + (Math.abs(per - secMs) - jitMs) * 0.1;
@@ -279,7 +283,7 @@ public final class ClientState {
     }
 
     private static double lead() {
-        return Math.max(1.5, Math.min(3.0, 1.5 + 2.0 * jitMs / secMs));
+        return Math.max(1.15, Math.min(3.5, 0.15 + gapSec + 2.0 * jitMs / secMs));
     }
 
     public static String clockInfo() {

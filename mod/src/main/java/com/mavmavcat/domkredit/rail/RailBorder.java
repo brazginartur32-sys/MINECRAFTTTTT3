@@ -264,11 +264,16 @@ public final class RailBorder {
             }
 
             Travel.stamp(p, 1);
-            String basis = Travel.visa(s, tp, 0) != null
+            boolean citizen = Eldaria.hasCitizenPassport(p);
+            String basis = citizen
+                ? "по паспорту гражданина"
+                : Eldaria.resident(s, p.getUUID())
+                ? "по виду на жительство"
+                : Travel.visa(s, tp, 0) != null
                 ? "по визе"
                 : "по безвизу, осталось " + Math.max(0, cfg.visaFreeDays - Travel.daysAbroad(s, tp)) + " из " + cfg.visaFreeDays + " дней";
             c.result = "Въезд разрешён (" + basis + "). Штамп о въезде — в Дії.";
-            ModChat.send(p, RailNpcs.tag("Пограничник", "Паспорт " + tp.passport + ": въезд " + basis + ". Добро пожаловать в " + cfg.countryIn + "!"));
+            ModChat.send(p, RailNpcs.tag("Пограничник", (citizen ? "Паспорт Эльдарии" : "Паспорт " + tp.passport) + ": въезд " + basis + ". Добро пожаловать в " + cfg.countryIn + "!"));
         } else {
             int over = Travel.overstay(p);
             if (over > cfg.overstayDeportDays) {

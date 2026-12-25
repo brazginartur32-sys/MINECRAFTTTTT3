@@ -114,8 +114,9 @@ public final class PhonePower {
     }
 
     public static boolean dead(ServerPlayer p) {
-        if (dock(p) != null) {
-            return false;
+        SocketBlockEntity docked = dock(p);
+        if (docked != null) {
+            return Battery.get(docked.device()) <= 0;
         }
 
         boolean any = false;
@@ -257,6 +258,10 @@ public final class PhonePower {
             int extra = drain(d, true, true, gps, sig.level()) - drain(d, false, false, false, sig.level());
             Battery.set(d, Battery.get(d) - extra * k);
             dockBe.deviceChanged();
+            if (Battery.get(d) <= 0) {
+                closePhone = true;
+                p.displayClientMessage(Component.literal("Телефон разрядился: в розетке нет тока."), true);
+            }
         }
 
         for (int i = 0; i < inv.getContainerSize(); i++) {
