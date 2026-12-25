@@ -76,8 +76,15 @@ public final class RailRoad {
 
     public static int top2(RailRoute r, double s) {
         int t = top(r, s);
-        boolean half = top(r, s + 1.5) > t || top(r, s - 1.5) > t;
-        return 2 * t + (half ? 1 : 0);
+        // весь промежуток, а не только его край: на гребне холма верхний ряд бывает уже полутора блоков, и вместо
+        // двух полуступеней поперёк трассы вставал целый блок
+        for (int k = 1; k <= 6; k++) {
+            if (top(r, s + k * 0.25) > t || top(r, s - k * 0.25) > t) {
+                return 2 * t + 1;
+            }
+        }
+
+        return 2 * t;
     }
 
     static boolean bridge(RailRoute r, double s, double x, double z) {

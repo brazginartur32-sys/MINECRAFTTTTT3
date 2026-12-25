@@ -228,6 +228,53 @@ public final class Audit {
         return false;
     }
 
+    /** Точка трассы до границы настоящими блоками: полотно по всей ширине, ступеньки, что мешает проехать. */
+    private static void highway(ServerLevel level, RoadNet net, RoadNet.Edge e, int i) {
+        ROAD[0]++;
+        float[] d = e.dir(i);
+        double top = e.top(i);
+        for (double o = -3.0; o <= 3.0; o += 0.5) {
+            int x = (int)Math.floor(e.xs[i] - d[1] * o);
+            int z = (int)Math.floor(e.zs[i] + d[0] * o);
+            // асфальт — клетки, чья середина не дальше 3,5 от оси; крайние точки попадают и на обочину
+            double side = Math.abs(-(x + 0.5 - e.xs[i]) * d[1] + (z + 0.5 - e.zs[i]) * d[0]);
+            if (side > 3.3 || !RailService.debugBuilt(level.getServer(), x >> 4, z >> 4)) {
+                continue;
+            }
+
+            int t = deck(level, x, z, top);
+            if (t == Integer.MIN_VALUE) {
+                fault(1, net, e, i, String.format(Locale.ROOT, "сбоку %.1f, %d,%d снизу вверх:%s", o, x, z, column(level, x, z, (int)Math.floor(top) - 3, (int)Math.floor(top) + 3)));
+                continue;
+            }
+
+            int feet = Math.floorDiv(t, 2);
+            for (int y = feet; y <= feet + 3; y++) {
+                BlockState s = level.getBlockState(new BlockPos(x, y, z));
+                if (!s.getFluidState().isEmpty()) {
+                    fault(4, net, e, i, String.format(Locale.ROOT, "сбоку %.1f", o));
+                    break;
+                }
+
+                if (y * 2 >= t && s.blocksMotion()) {
+                    fault(3, net, e, i, String.format(Locale.ROOT, "сбоку %.1f, %d,%d,%d: %s", o, x, y, z, s.getBlock().getName().getString()));
+                    break;
+                }
+            }
+
+            // ступенька — между соседними клетками по ходу дороги
+            for (int k = 0; k < 2; k++) {
+                int nx = x + (k == 0 ? 1 : 0);
+                int nz = z + (k == 1 ? 1 : 0);
+                double[] at = new double[]{(nx + 0.5 - e.xs[i]) * d[0] + (nz + 0.5 - e.zs[i]) * d[1], -(nx + 0.5 - e.xs[i]) * d[1] + (nz + 0.5 - e.zs[i]) * d[0]};
+                int u = Math.abs(at[1]) > 3.0 ? Integer.MIN_VALUE : deck(level, nx, nz, top);
+                if (u != Integer.MIN_VALUE && Math.abs(u - t) > 1) {
+                    fault(2, net, e, i, String.format(Locale.ROOT, "сбоку %.1f, %d,%d → %d,%d перепад %.1f", o, x, z, nx, nz, (u - t) / 2.0));
+                }
+            }
+        }
+    }
+
     private static void point(ServerLevel level, RoadNet net, RoadNet.Edge e, int i) {
         if (e.kind[i] == 3 || Math.hypot(e.xs[i] - net.hubX, e.zs[i] - net.hubZ) < 16.0) {
             return;
@@ -456,6 +503,10 @@ public final class Audit {
                     if (RailService.debugBuilt(server, x >> 4, z >> 4) && (e.kind[i] == 3 || net.built.contains(ChunkPos.asLong(x >> 4, z >> 4)))) {
                         n++;
                         gap = !surface(level, x, z, e.top(i));
+                        if (e.kind[i] == 3) {
+                            highway(level, net, e, i);
+                        }
+
                         if (MODE == 6 && !gap && e.kind[i] == 0) {
                             for (int h = 1; h <= 5; h++) {
                                 if (level.getBlockState(new BlockPos(x, (int)Math.floor(e.top(i)) + h, z)).blocksMotion()) {
@@ -495,6 +546,7 @@ public final class Audit {
         }
 
         say("ТРАССА точек %d, без полотна %d", n, miss);
+        say("ТРАССА по всей ширине: точек %d, дыр %d, ступенек %d, над дорогой мешает %d, жидкость %d", ROAD[0], ROAD[1], ROAD[2], ROAD[3], ROAD[4]);
         if (MODE == 6) {
             say("НАД ДОРОГОЙ низко (меньше 5 блоков) %d", low);
             viaducts(server, r);
