@@ -476,6 +476,7 @@ public final class RailService {
                 }
             }
 
+            net.dried |= shore;
             net.city = CityBuilder.VERSION;
             if (!shore) {
                 Eldaria.cityRebuilt(server);

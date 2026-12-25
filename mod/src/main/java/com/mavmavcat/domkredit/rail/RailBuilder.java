@@ -208,7 +208,7 @@ public final class RailBuilder {
         List<Runnable> later = new ArrayList<>();
         List<double[]> decks = new ArrayList<>();
         CUT.clear();
-        int[] land = land(chunk, r, cx << 4, cz << 4, range, terrain);
+        int[] land = land(chunk, r, cx << 4, cz << 4, range, terrain, RailNet.get(level.getServer()).dried);
 
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
@@ -230,7 +230,8 @@ public final class RailBuilder {
                     && RoadService.footprint(x, z) >= 0;
                 // Штайнбург строится целиком, что бы ни было на этом месте раньше: дом с дырой до воды никому не нужен
                 boolean core = CityBuilder.core((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
-                if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, pos))) {
+                boolean city = CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
+                if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, city ? 0 : 2, pos))) {
                     column(level, chunk, r, x, z, pl, pos, minY, terrain, land, later);
                 }
             }
@@ -256,8 +257,9 @@ public final class RailBuilder {
     /**
      * Земля чанка у Штайнбурга без провалов: устье пещеры или промоина не должны тянуть за собой вниз откос вокруг города.
      * Высота берётся из рельефа мира и сглаживается, поэтому на границах чанков ступенек нет. null — города здесь нет.
+     * Вторая половина ответа — верх моря, которое прошлая версия мода осушила у берега (dried), или MIN_VALUE.
      */
-    private static int[] land(LevelChunk chunk, RailRoute r, int x0, int z0, int[] range, RoadTerrain terrain) {
+    private static int[] land(LevelChunk chunk, RailRoute r, int x0, int z0, int[] range, RoadTerrain terrain, boolean dried) {
         if (terrain == null) {
             return null;
         }
@@ -283,20 +285,53 @@ public final class RailBuilder {
         }
 
         terrain.prefetch(xs, zs, 169);
-        int[] out = new int[256];
+        int[] raw = new int[256];
+        for (int i = 0; i < 256; i++) {
+            raw[i] = ground(chunk, x0 + (i >> 4), z0 + (i & 15));
+        }
+
+        int sea = chunk.getLevel().getSeaLevel() - 1;
+        int[] out = new int[512];
         for (int i = 0; i < 256; i++) {
             int lx = (i >> 4) / 2;
             int lz = (i & 15) / 2;
             double sum = 0.0;
+            boolean wet = false;
             for (int q = 0; q < 25; q++) {
                 int at = (lx + q / 5) * 13 + lz + q % 5;
-                sum += terrain.surface(xs[at], zs[at]) - terrain.depth(xs[at], zs[at]);
+                int depth = terrain.depth(xs[at], zs[at]);
+                sum += terrain.surface(xs[at], zs[at]) - depth;
+                wet |= depth > 0;
             }
 
-            out[i] = Math.max(ground(chunk, x0 + (i >> 4), z0 + (i & 15)), (int)Math.round(sum / 25.0) - 4);
+            out[i] = Math.max(raw[i], (int)Math.round(sum / 25.0) - 4);
+            if (dried) {
+                // откос здесь уже насыпан прошлой версией: провалы в нём меряем по нему самому
+                out[i] = Math.max(out[i], median(raw, i) - 2);
+            }
+
+            out[256 + i] = dried && wet && out[i] < sea ? sea : Integer.MIN_VALUE;
+            if (dried && !wet) {
+                // дальше от берега суша не ниже моря: иначе у последней клетки воды стояла бы её стенка
+                out[i] = Math.max(out[i], sea);
+            }
         }
 
         return out;
+    }
+
+    /** Средняя по счёту высота земли в квадрате 9×9 вокруг клетки (в пределах чанка). */
+    private static int median(int[] raw, int i) {
+        int[] near = new int[81];
+        int n = 0;
+        for (int lx = Math.max(0, (i >> 4) - 4); lx <= Math.min(15, (i >> 4) + 4); lx++) {
+            for (int lz = Math.max(0, (i & 15) - 4); lz <= Math.min(15, (i & 15) + 4); lz++) {
+                near[n++] = raw[lx << 4 | lz];
+            }
+        }
+
+        java.util.Arrays.sort(near, 0, n);
+        return near[n / 2];
     }
 
     /** Здесь проезжая часть или обочина обычной дороги. */
@@ -324,13 +359,22 @@ public final class RailBuilder {
     }
 
     static boolean protectedColumn(LevelChunk chunk, int x, int z, List<int[]> houses, MutableBlockPos pos) {
+        return protectedColumn(chunk, x, z, houses, 2, pos);
+    }
+
+    /** under — на сколько блоков смотреть вглубь: у города (0) балки шахты под самым дном моря — не чья-то постройка. */
+    private static boolean protectedColumn(LevelChunk chunk, int x, int z, List<int[]> houses, int under, MutableBlockPos pos) {
         if (inHouse(x, z, houses)) {
             return true;
         }
 
         int top = ground(chunk, x, z);
+        if (under == 0 && chunk.getBlockState(pos.set(x, top + 1, z)).getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+            // руины и корабли на дне у города засыпает берег: иначе посреди пляжа оставалась яма с водой
+            return false;
+        }
 
-        for (int y = top - 2; y <= top + 8; y++) {
+        for (int y = top - under; y <= top + 8; y++) {
             pos.set(x, y, z);
             BlockState st = chunk.getBlockState(pos);
             if (!st.isAir() && !st.canBeReplaced() && !natural(st) && !ours(st)) {
@@ -692,7 +736,7 @@ public final class RailBuilder {
                 platTop(eyr) + 1,
                 ground(chunk, x, z) + 1,
                 land == null ? Integer.MIN_VALUE : land[(x & 15) << 4 | z & 15] + 1,
-                terrain != null && !CityBuilder.core(ca, cw) && ground(chunk, x, z) + 1 < level.getSeaLevel() && terrain.depth(x, z) > 0 ? level.getSeaLevel() - 1 : Integer.MIN_VALUE,
+                land == null ? Integer.MIN_VALUE : land[256 + ((x & 15) << 4 | z & 15)],
                 RailStations.cardinal(ef[0], ef[1]),
                 RailStations.cardinal(-ef[1], ef[0]),
                 pos,

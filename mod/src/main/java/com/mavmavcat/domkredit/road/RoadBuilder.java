@@ -765,7 +765,8 @@ public final class RoadBuilder {
         int qx = x >> 4;
         int qz = z >> 4;
         boolean own = qx == cx && qz == cz;
-        return (own || level.hasChunk(qx, qz) && !RoadService.waiting(level.getServer(), qx, qz))
+        // свой чанк прощаем только тому, кто сейчас строит: путь мог опередить дорогу, а дорога — путь
+        return (own && !rail || level.hasChunk(qx, qz) && !RoadService.waiting(level.getServer(), qx, qz))
             && (own && rail || !com.mavmavcat.domkredit.rail.RailService.waiting(level.getServer(), qx, qz));
     }
 
