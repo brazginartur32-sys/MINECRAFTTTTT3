@@ -276,6 +276,8 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             });
             ctx.waitTicks(10);
             ctx.takeScreenshot("eld_phone_docs");
+            ctx.runOnClient(mc -> mc.setScreen(null));
+            this.allHouses(ctx, sp);
         }
 
         LOG.info("DKM-ELD: {}", this.failures == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : "ОШИБОК: " + this.failures);
@@ -327,6 +329,66 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 p.teleportTo(level, v.x, y, v.z, java.util.Set.of(), p.getYRot(), p.getXRot(), false);
             });
         }
+    }
+
+    /** Каждый продающийся дом: купили — и ток дошёл до всей техники. */
+    private void allHouses(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        int bad = 0;
+        for (int id : CityBuilder.forSaleIds()) {
+            sp.getServer().runOnServer(s -> {
+                Country co = Country.get(s);
+                co.owners.values().removeIf(u -> u.equals(player(s).getUUID()));
+                co.powered.remove(id);
+                co.powered.remove(-1 - id);
+                co.owners.put(id, player(s).getUUID());
+                co.setDirty();
+            });
+            Vec3 door = sp.getServer().computeOnServer(s -> CityLife.debugHomeDoor(player(s)));
+            if (door == null) {
+                LOG.info("DKM-ELD: дом {}: двери нет", id);
+                bad++;
+                continue;
+            }
+
+            tp(ctx, sp, door);
+            ctx.waitTicks(130);
+            String r = sp.getServer().computeOnServer(s -> homePower(s, CityLife.homes(s).get(0)));
+            LOG.info("DKM-ELD: дом {}: {}", id, r);
+            bad += r.startsWith("всё") ? 0 : 1;
+        }
+
+        this.check("во всех домах Штайнбурга ток у всей техники (плохих " + bad + ")", bad == 0);
+    }
+
+    private static String homePower(MinecraftServer s, net.minecraft.world.level.levelgen.structure.BoundingBox b) {
+        ServerLevel level = s.overworld();
+        int gens = 0;
+        int on = 0;
+        int sockets = 0;
+        java.util.Map<String, Integer> off = new java.util.TreeMap<>();
+        try {
+            Class<?> node = Class.forName("com.mrcrayfish.furniture.refurbished.electricity.IElectricityNode");
+            for (BlockPos q : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+                BlockEntity be = level.getBlockEntity(q);
+                sockets += level.getBlockState(q).is(com.mavmavcat.domkredit.ModBlocks.SOCKET) ? 1 : 0;
+                if (be == null || !node.isInstance(be)) {
+                    continue;
+                }
+
+                if (Furniture.isGenerator(be)) {
+                    gens++;
+                } else if (Furniture.isPowered(be)) {
+                    on++;
+                } else {
+                    off.merge(BuiltInRegistries.BLOCK.getKey(level.getBlockState(q).getBlock()).getPath() + " " + q.toShortString(), 1, Integer::sum);
+                }
+            }
+        } catch (ClassNotFoundException e) {
+            return "мебели нет";
+        }
+
+        return (gens > 0 && on > 0 && off.isEmpty() && sockets >= 2 ? "всё" : "НЕ ВСЁ") + " под током: генераторов " + gens + ", с питанием " + on + ", розеток " + sockets
+            + (off.isEmpty() ? "" : ", без питания " + off);
     }
 
     private static boolean isJob(ItemStack st) {

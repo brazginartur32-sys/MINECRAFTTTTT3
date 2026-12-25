@@ -230,8 +230,9 @@ public final class RailBuilder {
                     && RoadService.footprint(x, z) >= 0;
                 // Штайнбург строится целиком, что бы ни было на этом месте раньше: дом с дырой до воды никому не нужен
                 boolean core = CityBuilder.core((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
+                // и у самого города: что глубже улиц на шесть блоков — овраг с шахтой, руины или корабль на дне, а не чей-то дом
                 boolean city = CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
-                if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, city ? 0 : 2, pos))) {
+                if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || city && ground(chunk, x, z) < platTop(r.at(fin.s())[1]) - 6 || !protectedColumn(chunk, x, z, houses, city ? 0 : 2, pos))) {
                     column(level, chunk, r, x, z, pl, pos, minY, terrain, land, later);
                 }
             }
@@ -369,11 +370,6 @@ public final class RailBuilder {
         }
 
         int top = ground(chunk, x, z);
-        if (under == 0 && chunk.getBlockState(pos.set(x, top + 1, z)).getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
-            // руины и корабли на дне у города засыпает берег: иначе посреди пляжа оставалась яма с водой
-            return false;
-        }
-
         for (int y = top - under; y <= top + 8; y++) {
             pos.set(x, y, z);
             BlockState st = chunk.getBlockState(pos);

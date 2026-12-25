@@ -324,9 +324,14 @@ public final class CityBuilder {
         int from = Math.min(top, nat) - 3;
         int to = Math.max(top, nat) + 30;
 
-        for (int y = from; y <= to; y++) {
+        for (int y = from - 6; y <= to; y++) {
             pos.set(x, y, z);
             BlockState cur = level.getBlockState(pos);
+            // глубже — только пещеры и подземные озёра: на крутом склоне они открывались сбоку, и вода текла на город
+            if (y < from && cur.getFluidState().isEmpty() && cur.isCollisionShapeFullBlock(level, pos)) {
+                continue;
+            }
+
             if (!keeps(level, pos, cur)) {
                 BlockState want = y < top - 2 ? Blocks.STONE.defaultBlockState() : (y < top ? Blocks.DIRT.defaultBlockState() : (y == top ? surface : AIR));
                 if (y <= water && y >= top) {
