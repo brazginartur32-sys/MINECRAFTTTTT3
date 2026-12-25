@@ -711,6 +711,24 @@ public final class MetroService {
         }
     }
 
+    /** Строит чанк метро и осушает уже готовых соседей: торцы их тоннелей теперь закрыты. */
+    private static void raise(ServerLevel level, MetroNet net, long k, MetroService.Work w, List<int[]> houses) {
+        int cx = ChunkPos.getX(k);
+        int cz = ChunkPos.getZ(k);
+        BuildCleanup.run(level, cx, cz, () -> {
+            MetroBuilder.build(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), houses);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    long q = ChunkPos.asLong(cx + dx, cz + dz);
+                    MetroService.Work n = q == k ? null : index.get(q);
+                    if (n != null && net.built.contains(q) && ChunkReady.has(level, cx + dx, cz + dz)) {
+                        MetroBuilder.dry(level, line, cx + dx, cz + dz, n.samples.toIntArray(), n.stations.toIntArray());
+                    }
+                }
+            }
+        });
+    }
+
     private static void buildQueued(MinecraftServer server, MetroNet net, ServerLevel level) {
         long start = System.nanoTime();
         int done = 0;
@@ -731,7 +749,7 @@ public final class MetroService {
 
                         try {
                             List<int[]> hs = houses;
-                            BuildCleanup.run(level, cx, cz, () -> MetroBuilder.build(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), hs));
+                            raise(level, net, k, w, hs);
                         } catch (RuntimeException e) {
                             DomKredit.LOGGER.error("Метро: ошибка постройки чанка {} {}", cx, cz, e);
                         }
@@ -1289,9 +1307,7 @@ public final class MetroService {
                     MetroService.Work w = index.get(k);
                     if (w != null && !net.built.contains(k)) {
                         level.getChunk(cx, cz);
-                        int bx = cx;
-                        int bz = cz;
-                        BuildCleanup.run(level, cx, cz, () -> MetroBuilder.build(level, line, bx, bz, w.samples.toIntArray(), w.stations.toIntArray(), houses));
+                        raise(level, net, k, w, houses);
                         net.built.add(k);
                     }
                 }
@@ -1359,8 +1375,7 @@ public final class MetroService {
                     int cx = ChunkPos.getX(k);
                     int cz = ChunkPos.getZ(k);
                     level.getChunk(cx, cz);
-                    MetroService.Work w = e.getValue();
-                    BuildCleanup.run(level, cx, cz, () -> MetroBuilder.build(level, line, cx, cz, w.samples.toIntArray(), w.stations.toIntArray(), houses));
+                    raise(level, net, k, e.getValue(), houses);
                     net.built.add(k);
                     done++;
                 } else {

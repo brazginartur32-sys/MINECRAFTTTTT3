@@ -740,6 +740,57 @@ public final class MetroBuilder {
         }
     }
 
+    /**
+     * Вода в готовом тоннеле: она затекала через открытый торец, пока соседний чанк ещё не был построен, а там, где
+     * сходились два источника, оставалась насовсем. Чанки без воды отсеиваются по палитре секций, без обхода блоков.
+     */
+    public static void dry(ServerLevel level, MetroLine line, int cx, int cz, int[] samples, int[] stations) {
+        int ylo = Integer.MAX_VALUE;
+        int yhi = Integer.MIN_VALUE;
+        for (int k : samples) {
+            int b = (int)Math.floor(line.cy[k]);
+            ylo = Math.min(ylo, b - 5);
+            yhi = Math.max(yhi, b + 10);
+        }
+
+        for (int si : stations) {
+            ylo = Math.min(ylo, line.stations[si].y0 - 3);
+            yhi = Math.max(yhi, line.stations[si].ground());
+        }
+
+        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunk(cx, cz);
+        MetroBuilder.Col[] cols = new MetroBuilder.Col[256];
+        MutableBlockPos m = new MutableBlockPos();
+        for (int y = Math.max(ylo, level.getMinY()); y <= Math.min(yhi, level.getMaxY() - 1); y++) {
+            net.minecraft.world.level.chunk.LevelChunkSection sec = chunk.getSection(chunk.getSectionIndex(y));
+            if (sec.hasOnlyAir() || !sec.maybeHas(q -> q.is(Blocks.WATER) || q.is(Blocks.LAVA))) {
+                y |= 15;
+                continue;
+            }
+
+            for (int i = 0; i < 256; i++) {
+                BlockState cur = sec.getBlockState(i >> 4, y & 15, i & 15);
+                if (!cur.is(Blocks.WATER) && !cur.is(Blocks.LAVA)) {
+                    continue;
+                }
+
+                int x = (cx << 4) + (i >> 4);
+                int z = (cz << 4) + (i & 15);
+                if (cols[i] == null) {
+                    cols[i] = column(line, x, z, samples, stations);
+                    if (cols[i].st != null) {
+                        cols[i].ramp = ramp(level, cols[i].st);
+                    }
+                }
+
+                BlockState want = cols[i].tunnel || cols[i].st != null ? interior(cols[i], y) : null;
+                if (want != null) {
+                    level.setBlock(m.set(x, y, z), want, 18);
+                }
+            }
+        }
+    }
+
     private static boolean near(boolean[] in, int w, int hgt, int gx, int gz, int yi, int r) {
         if (r == 1) {
             return at(in, w, hgt, gx + 1, gz, yi)
