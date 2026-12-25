@@ -80,9 +80,13 @@ public final class RailRoad {
         return 2 * t + (half ? 1 : 0);
     }
 
-    static boolean bridge(RailRoute r, double x, double z) {
+    static boolean bridge(RailRoute r, double s, double x, double z) {
+        if (RailSpans.into(s) >= 0) {
+            return true;
+        }
+
         double[] ruw = RailBuilder.riverUW(r, x, z);
-        if (Math.abs(ruw[0]) < 320.0 && Math.abs(ruw[1]) < r.riverWidth / 2.0 + 16.0) {
+        if (!RailSpans.dry() && Math.abs(ruw[0]) < 320.0 && Math.abs(ruw[1]) < r.riverWidth / 2.0 + 16.0) {
             return true;
         }
 
@@ -201,7 +205,7 @@ public final class RailRoad {
 
                     RailBuilder.put(level, pos, want, 2);
                 }
-            } else if (bridge(r, x + 0.5, z + 0.5)) {
+            } else if (bridge(r, s, x + 0.5, z + 0.5)) {
                 if (!(ad > 5.0)) {
                     pos.set(x, full - 1, z);
                     RailBuilder.put(level, pos, Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP), 2);
@@ -217,11 +221,10 @@ public final class RailRoad {
                         RailBuilder.put(level, pos, Blocks.STONE_BRICK_WALL.defaultBlockState(), 3);
                     }
 
-                    if (Math.floorMod((int)Math.round(s), 14) == 0 && ad <= 3.0) {
-                        for (int y = full - 2; y > full - 70; y--) {
+                    if (Math.floorMod((int)Math.round(s), 14) == 0 && ad <= 3.0 && !RailSpans.pass(s, 1.0)) {
+                        for (int y = full - 2; y > full - 110; y--) {
                             pos.set(x, y, z);
-                            BlockState cur = level.getBlockState(pos);
-                            if (!cur.isAir() && !cur.liquid() && !cur.canBeReplaced()) {
+                            if (RailBuilder.firm(level.getBlockState(pos))) {
                                 break;
                             }
 
@@ -411,7 +414,7 @@ public final class RailRoad {
                 ok++;
                 if (inTunnel(r, s)) {
                     tunnel++;
-                } else if (bridge(r, x + 0.5, z + 0.5)) {
+                } else if (bridge(r, s, x + 0.5, z + 0.5)) {
                     bridges++;
                 }
             } else {

@@ -108,7 +108,7 @@ public final class Audit {
             return;
         }
 
-        if (MODE == 5) {
+        if (MODE == 5 || MODE == 6) {
             border(server);
             return;
         }
@@ -127,7 +127,10 @@ public final class Audit {
         var r = RailService.line().route;
         if (WAY.isEmpty()) {
             double kpp = com.mavmavcat.domkredit.rail.RailRoad.border(r);
-            for (double[] s : new double[][]{{0.0, 420.0}, {kpp - 160.0, kpp + 160.0}, {r.length - 420.0, r.length - 200.0}}) {
+            List<double[]> parts = MODE == 6 ? com.mavmavcat.domkredit.rail.RailSpans.debugPlaces()
+                : List.of(new double[]{0.0, 420.0}, new double[]{kpp - 160.0, kpp + 160.0}, new double[]{r.length - 420.0, r.length - 200.0});
+            for (double[] s : parts) {
+                say("  смотрим путь %.0f…%.0f", s[0], s[1]);
                 for (double q = s[0]; q <= s[1]; q += 14.0) {
                     WAY.add(r.at(Math.max(0.0, Math.min(r.length, q))));
                 }
@@ -156,6 +159,7 @@ public final class Audit {
         RoadNet net = RoadNet.get(server);
         int n = 0;
         int miss = 0;
+        int low = 0;
         for (RoadNet.Edge e : net.edges) {
             int run = 0;
             for (int i = 0; i <= e.n(); i++) {
@@ -166,6 +170,14 @@ public final class Audit {
                     if (RailService.debugBuilt(server, x >> 4, z >> 4) && (e.kind[i] == 3 || net.built.contains(ChunkPos.asLong(x >> 4, z >> 4)))) {
                         n++;
                         gap = !surface(level, x, z, e.top(i));
+                        if (MODE == 6 && !gap && e.kind[i] == 0) {
+                            for (int h = 1; h <= 5; h++) {
+                                if (level.getBlockState(new BlockPos(x, (int)Math.floor(e.top(i)) + h, z)).blocksMotion()) {
+                                    low++;
+                                    break;
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -177,13 +189,184 @@ public final class Audit {
                     BlockPos q = BlockPos.containing(e.xs[k], e.top(k) - 0.75, e.zs[k]);
                     say("  нет полотна %d бл, вид %d: %s высота %.1f, там %s%s", run, e.kind[k], where(net, e, k), e.top(k), level.getBlockState(q).getBlock(),
                         RailService.debugAt(q.getX(), q.getZ()));
+                    if (MODE == 6) {
+                        StringBuilder b = new StringBuilder();
+                        for (int m = Math.max(0, i - run - 8); m < Math.min(e.n(), i + 8); m++) {
+                            int x = (int)Math.floor(e.xs[m]);
+                            int z = (int)Math.floor(e.zs[m]);
+                            int y = (int)Math.floor(e.top(m)) - 1;
+                            b.append(String.format(Locale.ROOT, " [%d: %.1f,%.1f в%.1f%s%s%s %s]", m, e.xs[m], e.zs[m], e.top(m), RailService.railGuard(x, y, z) ? " путь" : "",
+                                MetroService.guarded(x, y, z) ? " метро" : "", com.mavmavcat.domkredit.road.Zones.protectedAt(x, y, z) ? " зона" : "",
+                                level.getBlockState(new BlockPos(x, y, z)).getBlock().getName().getString()));
+                        }
+
+                        say("   %s", b);
+                    }
+
                     run = 0;
                 }
             }
         }
 
         say("ТРАССА точек %d, без полотна %d", n, miss);
+        if (MODE == 6) {
+            say("НАД ДОРОГОЙ низко (меньше 5 блоков) %d", low);
+            viaducts(server, r);
+            floating(server, r);
+        }
+
         done(server);
+    }
+
+    /** Деревья в воздухе вдоль пути: ни одно бревно не стоит на земле. Только там, где построены и все соседние чанки. */
+    private static void floating(MinecraftServer server, com.mavmavcat.domkredit.rail.RailRoute r) {
+        ServerLevel level = server.overworld();
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet chunks = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        for (int k = 0; k < r.n; k += 4) {
+            double[] f = r.dir(k);
+            for (int v = -90; v <= 90; v += 8) {
+                int cx = (int)Math.floor(r.x[k] - f[1] * v) >> 4;
+                int cz = (int)Math.floor(r.z[k] + f[0] * v) >> 4;
+                boolean all = true;
+                for (int d = 0; d < 9 && all; d++) {
+                    int qx = cx + d % 3 - 1;
+                    int qz = cz + d / 3 - 1;
+                    all = RailService.debugBuilt(server, qx, qz) || !RailService.corridorChunk(ChunkPos.asLong(qx, qz)) && level.getChunkSource().getChunkNow(qx, qz) != null;
+                }
+
+                if (all && RailService.debugBuilt(server, cx, cz)) {
+                    chunks.add(ChunkPos.asLong(cx, cz));
+                }
+            }
+        }
+
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        int trees = 0;
+        int bad = 0;
+        String at = "";
+        for (long c : chunks) {
+            LevelChunk ch = level.getChunk(ChunkPos.getX(c), ChunkPos.getZ(c));
+            for (int i = 0; i < 256; i++) {
+                int x = (ChunkPos.getX(c) << 4) + (i & 15);
+                int z = (ChunkPos.getZ(c) << 4) + (i >> 4);
+                int top = ch.getHeight(Types.MOTION_BLOCKING, x, z);
+                for (int y = top; y > top - 30; y--) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (!ch.getBlockState(p).is(net.minecraft.tags.BlockTags.LOGS) || !seen.add(p)) {
+                        continue;
+                    }
+
+                    java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>(List.of(p));
+                    boolean rooted = false;
+                    int n = 0;
+                    while (!q.isEmpty() && n < 3000) {
+                        BlockPos b = q.poll();
+                        n++;
+                        BlockState below = level.getBlockState(b.below());
+                        rooted |= below.blocksMotion() && !below.is(net.minecraft.tags.BlockTags.LOGS) && !below.is(net.minecraft.tags.BlockTags.LEAVES);
+                        for (BlockPos o : BlockPos.betweenClosed(b.offset(-1, -1, -1), b.offset(1, 1, 1))) {
+                            if (level.getBlockState(o).is(net.minecraft.tags.BlockTags.LOGS) && seen.add(o.immutable())) {
+                                q.add(o.immutable());
+                            }
+                        }
+                    }
+
+                    trees++;
+                    if (!rooted) {
+                        bad++;
+                        at += bad <= 12 ? " " + p.toShortString() + " x" + n + RailService.debugAt(x, z) + ";" : "";
+                        if (bad <= 40) {
+                            StringBuilder b = new StringBuilder();
+                            for (int q2 = y + 3; q2 > y - 60; q2--) {
+                                BlockState st = level.getBlockState(new BlockPos(x, q2, z));
+                                b.append(st.isAir() ? "." : st.is(net.minecraft.tags.BlockTags.LOGS) ? "L" : st.is(net.minecraft.tags.BlockTags.LEAVES) ? "l" : st.blocksMotion() ? "#" : "~");
+                                if (st.blocksMotion() && !st.is(net.minecraft.tags.BlockTags.LOGS) && !st.is(net.minecraft.tags.BlockTags.LEAVES)) {
+                                    break;
+                                }
+                            }
+
+                            com.mavmavcat.domkredit.road.RoadBuilder.Painter pt = new com.mavmavcat.domkredit.road.RoadBuilder.Painter(level, x >> 4 << 4, z >> 4 << 4, (x >> 4 << 4) + 15, (z >> 4 << 4) + 15, List.of());
+                            say("   дерево %s x%d %s столб %s чужое %b дорога %d", p.toShortString(), n, level.getBlockState(p).getBlock().getName().getString(), b, pt.forbidden(x, y, z),
+                                RoadService.footprint(x, z));
+                        }
+                    }
+                }
+            }
+        }
+
+        say("ДЕРЕВЬЯ у пути: %d, висят в воздухе %d%s", trees, bad, at);
+    }
+
+    /** Виадуки в настоящих блоках: полотно без дыр, габарит свободен, нет земли в воздухе и стен воды. */
+    private static void viaducts(MinecraftServer server, com.mavmavcat.domkredit.rail.RailRoute r) {
+        ServerLevel level = server.overworld();
+        int n = 0;
+        int hole = 0;
+        int block = 0;
+        int dirt = 0;
+        int wall = 0;
+        int high = 0;
+        String[] at = new String[]{"", "", "", ""};
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int k = 0; k < r.n; k++) {
+            if (!com.mavmavcat.domkredit.rail.RailSpans.debugOn(k) || !RailService.debugBuilt(server, (int)Math.floor(r.x[k]) >> 4, (int)Math.floor(r.z[k]) >> 4)) {
+                continue;
+            }
+
+            double[] f = r.dir(k);
+            int bed = (int)Math.floor(r.y[k]) - 1;
+            for (int v = -60; v <= 60; v++) {
+                int x = (int)Math.floor(r.x[k] - f[1] * v);
+                int z = (int)Math.floor(r.z[k] + f[0] * v);
+                if (!RailService.debugBuilt(server, x >> 4, z >> 4)) {
+                    continue;
+                }
+
+                if (Math.abs(v) <= 4) {
+                    n++;
+                    if (!level.getBlockState(p.set(x, bed, z)).blocksMotion() && !level.getBlockState(p.set(x, bed - 1, z)).blocksMotion()) {
+                        hole++;
+                        at[0] += String.format(Locale.ROOT, " дыра %d,%d,%d", x, bed, z);
+                    }
+
+                    for (int h = 2; h <= 6; h++) {
+                        if (level.getBlockState(p.set(x, bed + h, z)).blocksMotion()) {
+                            block++;
+                            at[1] += String.format(Locale.ROOT, " %s %d,%d,%d", level.getBlockState(p).getBlock(), x, bed + h, z);
+                        }
+                    }
+                }
+
+                int g = level.getHeight(Types.OCEAN_FLOOR, x, z);
+                if (v == 20) {
+                    high = Math.max(high, bed - g);
+                }
+
+                for (int y = bed + 12; y > bed - 70; y--) {
+                    BlockState s = level.getBlockState(p.set(x, y, z));
+                    boolean soil = s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.COARSE_DIRT);
+                    if (soil && level.getBlockState(p.set(x, y - 1, z)).isAir() && level.getBlockState(p.set(x, y - 2, z)).isAir()) {
+                        dirt++;
+                        at[2] += dirt % 97 == 1 ? String.format(Locale.ROOT, " земля %d,%d,%d с=%d в=%d путь %d мост %d", x, y, z, k, v, bed, com.mavmavcat.domkredit.rail.RailSpans.debugInto(k)) : "";
+                    }
+                }
+
+                if (level.getBlockState(p.set(x, 62, z)).is(Blocks.WATER)) {
+                    for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                        if (level.getBlockState(new BlockPos(x + d.getStepX(), 62, z + d.getStepZ())).isAir()) {
+                            wall++;
+                            at[3] += wall % 97 == 1 ? String.format(Locale.ROOT, " вода %d,62,%d с=%d в=%d", x, z, k, v) : "";
+                        }
+                    }
+                }
+            }
+        }
+
+        say("ВИАДУКИ %s; полотна %d, дыр %d, помех поезду %d, земля в воздухе %d, стены воды %d, высота над землёй до %d%s",
+            com.mavmavcat.domkredit.rail.RailSpans.describe(), n, hole, block, dirt, wall, high, "");
+        for (String q : at) {
+            say("  %s", q.length() > 400 ? q.substring(0, 400) : q);
+        }
     }
 
     /**
@@ -429,6 +612,7 @@ public final class Audit {
 
         say("ЭЛЕКТРИЧКА %s %s", r.planned ? "спланирована" : "НЕТ", r.failure);
         if (RailService.line() != null) {
+            say("  %s", com.mavmavcat.domkredit.rail.RailSpans.describe());
             railRelief(t);
         }
 
@@ -442,7 +626,7 @@ public final class Audit {
         double w = 0.0;
         for (int i = 0; i <= q.n; i++) {
             double d = 0.0;
-            if (i < q.n && Math.abs(i - q.river) > q.riverWidth / 2.0 + 14.0 && Math.abs(i - q.gorge) > q.gorgeWidth / 2.0 && (i < q.tunnelFrom || i > q.tunnelTo)) {
+            if (i < q.n && Math.abs(i - q.river) > q.riverWidth / 2.0 + 14.0 && Math.abs(i - q.gorge) > q.gorgeWidth / 2.0 && (i < q.tunnelFrom || i > q.tunnelTo) && !com.mavmavcat.domkredit.rail.RailSpans.debugOn(i)) {
                 int x = (int)Math.floor(q.x[i]);
                 int z = (int)Math.floor(q.z[i]);
                 d = q.y[i] - (t.surface(x, z) - t.depth(x, z));

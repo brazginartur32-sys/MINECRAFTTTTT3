@@ -58,8 +58,8 @@ public final class RailCrossings {
     }
 
     static double zone(RailRoute r, double s) {
-        if (!(s < 2.0) && !(s > r.length - 2.0)) {
-            if (!(Math.abs(s - r.river) < r.riverWidth / 2.0 + 45.0)
+        if (!(s < 2.0) && !(s > r.length - 2.0) && RailSpans.into(s) < 0) {
+            if ((RailSpans.dry() || !(Math.abs(s - r.river) < r.riverWidth / 2.0 + 45.0))
                 && !(Math.abs(s - r.gorge) < r.gorgeWidth / 2.0 + 35.0)
                 && (!(s > r.tunnelFrom - 160) || !(s < r.tunnelTo + 160))) {
                 RailRoute.Stop end = r.stops[r.stops.length - 1];
@@ -80,6 +80,75 @@ public final class RailCrossings {
         } else {
             return -1.0;
         }
+    }
+
+    /** Свободная высота от дороги до низа моста. */
+    private static final double HEADROOM = 8.0;
+
+    /**
+     * Дороги у виадуков. Дорога, которая пересекает линию поперёк и идёт достаточно низко, проходит под мостом: запоминаем, где не
+     * ставить опоры. Возвращает первое место {от, до}, где так не выходит (вдоль путей, развилка, мало высоты), или null.
+     */
+    static double[] underpasses(RoadNet net, RailRoute r) {
+        RailCrossings.Grid g = new RailCrossings.Grid(r);
+        List<Integer> passes = new ArrayList<>();
+        for (RoadNet.Edge e : net.edges) {
+            int n = e.n();
+            double half = e.width() / 2.0;
+            double[][] at = new double[n][];
+            for (int i = 0; i < n; i++) {
+                double[] p = e.kind[i] == 3 ? null : g.place(e.xs[i], e.zs[i], 60.0);
+                if (p != null && p[1] > -13.0 - half && p[1] < 46.0 + half && RailSpans.near(p[0], 16.0)) {
+                    at[i] = p;
+                }
+            }
+
+            for (int i = 0; i < n; i++) {
+                if (at[i] == null) {
+                    continue;
+                }
+
+                int j = i;
+                double from = at[i][0];
+                double to = at[i][0];
+                boolean ok = true;
+                for (int m = i; m < n && at[m] != null; m++) {
+                    j = m;
+                    double s = at[m][0];
+                    float[] d = e.dir(m);
+                    for (int side = -1; side <= 1; side++) {
+                        double[] p = g.place(e.xs[m] - d[1] * side * (half + 2.0), e.zs[m] + d[0] * side * (half + 2.0), 70.0);
+                        if (p != null) {
+                            from = Math.min(from, p[0]);
+                            to = Math.max(to, p[0]);
+                        }
+                    }
+
+                    double bed = Math.floor(r.at(Mth.clamp(s, 0.0, r.length))[1]) - 1.0;
+                    double under = Math.min(bed - 1.0, RailRoad.top(r, s) - 2.0);
+                    ok &= e.top(m) <= under - HEADROOM && RailSpans.into(s) >= bed - e.top(m) + 3.0;
+                }
+
+                double v0 = Math.min(at[i][1], at[j][1]);
+                double v1 = Math.max(at[i][1], at[j][1]);
+                ok &= i > 0 && j < n - 1 && v0 < -9.0 && v1 > 42.0 && to - from <= 120.0;
+                if (!ok) {
+                    double s = (at[i][0] + at[j][0]) / 2.0;
+                    int m = (i + j) / 2;
+                    com.mavmavcat.domkredit.DomKredit.LOGGER.info(
+                        "Электричка: насыпь вместо виадука {}…{}: дорога {} точки {}–{} из {}, поперёк {}…{}, высота {}…{}…{}, путь {}, до конца виадука {}",
+                        (int)from, (int)to, e.id, i, j, n, (int)v0, (int)v1, e.top(i), e.top(m), e.top(j), (int)r.at(Mth.clamp(s, 0.0, r.length))[1], RailSpans.into(s));
+                    return new double[]{from - 30.0, to + 30.0};
+                }
+
+                passes.add((int)Math.floor(from));
+                passes.add((int)Math.ceil(to));
+                i = j;
+            }
+        }
+
+        RailSpans.passes(RailSpans.array(passes));
+        return null;
     }
 
     static int railTop2(double yr) {
@@ -429,13 +498,22 @@ public final class RailCrossings {
         }
 
         double[] place(double x, double z) {
+            return this.place(x, z, 40.0);
+        }
+
+        /** Место относительно пути {s, v, k}; null — дальше reach блоков. */
+        double[] place(double x, double z, double reach) {
             int cx = Mth.floor(x) >> 5;
             int cz = Mth.floor(z) >> 5;
             int best = -1;
-            double bd = 1600.0;
+            double bd = reach * reach;
+            int cells = (int)Math.ceil(reach / 32.0);
+            if (reach == 40.0) {
+                cells = 1;
+            }
 
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -cells; dx <= cells; dx++) {
+                for (int dz = -cells; dz <= cells; dz++) {
                     IntArrayList ks = this.m.get(ChunkPos.asLong(cx + dx, cz + dz));
                     if (ks != null) {
                         for (int i = 0; i < ks.size(); i++) {

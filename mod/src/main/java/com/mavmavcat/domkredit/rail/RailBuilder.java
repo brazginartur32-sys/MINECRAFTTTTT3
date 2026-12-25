@@ -406,8 +406,54 @@ public final class RailBuilder {
             || b == Blocks.IRON_BLOCK;
     }
 
+    /** Верхний блок самой земли: карта высот считает землёй и кроны деревьев, и тогда грунт насыпался прямо на листву. */
     private static int ground(LevelChunk chunk, int x, int z) {
-        return chunk.getHeight(Types.OCEAN_FLOOR, x & 15, z & 15);
+        return ground(chunk, x, z, Integer.MAX_VALUE);
+    }
+
+    /** То же под готовым виадуком: ищем землю ниже deck, мимо опор. */
+    private static int ground(LevelChunk chunk, int x, int z, int deck) {
+        int top = chunk.getHeight(Types.OCEAN_FLOOR, x & 15, z & 15);
+        MutableBlockPos p = new MutableBlockPos();
+        boolean under = top >= deck;
+        int y = under ? deck - 1 : top;
+        int stop = y - (under ? 120 : 48);
+        while (y > chunk.getMinY() && y > stop) {
+            BlockState st = chunk.getBlockState(p.set(x, y, z));
+            if (firm(st) && !(under && (st.is(Blocks.STONE_BRICKS) || st.is(Blocks.CHISELED_STONE_BRICKS)))) {
+                break;
+            }
+
+            y--;
+        }
+
+        return y;
+    }
+
+    /** Низ полотна виадука (путь или трасса рядом) над этим местом; MAX_VALUE — над ним ничего нет. */
+    static int deckBottom(RailRoute r, RailBuilder.Place pl) {
+        if (pl.s() < 0.0 || pl.s() > r.length || RailSpans.into(pl.s()) < 0) {
+            return Integer.MAX_VALUE;
+        }
+
+        if (Math.abs(pl.v()) <= 7.0) {
+            return (int)Math.floor(r.at(pl.s())[1]) - 5;
+        }
+
+        return RailRoad.strip(r, pl, 0.5) ? RailRoad.top(r, pl.s()) - 4 : Integer.MAX_VALUE;
+    }
+
+    /** Земля, камень или постройка — не воздух, не вода, не трава и не дерево. */
+    static boolean firm(BlockState st) {
+        return st.blocksMotion()
+            && !(st.getBlock() instanceof LeavesBlock)
+            && !st.is(BlockTags.LOGS)
+            && !st.is(Blocks.BAMBOO)
+            && !st.is(Blocks.CACTUS)
+            && !st.is(Blocks.BEE_NEST)
+            && !st.is(Blocks.RED_MUSHROOM_BLOCK)
+            && !st.is(Blocks.BROWN_MUSHROOM_BLOCK)
+            && !st.is(Blocks.MUSHROOM_STEM);
     }
 
     private static void column(
@@ -430,7 +476,7 @@ public final class RailBuilder {
             double av = Math.abs(pl.v());
             double yr = r.at(s)[1];
             int bed = (int)Math.floor(yr) - 1;
-            int nat = ground(chunk, x, z);
+            int nat = ground(chunk, x, z, deckBottom(r, pl));
             boolean onAxis = pl.s() >= -2.0 && pl.s() <= r.length + 2.0;
             double[] ruw = riverUW(r, x + 0.5, z + 0.5);
             double[] guw = gorgeUW(r, x + 0.5, z + 0.5);
@@ -461,6 +507,12 @@ public final class RailBuilder {
                 }
             }
 
+            // виадук: земля остаётся как есть, у концов насыпь сходит на нет откосом
+            int span = onAxis ? RailSpans.into(s) : -1;
+            if (span >= 0 && target > nat) {
+                target = Math.max(nat, target - span);
+            }
+
             int mountain = RailRoad.mountain(r, pl, mountainTop(r, pl, yr));
             if (mountain > target) {
                 target = mountain;
@@ -468,7 +520,7 @@ public final class RailBuilder {
 
             int water = Integer.MIN_VALUE;
             double rw = r.riverWidth / 2.0;
-            if (Math.abs(ruw[0]) < 320.0 && Math.abs(ruw[1]) < rw + 14.0) {
+            if (!RailSpans.dry() && Math.abs(ruw[0]) < 320.0 && Math.abs(ruw[1]) < rw + 14.0) {
                 double[] c = r.at(r.river);
                 int wl = (int)Math.floor(c[1]) - 6;
                 double aw = Math.abs(ruw[1]);
@@ -501,6 +553,26 @@ public final class RailBuilder {
             int top = Math.max(nat, target) + 2;
             int bottom = Math.min(nat, target) - 4;
 
+            if (span >= 0) {
+                if (target == nat) {
+                    bottom = nat + 1;
+                }
+
+                // под мостом не трогаем ни воду, ни деревья; чистим только габарит поезда
+                if (target >= nat) {
+                    top = target - 8;
+                }
+
+                if (av <= 9.0) {
+                    for (int y = bed - 1; y <= bed + 10; y++) {
+                        BlockState cur = level.getBlockState(pos.set(x, y, z));
+                        if (y > nat && y > target && !cur.isAir() && (y > bed || cur.getFluidState().isEmpty())) {
+                            put(level, pos, AIR, 2);
+                        }
+                    }
+                }
+            }
+
             for (int y = Math.max(minY, bottom); y <= top + (mountain > 0 ? 0 : 8); y++) {
                 pos.set(x, y, z);
                 BlockState want;
@@ -513,6 +585,11 @@ public final class RailBuilder {
                 }
 
                 BlockState cur = chunk.getBlockState(pos);
+                // море и озеро у насыпи остаются: иначе вдоль неё стояли сухие ямы со стенами воды
+                if (want == AIR && water == Integer.MIN_VALUE && y < bed && !cur.getFluidState().isEmpty()) {
+                    continue;
+                }
+
                 if (!CityBuilder.keeps(level, pos, cur)) {
                     boolean tree = cur.is(BlockTags.LOGS) || cur.getBlock() instanceof LeavesBlock;
                     if (want == AIR && av > corridor && (tree || y > Math.max(nat, target) + 1 && !cur.canBeReplaced())) {
@@ -714,7 +791,8 @@ public final class RailBuilder {
         }
 
         double rw = r.riverWidth / 2.0 + 10.0;
-        if (Math.abs(s - r.river) <= rw && av <= 5.7) {
+        boolean over = RailSpans.into(s) >= 0;
+        if (Math.abs(s - r.river) <= rw && av <= 5.7 && !over) {
             pos.set(x, bed, z);
             put(level, pos, av <= 4.7 ? Blocks.GRAVEL.defaultBlockState() : Blocks.POLISHED_ANDESITE.defaultBlockState(), 2);
             pos.set(x, bed - 1, z);
@@ -735,8 +813,13 @@ public final class RailBuilder {
         }
 
         double gw = r.gorgeWidth / 2.0 + 6.0;
-        if (Math.abs(s - r.gorge) <= gw && av <= 6.0) {
-            viaduct(level, r, x, z, s, av, bed, pos);
+        if (Math.abs(s - r.gorge) <= gw && av <= 6.0 && !over) {
+            double ph = ((s - r.gorge) % 22.0 + 22.0) % 22.0;
+            viaduct(level, x, z, Math.min(ph, 22.0 - ph), av, bed, pos);
+        }
+
+        if (av <= 6.0 && over) {
+            viaduct(level, x, z, RailSpans.fromPier(s), av, bed, pos);
         }
 
         for (int at : new int[]{r.tunnelFrom, r.tunnelTo}) {
@@ -900,7 +983,7 @@ public final class RailBuilder {
         }
     }
 
-    private static void viaduct(ServerLevel level, RailRoute r, int x, int z, double s, double av, int bed, MutableBlockPos pos) {
+    private static void viaduct(ServerLevel level, int x, int z, double fromPier, double av, int bed, MutableBlockPos pos) {
         pos.set(x, bed, z);
         put(level, pos, av <= 4.7 ? Blocks.GRAVEL.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState(), 2);
         pos.set(x, bed - 1, z);
@@ -910,14 +993,11 @@ public final class RailBuilder {
             put(level, pos, Blocks.STONE_BRICK_WALL.defaultBlockState(), 2);
         }
 
-        double span = 22.0;
-        double ph = ((s - r.gorge) % span + span) % span;
-        double fromPier = Math.min(ph, span - ph);
         double arch = 2.0 + Math.max(0.0, 9.0 - fromPier) * 1.6;
 
         for (int y = bed - 2; y > bed - 2 - arch && y > bed - 70; y--) {
             pos.set(x, y, z);
-            if (!level.getBlockState(pos).isAir() && !level.getBlockState(pos).liquid()) {
+            if (firm(level.getBlockState(pos))) {
                 break;
             }
 
@@ -925,10 +1005,10 @@ public final class RailBuilder {
         }
 
         if (fromPier < 2.5) {
-            for (int y = bed - 2; y > bed - 70; y--) {
+            for (int y = bed - 2; y > bed - 110; y--) {
                 pos.set(x, y, z);
                 BlockState cur = level.getBlockState(pos);
-                if (!cur.isAir() && !cur.liquid() && !cur.is(Blocks.STONE_BRICKS)) {
+                if (firm(cur) && !cur.is(Blocks.STONE_BRICKS)) {
                     break;
                 }
 

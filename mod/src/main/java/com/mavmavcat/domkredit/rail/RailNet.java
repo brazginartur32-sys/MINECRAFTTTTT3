@@ -19,6 +19,10 @@ public class RailNet extends SavedData {
     public final LongOpenHashSet loading = new LongOpenHashSet();
     public final LongOpenHashSet cross = new LongOpenHashSet();
     public int city;
+    /** Виадуки и проходы дорог под ними, см. {@link RailSpans}; null — ещё не посчитаны. */
+    public int[] spans;
+    public int[] passes = new int[0];
+    public boolean dry;
 
     public static RailNet get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -37,6 +41,9 @@ public class RailNet extends SavedData {
         }
 
         d.city = tag.getIntOr("city", 0);
+        d.spans = tag.getIntArray("spans").orElse(null);
+        d.passes = tag.getIntArray("passes").orElse(new int[0]);
+        d.dry = tag.getBooleanOr("dry", false);
 
         for (long l : tag.getLongArray("cross").orElse(new long[0])) {
             d.cross.add(l);
@@ -58,6 +65,12 @@ public class RailNet extends SavedData {
         tag.putInt("built", this.built);
         tag.putLongArray("cross", this.cross.toLongArray());
         tag.putInt("city", this.city);
+        if (this.spans != null) {
+            tag.putIntArray("spans", this.spans);
+            tag.putIntArray("passes", this.passes);
+            tag.putBoolean("dry", this.dry);
+        }
+
         tag.putLongArray("done", this.done.toLongArray());
         tag.putLongArray("loading", this.loading.toLongArray());
         return tag;

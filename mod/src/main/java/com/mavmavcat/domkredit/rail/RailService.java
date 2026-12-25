@@ -135,6 +135,8 @@ public final class RailService {
         QUEUED.clear();
         terrain = null;
         warming = null;
+        bridging = null;
+        RailSpans.set(new int[0], new int[0], false);
     }
 
     public static MutableComponent tag(String text) {
@@ -221,6 +223,9 @@ public final class RailService {
 
                 net.route = r.route().encode();
                 net.planned = true;
+                net.spans = null;
+                net.passes = new int[0];
+                net.dry = false;
                 net.failure = "";
                 net.version++;
                 net.setDirty();
@@ -329,6 +334,62 @@ public final class RailService {
         return warming.isDone();
     }
 
+    /** Виадуки считаются один раз, пока путь ещё не начали строить. */
+    private static CompletableFuture<Object[]> bridging;
+
+    private static boolean spans(RailNet net, RoadNet roads) {
+        if (net.spans == null) {
+            if (!net.done.isEmpty() || RoadService.enabled() && roads.ready && roads.rail > 2) {
+                net.spans = new int[0];
+            } else {
+                if (bridging == null) {
+                    RailRoute r = line.route;
+                    RoadTerrain t = terrain;
+                    bridging = CompletableFuture.supplyAsync(() -> {
+                        boolean dry = RailSpans.tooHigh(r, t);
+                        return new Object[]{RailSpans.find(r, t, dry), dry};
+                    });
+                }
+
+                if (!bridging.isDone()) {
+                    return false;
+                }
+
+                net.spans = (int[])bridging.join()[0];
+                net.dry = (Boolean)bridging.join()[1];
+            }
+
+            net.setDirty();
+        }
+
+        RailSpans.set(net.spans, net.passes, net.dry);
+        return true;
+    }
+
+    /** Переезды и высоты дорог. Дорога, которой не хватило высоты под виадуком, получает вместо него насыпь и переезд. */
+    private static LongOpenHashSet settle(RoadNet roads, RailNet net) {
+        for (int turn = 0; ; turn++) {
+            for (double[] bad = RailCrossings.underpasses(roads, line.route); bad != null; bad = RailCrossings.underpasses(roads, line.route)) {
+                RailSpans.exclude(bad[0], bad[1]);
+            }
+
+            Runnable undo = com.mavmavcat.domkredit.road.RoadJoints.remember(roads);
+            LongOpenHashSet dirty = RailCrossings.adjust(roads, line.route, terrain);
+            double[] bad = RailCrossings.underpasses(roads, line.route);
+            if (bad == null) {
+                net.spans = RailSpans.spans();
+                net.passes = RailSpans.passes();
+                net.setDirty();
+                DomKredit.LOGGER.info("Электричка: {}", RailSpans.describe());
+                return dirty;
+            }
+
+            // переезды рядом подняли дорогу: здесь виадука не будет, считаем заново
+            undo.run();
+            RailSpans.exclude(turn < 8 ? bad[0] : -1.0E9, turn < 8 ? bad[1] : 1.0E9);
+        }
+    }
+
     private static void crossings(MinecraftServer server, RailNet net) {
         RoadNet roads = RoadNet.get(server);
         if (RoadService.enabled() && roads.ready) {
@@ -341,7 +402,7 @@ public final class RailService {
 
                     // Один раз, когда известны и вокзал, и трасса до КПП: переезды, стыки, высоты, знаки. После этого
                     // сеть больше не меняется, и только теперь дороги начинают строиться (RoadService.settled).
-                    dirty = RailCrossings.adjust(roads, line.route, terrain != null ? terrain : new RoadTerrain(server.overworld()));
+                    dirty = settle(roads, net);
                     com.mavmavcat.domkredit.road.RoadService.settle(roads);
                     if (!dirty.isEmpty()) {
                         RoadService.rebuild(roads, dirty);
@@ -405,6 +466,10 @@ public final class RailService {
             net.setDirty();
             orderPos = 0;
             DomKredit.LOGGER.info("Электричка: город другой страны перестраивается ({} чанков)", n);
+        }
+
+        if (!spans(net, RoadNet.get(server))) {
+            return;
         }
 
         crossings(server, net);
@@ -641,6 +706,10 @@ public final class RailService {
                     }
                 }
 
+                if (!ahead && av <= 6.5 && RailSpans.into(s) >= 0) {
+                    return y <= ry + 8 && (y >= ry - 4 || RailSpans.fromPier(s) < 3.0);
+                }
+
                 return !ahead && av <= 6.2 && y >= ry - 1 && y <= ry + 8;
             } else {
                 return false;
@@ -648,6 +717,20 @@ public final class RailService {
         } else {
             return false;
         }
+    }
+
+    /** Низ построенного виадука над этим местом (опоры не в счёт) или Integer.MAX_VALUE. */
+    public static int viaductAbove(int x, int z) {
+        RailLine l = line;
+        Long2ObjectOpenHashMap<int[]> idx = index;
+        long k = ChunkPos.asLong(x >> 4, z >> 4);
+        int[] range = l == null || idx == null || RailSpans.spans().length == 0 ? null : idx.get(k);
+        if (range == null || live == null || !live.done.contains(k)) {
+            return Integer.MAX_VALUE;
+        }
+
+        RailBuilder.Place pl = RailBuilder.place(l.route, x + 0.5, z + 0.5, range[0], range[1]);
+        return RailBuilder.deckBottom(l.route, pl);
     }
 
     public static boolean mobZone(double x, double y, double z) {

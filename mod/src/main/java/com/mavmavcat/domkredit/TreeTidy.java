@@ -118,19 +118,23 @@ public final class TreeTidy {
         }
 
         boolean leaves = false;
+        // ствол без листвы, который ни к чему не прислонён, — тоже обломок дерева, а не чья-то балка
+        boolean alone = level.getBlockState(start.below()).isAir();
 
         for (BlockPos p : logs) {
-            for (BlockPos n : new BlockPos[]{p.above(), p.north(), p.south(), p.east(), p.west()}) {
+            for (BlockPos n : new BlockPos[]{p.above(), p.below(), p.north(), p.south(), p.east(), p.west()}) {
                 if (!ChunkReady.has(level, n.getX() >> 4, n.getZ() >> 4)) {
+                    alone = false;
                     continue;
                 }
 
                 BlockState s = level.getBlockState(n);
                 leaves |= s.getBlock() instanceof LeavesBlock && !s.getValue(LeavesBlock.PERSISTENT);
+                alone &= !s.blocksMotion() || s.is(BlockTags.LOGS) || s.getBlock() instanceof LeavesBlock;
             }
         }
 
-        if (!leaves) {
+        if (!leaves && !alone) {
             return 0;
         }
 

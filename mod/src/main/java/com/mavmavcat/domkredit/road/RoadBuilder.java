@@ -1166,7 +1166,17 @@ public final class RoadBuilder {
         }
 
         int surfaceTop(int x, int z) {
-            return this.level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            int top = this.level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            int deck = RailService.viaductAbove(x, z);
+            if (top > deck) {
+                // над дорогой уже стоит виадук электрички: земля — то, что под ним
+                top = deck;
+                while (top > this.level.getMinY() && top > deck - 120 && hollow(this.get(x, top - 1, z))) {
+                    top--;
+                }
+            }
+
+            return top;
         }
 
         public BlockState get(int x, int y, int z) {

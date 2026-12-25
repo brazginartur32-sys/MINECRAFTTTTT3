@@ -84,6 +84,33 @@ public final class RoadJoints {
         return dirty;
     }
 
+    /** Запоминает сеть, чтобы вернуть её, если расчёт придётся повторить с другими условиями. */
+    public static Runnable remember(RoadNet net) {
+        List<RoadNet.Edge> was = new ArrayList<>();
+        for (RoadNet.Edge e : net.edges) {
+            was.add(copy(e));
+        }
+
+        List<RoadNet.Edge> old = new ArrayList<>(net.old);
+        int[] ys = net.nodes.stream().mapToInt(n -> n.y).toArray();
+        return () -> {
+            for (int i = 0; i < was.size(); i++) {
+                RoadNet.Edge o = was.get(i);
+                RoadNet.Edge e = net.edges.get(i);
+                e.xs = o.xs;
+                e.zs = o.zs;
+                e.ys = o.ys;
+                e.kind = o.kind;
+            }
+
+            net.old.clear();
+            net.old.addAll(old);
+            for (int i = 0; i < ys.length; i++) {
+                net.nodes.get(i).y = ys[i];
+            }
+        };
+    }
+
     private static RoadNet.Edge copy(RoadNet.Edge e) {
         RoadNet.Edge o = new RoadNet.Edge();
         o.id = e.id;

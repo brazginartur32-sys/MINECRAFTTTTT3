@@ -64,6 +64,10 @@ loom {
                 if (System.getenv('DKM_CAR_TEST')) {
                     vmArg '-Ddkm.carTest=1'
                 }
+                if (System.getenv('DKM_VIA_TEST')) {
+                    vmArg '-Ddkm.viaTest=1'
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '31337'}"
+                }
                 if (System.getenv('DKM_TOWN_TEST')) {
                     vmArg '-Ddkm.townTest=1'
                     vmArg '-Xmx4G'
