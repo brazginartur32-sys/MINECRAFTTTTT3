@@ -41,6 +41,8 @@ final class CityFolk {
         CityWays.Path path;
         double in0;
         double in1;
+        /** Откуда идёт последний отрезок: от входа, а если оба места в одном доме или парке — прямо от места к месту. */
+        double[] last;
         long start;
         long end;
 
@@ -423,7 +425,14 @@ final class CityFolk {
                 t.to = stops[k];
                 t.path = CityWays.get().route(from.front, from.in, t.to.front, t.to.in);
                 t.in0 = from.inside || from.type != null ? Math.hypot(from.a - from.front[0], from.w - from.front[1]) : 0.0;
-                t.in1 = t.to.inside || t.to.type != null ? Math.hypot(t.to.a - t.to.front[0], t.to.w - t.to.front[1]) : 0.0;
+                t.last = t.to.front;
+                if (from.type != null && from.type == t.to.type && from.front[0] == t.to.front[0] && from.front[1] == t.to.front[1]) {
+                    // пересесть на другую скамейку — не повод выходить за калитку
+                    t.in0 = 0.0;
+                    t.last = new double[]{from.a, from.w};
+                }
+
+                t.in1 = t.to.inside || t.to.type != null ? Math.hypot(t.to.a - t.last[0], t.to.w - t.last[1]) : 0.0;
                 t.start = Math.max(free, at[k]);
                 t.end = t.start + (long)(t.total() / SPEED);
                 free = t.end;
@@ -482,7 +491,7 @@ final class CityFolk {
             return x.path.at(s - x.in0);
         } else {
             double f = x.in1 < 0.01 ? 1.0 : Math.min(1.0, (s - x.in0 - street) / x.in1);
-            return new double[]{x.to.front[0] + (x.to.a - x.to.front[0]) * f, x.to.front[1] + (x.to.w - x.to.front[1]) * f};
+            return new double[]{x.last[0] + (x.to.a - x.last[0]) * f, x.last[1] + (x.to.w - x.last[1]) * f};
         }
     }
 
@@ -538,7 +547,9 @@ final class CityFolk {
                 double d = dist(near, npc.position());
                 Walker k = WALK.get(i);
                 boolean lost = npc.position().distanceTo(at) > 44.0 && dist(near, npc.position()) > 16.0 || npc.position().distanceTo(at) > 110.0;
-                if (d > HIDE || lost || asleep && k != null && k.stage == 3 && d > 9.0) {
+                // край живых чанков: там никто не тикает, и житель застыл бы столбом
+                boolean frozen = !level.isPositionEntityTicking(npc.blockPosition());
+                if (d > HIDE || lost || frozen || asleep && k != null && k.stage == 3 && d > 9.0) {
                     npc.discard();
                     NPCS.remove(i);
                     WALK.remove(i);
@@ -728,8 +739,13 @@ final class CityFolk {
             npc.getNavigation().stop();
             npc.teleportTo(v.x, Double.isNaN(y) ? v.y : y, v.z);
             k.since = npc.tickCount;
-        } else if (npc.getNavigation().isDone() && (age % 20 == 0 || age < 3)) {
-            npc.getNavigation().moveTo(v.x, v.y, v.z, 0.8);
+        } else if (npc.getNavigation().isDone()) {
+            if (Math.hypot(npc.getX() - v.x, npc.getZ() - v.z) < 1.8) {
+                npc.getMoveControl().setWantedPosition(v.x, npc.getY(), v.z, 0.7);
+            } else if (age % 20 == 0 || age < 3) {
+                // точность 0: обычный moveTo считает «пришёл» за блок до места, и все копились в шаге от калитки
+                npc.getNavigation().moveTo(npc.getNavigation().createPath(v.x, v.y, v.z, 0), 0.8);
+            }
         }
     }
 

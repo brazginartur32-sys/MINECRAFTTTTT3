@@ -219,8 +219,8 @@ public final class CityLife {
     }
 
     /**
-     * Купленные дома в городе подключаются к электричеству, как дома Кредитограда: в доме есть генератор
-     * (в старых мирах его ставим на место из планировки), он заправлен углём, провода протянуты к свету и технике.
+     * Купленные дома в городе подключаются к электричеству, как дома Кредитограда: в доме есть генератор,
+     * он заправлен углём, провода протянуты к свету и технике.
      * Делаем это, когда дом загружен (хозяин или кто-то рядом), один раз на дом.
      */
     static void power(MinecraftServer server, boolean force) {
@@ -287,7 +287,9 @@ public final class CityLife {
         for (int a : new int[]{p.a0(), p.a1()}) {
             for (int w : new int[]{p.w0(), p.w1()}) {
                 Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
-                if (!level.hasChunkAt(BlockPos.containing(v))) {
+                BlockPos q = BlockPos.containing(v);
+                // квартал ещё строится — рано решать, есть ли в доме генератор
+                if (!level.hasChunkAt(q) || !RailNet.get(level.getServer()).done.contains(ChunkPos.asLong(q.getX() >> 4, q.getZ() >> 4))) {
                     return false;
                 }
             }

@@ -162,7 +162,7 @@ public final class RailPassengers {
                                     }
 
                                     double d = Math.sqrt(best);
-                                    if (d < 1.5) {
+                                    if (d < 1.9) {
                                         if (car.freeSeats() > car.layout().seats.length / 2) {
                                             npc.getNavigation().stop();
                                             npc.startRiding(car, true, true);

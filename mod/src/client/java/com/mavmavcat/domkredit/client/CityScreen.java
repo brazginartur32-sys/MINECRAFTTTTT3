@@ -319,9 +319,14 @@ public class CityScreen extends TouchScrollScreen {
                 if (!e.has("jobs")) {
                     g.drawCenteredString(this.font, "Минутку, ищу ваши бумаги…", cx, top - 40, -1);
                 } else if (own < 0) {
-                    g.drawCenteredString(this.font, "Биржа труда: выберите работу — начинать у начальника", cx, top - 46, -1);
-                    g.drawCenteredString(this.font, "Ваш статус: " + e.get("status").getAsString(), cx, top - 34, -5592406);
-                    g.drawCenteredString(this.font, "Каменщик и сторож — с ВНЖ, ратуша — для граждан, остальные — с рабочей визой", cx, top - 22, -5592406);
+                    g.drawCenteredString(this.font, "Биржа труда: выберите работу — начинать у начальника", cx, top - 48, -1);
+                    g.drawCenteredString(this.font, "Ваш статус: " + e.get("status").getAsString(), cx, top - 37, -5592406);
+                    int ty = top - 26;
+                    Component rule = Component.literal("Каменщик и сторож — с ВНЖ, ратуша — для граждан, остальные — с рабочей визой");
+                    for (net.minecraft.util.FormattedCharSequence s : this.font.split(rule, Math.min(340, this.width - 24))) {
+                        g.drawCenteredString(this.font, s, cx, ty, -5592406);
+                        ty += 10;
+                    }
                 } else {
                     com.google.gson.JsonObject j = e.getAsJsonArray("jobs").get(own).getAsJsonObject();
                     g.drawCenteredString(this.font, j.get("title").getAsString() + " · " + j.get("employer").getAsString(), cx, top - 48, -1);
