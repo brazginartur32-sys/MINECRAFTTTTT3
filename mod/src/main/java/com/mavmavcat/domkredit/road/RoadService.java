@@ -1,5 +1,6 @@
 package com.mavmavcat.domkredit.road;
 
+import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.BuildCleanup;
 import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.house.BuildManager;
@@ -279,7 +280,8 @@ public final class RoadService {
 
     public static void onChunkLoad(ServerLevel level, LevelChunk chunk) {
         if (index != null && level == level.getServer().overworld()) {
-            enqueue(level.getServer(), chunk.getPos().toLong());
+            LongOpenHashSet built = RoadNet.get(level.getServer()).built;
+            ChunkReady.loaded(chunk.getPos().toLong(), k -> index.containsKey(k) && !built.contains(k), QUEUED, QUEUE);
         }
     }
 
@@ -552,7 +554,7 @@ public final class RoadService {
         ServerLevel level = server.overworld();
 
         for (long k : index.keySet()) {
-            if (!net.built.contains(k) && !QUEUED.contains(k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+            if (!net.built.contains(k) && !QUEUED.contains(k) && ChunkReady.ready(level, k)) {
                 enqueue(server, k);
             }
         }
@@ -617,7 +619,7 @@ public final class RoadService {
             if (!net.built.contains(k)) {
                 int cx = ChunkPos.getX(k);
                 int cz = ChunkPos.getZ(k);
-                if (level.hasChunk(cx, cz)) {
+                if (ChunkReady.ready(level, k)) {
                     if (net.legacy.contains(k) && !level.areEntitiesLoaded(k)) {
                         enqueue(server, k);
                         deferred++;

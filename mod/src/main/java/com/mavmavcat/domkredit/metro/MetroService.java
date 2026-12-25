@@ -3,6 +3,7 @@ package com.mavmavcat.domkredit.metro;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.BuildCleanup;
+import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.DomKredit;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModEntities;
@@ -121,7 +122,7 @@ public final class MetroService {
             ServerLevel level = server.overworld();
 
             for (long k : net.loading) {
-                level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 0);
+                level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 1);
             }
 
             net.loading.clear();
@@ -281,7 +282,7 @@ public final class MetroService {
                         for (int dz = -r; dz <= r; dz++) {
                             if (Math.max(Math.abs(dx), Math.abs(dz)) == r) {
                                 long k = ChunkPos.asLong(pcx + dx, pcz + dz);
-                                if (index.containsKey(k) && !net.built.contains(k) && level.hasChunk(pcx + dx, pcz + dz) && !QUEUED.contains(k)) {
+                                if (index.containsKey(k) && !net.built.contains(k) && !QUEUED.contains(k) && ChunkReady.ready(level, k)) {
                                     QUEUED.add(k);
                                     QUEUE.enqueueFirst(k);
                                 }
@@ -482,10 +483,8 @@ public final class MetroService {
 
     public static void onChunkLoad(ServerLevel level, LevelChunk chunk) {
         if (index != null && level == level.getServer().overworld()) {
-            long k = chunk.getPos().toLong();
-            if (index.containsKey(k) && !MetroNet.get(level.getServer()).built.contains(k) && QUEUED.add(k)) {
-                QUEUE.enqueue(k);
-            }
+            LongOpenHashSet built = MetroNet.get(level.getServer()).built;
+            ChunkReady.loaded(chunk.getPos().toLong(), k -> index.containsKey(k) && !built.contains(k), QUEUED, QUEUE);
         }
     }
 
@@ -669,7 +668,7 @@ public final class MetroService {
         for (long k : done) {
             LOADING.remove(k);
             net.loading.remove(k);
-            level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 0);
+            level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 1);
         }
 
         if (done.size() > 0) {
@@ -679,15 +678,22 @@ public final class MetroService {
         while (LOADING.size() < 4 && orderPos < order.size()) {
             long k = order.getLong(orderPos++);
             if (!net.built.contains(k)) {
-                if (level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+                if (ChunkReady.ready(level, k)) {
                     if (QUEUED.add(k)) {
                         QUEUE.enqueue(k);
                     }
                 } else {
                     LOADING.add(k);
                     net.loading.add(k);
-                    level.getChunkSource().addTicketWithRadius(ticket, new ChunkPos(k), 0);
+                    level.getChunkSource().addTicketWithRadius(ticket, new ChunkPos(k), 1);
                 }
+            }
+        }
+
+        for (long k : LOADING) {
+            if (!QUEUED.contains(k) && ChunkReady.ready(level, k)) {
+                QUEUED.add(k);
+                QUEUE.enqueue(k);
             }
         }
 
@@ -697,7 +703,7 @@ public final class MetroService {
 
         if (server.getTickCount() % 100 == 51) {
             for (long k : index.keySet()) {
-                if (!net.built.contains(k) && !QUEUED.contains(k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+                if (!net.built.contains(k) && !QUEUED.contains(k) && ChunkReady.ready(level, k)) {
                     QUEUED.add(k);
                     QUEUE.enqueue(k);
                 }
@@ -716,7 +722,7 @@ public final class MetroService {
             if (!net.built.contains(k)) {
                 int cx = ChunkPos.getX(k);
                 int cz = ChunkPos.getZ(k);
-                if (level.hasChunk(cx, cz)) {
+                if (ChunkReady.ready(level, k)) {
                     MetroService.Work w = index.get(k);
                     if (w != null) {
                         if (houses == null) {

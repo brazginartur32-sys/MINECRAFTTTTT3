@@ -1,5 +1,6 @@
 package com.mavmavcat.domkredit.road;
 
+import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.TreeTidy;
 import com.mavmavcat.domkredit.metro.MetroService;
 import com.mavmavcat.domkredit.rail.RailService;
@@ -1122,7 +1123,7 @@ public final class RoadBuilder {
 
                 for (int cx = this.minX >> 4; cx <= this.maxX >> 4; cx++) {
                     for (int cz = this.minZ >> 4; cz <= this.maxZ >> 4; cz++) {
-                        if (this.level.hasChunk(cx, cz)) {
+                        if (ChunkReady.has(this.level, cx, cz)) {
                             for (StructureStart st : this.level.structureManager().startsForStructure(new ChunkPos(cx, cz), s -> true)) {
                                 Holder<Structure> h = reg.wrapAsHolder(st.getStructure());
                                 boolean hard = h.is(StructureTags.VILLAGE)
@@ -1256,7 +1257,7 @@ public final class RoadBuilder {
 
             for (int x = this.minX - 10; x <= this.maxX + 10; x++) {
                 for (int z = this.minZ - 10; z <= this.maxZ + 10; z++) {
-                    if (this.level.hasChunk(x >> 4, z >> 4)) {
+                    if (ChunkReady.has(this.level, x >> 4, z >> 4)) {
                         lo = Math.min(lo, this.level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 12);
                         hi = Math.max(hi, this.level.getHeight(Types.MOTION_BLOCKING, x, z) + 1);
                     }
@@ -1278,7 +1279,7 @@ public final class RoadBuilder {
                         int wx = x0 + x;
                         int wz = z0 + z;
                         int base = (x * sz + z) * sy;
-                        if (!this.level.hasChunk(wx >> 4, wz >> 4)) {
+                        if (!ChunkReady.has(this.level, wx >> 4, wz >> 4)) {
                             for (int y = 0; y < sy; y++) {
                                 d[base + y] = 0;
                                 q.enqueue(base + y);
@@ -1330,7 +1331,7 @@ public final class RoadBuilder {
 
                 for (int x = this.minX - 10 - x0; x <= this.maxX + 10 - x0; x++) {
                     for (int z = this.minZ - 10 - z0; z <= this.maxZ + 10 - z0; z++) {
-                        if (this.level.hasChunk(x0 + x >> 4, z0 + z >> 4)) {
+                        if (ChunkReady.has(this.level, x0 + x >> 4, z0 + z >> 4)) {
                             for (int y = 0; y < sy; y++) {
                                 if (d[(x * sz + z) * sy + y] == 7) {
                                     BlockPos pos = new BlockPos(x0 + x, lo + y, z0 + z);

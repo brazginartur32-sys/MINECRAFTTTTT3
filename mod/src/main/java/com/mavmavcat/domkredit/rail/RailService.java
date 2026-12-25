@@ -1,5 +1,6 @@
 package com.mavmavcat.domkredit.rail;
 
+import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.BuildCleanup;
 import com.mavmavcat.domkredit.DomKredit;
 import com.mavmavcat.domkredit.ModChat;
@@ -133,6 +134,7 @@ public final class RailService {
         QUEUE.clear();
         QUEUED.clear();
         terrain = null;
+        warming = null;
     }
 
     public static MutableComponent tag(String text) {
@@ -295,12 +297,48 @@ public final class RailService {
         }
     }
 
+    /** Рельеф под всеми дорогами считается в фоне: на игровом потоке это была остановка на несколько секунд. */
+    private static CompletableFuture<Void> warming;
+
+    private static boolean warm(MinecraftServer server, RoadNet roads) {
+        if (warming == null) {
+            if (terrain == null) {
+                terrain = new RoadTerrain(server.overworld());
+            }
+
+            RoadTerrain t = terrain;
+            List<int[][]> lines = new ArrayList<>();
+            for (RoadNet.Edge e : roads.edges) {
+                int n = e.n();
+                int[][] p = new int[2][n];
+                for (int i = 0; i < n; i++) {
+                    p[0][i] = (int)Math.floor(e.xs[i]);
+                    p[1][i] = (int)Math.floor(e.zs[i]);
+                }
+
+                lines.add(p);
+            }
+
+            warming = CompletableFuture.runAsync(() -> {
+                for (int[][] p : lines) {
+                    t.prefetch(p[0], p[1], p[0].length);
+                }
+            });
+        }
+
+        return warming.isDone();
+    }
+
     private static void crossings(MinecraftServer server, RailNet net) {
         RoadNet roads = RoadNet.get(server);
         if (RoadService.enabled() && roads.ready) {
             if (!RailCrossings.indexed() || RailCrossings.indexedVersion() != roads.version && server.getTickCount() % 40 == 21) {
                 LongOpenHashSet dirty = new LongOpenHashSet();
                 if (roads.rail == 2) {
+                    if (!warm(server, roads)) {
+                        return;
+                    }
+
                     // Один раз, когда известны и вокзал, и трасса до КПП: переезды, стыки, высоты, знаки. После этого
                     // сеть больше не меняется, и только теперь дороги начинают строиться (RoadService.settled).
                     dirty = RailCrossings.adjust(roads, line.route, terrain != null ? terrain : new RoadTerrain(server.overworld()));
@@ -338,7 +376,10 @@ public final class RailService {
             live = net;
             index = RailBuilder.index(line.route);
             order = RailBuilder.order(line.route, index);
-            terrain = new RoadTerrain(level);
+            if (terrain == null) {
+                terrain = new RoadTerrain(level);
+            }
+
             if (net.built != 4) {
                 net.done.clear();
                 net.built = 4;
@@ -379,20 +420,20 @@ public final class RailService {
             for (long k : released) {
                 LOADING.remove(k);
                 net.loading.remove(k);
-                level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 0);
+                level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 1);
             }
 
             while (LOADING.size() < 4 && orderPos < order.size()) {
                 long k = order.getLong(orderPos++);
                 if (!net.done.contains(k)) {
-                    if (level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+                    if (ChunkReady.ready(level, k)) {
                         if (QUEUED.add(k)) {
                             QUEUE.enqueue(k);
                         }
                     } else {
                         LOADING.add(k);
                         net.loading.add(k);
-                        level.getChunkSource().addTicketWithRadius(ticket, new ChunkPos(k), 0);
+                        level.getChunkSource().addTicketWithRadius(ticket, new ChunkPos(k), 1);
                     }
                 }
             }
@@ -401,12 +442,10 @@ public final class RailService {
                 orderPos = 0;
             }
 
-            if (server.getTickCount() % 40 == 7) {
-                for (long k : LOADING) {
-                    if (!QUEUED.contains(k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
-                        QUEUED.add(k);
-                        QUEUE.enqueue(k);
-                    }
+            for (long k : LOADING) {
+                if (!QUEUED.contains(k) && ChunkReady.ready(level, k)) {
+                    QUEUED.add(k);
+                    QUEUE.enqueue(k);
                 }
             }
 
@@ -422,7 +461,7 @@ public final class RailService {
                             for (int dz = -r; dz <= r; dz++) {
                                 if (Math.max(Math.abs(dx), Math.abs(dz)) == r) {
                                     long k = ChunkPos.asLong(pcx + dx, pcz + dz);
-                                    if (index.containsKey(k) && !net.done.contains(k) && level.hasChunk(pcx + dx, pcz + dz) && !QUEUED.contains(k)) {
+                                    if (index.containsKey(k) && !net.done.contains(k) && !QUEUED.contains(k) && ChunkReady.ready(level, k)) {
                                         QUEUED.add(k);
                                         QUEUE.enqueueFirst(k);
                                     }
@@ -440,7 +479,7 @@ public final class RailService {
             while (!QUEUE.isEmpty() && done < 2 && System.nanoTime() - start < BUILD_BUDGET_NS) {
                 long k = QUEUE.dequeueLong();
                 QUEUED.remove(k);
-                if (!net.done.contains(k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+                if (!net.done.contains(k) && ChunkReady.ready(level, k)) {
                     if (houses == null) {
                         houses = RoadService.houseBoxes(server);
                     }

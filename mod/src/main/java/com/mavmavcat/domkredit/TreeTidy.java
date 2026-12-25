@@ -35,7 +35,7 @@ public final class TreeTidy {
 
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
-                if (level.hasChunk(x >> 4, z >> 4) && nearCut(cut, x, z)) {
+                if (ChunkReady.has(level, x >> 4, z >> 4) && nearCut(cut, x, z)) {
                     int top = level.getHeight(Types.MOTION_BLOCKING, x, z);
                     int base = Integer.MIN_VALUE;
 
@@ -109,7 +109,7 @@ public final class TreeTidy {
                 for (int dy = 0; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
                         BlockPos n = p.offset(dx, dy, dz);
-                        if (seen.add(n.asLong()) && level.isLoaded(n) && level.getBlockState(n).is(BlockTags.LOGS)) {
+                        if (seen.add(n.asLong()) && ChunkReady.has(level, n.getX() >> 4, n.getZ() >> 4) && level.getBlockState(n).is(BlockTags.LOGS)) {
                             q.add(n);
                         }
                     }
@@ -121,6 +121,10 @@ public final class TreeTidy {
 
         for (BlockPos p : logs) {
             for (BlockPos n : new BlockPos[]{p.above(), p.north(), p.south(), p.east(), p.west()}) {
+                if (!ChunkReady.has(level, n.getX() >> 4, n.getZ() >> 4)) {
+                    continue;
+                }
+
                 BlockState s = level.getBlockState(n);
                 leaves |= s.getBlock() instanceof LeavesBlock && !s.getValue(LeavesBlock.PERSISTENT);
             }

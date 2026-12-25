@@ -428,7 +428,38 @@ public final class Audit {
         }
 
         say("ЭЛЕКТРИЧКА %s %s", r.planned ? "спланирована" : "НЕТ", r.failure);
+        if (RailService.line() != null) {
+            railRelief(t);
+        }
+
         map(server, net);
+    }
+
+    /** Где путь идёт высоко над землёй или глубоко в ней (без реки, ущелья, тоннеля). */
+    private static void railRelief(RoadTerrain t) {
+        com.mavmavcat.domkredit.rail.RailRoute q = RailService.line().route;
+        int from = -1;
+        double w = 0.0;
+        for (int i = 0; i <= q.n; i++) {
+            double d = 0.0;
+            if (i < q.n && Math.abs(i - q.river) > q.riverWidth / 2.0 + 14.0 && Math.abs(i - q.gorge) > q.gorgeWidth / 2.0 && (i < q.tunnelFrom || i > q.tunnelTo)) {
+                int x = (int)Math.floor(q.x[i]);
+                int z = (int)Math.floor(q.z[i]);
+                d = q.y[i] - (t.surface(x, z) - t.depth(x, z));
+            }
+
+            boolean big = Math.abs(d) > 12.0;
+            if (big && from >= 0 && d * w > 0.0) {
+                w = Math.abs(d) > Math.abs(w) ? d : w;
+            } else {
+                if (from >= 0 && i - from >= 4) {
+                    say("  путь %s: %d бл, до %.0f, с=%d (%.0f,%.0f)", w > 0.0 ? "насыпь" : "выемка", i - from, w, from, q.x[from], q.z[from]);
+                }
+
+                from = big ? i : -1;
+                w = big ? d : 0.0;
+            }
+        }
     }
 
     private static String where(RoadNet net, RoadNet.Edge e, int i) {
