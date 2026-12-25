@@ -78,6 +78,11 @@ public final class RoadBuilder {
         return s.setValue(SlabBlock.TYPE, SlabType.BOTTOM);
     }
 
+    /** Держится только за соседа и сам по себе в воздухе не бывает. */
+    private static boolean clings(BlockState s) {
+        return s.is(Blocks.VINE) || s.is(Blocks.SNOW) || s.is(Blocks.COCOA) || s.is(Blocks.PALE_HANGING_MOSS);
+    }
+
     public static boolean vegetation(BlockState s) {
         return s.is(BlockTags.LOGS)
             || s.is(BlockTags.LEAVES)
@@ -1431,6 +1436,50 @@ public final class RoadBuilder {
         }
 
         private void orphanLeaves() {
+            this.barren();
+            this.clinging();
+        }
+
+        /** Лианы, снег, какао и мох, у которых срубили дерево: иначе плети висели в воздухе над дорогой и городом. */
+        private void clinging() {
+            BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+            for (int cx = this.minX - 10 >> 4; cx <= this.maxX + 10 >> 4; cx++) {
+                for (int cz = this.minZ - 10 >> 4; cz <= this.maxZ + 10 >> 4; cz++) {
+                    // лиана на краю чанка держится и за соседний: пока его нет, судить не о чем
+                    if (!ChunkReady.has(this.level, cx, cz) || !ChunkReady.has(this.level, cx - 1, cz) || !ChunkReady.has(this.level, cx + 1, cz)
+                        || !ChunkReady.has(this.level, cx, cz - 1) || !ChunkReady.has(this.level, cx, cz + 1)) {
+                        continue;
+                    }
+
+                    LevelChunk chunk = this.level.getChunk(cx, cz);
+                    LevelChunkSection[] secs = chunk.getSections();
+                    for (int i = secs.length - 1; i >= 0; i--) {
+                        int y0 = chunk.getSectionYFromSectionIndex(i) << 4;
+                        if (y0 < 48 || secs[i].hasOnlyAir() || !secs[i].maybeHas(RoadBuilder::clings)) {
+                            continue;
+                        }
+
+                        for (int y = y0 + 15; y >= y0; y--) {
+                            for (int x = Math.max(cx << 4, this.minX - 10); x <= Math.min((cx << 4) + 15, this.maxX + 10); x++) {
+                                for (int z = Math.max(cz << 4, this.minZ - 10); z <= Math.min((cz << 4) + 15, this.maxZ + 10); z++) {
+                                    BlockState s = secs[i].getBlockState(x & 15, y & 15, z & 15);
+                                    if (!clings(s)) {
+                                        continue;
+                                    }
+
+                                    BlockState u = Block.updateFromNeighbourShapes(s, this.level, m.set(x, y, z));
+                                    if (u != s) {
+                                        this.level.setBlock(m, u, 18);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void barren() {
             int x0 = this.minX - 10 - 7;
             int z0 = this.minZ - 10 - 7;
             int sx = this.maxX + 10 + 7 - x0 + 1;
