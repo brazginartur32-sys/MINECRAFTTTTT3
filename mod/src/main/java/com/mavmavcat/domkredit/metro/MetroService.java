@@ -207,6 +207,22 @@ public final class MetroService {
         }
     }
 
+    /** Для проверки: что именно метро бережёт в этой клетке. */
+    public static String debugGuard(int x, int z) {
+        MetroService.Work w = line == null || index == null ? null : index.get(ChunkPos.asLong(x >> 4, z >> 4));
+        if (w == null) {
+            return "метро здесь нет";
+        }
+
+        StringBuilder b = new StringBuilder("метро y ").append(java.util.Arrays.toString(ranges(line, w, x, z)));
+        for (int si : w.stations) {
+            MetroLine.Station st = line.stations[si];
+            b.append(String.format(java.util.Locale.ROOT, "; «%s» вдоль %.0f к выходу %d пол %d подъём %d", st.name, st.u(x + 0.5, z + 0.5), st.mirror((int)Math.floor(st.v(x + 0.5, z + 0.5))), st.y0, st.rise));
+        }
+
+        return b.toString();
+    }
+
     private static int[] ranges(MetroLine l, MetroService.Work w, int x, int z) {
         IntArrayList out = new IntArrayList();
         double px = x + 0.5;
@@ -341,7 +357,12 @@ public final class MetroService {
         List<MetroPlanner.Road> rs = new ArrayList<>();
 
         for (RoadNet.Edge e : roads.edges) {
-            rs.add(new MetroPlanner.Road((float[])e.xs.clone(), (float[])e.zs.clone(), e.width()));
+            float[] tops = new float[e.xs.length];
+            for (int i = 0; i < tops.length; i++) {
+                tops[i] = (float)e.top(i);
+            }
+
+            rs.add(new MetroPlanner.Road((float[])e.xs.clone(), (float[])e.zs.clone(), tops, e.width()));
         }
 
         planning = MetroPlanner.start(server.overworld(), places, rs, boxes);

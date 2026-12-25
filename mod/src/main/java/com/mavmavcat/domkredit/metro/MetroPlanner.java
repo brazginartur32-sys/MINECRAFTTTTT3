@@ -183,6 +183,7 @@ public final class MetroPlanner {
                 .append(Math.round(this.result.tracks[0].period))
                 .append(" с, поездов в каждую сторону ")
                 .append(this.result.tracks[0].trains)
+                .append(this.passes < 0 ? ", глубины не сошлись" : ", глубины сошлись за " + this.passes)
                 .append(", за ")
                 .append(System.currentTimeMillis() - t0)
                 .append(" мс");
@@ -249,7 +250,59 @@ public final class MetroPlanner {
         return this.terrain.surface(x, z) - this.terrain.depth(x, z);
     }
 
+    /** Клетки дорог с обочиной → самый низкий верх полотна в них. */
+    private it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap decks;
+
+    /** Земля или дорога, если она в выемке: тоннель и зал должны пройти и под ней, с подушкой под полотном. */
+    private int cover(int x, int z) {
+        return Math.min(this.ground(x, z), this.deck(x, z) - 1);
+    }
+
+    private int deck(int x, int z) {
+        if (this.decks == null) {
+            this.decks = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+            this.decks.defaultReturnValue(100000);
+            for (MetroPlanner.Road r : this.roads) {
+                int w = r.width() / 2 + 2;
+                for (int i = 0; i < r.xs().length; i++) {
+                    int cx = (int)Math.floor(r.xs()[i]);
+                    int cz = (int)Math.floor(r.zs()[i]);
+                    int y = (int)Math.floor(r.tops()[i]);
+                    for (int dx = -w; dx <= w; dx++) {
+                        for (int dz = -w; dz <= w; dz++) {
+                            long k = (long)(cx + dx) << 32 | cz + dz & 4294967295L;
+                            if (y < this.decks.get(k)) {
+                                this.decks.put(k, y);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return this.decks.get((long)x << 32 | z & 4294967295L);
+    }
+
+    /** Сколько клеток лестницы (зал → павильон) упираются в дорогу над ней: на склоне дорога бывает ниже павильона. */
+    private int stairClash(MetroLayout.Pose c, int rise) {
+        int off = 14 + rise + 2;
+        int g = this.ground(c.ex, c.ez);
+        int n = 0;
+        for (int io = 13; io <= 8 + rise; io++) {
+            for (int j = -3; j <= 3; j += 3) {
+                int x = c.ex + c.dz * c.side * (off - io) + c.dx * j;
+                int z = c.ez - c.dx * c.side * (off - io) + c.dz * j;
+                if (this.deck(x, z) - 3 < g - 8 + io - rise) {
+                    n++;
+                }
+            }
+        }
+
+        return n;
+    }
+
     private double[] lastProfile;
+    private int passes;
     private MetroPlanner.Site worst;
 
     /**
@@ -268,7 +321,7 @@ public final class MetroPlanner {
         }
 
         double[][] axis = null;
-        for (int pass = 0; pass < 7; pass++) {
+        for (int pass = 0; pass < 14; pass++) {
             List<MetroLayout.Pose[]> poses = new ArrayList<>();
             int[] start = new int[n];
             for (int i = 0; i < n; i++) {
@@ -313,15 +366,26 @@ public final class MetroPlanner {
                 s.pz = p.pz;
             }
 
+            // На холмах глубина и место зала гоняли друг друга по кругу, счёт не сходился, и павильон съезжал со своего
+            // места на полтора десятка блоков — вплотную к дороге. С четвёртого прохода лестница только удлиняется,
+            // а зал опускается ровно под неё: так расчёт сходится всегда.
+            for (MetroPlanner.Site s : sites) {
+                s.hold = pass < 3 ? Integer.MAX_VALUE : this.ground(s.ex, s.ez) - 6 - s.rise;
+            }
+
             axis = this.centerline(sites, lay.legs);
             this.lastProfile = this.profile(sites, axis);
             boolean same = true;
             for (MetroPlanner.Site s : sites) {
                 int was = s.rise;
                 s.rise = Math.max(4, Math.min(110, this.ground(s.ex, s.ez) - (s.y0 + 6)));
-                same &= Math.abs(was - s.rise) <= 1;
+                same &= was == s.rise;
+                if (System.getProperty("dkm.audit") != null && was != s.rise && pass >= 2) {
+                    DomKredit.LOGGER.info("AUDIT метро проход {}: «{}» вход {},{} сторона {} {},{} земля {} пол {} лестница {} → {} (не выше {})", pass, s.name, s.ex, s.ez, s.side, s.dx, s.dz, this.ground(s.ex, s.ez), s.y0, was, s.rise, s.hold);
+                }
             }
 
+            this.passes = same ? pass + 1 : -1;
             if (same) {
                 break;
             }
@@ -349,6 +413,16 @@ public final class MetroPlanner {
             // Рядом ровного места нет (деревня, обрыв, вода): ищем дальше и чуть менее ровное,
             // но всё так же не у построек и не у дороги.
             all = this.entrance(s, new int[]{60, 66, 72, 80, 88, 96, 104}, 6);
+        }
+
+        // Одни склоны вокруг: лучше павильон на откосе или подальше, чем наугад — раньше он вставал вплотную к дороге,
+        // и лестница обрывала ей полотно.
+        int[] wide = new int[]{28, 36, 44, 52, 60, 70, 80, 92, 104};
+        for (int tol = 9; tol <= 18 && all.isEmpty(); tol += 3) {
+            all = this.entrance(s, wide, tol);
+            if (all.isEmpty()) {
+                all = this.entrance(s, new int[]{116, 130, 145, 160, 180, 200}, tol);
+            }
         }
 
         all.sort((a, b) -> Double.compare(a[2], b[2]));
@@ -395,7 +469,7 @@ public final class MetroPlanner {
                     // Ступени выхода идут от павильона наружу (в сторону от тоннеля) до 24 блоков. Если с этой стороны
                     // дорога или чужая площадка — выход ставим на другую сторону: иначе дорога и метро «берегут» друг
                     // друга, и на стыке не строит никто — ступени висят без опоры.
-                    p.cost = 400.0 * this.exitClash(p) + (at[2] - s.entries.get(0)[2]) + 60.0 * (1.0 - (d[0] * tx + d[1] * tz) / tl);
+                    p.cost = 400.0 * (this.exitClash(p) + this.stairClash(p, s.rise)) + (at[2] - s.entries.get(0)[2]) + 60.0 * (1.0 - (d[0] * tx + d[1] * tz) / tl);
                     out.add(p);
                 }
             }
@@ -595,6 +669,10 @@ public final class MetroPlanner {
                 g = Math.min(g, this.ground((int)Math.floor(xs[k] - d[1] * v), (int)Math.floor(zs[k] + d[0] * v)));
             }
 
+            for (int v = -8; v <= 8; v += 2) {
+                g = Math.min(g, this.deck((int)Math.floor(xs[k] - d[1] * v), (int)Math.floor(zs[k] + d[0] * v)) - 1);
+            }
+
             cap[k] = g - 11;
 
             // карьер — яма на 8 блоков: тоннель под ним проходит глубже
@@ -610,19 +688,22 @@ public final class MetroPlanner {
         }
 
         int[] at = new int[sites.size()];
+        int[] lim = new int[sites.size()];
 
         for (int i = 0; i < sites.size(); i++) {
             MetroPlanner.Site s = sites.get(i);
             at[i] = nearest(axis, s.px, s.pz);
+            lim[i] = s.hold;
             int g = Integer.MAX_VALUE;
 
             for (int u = -28; u <= 28; u += 4) {
                 for (int v = -12; v <= 12; v += 4) {
-                    g = Math.min(g, this.ground(s.px + s.dx * u - s.dz * v, s.pz + s.dz * u + s.dx * v));
+                    g = Math.min(g, this.cover(s.px + s.dx * u - s.dz * v, s.pz + s.dz * u + s.dx * v));
                 }
             }
 
-            double c = g - 14;
+            // сглаживание ниже отнимает доли блока, а пол зала целый: без запаса зал каждый проход опускался ещё на блок
+            double c = Math.min(g - 14, s.hold + 1.0);
 
             for (int k = -34; k <= 34; k++) {
                 c = Math.min(c, cap[Math.floorMod(at[i] + k, n)]);
@@ -639,7 +720,7 @@ public final class MetroPlanner {
             y[k] = Math.max(6.0, cap[k]);
         }
 
-        flatten(y, at);
+        flatten(y, at, null);
         slopes(y);
         double[] sm = new double[n];
         int w = 20;
@@ -659,11 +740,11 @@ public final class MetroPlanner {
         }
 
         for (int it = 0; it < 6; it++) {
-            flatten(y, at);
+            flatten(y, at, lim);
             slopes(y);
         }
 
-        flatten(y, at);
+        flatten(y, at, lim);
         slopes(y);
 
         for (int i = 0; i < sites.size(); i++) {
@@ -673,11 +754,12 @@ public final class MetroPlanner {
         return y;
     }
 
-    private static void flatten(double[] y, int[] at) {
+    private static void flatten(double[] y, int[] at, int[] lim) {
         int n = y.length;
 
-        for (int a : at) {
-            double lo = Double.MAX_VALUE;
+        for (int i = 0; i < at.length; i++) {
+            int a = at[i];
+            double lo = lim == null ? Double.MAX_VALUE : lim[i];
 
             for (int k = -34; k <= 34; k++) {
                 lo = Math.min(lo, y[Math.floorMod(a + k, n)]);
@@ -718,7 +800,8 @@ public final class MetroPlanner {
     public record Place(int node, int type, String name, int x, int z, int fx, int fz) {
     }
 
-    public record Road(float[] xs, float[] zs, int width) {
+    /** tops — верх полотна в каждой точке: в выемке дорога на несколько блоков ниже рельефа. */
+    public record Road(float[] xs, float[] zs, float[] tops, int width) {
     }
 
     private static final class Site {
@@ -726,6 +809,8 @@ public final class MetroPlanner {
         String name;
         int rx;
         int rz;
+        /** Выше этого зал поднимать нельзя: лестница такой длины уже выбрана. */
+        int hold = Integer.MAX_VALUE;
         int ex;
         int ez;
         int dx;

@@ -847,7 +847,7 @@ public final class Audit {
                     if (why >= 0) {
                         n[why]++;
                         if (ex[why].isEmpty()) {
-                            ex[why] = ", например " + x + "," + z + " " + where(net, e, i) + rail(x, z);
+                            ex[why] = ", например " + x + "," + z + " " + where(net, e, i) + rail(x, z) + (why == 1 ? " " + MetroService.debugGuard(x, z) + " высота дороги " + (y + 1) : "");
                         }
                     }
                 }
