@@ -205,6 +205,11 @@ final class CityFolk {
         double[] at = p.aw(s[0], s[1]);
         int f = s.length > 2 ? (int)s[2] : 0;
         double[] to = p.aw(s[0] + (f == 2 ? -1 : (f == 3 ? 1 : 0)), s[1] + (f == 0 ? -1 : (f == 1 ? 1 : 0)));
+        if (p.type() == CityPlan.Type.YARD) {
+            double[] g = ways.yardGate(p);
+            return new Spot(at[0], at[1], to[0] - at[0], to[1] - at[1], new double[]{g[0], g[1]}, new CityWays.Anchor((int)g[2], g[1], -1), inside, home, p.type(), what);
+        }
+
         return new Spot(at[0], at[1], to[0] - at[0], to[1] - at[1], p.aw(p.width() / 2, -1), ways.anchor(p), inside, home, p.type(), what);
     }
 
@@ -235,7 +240,8 @@ final class CityFolk {
             return true;
         }
 
-        if (CityBuilder.station(ia, iw)) {
+        if (CityBuilder.station(ia, iw) || Math.abs(ia) < CityDecor.BRIDGE_HALF && iw >= 266 && iw <= 302) {
+            // по вокзалу и по горбатому мосту ходят
             return false;
         }
 
@@ -330,8 +336,20 @@ final class CityFolk {
         d.trips = new Trip[pop][];
         int n = town.rest.size();
         d.rest = new int[3][pop];
+        boolean[] fixed = new boolean[n];
+        for (int i = town.work.size(); i < pop; i++) {
+            fixed[Math.floorMod(i * stride(n, 3), n)] = true;
+        }
+
         for (int k = 0; k < 3; k++) {
-            boolean[] used = new boolean[n];
+            boolean[] used = fixed.clone();
+            if (k > 0 && pop * 2 < n) {
+                // одни ещё не ушли с прошлого места, другие уже пришли — места не должны совпасть
+                for (int idx : d.rest[k - 1]) {
+                    used[idx] = true;
+                }
+            }
+
             int st = stride(n, k);
             for (int i = 0; i < pop; i++) {
                 // из восьми мест, выпавших на сегодня, берём ближайшее свободное к прежнему
@@ -785,6 +803,7 @@ final class CityFolk {
         double sum = 0.0;
         int n = 0;
         int clash = 0;
+        int still = 0;
         int through = 0;
         java.util.TreeMap<String, Integer> where = new java.util.TreeMap<>();
         for (int i = 0; i < pop; i++) {
@@ -805,20 +824,23 @@ final class CityFolk {
 
         for (long c = 24000L * 5 + 500; c < 24000L * 6; c += 1000L) {
             double[][] at = new double[pop][];
+            boolean[] there = new boolean[pop];
             for (int i = 0; i < pop; i++) {
                 Trip t = trip(i, c);
                 double s = along(t, c);
-                at[i] = s >= t.total() - 0.01 && t.to.home ? null : ideal(t, s);
+                there[i] = s >= t.total() - 0.01;
+                at[i] = there[i] && t.to.home ? null : ideal(t, s);
                 for (int j = 0; j < i; j++) {
                     if (at[i] != null && at[j] != null && Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) < 0.7) {
                         clash++;
+                        still += there[i] && there[j] ? 1 : 0;
                     }
                 }
             }
         }
 
-        out.add(String.format("жителей %d, рабочих мест %d, отдыха %d, домов %d; путь в среднем %.0f, самый длинный %.0f блоков; стоят в одной точке (за сутки, 24 среза) %d пар",
-            pop, town.work.size(), town.rest.size(), town.home.size(), sum / Math.max(1, n), longest, clash));
+        out.add(String.format("жителей %d, рабочих мест %d, отдыха %d, домов %d; путь в среднем %.0f, самый длинный %.0f блоков; разминулись вплотную (за сутки, 24 среза) %d пар, стоят в одной точке %d",
+            pop, town.work.size(), town.rest.size(), town.home.size(), sum / Math.max(1, n), longest, clash, still));
         String w = where.toString();
         out.add("маршруты сквозь дома и столбы: " + through + " " + w.substring(0, Math.min(700, w.length())));
         return out;

@@ -90,6 +90,16 @@ public final class CityLife {
         return f == null ? null : f.world(a, w, dy);
     }
 
+    public static boolean inCity(net.minecraft.world.level.Level level, BlockPos pos) {
+        CityLife.Frame f = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? frame() : null;
+        if (f == null) {
+            return false;
+        }
+
+        double[] aw = f.local(pos.getX() + 0.5, pos.getZ() + 0.5);
+        return CityBuilder.core((int)Math.floor(aw[0]), (int)Math.floor(aw[1]));
+    }
+
     public static boolean inCity(Entity e) {
         CityLife.Frame f = frame();
         if (f != null && e.level() == e.level().getServer().overworld()) {
@@ -796,6 +806,11 @@ public final class CityLife {
         CityLife.Frame f = frame();
         double[] at = post(slot);
         return f == null || at == null ? null : f.world(at[0] + at[2] * d, at[1] + at[3] * d, 0.0);
+    }
+
+    /** Для автотеста: среднее время тика сервера, мс. */
+    public static double debugTickMs(MinecraftServer server) {
+        return server.getAverageTickTimeNanos() / 1.0E6;
     }
 
     /** Для автотеста: жители рядом с игроками (см. CityFolk.trace). */

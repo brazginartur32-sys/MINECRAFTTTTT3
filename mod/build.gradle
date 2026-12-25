@@ -66,6 +66,8 @@ loom {
                 }
                 if (System.getenv('DKM_TOWN_TEST')) {
                     vmArg '-Ddkm.townTest=1'
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '12345'}"
                 }
                 if (System.getenv('DKM_ELD_TEST')) {
                     vmArg '-Ddkm.eldTest=1'

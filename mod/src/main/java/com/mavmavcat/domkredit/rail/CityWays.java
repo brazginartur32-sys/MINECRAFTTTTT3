@@ -98,7 +98,7 @@ final class CityWays {
     static final int MARKET = 5;
     private static final double[][] FREE = new double[][]{
         {0.5, 46.0}, {-8.3, 51.0}, {9.3, 51.0}, {-8.3, 70.5}, {9.3, 70.5},
-        {0.5, 158.0}, {-5.5, 164.0}, {6.0, 164.0}, {-5.5, 176.0}, {5.0, 176.0}, {0.5, 183.5},
+        {0.5, 158.0}, {-3.9, 163.5}, {6.0, 164.0}, {-5.5, 176.0}, {6.5, 176.0}, {0.5, 183.5},
         {0.5, 270.0}, {0.5, 299.0}, {0.5, 304.0}, {-60.0, 304.5}, {60.0, 304.5}, {-112.0, 304.5}, {112.0, 304.5}, {0.5, 38.0}
     };
     private static final int[][] FREE_LINKS = new int[][]{
@@ -209,6 +209,26 @@ final class CityWays {
 
     static Anchor node(int i) {
         return new Anchor(-1, 0.0, i);
+    }
+
+    /** Двор между домами открыт с торцов: выход — там, где он упирается в улицу. Возвращает {a, w, линия}. */
+    double[] yardGate(CityPlan.Parcel p) {
+        double t = p.depth() / 2;
+        double[] best = null;
+        double bd = Double.MAX_VALUE;
+        for (double u : new double[]{-1.0, p.width()}) {
+            double[] q = p.aw(u, t);
+            for (int i = 0; i < CityPlan.STREETS.length; i++) {
+                Line l = this.lines.get(i);
+                double d = Math.abs(l.c - q[0]);
+                if (!l.across && q[1] > l.from && q[1] < l.to && d < bd) {
+                    bd = d;
+                    best = new double[]{q[0], q[1], i};
+                }
+            }
+        }
+
+        return best;
     }
 
     /** Вход на улицу у двери (или у калитки парка). */
@@ -330,6 +350,11 @@ final class CityWays {
 
     /** Путь от точки from (вход fa) до точки to (вход ta) по улицам, правой стороной. */
     Path route(double[] from, Anchor fa, double[] to, Anchor ta) {
+        if (Math.hypot(from[0] - to[0], from[1] - to[1]) < 0.1) {
+            // то же здание: на улицу выходить незачем
+            return new Path(List.of(from));
+        }
+
         // точки оси пути и линии отрезков между ними
         List<double[]> pts = new ArrayList<>();
         List<Integer> seg = new ArrayList<>();

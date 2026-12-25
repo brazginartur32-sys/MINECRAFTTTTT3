@@ -26,7 +26,7 @@ public class PhoneTouchClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
-        if (System.getProperty("dkm.conflictTest") != null || System.getProperty("dkm.carTest") != null || System.getProperty("dkm.sweepTest") != null || System.getProperty("dkm.rideTest") != null || System.getProperty("dkm.eldTest") != null) {
+        if (System.getProperty("dkm.townTest") != null || System.getProperty("dkm.conflictTest") != null || System.getProperty("dkm.carTest") != null || System.getProperty("dkm.sweepTest") != null || System.getProperty("dkm.rideTest") != null || System.getProperty("dkm.eldTest") != null) {
             return;
         }
         MobileConfig cfg = MobileConfig.get();

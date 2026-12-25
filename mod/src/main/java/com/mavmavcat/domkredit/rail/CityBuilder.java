@@ -266,15 +266,22 @@ public final class CityBuilder {
             return;
         }
 
-        if (cur.hasBlockEntity()) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof Container c && !c.isEmpty()) {
-                return;
-            }
+        if (keeps(level, pos, cur)) {
+            return;
         }
 
         // без «пересчёта соседей»: все соединения и углы уже посчитаны в чертеже, а двери и кровати не осыпаются на полпути
         level.setBlock(pos, want, 18);
+    }
+
+    /** Чужое добро не сносим: сундук с вещами игрока остаётся. Сундуки шахт и руин (с несобранной добычей) — не чьи-то. */
+    static boolean keeps(ServerLevel level, BlockPos pos, BlockState cur) {
+        if (!cur.hasBlockEntity()) {
+            return false;
+        }
+
+        BlockEntity be = level.getBlockEntity(pos);
+        return be instanceof Container c && !(be instanceof net.minecraft.world.RandomizableContainer r && r.getLootTable() != null) && !c.isEmpty();
     }
 
     /** Мебель сама решает, как соединиться с соседней (диван, стол, кухня). */
@@ -293,7 +300,7 @@ public final class CityBuilder {
         for (int y = from; y <= to; y++) {
             pos.set(x, y, z);
             BlockState cur = level.getBlockState(pos);
-            if (!cur.hasBlockEntity()) {
+            if (!keeps(level, pos, cur)) {
                 BlockState want = y < top - 2 ? Blocks.STONE.defaultBlockState() : (y < top ? Blocks.DIRT.defaultBlockState() : (y == top ? surface : AIR));
                 if (cur != want) {
                     RailBuilder.put(level, pos, want, 2);
@@ -460,10 +467,7 @@ public final class CityBuilder {
             for (int w = -104; w <= 320; w++) {
                 Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
                 BlockPos base = BlockPos.containing(v.x, f.g() - 1, v.z);
-                if (!level.hasChunkAt(base)) {
-                    continue;
-                }
-
+                level.getChunk(base);
                 cells++;
                 if (Math.abs(w) <= 13 || w >= 266 && w <= 302) {
                     continue;

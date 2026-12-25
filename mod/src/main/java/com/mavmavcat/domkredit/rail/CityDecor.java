@@ -260,6 +260,16 @@ final class CityDecor {
         }
     }
 
+    private boolean doorRow(int w) {
+        for (CityPlan.Parcel p : this.plan.parcels) {
+            if (p.front() < 2 && CityPlan.building(p) && Math.abs(p.aw(p.width() / 2, -1)[0]) < 9.0 && Math.abs(Mth.floor(p.aw(p.width() / 2, -1)[1]) - w) <= 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Главная улица — бульвар: деревья и фонари посередине, скамейки у домов. */
     private void avenue() {
         int k = 0;
@@ -269,10 +279,16 @@ final class CityDecor {
             }
 
             if (w % 6 == 0) {
+                // напротив дверей бульвар не загораживаем: там переходят улицу
+                int at = w;
+                while (this.doorRow(at)) {
+                    at++;
+                }
+
                 if (k++ % 2 == 0) {
-                    this.tree(0, w, 5, Blocks.OAK_LOG, Blocks.OAK_LEAVES);
+                    this.tree(0, at, 5, Blocks.OAK_LOG, Blocks.OAK_LEAVES);
                 } else {
-                    this.lamp(0, w);
+                    this.lamp(0, at);
                 }
             }
         }

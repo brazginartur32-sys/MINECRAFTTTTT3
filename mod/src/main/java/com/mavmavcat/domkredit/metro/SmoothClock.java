@@ -25,6 +25,9 @@ public final class SmoothClock {
     private double now = Double.NaN;
     private double prev;
     private long pausedAt;
+    private long tickAt;
+    /** Сколько на деле длится тик клиента (1 — ровно 50 мс): на перегруженном телефоне он дольше, и часы отставали, а потом прыгали. */
+    private double tickLen = 1.0;
 
     public SmoothClock(boolean realTime) {
         this.realTime = realTime;
@@ -36,6 +39,8 @@ public final class SmoothClock {
         this.rate = 1.0;
         this.rateKnown = false;
         this.pausedAt = 0L;
+        this.tickAt = 0L;
+        this.tickLen = 1.0;
     }
 
     public boolean ready() {
@@ -101,6 +106,7 @@ public final class SmoothClock {
                 this.pausedAt = n;
             }
 
+            this.tickAt = 0L;
             return;
         }
 
@@ -114,6 +120,13 @@ public final class SmoothClock {
             this.pausedAt = 0L;
         }
 
+        if (this.tickAt != 0L) {
+            this.tickLen += (Math.min(20.0, (n - this.tickAt) / TICK_NS) - this.tickLen) * 0.03;
+        }
+
+        this.tickAt = n;
+        // обычная неровность кадров часы не трогает: учитываем только настоящую нехватку тиков
+        double pace = this.rate * (Math.abs(this.tickLen - 1.0) < 0.2 ? 1.0 : this.tickLen);
         double t = this.target(n);
         if (Double.isNaN(this.now) || Math.abs(t - this.now) > 60.0) {
             this.now = t;
@@ -124,8 +137,8 @@ public final class SmoothClock {
         this.prev = this.now;
         double err = t - this.now;
         // обычно поправка до 5 % скорости — её не видно; после замирания сервера (расхождение больше 10 тиков) — до 15 %
-        double lim = (Math.abs(err) > 10.0 ? 0.15 : 0.05) * Math.max(0.2, this.rate);
-        double step = this.rate + Math.max(-lim, Math.min(lim, err * 0.02));
+        double lim = (Math.abs(err) > 10.0 ? 0.15 : 0.05) * Math.max(0.2, pace);
+        double step = pace + Math.max(-lim, Math.min(lim, err * 0.02));
         boolean stale = n - (long)this.samples.peekLast()[1] > this.silence();
         if (stale) {
             // сервер молчит больше секунды: не уезжаем вперёд него

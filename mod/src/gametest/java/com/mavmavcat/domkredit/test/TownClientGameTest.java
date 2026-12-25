@@ -49,7 +49,7 @@ public class TownClientGameTest implements FabricClientGameTest {
             return;
         }
 
-        ctx.runOnClient(mc -> mc.options.renderDistance().set(9));
+        ctx.runOnClient(mc -> mc.options.renderDistance().set(6));
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(s -> {
             if (slow > 0) {
                 try {
@@ -60,7 +60,8 @@ public class TownClientGameTest implements FabricClientGameTest {
             }
         });
         try (TestSingleplayerContext sp = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(System.getProperty("dkm.seed", "12345"))).create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            // чанки ждём сами: пока сервер занят планом мира, штатное ожидание не дожидается
+            ctx.waitTicks(200);
             sp.getServer().runCommand("gamemode creative @p");
             sp.getServer().runCommand("weather clear");
             boolean planned = false;
@@ -76,6 +77,7 @@ public class TownClientGameTest implements FabricClientGameTest {
             }
 
             LOG.info("DKM-TOWN: город построен, осталось {}", left);
+            ctx.runOnClient(mc -> mc.options.renderDistance().set(9));
             time(sp, 2500L);
             sp.getServer().runOnServer(s -> {
                 player(s).getAbilities().flying = true;
@@ -120,6 +122,7 @@ public class TownClientGameTest implements FabricClientGameTest {
         Map<Integer, Double> path = new HashMap<>();
         Map<Integer, double[]> last = new HashMap<>();
         Map<Integer, Integer> streetTicks = new HashMap<>();
+        Map<String, Integer> pairs = new java.util.TreeMap<>();
         double worstLag = 0.0;
         int close = 0;
         int samples = 0;
@@ -143,6 +146,7 @@ public class TownClientGameTest implements FabricClientGameTest {
                 for (double[] w : at) {
                     if (w[0] < q[0] && Math.hypot(w[1] - q[1], w[2] - q[2]) < 0.6 && w[3] != 1.0 && q[3] != 1.0) {
                         close++;
+                        pairs.merge((int)w[0] + "+" + (int)q[0] + String.format(Locale.ROOT, " у %.1f,%.1f", q[1], q[2]), 1, Integer::sum);
                     }
                 }
             }
@@ -165,10 +169,11 @@ public class TownClientGameTest implements FabricClientGameTest {
 
         LOG.info(String.format(Locale.ROOT, "DKM-TOWN: время %d: жителей рядом до %d, всего показалось %d, шли по улицам %d, застряли %d, стоят вплотную (сумма за %d с) %d, отставание до %.1f",
             tod, most, first.size(), walkers, stuck, samples, close, worstLag));
+        LOG.info("DKM-TOWN: вплотную: {}; тик сервера {} мс", pairs, String.format(Locale.ROOT, "%.1f", (double)sp.getServer().computeOnServer(CityLife::debugTickMs)));
         this.check("жители есть (" + most + ")", most >= 6);
         this.check("идут по улицам: " + walkers, walkers >= 3);
         this.check("не застревают: " + stuck, stuck <= walkers / 6);
-        this.check("не толпятся: " + close, close <= samples);
+        this.check("не толпятся: " + close, close <= samples / 4);
     }
 
     /** Часы на клиенте при медленном сервере не идут назад и не прыгают. */

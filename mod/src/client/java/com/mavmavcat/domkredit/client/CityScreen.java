@@ -59,20 +59,22 @@ public class CityScreen extends TouchScrollScreen {
         int access = e.get("access").getAsInt();
         boolean shift = e.has("shift");
         if (own < 0) {
-            y -= 20;
+            // восемь мест — в две колонки, иначе на телефоне нижние кнопки уходят за край
+            int cw = Math.min(170, (this.width - 24) / 2);
+            int x0 = this.width / 2 - cw - 2;
             for (int i = 0; i < jobs.size(); i++) {
                 com.google.gson.JsonObject j = jobs.get(i).getAsJsonObject();
-                int need = j.get("access").getAsInt();
                 int id = i;
-                String lack = access < 0 ? " (нужна виза)" : (need == 2 ? " (граждане)" : " (ВНЖ)");
-                Button b = this.button(
-                    (i == job ? "✔ " : "") + j.get("title").getAsString() + " — " + j.get("pay").getAsInt() + " т" + (access < need ? lack : ""),
-                    x, y, w, () -> ClientState.send("eld", 1, id, 0, false)
-                );
-                b.active = i != job && access >= need && !shift && j.get("fired").getAsLong() < 0L;
-                y += 22;
+                String title = j.get("title").getAsString();
+                if (title.length() > 17) {
+                    title = title.substring(0, Math.max(title.indexOf(' '), 1));
+                }
+
+                Button b = this.button((i == job ? "✔ " : "") + title + " · " + j.get("pay").getAsInt() + " т", x0 + i % 2 * (cw + 4), y + i / 2 * 22, cw, () -> ClientState.send("eld", 1, id, 0, false));
+                b.active = i != job && access >= j.get("access").getAsInt() && !shift && j.get("fired").getAsLong() < 0L;
             }
 
+            y += (jobs.size() + 1) / 2 * 22;
             this.button("ВНЖ, гражданство, экзамен →", x, y + 4, w, () -> ClientState.send("eld_open", 0, 0, 0, false));
             return y + 26;
         }
@@ -319,6 +321,7 @@ public class CityScreen extends TouchScrollScreen {
                 } else if (own < 0) {
                     g.drawCenteredString(this.font, "Биржа труда: выберите работу — начинать у начальника", cx, top - 46, -1);
                     g.drawCenteredString(this.font, "Ваш статус: " + e.get("status").getAsString(), cx, top - 34, -5592406);
+                    g.drawCenteredString(this.font, "Каменщик и сторож — с ВНЖ, ратуша — для граждан, остальные — с рабочей визой", cx, top - 22, -5592406);
                 } else {
                     com.google.gson.JsonObject j = e.getAsJsonArray("jobs").get(own).getAsJsonObject();
                     g.drawCenteredString(this.font, j.get("title").getAsString() + " · " + j.get("employer").getAsString(), cx, top - 48, -1);

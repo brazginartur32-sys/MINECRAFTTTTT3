@@ -500,7 +500,7 @@ public final class RailBuilder {
                 }
 
                 BlockState cur = chunk.getBlockState(pos);
-                if (!cur.hasBlockEntity()) {
+                if (!CityBuilder.keeps(level, pos, cur)) {
                     boolean tree = cur.is(BlockTags.LOGS) || cur.getBlock() instanceof LeavesBlock;
                     if (want == AIR && av > corridor && (tree || y > Math.max(nat, target) + 1 && !cur.canBeReplaced())) {
                         if (tree && y <= Math.max(nat, target) + 1) {

@@ -45,7 +45,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
         ctx.runOnClient(mc -> mc.options.renderDistance().set(6));
         try (TestSingleplayerContext sp = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(System.getProperty("dkm.seed", "12345"))).create()) {
-            sp.getClientWorld().waitForChunksDownload();
+            ctx.waitTicks(200); // штатное ожидание чанков не дожидается, пока сервер занят планом мира
             sp.getServer().runCommand("gamemode creative @p");
             long t0 = System.currentTimeMillis();
             boolean planned = false;
