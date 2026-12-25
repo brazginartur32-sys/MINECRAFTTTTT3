@@ -242,6 +242,41 @@ public final class Audit {
         server.halt(false);
     }
 
+    /** Где полотну не дадут лечь: чужая охраняемая зона, метро или путь. По всей ширине всех дорог. */
+    private static void blocked(RoadNet net) {
+        int[] n = new int[3];
+        String[] ex = new String[]{"", "", ""};
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        for (RoadNet.Edge e : net.edges) {
+            double half = e.width() / 2.0 - 0.5;
+            for (int i = 0; i < e.n(); i++) {
+                if (e.kind[i] != 0) {
+                    continue;
+                }
+
+                float[] d = e.dir(i);
+                for (double o = -half; o <= half + 1.0E-6; o += 0.5) {
+                    int x = (int)Math.floor(e.xs[i] - d[1] * o);
+                    int z = (int)Math.floor(e.zs[i] + d[0] * o);
+                    if (!seen.add(BlockPos.asLong(x, 0, z)) || RailService.crossing(x, z)) {
+                        continue;
+                    }
+
+                    int y = (int)Math.floor(e.top(i)) - 1;
+                    int why = com.mavmavcat.domkredit.road.Zones.protectedAt(x, y, z) ? 0 : (MetroService.guarded(x, y, z) ? 1 : (RailService.railGuard(x, y, z) ? 2 : -1));
+                    if (why >= 0) {
+                        n[why]++;
+                        if (ex[why].isEmpty()) {
+                            ex[why] = ", например " + x + "," + z + " " + where(net, e, i);
+                        }
+                    }
+                }
+            }
+        }
+
+        say("ПОЛОТНО не ляжет: зоны %d%s; метро %d%s; путь %d%s", n[0], ex[0], n[1], ex[1], n[2], ex[2]);
+    }
+
     private static void plan(MinecraftServer server, RoadNet net, MetroNet m, RailNet r) {
         long seed = server.overworld().getSeed();
         say("сид %d: дорог %d, узлов %d, знаков %d, время плана %d с", seed, net.edges.size(), net.nodes.size(), net.signs.size(), (System.currentTimeMillis() - since) / 1000L);
@@ -306,6 +341,7 @@ public final class Audit {
         }
 
         near(net);
+        blocked(net);
         if (MetroService.line() == null) {
             say("МЕТРО не построено: %s", m.failure);
         } else {
@@ -524,7 +560,9 @@ public final class Audit {
                     if (e.kind[i] == 0 && net.built.contains(ChunkPos.asLong(x >> 4, z >> 4)) && !surface(level, x, z, e.top(i))) {
                         int hy = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
                         sb.append(String.format(" %d(%d,%d h%.1f земля %d %s%s)", i, x, z, e.top(i), hy, level.getBlockState(new BlockPos(x, hy, z)).getBlock().getName().getString(),
-                            com.mavmavcat.domkredit.road.Zones.protectedAt(x, (int)e.top(i) - 1, z) ? " зона" : ""));
+                            (com.mavmavcat.domkredit.road.Zones.protectedAt(x, (int)e.top(i) - 1, z) ? " зона" : "")
+                                + (MetroService.guarded(x, (int)e.top(i) - 1, z) ? " метро" : "")
+                                + (RailService.railGuard(x, (int)e.top(i) - 1, z) ? " путь" : "") + RailService.debugAt(x, z)));
                     }
                 }
 

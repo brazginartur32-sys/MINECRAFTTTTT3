@@ -470,6 +470,25 @@ public final class RailService {
         }
     }
 
+    /** Для аудита: здесь переезд — его кладут строители пути. */
+    public static boolean crossing(int x, int z) {
+        return RailCrossings.crossTop(x, z) != Integer.MIN_VALUE;
+    }
+
+    /** Для аудита: где это место относительно пути. */
+    public static String debugAt(int x, int z) {
+        RailLine l = line;
+        int[] range = index == null || l == null ? null : index.get(ChunkPos.asLong(x >> 4, z >> 4));
+        if (range == null) {
+            return "";
+        }
+
+        RailBuilder.Place pl = RailBuilder.place(l.route, x + 0.5, z + 0.5, range[0], range[1]);
+        double s = Math.max(0.0, Math.min(l.route.length, pl.s()));
+        return String.format(java.util.Locale.ROOT, " s=%.0f v=%.1f рельсы %.1f туннель %b дорога %b готов %b", pl.s(), pl.v(), l.route.at(s)[1],
+            s > l.route.tunnelFrom && s < l.route.tunnelTo, RailRoad.on(l.route, pl.s()), live != null && live.done.contains(ChunkPos.asLong(x >> 4, z >> 4)));
+    }
+
     /** Сколько чанков электрички и города готово: {готово, всего}. */
     public static int[] debugProgress(MinecraftServer server) {
         return index == null ? new int[]{0, line == null ? 0 : 1} : new int[]{RailNet.get(server).done.size(), index.size()};
