@@ -377,7 +377,7 @@ public final class RailStations {
 
             if (a >= 12 && a <= 14 && w >= 3 && w <= 5) {
                 boolean post = (a == 12 || a == 14) && (w == 3 || w == 5);
-                if (h >= 0 && h <= 12 && post) {
+                if (h >= -1 && h <= 12 && post) {
                     return Blocks.SPRUCE_LOG.defaultBlockState();
                 }
 
@@ -397,7 +397,7 @@ public final class RailStations {
             } else {
                 for (int side : new int[]{-1, 1}) {
                     int fa = side * 13;
-                    if (a == fa && w == 1 && h >= 0 && h <= 11) {
+                    if (a == fa && w == 1 && h >= -1 && h <= 11) {
                         return Blocks.IRON_BARS.defaultBlockState();
                     }
 

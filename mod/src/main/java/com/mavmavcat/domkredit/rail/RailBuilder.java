@@ -278,14 +278,36 @@ public final class RailBuilder {
             return null;
         }
 
+        // точки через 4 блока, на 16 блоков шире чанка
         int[] xs = new int[169];
         int[] zs = new int[169];
         for (int i = 0; i < 169; i++) {
-            xs[i] = x0 - 4 + i / 13 * 2;
-            zs[i] = z0 - 4 + i % 13 * 2;
+            xs[i] = x0 - 16 + i / 13 * 4;
+            zs[i] = z0 - 16 + i % 13 * 4;
         }
 
         terrain.prefetch(xs, zs, 169);
+        int[] bed = new int[169];
+        boolean[] damp = new boolean[169];
+        for (int i = 0; i < 169; i++) {
+            int depth = terrain.depth(xs[i], zs[i]);
+            bed[i] = terrain.surface(xs[i], zs[i]) - depth;
+            damp[i] = depth > 0;
+        }
+
+        // узлы через 4 блока: средняя по счёту высота в квадрате 33×33 — бездонный провал генератора шириной
+        // в десяток блоков её не сдвигает (среднее арифметическое он утягивал за собой на двадцать блоков вниз)
+        int[] knots = new int[25];
+        int[] near81 = new int[81];
+        for (int k = 0; k < 25; k++) {
+            for (int q = 0; q < 81; q++) {
+                near81[q] = bed[(k / 5 + q / 9) * 13 + k % 5 + q % 9];
+            }
+
+            java.util.Arrays.sort(near81);
+            knots[k] = near81[44];
+        }
+
         int[] raw = new int[256];
         for (int i = 0; i < 256; i++) {
             raw[i] = ground(chunk, x0 + (i >> 4), z0 + (i & 15));
@@ -294,18 +316,17 @@ public final class RailBuilder {
         int sea = chunk.getLevel().getSeaLevel() - 1;
         int[] out = new int[512];
         for (int i = 0; i < 256; i++) {
-            int lx = (i >> 4) / 2;
-            int lz = (i & 15) / 2;
-            double sum = 0.0;
+            int kx = (i >> 4) / 4;
+            int kz = (i & 15) / 4;
+            double fx = (i >> 4) % 4 / 4.0;
+            double fz = (i & 15) % 4 / 4.0;
+            double low = Mth.lerp2(fx, fz, knots[kx * 5 + kz], knots[(kx + 1) * 5 + kz], knots[kx * 5 + kz + 1], knots[(kx + 1) * 5 + kz + 1]);
             boolean wet = false;
-            for (int q = 0; q < 25; q++) {
-                int at = (lx + q / 5) * 13 + lz + q % 5;
-                int depth = terrain.depth(xs[at], zs[at]);
-                sum += terrain.surface(xs[at], zs[at]) - depth;
-                wet |= depth > 0;
+            for (int q = 0; q < 16; q++) {
+                wet |= damp[(kx + 3 + q / 4) * 13 + kz + 3 + q % 4];
             }
 
-            out[i] = Math.max(raw[i], (int)Math.round(sum / 25.0) - 4);
+            out[i] = Math.max(raw[i], (int)Math.round(low) - 4);
             if (dried) {
                 // откос здесь уже насыпан прошлой версией: провалы в нём меряем по нему самому
                 out[i] = Math.max(out[i], median(raw, i) - 2);
