@@ -124,7 +124,7 @@ public final class Audit {
     private static int roadEdge;
     private static int roadAt;
     private static final int[] ROAD = new int[12];
-    private static final String[] ROAD_NAMES = {"точек", "дыр в полотне", "ступенек", "над дорогой мешает", "жидкость", "обрыв у обочины", "стена у обочины", "песок над дорогой", "полотно висит", "предметы", "чанк не построен"};
+    private static final String[] ROAD_NAMES = {"точек", "дыр в полотне", "ступенек", "над дорогой мешает", "жидкость", "обрыв у обочины", "стена у обочины", "песок над дорогой", "полотно висит", "предметы", "чанк не построен", "обрыв за оградой"};
     private static final java.util.Map<String, Integer> ROAD_SAID = new java.util.HashMap<>();
 
     /** Вся сеть дорог настоящими блоками: каждая точка по всей ширине, ступеньки, что торчит над асфальтом, ямы у обочин. */
@@ -255,7 +255,9 @@ public final class Audit {
                 fault(1, net, e, i, String.format(Locale.ROOT, "сбоку %.1f, там %s над ним %s%s%s%s", o, level.getBlockState(q).getBlock(), level.getBlockState(q.above()).getBlock(),
                     com.mavmavcat.domkredit.road.Zones.protectedAt(x, q.getY(), z) ? " зона" : "", MetroService.guarded(x, q.getY(), z) ? " метро" : "",
                     RailService.railGuard(x, q.getY(), z) ? " путь" : "")
-                    + com.mavmavcat.domkredit.road.RoadBuilder.debugWhy(level, RoadService.houseBoxes(level.getServer()), x, z, top) + " " + x + "," + z + rail(x, z));
+                    + com.mavmavcat.domkredit.road.RoadBuilder.debugWhy(level, RoadService.houseBoxes(level.getServer()), x, z, top) + " " + x + "," + z + rail(x, z)
+                    + " снизу вверх:" + column(level, x, z, (int)Math.floor(top) - 5, (int)Math.floor(top) + 3) + " план " + (RoadService.footprint(x, z) >> 2) / 2.0
+                    + " роль " + (RoadService.footprint(x, z) & 3));
                 continue;
             }
 
@@ -308,6 +310,8 @@ public final class Audit {
             for (int side = -1; side <= 1; side += 2) {
                 int worst = 0;
                 int wall = 0;
+                String deep = "";
+                String high = "";
                 for (double o = half + 1.5; o <= half + 4.5; o++) {
                     int x = (int)Math.floor(e.xs[i] - d[1] * o * side);
                     int z = (int)Math.floor(e.zs[i] + d[0] * o * side);
@@ -323,24 +327,70 @@ public final class Audit {
 
                     int drop = (int)Math.floor(top) - 1 - y;
                     boolean water = !level.getBlockState(new BlockPos(x, y + 1, z)).getFluidState().isEmpty();
+                    if (!water && drop > worst && drop > 6) {
+                        deep = String.format(Locale.ROOT, " отступ %.0f, %d,%d сверху вниз:%s, план %d%s%s", o - half, x, z, column(level, x, z, (int)Math.floor(top), (int)Math.floor(top) - 24),
+                            foot, com.mavmavcat.domkredit.road.RoadBuilder.debugWhy(level, RoadService.houseBoxes(level.getServer()), x, z, y + 2),
+                            com.mavmavcat.domkredit.road.RoadBuilder.debugCell(net, x, z));
+                    }
+
                     worst = Math.max(worst, water ? 0 : drop);
                     wall = o < half + 2.0 ? -drop : (o < half + 3.0 ? Math.min(wall, -drop) : wall);
+                    if (o >= half + 2.0 && o < half + 3.0 && wall > 4) {
+                        high = String.format(Locale.ROOT, " %d,%d снизу вверх:%s%s", x, z, column(level, x, z, (int)Math.floor(top) - 2, (int)Math.floor(top) + 10),
+                            com.mavmavcat.domkredit.road.RoadBuilder.debugWhy(level, RoadService.houseBoxes(level.getServer()), x, z, top));
+                    }
                 }
 
-                if (worst > 6) {
-                    fault(5, net, e, i, String.format(Locale.ROOT, "сторона %d глубина %d", side, worst));
+                boolean fence = false;
+                for (double o = half + 0.5; o <= half + 3.0; o += 0.5) {
+                    int x = (int)Math.floor(e.xs[i] - d[1] * o * side);
+                    int z = (int)Math.floor(e.zs[i] + d[0] * o * side);
+                    for (int y = (int)Math.floor(top) - 1; y <= top + 1; y++) {
+                        fence |= level.getBlockState(new BlockPos(x, y, z)).is(Blocks.STONE_BRICK_WALL);
+                    }
+                }
+
+                if (worst > 6 && fence) {
+                    ROAD[11]++;
+                } else if (worst > 6) {
+                    fault(5, net, e, i, String.format(Locale.ROOT, "сторона %d глубина %d%s", side, worst, deep));
                 }
 
                 if (wall > 4) {
-                    fault(6, net, e, i, String.format(Locale.ROOT, "сторона %d высота %d", side, wall));
+                    fault(6, net, e, i, String.format(Locale.ROOT, "сторона %d высота %d%s", side, wall, high));
                 }
             }
         }
     }
 
+    /** Столбик блоков от from до to: подряд одинаковые — одним словом. */
+    private static String column(ServerLevel level, int x, int z, int from, int to) {
+        StringBuilder b = new StringBuilder();
+        String was = "";
+        int run = 0;
+        int step = from <= to ? 1 : -1;
+        for (int y = from; y != to + step; y += step) {
+            String s = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(new BlockPos(x, y, z)).getBlock()).getPath();
+            if (s.equals(was)) {
+                run++;
+                continue;
+            }
+
+            if (run > 1) {
+                b.append('×').append(run);
+            }
+
+            b.append(' ').append(s);
+            was = s;
+            run = 1;
+        }
+
+        return run > 1 ? b.append('×').append(run).toString() : b.toString();
+    }
+
     private static boolean firm(ServerLevel level, int x, int y, int z) {
         BlockState s = level.getBlockState(new BlockPos(x, y, z));
-        return s.blocksMotion() && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.is(net.minecraft.tags.BlockTags.LEAVES);
+        return s.blocksMotion() && !s.is(Blocks.STONE_BRICK_WALL) && !s.is(Blocks.REDSTONE_LAMP) && !s.is(Blocks.DAYLIGHT_DETECTOR) && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.is(net.minecraft.tags.BlockTags.LEAVES);
     }
 
     private static final List<double[]> WAY = new ArrayList<>();
@@ -920,6 +970,91 @@ public final class Audit {
     }
 
     /** Две дороги вплотную на разной высоте — та самая «дорога на столбе рядом с дорогой». */
+    /** Две дороги, которые дальше развилки идут почти по одной линии. */
+    private static void twins(RoadNet net) {
+        int runs = 0;
+        int points = 0;
+        for (RoadNet.Edge e : net.edges) {
+            for (RoadNet.Edge f : net.edges) {
+                if (f.id <= e.id) {
+                    continue;
+                }
+
+                int from = -1;
+                for (int i = 0; i <= e.n(); i++) {
+                    double best = 99.0;
+                    for (int k = 0; i < e.n() && k < f.n(); k++) {
+                        if (Math.abs(f.xs[k] - e.xs[i]) < best) {
+                            best = Math.min(best, Math.hypot(f.xs[k] - e.xs[i], f.zs[k] - e.zs[i]));
+                        }
+                    }
+
+                    boolean hit = i < e.n() && best < (e.width() + f.width()) / 2.0 + 3.0;
+                    if (hit && from < 0) {
+                        from = i;
+                    } else if (!hit && from >= 0) {
+                        if (i - from > 36) {
+                            runs++;
+                            points += i - from;
+                            say("  рядом идут %s — ещё %d точек, вторая: %s", where(net, e, from), i - from, where(net, f, 0));
+                        }
+
+                        from = -1;
+                    }
+                }
+            }
+        }
+
+        say("ДВОЙНИКИ: отрезков %d, точек %d", runs, points);
+    }
+
+    /** Обычные дороги, задевающие трассу до границы: на её высоте, над ней мостом, под ней — или ни то ни другое. */
+    private static void highway(RoadNet net) {
+        int same = 0;
+        int over = 0;
+        int solid = 0;
+        int under = 0;
+        int bad = 0;
+        for (RoadNet.Edge e : net.edges) {
+            for (int i = 0; i < e.n(); i++) {
+                if (e.kind[i] == 3) {
+                    continue;
+                }
+
+                double best = 4.0 + e.width() / 2.0;
+                double top = Double.NaN;
+                for (RoadNet.Edge f : net.edges) {
+                    for (int k = 0; k < f.n(); k++) {
+                        if (f.kind[k] == 3 && Math.abs(f.xs[k] - e.xs[i]) < best && Math.hypot(f.xs[k] - e.xs[i], f.zs[k] - e.zs[i]) < best) {
+                            best = Math.hypot(f.xs[k] - e.xs[i], f.zs[k] - e.zs[i]);
+                            top = f.top(k);
+                        }
+                    }
+                }
+
+                if (Double.isNaN(top)) {
+                    continue;
+                }
+
+                double dh = e.top(i) - top;
+                if (Math.abs(dh) <= 1.0) {
+                    same++;
+                } else if (dh >= 5.0) {
+                    over++;
+                    if (e.kind[i] == 0 && solid++ % 8 == 0) {
+                        say("  над трассой насыпью: %s, выше на %.1f", where(net, e, i), dh);
+                    }
+                } else if (dh <= -8.0) {
+                    under++;
+                } else if (bad++ % 8 == 0) {
+                    say("  задевает трассу: %s, выше на %.1f%s", where(net, e, i), dh, rail((int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i])));
+                }
+            }
+        }
+
+        say("ТРАССА и обычные дороги: вровень %d, над ней %d (насыпью %d), под ней %d, задевает %d", same, over, solid, under, bad);
+    }
+
     private static void near(RoadNet net) {
         int hits = 0;
         String at = "";
@@ -957,15 +1092,22 @@ public final class Audit {
         }
 
         say("РЯДОМ на разной высоте точек %d, худшее %.1f %s", hits, worst, at);
+        highway(net);
+        twins(net);
         hits = 0;
         worst = 0.0;
         at = "";
         for (RoadNet.Edge e : net.edges) {
             double lim = e.width() + 1.0;
+            int was = hits;
             for (int i = 0; i < e.n(); i++) {
                 for (int k = i + 16; k < e.n(); k++) {
                     if (e.kind[i] == 0 && e.kind[k] == 0 && Math.hypot(e.xs[i] - e.xs[k], e.zs[i] - e.zs[k]) < lim) {
                         double dh = Math.abs(e.top(i) - e.top(k));
+                        if (dh <= 1.0) {
+                            continue;
+                        }
+
                         hits++;
                         if (dh >= worst) {
                             worst = dh;
@@ -974,9 +1116,24 @@ public final class Audit {
                     }
                 }
             }
+
+            if (hits > was) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < e.n(); i += 4) {
+                    sb.append(' ').append(Math.round(e.xs[i])).append(',').append(Math.round(e.zs[i])).append('@').append(e.top(i));
+                }
+
+                say("  линия %s:%s", where(net, e, 0), sb);
+            }
         }
 
         say("САМА НА СЕБЯ дорога наползает: пар точек %d, худшая высота %.1f %s", hits, worst, at);
+        for (String id : System.getProperty("dkm.audit.dump", "").split(",")) {
+            RoadNet.Edge e = id.isBlank() ? null : net.edge(Integer.parseInt(id.trim()));
+            for (int i = 0; e != null && i < e.n(); i += 5) {
+                say("  точка %s высота %.1f вид %d%s", where(net, e, i), e.top(i), e.kind[i], rail((int)Math.floor(e.xs[i]), (int)Math.floor(e.zs[i])));
+            }
+        }
     }
 
     /** Карта проекта: рельеф не рисуем (долго), дороги по видам, метро, места. */

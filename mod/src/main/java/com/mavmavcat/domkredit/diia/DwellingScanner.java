@@ -80,40 +80,37 @@ public final class DwellingScanner {
         int maxZ = minZ;
         boolean leaked = false;
 
-        label174:
-        while (!queue.isEmpty()) {
+        while (!queue.isEmpty() && !leaked) {
             BlockPos p = queue.poll();
 
             for (Direction d : Direction.values()) {
                 BlockPos n = p.relative(d);
-                if (!inside.contains(n) && !boundary.contains(n)) {
-                    BlockState s = level.getBlockState(n);
-                    if (passable(level, n, s)) {
-                        inside.add(n);
-                        queue.add(n);
-                        minX = Math.min(minX, n.getX());
-                        maxX = Math.max(maxX, n.getX());
-                        minY = Math.min(minY, n.getY());
-                        maxY = Math.max(maxY, n.getY());
-                        minZ = Math.min(minZ, n.getZ());
-                        maxZ = Math.max(maxZ, n.getZ());
-                        if (inside.size() > 5000
-                            || maxX - minX > 48
-                            || maxZ - minZ > 48
-                            || maxY - minY > 24
-                            || level.getHeight(Types.MOTION_BLOCKING, n.getX(), n.getZ()) <= n.getY()) {
-                            leaked = true;
-                            if (leaked) {
-                                break label174;
-                            }
-                            continue label174;
-                        }
-                    } else {
-                        boundary.add(n);
-                    }
+                if (inside.contains(n) || boundary.contains(n)) {
+                    continue;
+                }
+
+                if (!passable(level, n, level.getBlockState(n))) {
+                    boundary.add(n);
+                    continue;
+                }
+
+                inside.add(n);
+                queue.add(n);
+                minX = Math.min(minX, n.getX());
+                maxX = Math.max(maxX, n.getX());
+                minY = Math.min(minY, n.getY());
+                maxY = Math.max(maxY, n.getY());
+                minZ = Math.min(minZ, n.getZ());
+                maxZ = Math.max(maxZ, n.getZ());
+                if (inside.size() > MAX_CELLS
+                    || maxX - minX > MAX_SPAN_XZ
+                    || maxZ - minZ > MAX_SPAN_XZ
+                    || maxY - minY > MAX_SPAN_Y
+                    || level.getHeight(Types.MOTION_BLOCKING, n.getX(), n.getZ()) <= n.getY()) {
+                    leaked = true;
+                    break;
                 }
             }
-            break;
         }
 
         if (leaked) {

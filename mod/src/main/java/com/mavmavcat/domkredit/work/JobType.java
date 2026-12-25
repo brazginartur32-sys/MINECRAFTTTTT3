@@ -29,7 +29,7 @@ public enum JobType {
         "Рыбный рынок «Карась»",
         1,
         JobType.Kind.QUICK,
-        "Наловите рыбы удочкой: треска, лосось, тропическая рыба или иглобрюх.",
+        "Наловите рыбы удочкой: треска, лосось или тропическая. Фугу не берут — ядовитая.",
         "рыбы",
         12,
         0,
@@ -176,7 +176,7 @@ public enum JobType {
     }
 
     private static boolean isFish(ItemStack s) {
-        return s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.TROPICAL_FISH) || s.is(Items.PUFFERFISH);
+        return s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.TROPICAL_FISH);
     }
 
     private static boolean isCrop(ItemStack s) {

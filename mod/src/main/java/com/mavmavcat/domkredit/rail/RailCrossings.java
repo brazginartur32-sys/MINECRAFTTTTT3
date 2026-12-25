@@ -165,6 +165,8 @@ public final class RailCrossings {
             int n = e.n();
             if (n >= 3) {
                 double half = e.width() / 2.0;
+                RoadNet.Edge source = copy(e);
+                boolean ground = overWater(g, r, e, half);
                 double[] s = new double[n];
                 double[] v = new double[n];
                 double[] zn = new double[n];
@@ -194,10 +196,10 @@ public final class RailCrossings {
                 }
 
                 if (any) {
-                    RoadNet.Edge before = copy(e);
+                    RoadNet.Edge before = source;
                     boolean moved = false;
                     byte[] fixed = new byte[n];
-                    boolean changed = false;
+                    boolean changed = ground;
 
                     for (int i = 0; i < n; i++) {
                         if (band[i] != Integer.MIN_VALUE) {
@@ -267,7 +269,7 @@ public final class RailCrossings {
                         net.old.add(before);
 
                         for (int i = 0; i < n; i++) {
-                            if (e.ys[i] != before.ys[i] || e.xs[i] != before.xs[i] || e.zs[i] != before.zs[i]) {
+                            if (e.ys[i] != before.ys[i] || e.kind[i] != before.kind[i] || e.xs[i] != before.xs[i] || e.zs[i] != before.zs[i]) {
                                 double rr = half + 11.0;
 
                                 for (int cx = Mth.floor((e.xs[i] - rr) / 16.0); cx <= Mth.floor((e.xs[i] + rr) / 16.0); cx++) {
@@ -293,6 +295,45 @@ public final class RailCrossings {
         dirty.addAll(com.mavmavcat.domkredit.road.RoadJoints.solve(net, pins));
         com.mavmavcat.domkredit.road.RoadJoints.viaducts(net, pins, t, dirty);
         return dirty;
+    }
+
+    /**
+     * Дорога подходит к путям мостиком через воду. Путь здесь идёт по насыпи, поэтому и дорога у переезда — насыпь:
+     * иначе мостик упирался бы в пути на своей высоте. Возвращает, поменялось ли что-нибудь.
+     */
+    private static boolean overWater(RailCrossings.Grid g, RailRoute r, RoadNet.Edge e, double half) {
+        int n = e.n();
+        boolean changed = false;
+        for (int i = 0; i < n; i++) {
+            if (e.kind[i] != 1 && e.kind[i] != 2) {
+                continue;
+            }
+
+            double[] p = g.place(e.xs[i], e.zs[i]);
+            double zn = p == null ? -1.0 : zone(r, p[0]);
+            if (zn >= 0.0 && (Math.abs(p[1]) <= zn + half + 3.0 || RailRoad.on(r, p[0]) && p[1] > 0.0 && p[1] <= 44.0 + half + 3.0)) {
+                e.kind[i] = 0;
+                changed = true;
+            }
+        }
+
+        // огрызок мостика короче восьми блоков смысла не имеет
+        for (int i = 0; changed && i < n; i++) {
+            int j = i;
+            while (j < n && e.kind[j] == e.kind[i]) {
+                j++;
+            }
+
+            if (e.kind[i] == 1 && j - i < 8) {
+                for (int m = i; m < j; m++) {
+                    e.kind[m] = 0;
+                }
+            }
+
+            i = j - 1;
+        }
+
+        return changed;
     }
 
     private static RoadNet.Edge copy(RoadNet.Edge e) {

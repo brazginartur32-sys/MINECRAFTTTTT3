@@ -219,7 +219,8 @@ public final class RailBuilder {
                     decks.add(new double[]{x, z, ct, r.at(Mth.clamp(pl.s(), 0.0, r.length))[1], Math.abs(pl.v())});
                 }
 
-                boolean onBed = Math.abs(pl.v()) <= 4.7 && pl.s() >= -2.0 && pl.s() <= r.length + 2.0;
+                // за тупиком дорога важнее последних метров насыпи
+                boolean onBed = Math.abs(pl.v()) <= 4.7 && pl.s() >= -2.0 && pl.s() <= r.length + 2.0 && !(pl.s() < 2.0 && asphalt(x, z));
                 RailRoute.Stop fin = r.stops[r.stops.length - 1];
                 boolean road = !onBed
                     && !RailRoad.strip(r, pl, 0.0)
@@ -244,10 +245,17 @@ public final class RailBuilder {
 
         RailCrossings.gates(level, cx, cz, pos);
         settle(level, cx, cz, pos);
+        RoadBuilder.fences(level, cx, cz);
         if (!CUT.isEmpty()) {
             RoadBuilder.Painter p = new RoadBuilder.Painter(level, cx << 4, cz << 4, (cx << 4) + 15, (cz << 4) + 15, houses);
             p.tidyTrees(CUT);
         }
+    }
+
+    /** Здесь проезжая часть или обочина обычной дороги. */
+    static boolean asphalt(int x, int z) {
+        int f = RoadService.footprint(x, z);
+        return f >= 0 && (f & 3) <= 1;
     }
 
     /** Висящий над пустотой гравий/песок после стройки закрепляется, чтобы не сыпался на пути и соседнюю дорогу. */

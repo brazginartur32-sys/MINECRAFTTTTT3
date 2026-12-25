@@ -448,6 +448,11 @@ public class RoadNet extends SavedData {
         }
     }
 
+    /** Поперечная линия: номер точки, где стоит, и куда смотрит вбок. */
+    interface Ray {
+        void at(int i, double x, double z, double nx, double nz);
+    }
+
     public static final class Edge {
         public int id;
         public int a;
@@ -481,6 +486,38 @@ public class RoadNet extends SavedData {
             float dz = this.zs[a1] - this.zs[a0];
             float l = (float)Math.sqrt(dx * dx + dz * dz);
             return l < 1.0E-4 ? new float[]{0.0F, 1.0F} : new float[]{dx / l, dz / l};
+        }
+
+        /**
+         * Поперечные линии дороги через все её точки от i0 до last — на поворотах чаще, чтобы на внешней стороне между
+         * ними не проскочила ни одна клетка (раньше там оставались дырки в асфальте и полосы нетронутого откоса).
+         */
+        void rays(int i0, int last, double reach, RoadNet.Ray ray) {
+            for (int i = Math.max(0, i0); i <= last; i++) {
+                float[] d = this.dir(i);
+                ray.at(i, this.xs[i], this.zs[i], -d[1], d[0]);
+                if (i + 1 > last) {
+                    break;
+                }
+
+                float[] d2 = this.dir(i + 1);
+                double turn = Math.acos(Math.max(-1.0, Math.min(1.0, d[0] * d2[0] + d[1] * d2[1])));
+                double len = Math.hypot(this.xs[i + 1] - this.xs[i], this.zs[i + 1] - this.zs[i]);
+                int parts = Math.max(2, Math.min(24, (int)Math.ceil((len + turn * reach) / 0.6)));
+                for (int q = 1; q < parts; q++) {
+                    double t = (double)q / parts;
+                    double ax = d[0] + (d2[0] - d[0]) * t;
+                    double az = d[1] + (d2[1] - d[1]) * t;
+                    double l = Math.sqrt(ax * ax + az * az);
+                    double px = this.xs[i] + (this.xs[i + 1] - this.xs[i]) * t;
+                    double pz = this.zs[i] + (this.zs[i + 1] - this.zs[i]) * t;
+                    if (l > 1.0E-3) {
+                        ray.at(i, px, pz, -az / l, ax / l);
+                    } else {
+                        ray.at(i, px, pz, -d[1], d[0]);
+                    }
+                }
+            }
         }
 
         RoadNet.Edge slice(int i0, int i1) {

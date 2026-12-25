@@ -184,6 +184,7 @@ public final class RoadService {
             return out;
         }
 
+        it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap dist = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
         int x0 = cx << 4;
         int z0 = cz << 4;
 
@@ -193,25 +194,27 @@ public final class RoadService {
                 double half = e.width() / 2.0;
                 double reach = half + 10.5;
 
-                for (int i = Math.max(0, en.getValue()[0]); i <= Math.min(e.n() - 1, en.getValue()[1]); i++) {
-                    if (e.kind[i] != 3) {
-                        float[] d = e.dir(i);
+                e.rays(en.getValue()[0], Math.min(e.n() - 1, en.getValue()[1]), reach, (i, px, pz, nx, nz) -> {
+                    if (e.kind[i] == 3) {
+                        return;
+                    }
 
-                        for (double o = -reach; o <= reach + 1.0E-6; o += 0.4) {
-                            int x = (int)Math.floor(e.xs[i] - d[1] * o);
-                            int z = (int)Math.floor(e.zs[i] + d[0] * o);
-                            if (x >= x0 && x <= x0 + 15 && z >= z0 && z <= z0 + 15) {
-                                double a = Math.abs(o);
-                                int role = a <= half ? 0 : (a <= half + 2.5 ? 1 : 2);
-                                long k = BlockPos.asLong(x, 0, z);
-                                int cur = out.get(k);
-                                if (cur < 0 || role < (cur & 3)) {
-                                    out.put(k, e.ys[i] << 2 | role);
-                                }
+                    for (double o = -reach; o <= reach + 1.0E-6; o += 0.35) {
+                        int x = (int)Math.floor(px + nx * o);
+                        int z = (int)Math.floor(pz + nz * o);
+                        if (x >= x0 && x <= x0 + 15 && z >= z0 && z <= z0 + 15) {
+                            double a = Math.abs(o);
+                            int role = a <= half ? 0 : (a <= half + 2.5 ? 1 : 2);
+                            long k = BlockPos.asLong(x, 0, z);
+                            int cur = out.get(k);
+                            double near = Math.hypot(x + 0.5 - px, z + 0.5 - pz);
+                            if (cur < 0 || role < (cur & 3) || role == (cur & 3) && near < dist.get(k)) {
+                                out.put(k, e.ys[i] << 2 | role);
+                                dist.put(k, near);
                             }
                         }
                     }
-                }
+                });
             }
         }
 
@@ -704,6 +707,12 @@ public final class RoadService {
         net.rail = 3;
         RoadSigns.compute(net, RoadConfig.get());
         net.setDirty();
+    }
+
+    /** В этом чанке дорога ещё только будет построена. */
+    static boolean waiting(MinecraftServer server, int cx, int cz) {
+        long k = ChunkPos.asLong(cx, cz);
+        return index != null && index.containsKey(k) && !RoadNet.get(server).built.contains(k);
     }
 
     public static boolean indexed() {

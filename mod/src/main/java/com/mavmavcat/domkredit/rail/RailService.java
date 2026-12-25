@@ -712,7 +712,7 @@ public final class RailService {
 
             RailRoute r = l.route;
             RailBuilder.Place pl = RailBuilder.place(r, x + 0.5, z + 0.5, range[0], range[1]);
-            if (!(pl.s() < -4.0) && !(pl.s() > r.length + 4.0)) {
+            if (!(pl.s() < -4.0) && !(pl.s() > r.length + 4.0) && !(pl.s() < 2.0 && RailBuilder.asphalt(x, z))) {
                 double s = Math.max(0.0, Math.min(r.length, pl.s()));
                 int ry = (int)Math.floor(r.at(s)[1]);
                 double av = Math.abs(pl.v());

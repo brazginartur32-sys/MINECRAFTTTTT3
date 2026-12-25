@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Map.Entry;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.BlockPos.MutableBlockPos;
@@ -50,6 +51,8 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.phys.AABB;
 
 public final class RoadBuilder {
+    /** На столько клеток вокруг чанка считаем полотно соседей: высоты на границе чанков должны выйти одинаковыми. */
+    private static final int EDGE = 4;
     static final BlockState ASPHALT = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
     static final BlockState ASPHALT_SLAB = slab(Blocks.POLISHED_DEEPSLATE_SLAB.defaultBlockState());
     static final BlockState MARK = Blocks.SMOOTH_QUARTZ.defaultBlockState();
@@ -256,6 +259,11 @@ public final class RoadBuilder {
         return hollow(s) || s.is(Blocks.POWDER_SNOW);
     }
 
+    /** Рыхлое и деревья: под насыпью у дороги ствол — не земля, иначе в обочине торчит бревно. */
+    private static boolean soft(BlockState s) {
+        return loose(s) || vegetation(s);
+    }
+
     static boolean hollow(BlockState s) {
         return s.isAir() || s.is(Blocks.WATER) || s.is(Blocks.LAVA) || vegetation(s) && !s.is(BlockTags.LOGS);
     }
@@ -271,31 +279,7 @@ public final class RoadBuilder {
         double reach = half + 2.5 + 7.0;
         int last = Math.min(e.n() - 1, i1);
 
-        for (int step = Math.max(0, i0) * 2; step <= last * 2; step++) {
-            int i = step / 2;
-            boolean mid = (step & 1) == 1;
-            if (mid && i + 1 > last) {
-                break;
-            }
-
-            float[] d = e.dir(i);
-            double px = e.xs[i];
-            double pz = e.zs[i];
-            double nx = -d[1];
-            double nz = d[0];
-            if (mid) {
-                float[] d2 = e.dir(i + 1);
-                px = (e.xs[i] + e.xs[i + 1]) / 2.0;
-                pz = (e.zs[i] + e.zs[i + 1]) / 2.0;
-                double ax = d[0] + d2[0];
-                double az = d[1] + d2[1];
-                double l = Math.sqrt(ax * ax + az * az);
-                if (l > 1.0E-6) {
-                    nx = -az / l;
-                    nz = ax / l;
-                }
-            }
-
+        e.rays(i0, last, reach, (i, px, pz, nx, nz) -> {
             for (double o = -reach; o <= reach + 1.0E-6; o += 0.35) {
                 int x = (int)Math.floor(px + nx * o);
                 int z = (int)Math.floor(pz + nz * o);
@@ -304,12 +288,15 @@ public final class RoadBuilder {
                     int role = a <= half ? 0 : (a <= half + 1.0 ? 1 : (a <= half + 2.5 ? 2 : 3));
                     long k = BlockPos.asLong(x, 0, z);
                     RoadBuilder.Cell c = out.get(k);
-                    if (c == null || role < c.role || role == c.role && (a < c.off - 1.0E-6 || Math.abs(a - c.off) < 1.0E-6 && e.cls < c.cls)) {
+                    // высота — от ближайшей точки дороги: иначе на подъёме соседние клетки брали её через одну, и выходила ступень в блок
+                    double near = Math.hypot(x + 0.5 - px, z + 0.5 - pz);
+                    if (c == null || role < c.role || role == c.role && (near < c.near - 1.0E-6 || Math.abs(near - c.near) < 1.0E-6 && e.cls < c.cls)) {
                         if (c == null) {
                             c = new RoadBuilder.Cell();
                             out.put(k, c);
                         }
 
+                        c.near = near;
                         c.off = a;
                         c.plain = i < plainA || i > e.n() - 1 - plainB;
                         c.dc = (x + 0.5 - px) * nx + (z + 0.5 - pz) * nz;
@@ -322,10 +309,44 @@ public final class RoadBuilder {
                     }
                 }
             }
+        });
+    }
+
+    /** Соседние клетки проезжей части отличаются не больше чем на полблока: там, где сходятся две дороги, ниже лежащая приподнимается. */
+    private static void even(Map<Long, RoadBuilder.Cell> cells) {
+        for (int pass = 0; pass < EDGE - 1 && evenOnce(cells); pass++) {
         }
     }
 
+    private static boolean evenOnce(Map<Long, RoadBuilder.Cell> cells) {
+        Map<RoadBuilder.Cell, Integer> up = new java.util.IdentityHashMap<>();
+
+        for (Entry<Long, RoadBuilder.Cell> en : cells.entrySet()) {
+            RoadBuilder.Cell c = en.getValue();
+            if (c.role != 0 || c.kind == 3) {
+                continue;
+            }
+
+            int high = c.h2;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                RoadBuilder.Cell n = cells.get(BlockPos.asLong(BlockPos.getX(en.getKey()) + d.getStepX(), 0, BlockPos.getZ(en.getKey()) + d.getStepZ()));
+                // больше двух блоков — уже не стык, а мост над дорогой
+                if (n != null && n.role == 0 && n.kind != 3 && n.h2 - c.h2 <= 4) {
+                    high = Math.max(high, n.h2);
+                }
+            }
+
+            if (high - c.h2 >= 2) {
+                up.put(c, high - 1);
+            }
+        }
+
+        up.forEach((c, h) -> c.h2 = h);
+        return !up.isEmpty();
+    }
+
     static void paint(RoadBuilder.Painter p, Map<Long, RoadBuilder.Cell> cells) {
+        even(cells);
         for (Entry<Long, RoadBuilder.Cell> en : cells.entrySet()) {
             RoadBuilder.Cell c = en.getValue();
             int x = BlockPos.getX(en.getKey());
@@ -444,12 +465,12 @@ public final class RoadBuilder {
         int s = p.soil(x, z, Math.min(g, top) - 1, top - 13);
         if (s < top - tol) {
             for (int y = s; y < top - 1; y++) {
-                if (loose(p.get(x, y, z))) {
+                if (soft(p.get(x, y, z))) {
                     p.set(x, y, z, Blocks.DIRT.defaultBlockState());
                 }
             }
 
-            if (loose(p.get(x, top - 1, z))) {
+            if (soft(p.get(x, top - 1, z))) {
                 p.set(x, top - 1, z, Blocks.GRASS_BLOCK.defaultBlockState());
             }
         }
@@ -477,23 +498,28 @@ public final class RoadBuilder {
         }
 
         // у самой дороги засыпаем и глубокий провал (расщелину, обрыв, устье пещеры): рядом с обочиной ямы быть не должно
-        int deep = d <= 3 ? 40 : 12;
+        int deep = d <= 5 ? 40 : 12;
         int g = p.soil(x, z, Math.min(surf, above) - 1, below - deep - 1);
         if (g < below && below - g <= deep) {
-            for (int y = g; y <= below; y++) {
+            for (int y = below; y >= g; y--) {
                 if (p.get(x, y, z).is(Blocks.WATER)) {
-                    return;
+                    // вода у самой дороги — берег, его не трогаем; а озерцо на дне глубокого провала засыпаем вместе с ним
+                    if (below - y <= 4 || d > 5) {
+                        return;
+                    }
+
+                    break;
                 }
             }
 
             if (!p.built(x, g, below, z)) {
                 for (int y = g; y < below; y++) {
-                    if (loose(p.get(x, y, z))) {
+                    if (soft(p.get(x, y, z))) {
                         p.set(x, y, z, below - y > 4 ? Blocks.STONE.defaultBlockState() : Blocks.DIRT.defaultBlockState());
                     }
                 }
 
-                if (loose(p.get(x, below, z))) {
+                if (soft(p.get(x, below, z))) {
                     p.set(x, below, z, Blocks.GRASS_BLOCK.defaultBlockState());
                 }
             }
@@ -680,7 +706,103 @@ public final class RoadBuilder {
 
         p.finish();
         net.legacy.remove(key);
+        fences(level, minX >> 4, minZ >> 4);
         return p.placed;
+    }
+
+    /**
+     * Сразу за обочиной обрыв, а места под откос нет (дорога по краю выемки трассы, склон над рекой) — по краю обочины ставится
+     * ограда. Смотрим и на соседние клетки вокруг чанка: сосед мог построиться раньше, чем здесь срезали или насыпали склон.
+     */
+    public static void fences(ServerLevel level, int cx, int cz) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int x = (cx << 4) - 5; x <= (cx << 4) + 20; x++) {
+            for (int z = (cz << 4) - 5; z <= (cz << 4) + 20; z++) {
+                int f = RoadService.footprint(x, z);
+                if (f < 0 || (f & 3) != 1 || !settled(level, x, z, cx, cz)) {
+                    continue;
+                }
+
+                int top = Math.floorDiv((f >> 2) + 1, 2);
+                if (com.mavmavcat.domkredit.metro.MetroService.guarded(x, top, z) || Zones.protectedAt(x, top, z)) {
+                    continue;
+                }
+
+                BlockState at = level.getBlockState(pos.set(x, top, z));
+                if (!at.isAir() && !at.canBeReplaced() || !at.getFluidState().isEmpty() || !ground(level.getBlockState(pos.set(x, top - 1, z)))) {
+                    continue;
+                }
+
+                for (Direction d : Direction.Plane.HORIZONTAL) {
+                    if (cliff(level, x, z, top, d.getStepX(), d.getStepZ(), cx, cz, pos)) {
+                        BlockPos q = new BlockPos(x, top, z);
+                        level.setBlock(q, net.minecraft.world.level.block.Block.updateFromNeighbourShapes(RAIL_RIVER, level, q), 3);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Чанк загружен, и дорога в нём уже построена (или строится сейчас): до этого по земле судить рано. */
+    private static boolean settled(ServerLevel level, int x, int z, int cx, int cz) {
+        return x >> 4 == cx && z >> 4 == cz || level.hasChunk(x >> 4, z >> 4) && !RoadService.waiting(level.getServer(), x >> 4, z >> 4);
+    }
+
+    private static boolean ground(BlockState s) {
+        return s.blocksMotion() && !vegetation(s);
+    }
+
+    /** За обочиной в эту сторону — обрыв: на четыре блока и глубже вплотную или на семь чуть поодаль. */
+    private static boolean cliff(ServerLevel level, int x, int z, int top, int dx, int dz, int cx, int cz, BlockPos.MutableBlockPos pos) {
+        for (int k = 1; k <= 5; k++) {
+            int nx = x + dx * k;
+            int nz = z + dz * k;
+            if (!settled(level, nx, nz, cx, cz)) {
+                return false;
+            }
+
+            boolean land = false;
+            for (int y = top + 2; y >= top - (k <= 3 ? 4 : 7) && !land; y--) {
+                BlockState s = level.getBlockState(pos.set(nx, y, nz));
+                land = ground(s) || !s.getFluidState().isEmpty();
+            }
+
+            // по плану здесь ещё может быть обочина, но трасса её уже срезала — поэтому сначала смотрим на землю, а потом на план
+            if (!land) {
+                return true;
+            }
+
+            int f = RoadService.footprint(nx, nz);
+            if (f >= 0 && (f & 3) <= 1) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /** Чья это клетка: ближайшая точка каждой дороги рядом. */
+    public static String debugCell(RoadNet net, int x, int z) {
+        StringBuilder b = new StringBuilder(" [");
+        for (int q = 0; q < net.edges.size(); q++) {
+            RoadNet.Edge e = net.edges.get(q);
+            double best = 14.0;
+            int at = -1;
+            for (int i = 0; i < e.n(); i++) {
+                double d = Math.hypot(e.xs[i] - x - 0.5, e.zs[i] - z - 0.5);
+                if (d < best) {
+                    best = d;
+                    at = i;
+                }
+            }
+
+            if (at >= 0) {
+                b.append(String.format(java.util.Locale.ROOT, " дорога %d точка %d вид %d до неё %.1f высота %.1f;", q, at, e.kind[at], best, e.top(at)));
+            }
+        }
+
+        return b.append(']').toString();
     }
 
     /** Проверка мира: почему в этой клетке не легло полотно. */
@@ -1054,6 +1176,8 @@ public final class RoadBuilder {
         int cls;
         int i;
         int role;
+        /** Сколько от середины клетки до ближайшей точки дороги. */
+        double near;
     }
 
     public static final class Painter {
@@ -1101,7 +1225,7 @@ public final class RoadBuilder {
         }
 
         boolean area(int x, int z) {
-            return x >= this.minX - 1 && x <= this.maxX + 1 && z >= this.minZ - 1 && z <= this.maxZ + 1;
+            return x >= this.minX - EDGE && x <= this.maxX + EDGE && z >= this.minZ - EDGE && z <= this.maxZ + EDGE;
         }
 
         public boolean forbidden(int x, int y, int z) {

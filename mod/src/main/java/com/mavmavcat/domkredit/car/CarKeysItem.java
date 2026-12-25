@@ -77,6 +77,8 @@ public class CarKeysItem extends Item {
                     return InteractionResult.FAIL;
                 }
 
+                boolean wasParked = rec.parked;
+                BlockPos wasAt = rec.lastPos;
                 rec.token++;
                 rec.parked = true;
                 rec.lastPos = pos;
@@ -94,7 +96,8 @@ public class CarKeysItem extends Item {
                 if (!level.noCollision(car)) {
                     ModChat.send(p, BankService.bank("Здесь тесно — машина не помещается. Найдите место посвободнее."));
                     rec.token--;
-                    rec.parked = false;
+                    rec.parked = wasParked;
+                    rec.lastPos = wasAt;
                     return InteractionResult.FAIL;
                 } else {
                     level.addFreshEntity(car);

@@ -538,6 +538,15 @@ public final class RailPlanner {
             }
         }
 
+        // тупик за вокзалом: дорога, огибающая вокзал вплотную, упиралась бы в упоры путей
+        for (int a = -62; a <= -44; a += 2) {
+            for (int v = -8; v <= 8; v += 2) {
+                if (cells.contains(TreeTidy.key((int)Math.floor(cx + fx * a - fz * v), (int)Math.floor(cz + fz * a + fx * v)))) {
+                    hit++;
+                }
+            }
+        }
+
         return hit;
     }
 

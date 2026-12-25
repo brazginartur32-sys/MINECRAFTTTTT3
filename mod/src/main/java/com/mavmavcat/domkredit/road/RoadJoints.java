@@ -223,6 +223,109 @@ public final class RoadJoints {
             idx.add(v);
         }
 
+        // точки, которым над трассой (или под ней) не хватает высоты на мост: они сходятся с трассой на её уровне
+        LongOpenHashSet low = new LongOpenHashSet();
+        int[] h2 = attempt(net, fixed, idx, count, low);
+        for (int turn = 0; turn < 6 && grazes(net, idx, h2, low); turn++) {
+            h2 = attempt(net, fixed, idx, count, low);
+        }
+
+        for (int q = 0; q < idx.size(); q++) {
+            RoadNet.Edge e = net.edges.get(q);
+            int[] v = idx.get(q);
+            for (int i = 0; i < v.length; i++) {
+                if (e.kind[i] == 3) {
+                    continue;
+                }
+
+                short h = (short)h2[v[i]];
+                if (h != e.ys[i]) {
+                    e.ys[i] = h;
+                    mark(dirty, e, i, i);
+                }
+            }
+        }
+    }
+
+    /**
+     * Дорога задевает полотно трассы, а разница высот — ни стык, ни мост (от блока до четырёх): трасса срезала бы ей край,
+     * и рядом осталась бы ступень. Весь такой отрезок привязываем к трассе. Возвращает, нашлось ли новое.
+     */
+    private static boolean grazes(RoadNet net, List<int[]> idx, int[] h2, LongOpenHashSet low) {
+        Map<Long, List<int[]>> grid = highway(net);
+        if (grid.isEmpty()) {
+            return false;
+        }
+
+        boolean any = false;
+        for (int q = 0; q < idx.size(); q++) {
+            RoadNet.Edge e = net.edges.get(q);
+            int[] v = idx.get(q);
+            boolean[] by = new boolean[e.n()];
+            boolean[] bad = new boolean[e.n()];
+            for (int i = 1; i < e.n() - 1; i++) {
+                if (e.kind[i] == 3) {
+                    continue;
+                }
+
+                double reach = 5.5 + e.width() / 2.0;
+                double best = reach + 8.0;
+                int top = 0;
+                int cx = Mth.floor(e.xs[i]) >> 3;
+                int cz = Mth.floor(e.zs[i]) >> 3;
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        for (int[] o : grid.getOrDefault(ChunkPos.asLong(cx + dx, cz + dz), List.of())) {
+                            RoadNet.Edge f = net.edges.get(o[0]);
+                            double d = Math.hypot(e.xs[i] - f.xs[o[1]], e.zs[i] - f.zs[o[1]]);
+                            if (d < best) {
+                                best = d;
+                                top = f.ys[o[1]];
+                                by[i] = true;
+                            }
+                        }
+                    }
+                }
+
+                int dh = Math.abs(h2[v[i]] - top);
+                bad[i] = by[i] && best < reach && dh > 2 && dh < 10;
+            }
+
+            for (int i = 0; i < e.n(); i++) {
+                int j = i;
+                boolean hit = false;
+                while (j < e.n() && by[j]) {
+                    hit |= bad[j++];
+                }
+
+                for (int k = i; hit && k < j; k++) {
+                    any |= low.add((long)q << 32 | k);
+                }
+
+                i = Math.max(i, j - 1);
+            }
+        }
+
+        return any;
+    }
+
+    /** Точки трассы вдоль путей по клеткам 8×8. */
+    private static Map<Long, List<int[]>> highway(RoadNet net) {
+        Map<Long, List<int[]>> grid = new HashMap<>();
+        for (int q = 0; q < net.edges.size(); q++) {
+            RoadNet.Edge e = net.edges.get(q);
+            for (int i = 0; i < e.n(); i++) {
+                if (e.kind[i] == 3) {
+                    grid.computeIfAbsent(ChunkPos.asLong(Mth.floor(e.xs[i]) >> 3, Mth.floor(e.zs[i]) >> 3), k -> new ArrayList<>()).add(new int[]{q, i});
+                }
+            }
+        }
+
+        return grid;
+    }
+
+    /** Высоты всех вершин сети в полублоках. */
+    private static int[] attempt(RoadNet net, Map<Integer, byte[]> fixed, List<int[]> idx, int count, LongOpenHashSet low) {
         // высоты — в четвертях блока: обычный уклон — четверть на шаг (как и в проекте дорог)
         int[] sum = new int[count];
         int[] cnt = new int[count];
@@ -251,6 +354,7 @@ public final class RoadJoints {
             }
         }
 
+        tie(net, idx, pinRank, g, low);
         // границы от «гвоздей»: выше чем (гвоздь + уклон) или ниже чем (гвоздь − уклон) быть нельзя.
         // Не сошлось (два «гвоздя» слишком близко) — на этом отрезке уклон круче: полблока на шаг.
         int[] hi = new int[count];
@@ -295,21 +399,78 @@ public final class RoadJoints {
 
         g.spread(up, 1);
         g.spread(down, -1);
+        for (int i = 0; i < count; i++) {
+            up[i] = Math.floorDiv(Math.floorDiv(up[i] + down[i], 2) + 1, 2);
+        }
+
+        return up;
+    }
+
+    /**
+     * Две дороги, полотна которых касаются (расходятся от развилки под острым углом, идут вплотную), — почти на одной высоте:
+     * иначе одна обрезает другой половину полотна и рядом остаётся ступень. То же — с петлёй серпантина (у вершины её
+     * половины касаются друг друга) и с трассой вдоль путей: у неё высота своя, под неё подстраивается обычная дорога.
+     * Дороги чуть поодаль — не выше и не ниже, чем позволяет откос в 45° между ними, иначе вместо откоса выходит стена.
+     */
+    private static void tie(RoadNet net, List<int[]> idx, int[] pinRank, Graph g, LongOpenHashSet low) {
+        Map<Long, List<int[]>> grid = new HashMap<>();
         for (int q = 0; q < idx.size(); q++) {
             RoadNet.Edge e = net.edges.get(q);
-            int[] v = idx.get(q);
-            for (int i = 0; i < v.length; i++) {
+            for (int i = 1; i < e.n() - 1; i++) {
+                grid.computeIfAbsent(ChunkPos.asLong(Mth.floor(e.xs[i]) >> 3, Mth.floor(e.zs[i]) >> 3), k -> new ArrayList<>()).add(new int[]{q, i});
+            }
+        }
+
+        for (int q = 0; q < idx.size(); q++) {
+            RoadNet.Edge e = net.edges.get(q);
+            for (int i = 1; i < e.n() - 1; i++) {
                 if (e.kind[i] == 3) {
                     continue;
                 }
 
-                short h = (short)Math.floorDiv(Math.floorDiv(up[v[i]] + down[v[i]], 2) + 1, 2);
-                if (h != e.ys[i]) {
-                    e.ys[i] = h;
-                    mark(dirty, e, i, i);
+                int cx = Mth.floor(e.xs[i]) >> 3;
+                int cz = Mth.floor(e.zs[i]) >> 3;
+                Map<Integer, double[]> near = new HashMap<>();
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        for (int[] o : grid.getOrDefault(ChunkPos.asLong(cx + dx, cz + dz), List.of())) {
+                            RoadNet.Edge f = net.edges.get(o[0]);
+                            boolean highway = f.kind[o[1]] == 3;
+                            if (!highway && o[0] < q || o[0] == q && o[1] < i + 9) {
+                                continue;
+                            }
+
+                            double d = Math.hypot(e.xs[i] - f.xs[o[1]], e.zs[i] - f.zs[o[1]]);
+                            // выше или ниже трассы на четыре блока — это мост или проезд под ней; свои же соседние точки — не петля
+                            if (d >= touch(e, f, highway) + 8.0 || highway && Math.abs(e.ys[i] - f.ys[o[1]]) > 8 && !low.contains((long)q << 32 | i) || o[0] == q && d > 0.6 * (o[1] - i)) {
+                                continue;
+                            }
+
+                            double[] best = near.get(o[0]);
+                            if (best == null || d < best[0]) {
+                                near.put(o[0], new double[]{d, o[1]});
+                            }
+                        }
+                    }
+                }
+
+                for (Map.Entry<Integer, double[]> en : near.entrySet()) {
+                    int k = (int)en.getValue()[1];
+                    int a = idx.get(q)[i];
+                    int b = idx.get(en.getKey())[k];
+                    if (pinRank[a] == 99 || pinRank[b] == 99) {
+                        RoadNet.Edge f = net.edges.get(en.getKey());
+                        double gap = en.getValue()[0] - touch(e, f, f.kind[k] == 3);
+                        g.link(a, b, 2 + (int)Math.round(Math.max(0.0, gap) * 4.0));
+                    }
                 }
             }
         }
+    }
+
+    /** На каком расстоянии между осями полотна (у трассы — вместе с её обочиной) ещё касаются. */
+    private static double touch(RoadNet.Edge e, RoadNet.Edge f, boolean highway) {
+        return highway ? 5.5 + e.width() / 2.0 : (e.width() + f.width()) / 2.0 + 1.0;
     }
 
     /** Точки дорог и связи между соседними; у связи — наибольший перепад (в четвертях блока). */
@@ -326,19 +487,23 @@ public final class RoadJoints {
         }
 
         void link(int a, int b) {
+            this.link(a, b, 1);
+        }
+
+        void link(int a, int b, int step) {
             if (this.size + 2 > this.to.length) {
                 this.next = Arrays.copyOf(this.next, this.size * 2);
                 this.to = Arrays.copyOf(this.to, this.size * 2);
                 this.step = Arrays.copyOf(this.step, this.size * 2);
             }
 
-            this.half(a, b);
-            this.half(b, a);
+            this.half(a, b, step);
+            this.half(b, a, step);
         }
 
-        private void half(int a, int b) {
+        private void half(int a, int b, int step) {
             this.to[this.size] = b;
-            this.step[this.size] = 1;
+            this.step[this.size] = (byte)step;
             this.next[this.size] = this.head[a];
             this.head[a] = this.size++;
         }

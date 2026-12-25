@@ -173,13 +173,15 @@ public final class RailRoads {
             };
             RoadPath.Blocked closed = (x, z) -> {
                 double[] wx = sv(r, x + 0.5, z + 0.5);
-                return wx[0] > 0.0 && wx[0] < r.length && wx[1] > -12.5 && wx[1] < 43.5 || houses.test(x, z);
+                return wx[0] > 0.0 && wx[0] < r.length && wx[1] > -12.5 && wx[1] < 43.5 || deadEnd(wx) || houses.test(x, z);
             };
+            // Через сам вокзал — здание, площадь перед ним и перроны — подъезд не идёт никогда, даже если иначе никак.
+            RoadPath.Blocked station = (x, z) -> atStation(r, x + 0.5, z + 0.5) || houses.test(x, z);
 
             // Сначала — не пересекая пути, потом — с переездом, потом — по крутому склону и через воду.
             // Прямой линии «напролом» больше нет: именно она уходила сквозь гору или обрывалась в воздухе.
             for (int hard = 0; hard < 4; hard++) {
-                RoadPath.Blocked no = hard == 0 || hard == 2 ? closed : houses;
+                RoadPath.Blocked no = hard == 0 || hard == 2 ? closed : station;
                 for (float[] to : goals) {
                     RoadPath.Params p = new RoadPath.Params();
                     p.allowSea = hard >= 2;
@@ -199,13 +201,25 @@ public final class RailRoads {
         });
     }
 
+    /** Вокзал с площадью (с запасом на половину дороги и откос) или перроны у путей. */
+    private static boolean atStation(RailRoute r, double x, double z) {
+        double[] q = sv(r, x, z);
+        double ds = Math.abs(q[0] - r.stops[0].s());
+        return ds <= 36.0 && q[1] > 0.0 && q[1] < 43.5 || ds <= 52.0 && Math.abs(q[1]) < 17.0 || deadEnd(q);
+    }
+
+    /** Тупик за вокзалом: переезда там нет, дорога упёрлась бы в конец путей. */
+    private static boolean deadEnd(double[] q) {
+        return q[0] > -15.0 && q[0] < 2.0 && Math.abs(q[1]) < 14.0;
+    }
+
     /** Подъезд обрывается у первой же дороги, до которой дошёл: дальше ехать по ней, а не строить вторую рядом. */
-    private static float[][] cutAtRoad(RoadNet net, float[][] line) {
+    private static float[][] cutAtRoad(RoadNet net, RailRoute r, float[][] line) {
         int n = line[0].length;
         for (int i = 14; i < n; i++) {
             double[] near = nearestRoad(net, line[0][i], line[1][i]);
-            if (near != null && near[2] < 20.0) {
-                RoadNet.Edge e = net.edge((int)near[0]);
+            RoadNet.Edge e = near != null && near[2] < 20.0 ? net.edge((int)near[0]) : null;
+            if (e != null && !atStation(r, e.xs[(int)near[1]], e.zs[(int)near[1]])) {
                 List<double[]> pts = new ArrayList<>();
                 for (int k = 0; k < i; k++) {
                     pts.add(new double[]{line[0][k], line[1][k]});
@@ -309,7 +323,7 @@ public final class RailRoads {
             pts.addAll(path);
             RoadNet.Edge e = new RoadNet.Edge();
             e.cls = 1;
-            float[][] line = cutAtRoad(net, RoadPath.smooth(pts));
+            float[][] line = cutAtRoad(net, r, RoadPath.smooth(pts));
             e.xs = line[0];
             e.zs = line[1];
             int last = e.n() - 1;

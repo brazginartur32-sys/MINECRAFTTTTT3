@@ -771,7 +771,7 @@ final class RoadPlanner {
             if (path != null) {
                 path = RoadPath.straighten(this.t, this::blocked, this::nearRoad, path, p);
                 if (RoadNet.parking(end.type)) {
-                    path = straightIn(path, end);
+                    path = this.straightIn(path, end);
                 }
 
                 float[][] line = RoadPath.smooth(path);
@@ -814,7 +814,11 @@ final class RoadPlanner {
         return false;
     }
 
-    private static List<int[]> straightIn(List<int[]> path, RoadNet.Node end) {
+    /**
+     * Последние 14 блоков дороги к парковке — прямо вдоль одной из сторон света. Сторону берём ту, с которой дорога и пришла,
+     * а если к ней пришлось бы разворачиваться и ехать обратно вдоль самой себя — другую.
+     */
+    private List<int[]> straightIn(List<int[]> path, RoadNet.Node end) {
         int n = path.size();
         if (n < 3) {
             return path;
@@ -832,7 +836,6 @@ final class RoadPlanner {
             uz = dz >= 0.0 ? 1 : -1;
         }
 
-        int[] p = new int[]{e[0] - ux * 14, e[1] - uz * 14};
         List<int[]> out = new ArrayList<>();
 
         for (int i = 0; i < n - 1; i++) {
@@ -842,9 +845,67 @@ final class RoadPlanner {
             }
         }
 
-        out.add(p);
+        int[] best = null;
+        double least = Double.MAX_VALUE;
+        for (int[] u : new int[][]{{ux, uz}, {uz, ux}, {-uz, -ux}, {-ux, -uz}}) {
+            int[] p = new int[]{e[0] - u[0] * 14, e[1] - u[1] * 14};
+            double w = awkward(out, p, e) + (this.blocked(p[0], p[1]) ? 400.0 : 0.0) + (this.t.depth(p[0], p[1]) > 0 ? 60.0 : 0.0);
+            if (u[0] == ux && u[1] == uz) {
+                w -= 25.0;
+            }
+
+            if (w < least) {
+                least = w;
+                best = p;
+            }
+        }
+
+        out.add(best);
         out.add(e);
         return out;
+    }
+
+    /** Насколько неудобен подъезд: лишний путь, крутые повороты, полотно ложится на уже пройденную дорогу. */
+    private static double awkward(List<int[]> done, int[] p, int[] e) {
+        int[] a = done.get(done.size() - 1);
+        double w = Math.hypot(p[0] - a[0], p[1] - a[1]) + 40.0 * turn(a, p, e);
+        if (done.size() > 1) {
+            w += 40.0 * turn(done.get(done.size() - 2), a, p);
+        }
+
+        double near = Double.MAX_VALUE;
+        for (int i = 1; i < done.size(); i++) {
+            int[] b = done.get(i - 1);
+            int[] c = done.get(i);
+            double len = Math.hypot(c[0] - b[0], c[1] - b[1]);
+            for (double t = 0.0; t <= len; t += 2.0) {
+                double x = b[0] + (c[0] - b[0]) * t / Math.max(1.0, len);
+                double z = b[1] + (c[1] - b[1]) * t / Math.max(1.0, len);
+                if (Math.hypot(x - a[0], z - a[1]) > 14.0) {
+                    near = Math.min(near, Math.min(toLine(x, z, a, p), toLine(x, z, p, e)));
+                }
+            }
+        }
+
+        return near < 12.0 ? w + 100.0 + (12.0 - near) * 20.0 : w;
+    }
+
+    /** 0 — прямо, 1 — поперёк, 2 — разворот. */
+    private static double turn(int[] a, int[] b, int[] c) {
+        double x0 = b[0] - a[0];
+        double z0 = b[1] - a[1];
+        double x1 = c[0] - b[0];
+        double z1 = c[1] - b[1];
+        double l = Math.hypot(x0, z0) * Math.hypot(x1, z1);
+        return l < 1.0E-6 ? 0.0 : 1.0 - (x0 * x1 + z0 * z1) / l;
+    }
+
+    private static double toLine(double x, double z, int[] a, int[] b) {
+        double dx = b[0] - a[0];
+        double dz = b[1] - a[1];
+        double l = dx * dx + dz * dz;
+        double t = l < 1.0E-6 ? 0.0 : Math.max(0.0, Math.min(1.0, ((x - a[0]) * dx + (z - a[1]) * dz) / l));
+        return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
     }
 
     private static boolean nearBridge(RoadNet.Edge e, int i, int r) {

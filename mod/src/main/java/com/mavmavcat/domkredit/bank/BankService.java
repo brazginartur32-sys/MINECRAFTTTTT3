@@ -161,7 +161,10 @@ public final class BankService {
             }
         } else {
             if (!p.getInventory().add(stack)) {
-                p.drop(stack, false);
+                // Не влезло: кладём рядом обычными стопками (стопка больше предела не сохраняется в мире).
+                while (!stack.isEmpty()) {
+                    p.drop(stack.split(stack.getMaxStackSize()), false);
+                }
             }
         }
     }

@@ -46,11 +46,132 @@ final class RoadPath {
         boolean[] cut = new boolean[1];
         List<int[]> path = search(t, blocked, x0, z0, x1, z1, p, true, cut);
         if (path == null && cut[0] && !p.exhausted) {
+            // тесное место (город на макушке горы): перебираем подробнее, потом разрешаем склон покруче
+            path = winding(t, blocked, x0, z0, x1, z1, p, p.slope);
+            if (path == null && p.slope < 1.0) {
+                path = winding(t, blocked, x0, z0, x1, z1, p, 1.0);
+            }
+        }
+
+        if (path == null && cut[0] && !p.exhausted) {
             // без тесного серпантина пути нет — лучше такой, чем никакого
+        if (Integer.getInteger("dkm.audit", 0) > 0) {
+            com.mavmavcat.domkredit.DomKredit.LOGGER.info("AUDIT путь {},{} → {},{}: без наползания не найден", x0, z0, x1, z1);
+        }
+
             path = search(t, blocked, x0, z0, x1, z1, p, false, cut);
         }
 
         return path;
+    }
+
+    private static long state(int gx, int gz, int dir) {
+        return (long)gx << 36 | (gz & 4294967295L) << 4 | dir;
+    }
+
+    private static int sx(long s) {
+        return (int)(s >> 36);
+    }
+
+    private static int sz(long s) {
+        return (int)(s >> 4);
+    }
+
+    /**
+     * Тот же поиск, но в каждую клетку можно прийти с восьми сторон: находит серпантин без самоналожений там, где
+     * обычный поиск запирает сам себя первой же петлёй.
+     */
+    private static List<int[]> winding(RoadTerrain t, RoadPath.Blocked blocked, int x0, int z0, int x1, int z1, RoadPath.Params p, double slope) {
+        int gx = Math.floorDiv(x1, 8);
+        int gz = Math.floorDiv(z1, 8);
+        long start = state(Math.floorDiv(x0, 8), Math.floorDiv(z0, 8), 8);
+        Long2DoubleOpenHashMap g = new Long2DoubleOpenHashMap();
+        g.defaultReturnValue(Double.MAX_VALUE);
+        Long2LongOpenHashMap parent = new Long2LongOpenHashMap();
+        LongOpenHashSet closed = new LongOpenHashSet();
+        PriorityQueue<RoadPath.Item> open = new PriorityQueue<>(Comparator.comparingDouble(RoadPath.Item::f));
+        g.put(start, 0.0);
+        open.add(new RoadPath.Item(heuristic(sx(start), sz(start), gx, gz), start));
+        double was = p.slope;
+        p.slope = slope;
+        int expanded = 0;
+        try {
+            while (!open.isEmpty()) {
+                long k = open.poll().key();
+                if (!closed.add(k)) {
+                    continue;
+                }
+
+                int cx = sx(k);
+                int cz = sz(k);
+                if (cx == gx && cz == gz) {
+                    Long2LongOpenHashMap flat = new Long2LongOpenHashMap();
+                    long goal = k;
+                    // клетка может встретиться в пути лишь раз: петли ближе двух клеток запрещены
+                    for (long a = goal; a != start; a = parent.get(a)) {
+                        long b = parent.get(a);
+                        flat.putIfAbsent(key(sx(a), sz(a)), key(sx(b), sz(b)));
+                    }
+
+                    return finish(t, flat, key(sx(start), sz(start)), key(gx, gz), x0, z0, x1, z1, p);
+                }
+
+                if (++expanded > p.maxNodes * 3) {
+                    return null;
+                }
+
+                double gk = g.get(k);
+                for (int di = 0; di < DIRS.length; di++) {
+                    int nx = cx + DIRS[di][0];
+                    int nz = cz + DIRS[di][1];
+                    long nk = state(nx, nz, di);
+                    if (closed.contains(nk)) {
+                        continue;
+                    }
+
+                    int wx = center(nx);
+                    int wz = center(nz);
+                    if (nx != gx || nz != gz) {
+                        long dx = wx - p.cx;
+                        long dz = wz - p.cz;
+                        if (dx * dx + dz * dz > (long)p.bound * p.bound || blocked.test(wx, wz)) {
+                            continue;
+                        }
+                    }
+
+                    double c = cost(t, center(cx), center(cz), wx, wz, DIRS[di][0] != 0 && DIRS[di][1] != 0, p);
+                    if (c == Double.MAX_VALUE || !(gk + c < g.get(nk)) || foldsBack(parent, k, start, nx, nz)) {
+                        continue;
+                    }
+
+                    g.put(nk, gk + c);
+                    parent.put(nk, k);
+                    open.add(new RoadPath.Item(gk + c + heuristic(nx, nz, gx, gz), nk));
+                }
+            }
+
+            return null;
+        } finally {
+            p.slope = was;
+        }
+    }
+
+    private static boolean foldsBack(Long2LongOpenHashMap parent, long k, long start, int nx, int nz) {
+        long a = k;
+        if (sx(a) == nx && sz(a) == nz) {
+            return true;
+        }
+
+        for (int m = 1; m <= BACK * 2 && a != start; m++) {
+            a = parent.get(a);
+            int dx = Math.abs(sx(a) - nx);
+            int dz = Math.abs(sz(a) - nz);
+            if (m == 1 ? dx + dz < 2 : Math.max(dx, dz) < 2) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
