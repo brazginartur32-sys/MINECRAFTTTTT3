@@ -432,6 +432,11 @@ public final class RailService {
         }
     }
 
+    /** Место угла чанка (0…3) относительно линии. */
+    private static RailBuilder.Place corner(long k, int q, int[] range) {
+        return RailBuilder.place(line.route, ChunkPos.getX(k) * 16 + (q & 1) * 15 + 0.5, ChunkPos.getZ(k) * 16 + (q >> 1) * 15 + 0.5, range[0], range[1]);
+    }
+
     private static void works(MinecraftServer server, RailNet net, ServerLevel level) {
         if (index == null) {
             live = net;
@@ -451,21 +456,34 @@ public final class RailService {
         CityBuilder.replan(Country.get(server).owners.keySet());
         if (net.city < CityBuilder.VERSION) {
             RailRoute.Stop fin = line.route.stops[line.route.stops.length - 1];
+            boolean shore = net.city >= CityBuilder.SHORE;
             int n = 0;
 
             for (Entry<int[]> e : index.long2ObjectEntrySet()) {
                 long k = e.getLongKey();
-                RailBuilder.Place pl = RailBuilder.place(line.route, ChunkPos.getX(k) * 16 + 8, ChunkPos.getZ(k) * 16 + 8, e.getValue()[0], e.getValue()[1]);
-                if (CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v())) && net.done.remove(k)) {
+                int city = 0;
+                int core = 0;
+                for (int q = 0; q < 4; q++) {
+                    RailBuilder.Place pl = corner(k, q, e.getValue());
+                    int a = (int)Math.floor(pl.s() - fin.s());
+                    int w = (int)Math.floor(pl.v());
+                    city += CityBuilder.inCity(a, w) ? 1 : 0;
+                    core += CityBuilder.core(a, w) ? 1 : 0;
+                }
+
+                if (city > 0 && !(shore && core == 4) && net.done.remove(k)) {
                     n++;
                 }
             }
 
             net.city = CityBuilder.VERSION;
-            Eldaria.cityRebuilt(server);
+            if (!shore) {
+                Eldaria.cityRebuilt(server);
+            }
+
             net.setDirty();
             orderPos = 0;
-            DomKredit.LOGGER.info("Электричка: город другой страны перестраивается ({} чанков)", n);
+            DomKredit.LOGGER.info("Электричка: {} другой страны перестраивается ({} чанков)", shore ? "окраина города" : "город", n);
         }
 
         if (!spans(net, RoadNet.get(server))) {
@@ -672,8 +690,14 @@ public final class RailService {
                 continue;
             }
 
-            RailBuilder.Place pl = RailBuilder.place(line.route, ChunkPos.getX(k) * 16 + 8, ChunkPos.getZ(k) * 16 + 8, e.getValue()[0], e.getValue()[1]);
-            if (!CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()))) {
+            // хотя бы один угол чанка в городе: по середине терялась крайняя полоса
+            boolean city = false;
+            for (int q = 0; q < 4 && !city; q++) {
+                RailBuilder.Place pl = corner(k, q, e.getValue());
+                city = CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
+            }
+
+            if (!city) {
                 continue;
             }
 
@@ -687,6 +711,12 @@ public final class RailService {
         }
 
         return left;
+    }
+
+    /** Пути, трасса до границы или город в этом чанке ещё только будут построены. */
+    public static boolean waiting(MinecraftServer server, int cx, int cz) {
+        long k = ChunkPos.asLong(cx, cz);
+        return corridorChunk(k) && !RailNet.get(server).done.contains(k);
     }
 
     public static boolean corridorReady() {

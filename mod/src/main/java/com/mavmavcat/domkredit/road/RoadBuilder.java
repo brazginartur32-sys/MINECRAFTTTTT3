@@ -500,6 +500,19 @@ public final class RoadBuilder {
         // у самой дороги засыпаем и глубокий провал (расщелину, обрыв, устье пещеры): рядом с обочиной ямы быть не должно
         int deep = d <= 5 ? 40 : 12;
         int g = p.soil(x, z, Math.min(surf, above) - 1, below - deep - 1);
+        if (d <= 5 && below - g > deep) {
+            // дна нет и на сорок блоков вниз — провал закрывает каменная полка с дёрном
+            if (!p.built(x, below - 6, below, z)) {
+                for (int y = below - 6; y <= below; y++) {
+                    if (soft(p.get(x, y, z))) {
+                        p.set(x, y, z, (y == below ? Blocks.GRASS_BLOCK : y > below - 3 ? Blocks.DIRT : Blocks.STONE).defaultBlockState());
+                    }
+                }
+            }
+
+            return;
+        }
+
         if (g < below && below - g <= deep) {
             for (int y = below; y >= g; y--) {
                 if (p.get(x, y, z).is(Blocks.WATER)) {
@@ -706,7 +719,7 @@ public final class RoadBuilder {
 
         p.finish();
         net.legacy.remove(key);
-        fences(level, minX >> 4, minZ >> 4);
+        fences(level, minX >> 4, minZ >> 4, false);
         return p.placed;
     }
 
@@ -714,12 +727,12 @@ public final class RoadBuilder {
      * Сразу за обочиной обрыв, а места под откос нет (дорога по краю выемки трассы, склон над рекой) — по краю обочины ставится
      * ограда (срезана вся обочина — по краю полотна). Смотрим и на соседние клетки вокруг чанка: сосед мог построиться раньше, чем здесь срезали или насыпали склон.
      */
-    public static void fences(ServerLevel level, int cx, int cz) {
+    public static void fences(ServerLevel level, int cx, int cz, boolean rail) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = (cx << 4) - 5; x <= (cx << 4) + 20; x++) {
             for (int z = (cz << 4) - 5; z <= (cz << 4) + 20; z++) {
                 int f = RoadService.footprint(x, z);
-                if (f < 0 || (f & 3) > 1 || !settled(level, x, z, cx, cz)) {
+                if (f < 0 || (f & 3) > 1 || !settled(level, x, z, cx, cz, rail)) {
                     continue;
                 }
 
@@ -734,7 +747,7 @@ public final class RoadBuilder {
                 }
 
                 for (Direction d : Direction.Plane.HORIZONTAL) {
-                    if (cliff(level, x, z, top, d.getStepX(), d.getStepZ(), cx, cz, (f & 3) == 0 ? 1 : 5, pos)) {
+                    if (cliff(level, x, z, top, d.getStepX(), d.getStepZ(), cx, cz, rail, (f & 3) == 0 ? 1 : 5, pos)) {
                         BlockPos q = new BlockPos(x, top, z);
                         level.setBlock(q, net.minecraft.world.level.block.Block.updateFromNeighbourShapes(RAIL_RIVER, level, q), 3);
                         break;
@@ -744,9 +757,16 @@ public final class RoadBuilder {
         }
     }
 
-    /** Чанк загружен, и дорога в нём уже построена (или строится сейчас): до этого по земле судить рано. */
-    private static boolean settled(ServerLevel level, int x, int z, int cx, int cz) {
-        return x >> 4 == cx && z >> 4 == cz || level.hasChunk(x >> 4, z >> 4) && !RoadService.waiting(level.getServer(), x >> 4, z >> 4);
+    /**
+     * Чанк загружен, и дорога в нём уже построена (или строится сейчас): до этого по земле судить рано. То же с путями и
+     * трассой до границы: пока её полотна нет, съезд на неё выглядит обрывом, и ограда перегораживала его.
+     */
+    private static boolean settled(ServerLevel level, int x, int z, int cx, int cz, boolean rail) {
+        int qx = x >> 4;
+        int qz = z >> 4;
+        boolean own = qx == cx && qz == cz;
+        return (own || level.hasChunk(qx, qz) && !RoadService.waiting(level.getServer(), qx, qz))
+            && (own && rail || !com.mavmavcat.domkredit.rail.RailService.waiting(level.getServer(), qx, qz));
     }
 
     private static boolean ground(BlockState s) {
@@ -754,11 +774,11 @@ public final class RoadBuilder {
     }
 
     /** За обочиной в эту сторону — обрыв: на четыре блока и глубже вплотную или на семь чуть поодаль. */
-    private static boolean cliff(ServerLevel level, int x, int z, int top, int dx, int dz, int cx, int cz, int reach, BlockPos.MutableBlockPos pos) {
+    private static boolean cliff(ServerLevel level, int x, int z, int top, int dx, int dz, int cx, int cz, boolean rail, int reach, BlockPos.MutableBlockPos pos) {
         for (int k = 1; k <= reach; k++) {
             int nx = x + dx * k;
             int nz = z + dz * k;
-            if (!settled(level, nx, nz, cx, cz)) {
+            if (!settled(level, nx, nz, cx, cz, rail)) {
                 return false;
             }
 

@@ -344,13 +344,19 @@ public final class Audit {
                 }
 
                 boolean fence = false;
-                for (double o = half - 1.0; o <= half + 3.0; o += 0.5) {
+                for (double o = half - 1.0; o <= half + 5.0; o += 0.5) {
                     int x = (int)Math.floor(e.xs[i] - d[1] * o * side);
                     int z = (int)Math.floor(e.zs[i] + d[0] * o * side);
                     for (int y = (int)Math.floor(top) - 1; y <= top + 1; y++) {
                         BlockState b = level.getBlockState(new BlockPos(x, y, z));
                         fence |= b.is(Blocks.STONE_BRICK_WALL) || b.is(Blocks.GLASS_PANE) || b.is(Blocks.POLISHED_ANDESITE);
                     }
+                }
+
+                // между дорогой и обрывом осталась стенка холма в два блока и выше — туда не съехать и не шагнуть
+                for (double o = half; o <= half + 6.0 && !fence; o += 0.5) {
+                    BlockPos b = BlockPos.containing(e.xs[i] - d[1] * o * side, Math.floor(top) + 1.0, e.zs[i] + d[0] * o * side);
+                    fence = com.mavmavcat.domkredit.rail.RailBuilder.firm(level.getBlockState(b)) && com.mavmavcat.domkredit.rail.RailBuilder.firm(level.getBlockState(b.below()));
                 }
 
                 if (worst > 6 && fence) {

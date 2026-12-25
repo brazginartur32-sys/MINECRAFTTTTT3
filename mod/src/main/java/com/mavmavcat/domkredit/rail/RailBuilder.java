@@ -208,6 +208,7 @@ public final class RailBuilder {
         List<Runnable> later = new ArrayList<>();
         List<double[]> decks = new ArrayList<>();
         CUT.clear();
+        int[] land = land(chunk, r, cx << 4, cz << 4, range, terrain);
 
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
@@ -230,7 +231,7 @@ public final class RailBuilder {
                 // Штайнбург строится целиком, что бы ни было на этом месте раньше: дом с дырой до воды никому не нужен
                 boolean core = CityBuilder.core((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()));
                 if (!inHouse(x, z, houses) && !road && (onBed || core || RailRoad.strip(r, pl, 0.0) || !protectedColumn(chunk, x, z, houses, pos))) {
-                    column(level, chunk, r, x, z, pl, pos, minY, terrain, later);
+                    column(level, chunk, r, x, z, pl, pos, minY, terrain, land, later);
                 }
             }
         }
@@ -245,11 +246,57 @@ public final class RailBuilder {
 
         RailCrossings.gates(level, cx, cz, pos);
         settle(level, cx, cz, pos);
-        RoadBuilder.fences(level, cx, cz);
+        RoadBuilder.fences(level, cx, cz, true);
         if (!CUT.isEmpty()) {
             RoadBuilder.Painter p = new RoadBuilder.Painter(level, cx << 4, cz << 4, (cx << 4) + 15, (cz << 4) + 15, houses);
             p.tidyTrees(CUT);
         }
+    }
+
+    /**
+     * Земля чанка у Штайнбурга без провалов: устье пещеры или промоина не должны тянуть за собой вниз откос вокруг города.
+     * Высота берётся из рельефа мира и сглаживается, поэтому на границах чанков ступенек нет. null — города здесь нет.
+     */
+    private static int[] land(LevelChunk chunk, RailRoute r, int x0, int z0, int[] range, RoadTerrain terrain) {
+        if (terrain == null) {
+            return null;
+        }
+
+        RailRoute.Stop fin = r.stops[r.stops.length - 1];
+        boolean near = false;
+        for (int k = 0; k < 4 && !near; k++) {
+            RailBuilder.Place pl = place(r, x0 + (k & 1) * 15 + 0.5, z0 + (k >> 1) * 15 + 0.5, range[0], range[1]);
+            int a = (int)Math.floor(pl.s() - fin.s());
+            int w = (int)Math.floor(pl.v());
+            near = CityBuilder.inCity(a, w) && !CityBuilder.core(a, w);
+        }
+
+        if (!near) {
+            return null;
+        }
+
+        int[] xs = new int[169];
+        int[] zs = new int[169];
+        for (int i = 0; i < 169; i++) {
+            xs[i] = x0 - 4 + i / 13 * 2;
+            zs[i] = z0 - 4 + i % 13 * 2;
+        }
+
+        terrain.prefetch(xs, zs, 169);
+        int[] out = new int[256];
+        for (int i = 0; i < 256; i++) {
+            int lx = (i >> 4) / 2;
+            int lz = (i & 15) / 2;
+            double sum = 0.0;
+            for (int q = 0; q < 25; q++) {
+                int at = (lx + q / 5) * 13 + lz + q % 5;
+                sum += terrain.surface(xs[at], zs[at]) - terrain.depth(xs[at], zs[at]);
+            }
+
+            out[i] = Math.max(ground(chunk, x0 + (i >> 4), z0 + (i & 15)), (int)Math.round(sum / 25.0) - 4);
+        }
+
+        return out;
     }
 
     /** Здесь проезжая часть или обочина обычной дороги. */
@@ -452,7 +499,7 @@ public final class RailBuilder {
     }
 
     /** Земля, камень или постройка — не воздух, не вода, не трава и не дерево. */
-    static boolean firm(BlockState st) {
+    public static boolean firm(BlockState st) {
         return st.blocksMotion()
             && !(st.getBlock() instanceof LeavesBlock)
             && !st.is(BlockTags.LOGS)
@@ -474,6 +521,7 @@ public final class RailBuilder {
         MutableBlockPos pos,
         int minY,
         RoadTerrain terrain,
+        int[] land,
         List<Runnable> later
     ) {
         RailRoute.Stop end = r.stops[r.stops.length - 1];
@@ -642,7 +690,9 @@ public final class RailBuilder {
                 ca,
                 cw,
                 platTop(eyr) + 1,
-                ground(chunk, x, z),
+                ground(chunk, x, z) + 1,
+                land == null ? Integer.MIN_VALUE : land[(x & 15) << 4 | z & 15] + 1,
+                terrain != null && !CityBuilder.core(ca, cw) && ground(chunk, x, z) + 1 < level.getSeaLevel() && terrain.depth(x, z) > 0 ? level.getSeaLevel() - 1 : Integer.MIN_VALUE,
                 RailStations.cardinal(ef[0], ef[1]),
                 RailStations.cardinal(-ef[1], ef[0]),
                 pos,

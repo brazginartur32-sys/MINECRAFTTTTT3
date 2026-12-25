@@ -39,7 +39,9 @@ public final class CityBuilder {
     private static Set<Integer> plannedOwned = Set.of();
     private static CityDecor decor;
     /** Версия города: выросла — старый город в мире перестраивается (купленные дома остаются). */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
+    /** С этой версии сам город прежний, исправлен только берег вокруг: перестраивается одна окраина. */
+    static final int SHORE = 3;
     public static final int EDGE = 24;
     private static final int LOW = 8;
     private static final int HIGH = 52;
@@ -95,8 +97,10 @@ public final class CityBuilder {
 
     // ===================== столбик =====================
 
+    /** g — уровень пола города, nat — первый свободный блок над природной землёй (под водой — первый блок воды), land — то же, но без провалов.
+     *  sea — верх моря, если по рельефу мира здесь море (в 1.26.0 его вокруг города осушало), иначе MIN_VALUE. */
     static void column(
-        ServerLevel level, int x, int z, int a, int w, int g, int nat, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later
+        ServerLevel level, int x, int z, int a, int w, int g, int nat, int land, int sea, Direction along, Direction right, MutableBlockPos pos, List<Runnable> later
     ) {
         int ground = g - 1;
         if (!core(a, w)) {
@@ -105,14 +109,16 @@ public final class CityBuilder {
             double f = Mth.clamp(Math.max(da, dw) / 24.0, 0.0, 1.0);
             // море, озеро, река у края города: берег плавно уходит под воду, а вода остаётся на месте —
             // иначе вокруг города стоял бы сухой ров со стенами воды
-            int water = water(level, x, z, nat, pos);
+            int soil = Math.max(nat, land);
+            int water = Math.max(water(level, x, z, soil, pos), soil <= sea ? sea : Integer.MIN_VALUE);
             if (water >= ground) {
                 // озеро выше города: насыпь поднимается до самой воды и держит её
+                soil = Math.max(soil, water + 1);
                 nat = Math.max(nat, water + 1);
                 water = Integer.MIN_VALUE;
             }
 
-            int t = (int)Math.round(ground + (nat - 1 - ground) * f);
+            int t = (int)Math.round(ground + (soil - 1 - ground) * f);
             fill(level, x, z, t, nat, water, Blocks.GRASS_BLOCK.defaultBlockState(), pos);
             return;
         }
