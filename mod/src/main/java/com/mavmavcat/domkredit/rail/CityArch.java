@@ -1437,6 +1437,8 @@ final class CityArch {
             b.set(x, 1, z2 - 1, (x & 1) == 0 ? Blueprint.facing(Blocks.BARREL, Direction.UP) : st(Blocks.PACKED_ICE));
         }
 
+        // балка от фронтона до фронтона: на ней держатся фонари
+        b.fill(1, 5, 7, w - 2, 5, 7, Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(BlockStateProperties.AXIS, Axis.X));
         for (int x : new int[]{4, c, w - 5}) {
             b.set(x, 4, 7, lamp());
         }

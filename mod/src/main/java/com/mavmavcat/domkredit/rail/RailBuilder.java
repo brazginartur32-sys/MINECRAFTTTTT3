@@ -127,8 +127,21 @@ public final class RailBuilder {
 
     public static LongArrayList order(RailRoute r, Long2ObjectOpenHashMap<int[]> index) {
         LongArrayList o = new LongArrayList(index.keySet());
-        o.sort((a, b) -> Integer.compare(index.get(a)[0], index.get(b)[0]));
+        o.sort((a, b) -> {
+            int[] u = index.get(a);
+            int[] v = index.get(b);
+            int d = Integer.compare(stage(r, u), stage(r, v));
+            return d != 0 ? d : Integer.compare(u[0], v[0]);
+        });
         return o;
+    }
+
+    /**
+     * Очередь фоновой стройки: домашний вокзал, потом сразу Штайнбург, потом перегон между ними. Перегон достраивается
+     * перед самым поездом, а город к приезду должен стоять готовым — раньше он был последним и строился на глазах, с тормозами.
+     */
+    private static int stage(RailRoute r, int[] range) {
+        return range[0] < 400 ? 0 : (range[1] > r.length - 420.0 ? 1 : 2);
     }
 
     static RailBuilder.Place place(RailRoute r, double px, double pz, int lo, int hi) {

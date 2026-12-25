@@ -96,7 +96,90 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 4) {
+            int left = MetroService.debugBuildSome(server, 24);
+            if (left <= 0) {
+                metro(server);
+                done(server);
+            } else if (server.getTickCount() % 10 == 0) {
+                say("метро: осталось %d", left);
+            }
+
+            return;
+        }
+
         physical(server);
+    }
+
+    /**
+     * Метро в настоящих блоках: проезжаем обе колеи вагоном и смотрим, не упирается ли он во что-нибудь; залы всех
+     * станций построены по одному чертежу, поэтому сравниваем их между собой — лишний или пропавший блок виден сразу.
+     */
+    private static void metro(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        com.mavmavcat.domkredit.metro.MetroLine l = MetroService.line();
+        for (int track = 0; track < 2; track++) {
+            int hits = 0;
+            int wet = 0;
+            int n = 0;
+            String at = "";
+            for (double t = 0.0; t < l.tracks[track].period * 20.0; t += 1.0) {
+                var p = l.pose(track, 0, 0, t);
+                double r = Math.toRadians(p.yaw());
+                n++;
+                for (double side : new double[]{-1.1, 0.0, 1.1}) {
+                    for (double h : new double[]{0.7, 1.7, 2.5}) {
+                        BlockPos q = BlockPos.containing(p.x() + Math.cos(r) * side, p.y() + h, p.z() + Math.sin(r) * side);
+                        level.getChunk(q);
+                        BlockState s = level.getBlockState(q);
+                        if (!s.getFluidState().isEmpty()) {
+                            wet++;
+                        }
+
+                        if (!s.getCollisionShape(level, q).isEmpty()) {
+                            hits++;
+                            if (at.length() < 300) {
+                                at += String.format(Locale.ROOT, " %s@%d,%d,%d", s.getBlock().getName().getString(), q.getX(), q.getY(), q.getZ());
+                            }
+                        }
+                    }
+                }
+            }
+
+            say("МЕТРО путь %d: точек %d, вагон задевает %d%s, воды в тоннеле %d", track, n, hits, at, wet);
+        }
+
+        int all = l.stations.length;
+        int odd = 0;
+        java.util.Map<String, Integer> who = new java.util.TreeMap<>();
+        String ex = "";
+        for (int j = -33; j <= 32; j++) {
+            for (int i = -9; i <= 8; i++) {
+                for (int y = -1; y <= 5; y++) {
+                    int solid = 0;
+                    boolean[] v = new boolean[all];
+                    for (int k = 0; k < all; k++) {
+                        var st = l.stations[k];
+                        BlockPos q = new BlockPos(st.bx(j, st.mirror(i)), st.y0 + y, st.bz(j, st.mirror(i)));
+                        level.getChunk(q);
+                        v[k] = !level.getBlockState(q).getCollisionShape(level, q).isEmpty();
+                        solid += v[k] ? 1 : 0;
+                    }
+
+                    for (int k = 0; k < all; k++) {
+                        if (v[k] ? solid <= 2 : all - solid <= 2) {
+                            odd++;
+                            who.merge(l.stations[k].name, 1, Integer::sum);
+                            if (ex.length() < 300) {
+                                ex += String.format(" %s j%d i%d y%+d %s", l.stations[k].name, j, i, y, v[k] ? "лишний" : "нет блока");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        say("МЕТРО залов %d, блоков не как у всех %d %s%s", all, odd, who, ex);
     }
 
     /** Косой вид на город: крыши и фасады, смотрящие на зрителя (side 1 — со стороны реки, −1 — со стороны путей). */
