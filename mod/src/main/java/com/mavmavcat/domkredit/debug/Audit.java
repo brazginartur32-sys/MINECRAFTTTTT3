@@ -822,6 +822,26 @@ public final class Audit {
                 say("ГОРОД %s", l);
             }
 
+            // трасса вдоль путей строится вместе с ними — её асфальт проверяем в конце
+            int all = 0;
+            int none = 0;
+            String at = "";
+            for (RoadNet.Edge e : net.edges) {
+                for (int i = 0; i < e.n(); i++) {
+                    int x = (int)Math.floor(e.xs[i]);
+                    int z = (int)Math.floor(e.zs[i]);
+                    if (e.kind[i] == 3 && RailService.debugBuilt(server, x >> 4, z >> 4)) {
+                        all++;
+                        level.getChunk(x >> 4, z >> 4);
+                        if (!surface(level, x, z, e.top(i))) {
+                            none++;
+                            at += none <= 6 ? " " + where(net, e, i) : "";
+                        }
+                    }
+                }
+            }
+
+            say("ТРАССА после стройки: точек %d, без полотна %d%s", all, none, at);
             cityPicture(level, 400, "audit_city.png");
             done(server);
         } else if (server.getTickCount() % 400 == 0) {
@@ -841,7 +861,7 @@ public final class Audit {
             int first = -1;
             for (int q = 0; q < Math.min(e.n(), 40); q++) {
                 int i = start ? q : e.n() - 1 - q;
-                if (e.kind[i] != 0 && e.kind[i] != 3 || Math.hypot(e.xs[i] - net.hubX, e.zs[i] - net.hubZ) < 16.0) {
+                if (e.kind[i] != 0 || Math.hypot(e.xs[i] - net.hubX, e.zs[i] - net.hubZ) < 16.0) {
                     continue;
                 }
 
