@@ -143,7 +143,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             // дом: покупка, генератор и провода
             int house = sp.getServer().computeOnServer(s -> CityBuilder.forSaleIds()[0]);
             tp(ctx, sp, hall);
-            ctx.waitTicks(20);
+            ctx.waitTicks(80);
             String bought = sp.getServer().computeOnServer(s -> CityLife.clerk(player(s), 1, house));
             this.check("дом куплен (" + bought + ")", bought == null);
             Vec3 door = sp.getServer().computeOnServer(s -> CityLife.debugHomeDoor(player(s)));
@@ -166,7 +166,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             }
 
             tp(ctx, sp, hall);
-            ctx.waitTicks(20);
+            ctx.waitTicks(80);
             String res = sp.getServer().computeOnServer(s -> Eldaria.applyResident(player(s)));
             this.check("подано на ВНЖ в ратуше (" + res + ")", res == null);
             sp.getServer().runOnServer(s -> Eldaria.debugDecideNow(player(s)));

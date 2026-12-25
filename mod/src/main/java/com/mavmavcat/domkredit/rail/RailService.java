@@ -126,6 +126,7 @@ public final class RailService {
         STANDS.clear();
         RETIRED.clear();
         index = null;
+        live = null;
         order = null;
         orderPos = 0;
         LOADING.clear();
@@ -334,6 +335,7 @@ public final class RailService {
 
     private static void works(MinecraftServer server, RailNet net, ServerLevel level) {
         if (index == null) {
+            live = net;
             index = RailBuilder.index(line.route);
             order = RailBuilder.order(line.route, index);
             terrain = new RoadTerrain(level);
@@ -517,6 +519,9 @@ public final class RailService {
         return idx != null && idx.containsKey(k);
     }
 
+    /** Сеть, по которой сейчас строим (чтобы не искать её на каждый блок). */
+    private static RailNet live;
+
     public static boolean railGuard(int x, int y, int z) {
         RailLine l = line;
         Long2ObjectOpenHashMap<int[]> idx = index;
@@ -532,11 +537,14 @@ public final class RailService {
                 double s = Math.max(0.0, Math.min(r.length, pl.s()));
                 int ry = (int)Math.floor(r.at(s)[1]);
                 double av = Math.abs(pl.v());
+                // Путь здесь ещё не построен: дорога идёт сплошной, а не обрывается перед будущим переездом.
+                // Строители пути потом сами положат поверх рельсы, настил и шлагбаумы.
+                boolean ahead = live != null && !live.done.contains(ChunkPos.asLong(x >> 4, z >> 4));
                 if (s > r.tunnelFrom - 2 && s < r.tunnelTo + 2 && av <= 8.5) {
                     return y >= ry - 2 && y <= ry + 8 + 3;
                 }
 
-                if (RailRoad.on(r, pl.s()) && Math.abs(pl.v() - 38.0) <= 5.0) {
+                if (!ahead && RailRoad.on(r, pl.s()) && Math.abs(pl.v() - 38.0) <= 5.0) {
                     int rt = RailRoad.top(r, pl.s());
                     if (y >= rt - 2 && y <= rt + (RailRoad.inTunnel(r, pl.s()) ? 7 : 6)) {
                         return true;
@@ -555,7 +563,7 @@ public final class RailService {
                     }
                 }
 
-                return av <= 6.2 && y >= ry - 1 && y <= ry + 8;
+                return !ahead && av <= 6.2 && y >= ry - 1 && y <= ry + 8;
             } else {
                 return false;
             }

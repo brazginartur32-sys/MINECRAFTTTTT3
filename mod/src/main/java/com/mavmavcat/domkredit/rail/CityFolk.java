@@ -548,7 +548,9 @@ final class CityFolk {
                 NPCS.remove(i);
                 WALK.remove(i);
                 BlockPos bp = BlockPos.containing(at);
-                if (level.isPositionEntityTicking(bp) && spawn(level, f, i, x, s, at)) {
+                // где город ещё не достроен, там пока никто не живёт
+                boolean built = RailNet.get(level.getServer()).done.contains(net.minecraft.world.level.ChunkPos.asLong(bp.getX() >> 4, bp.getZ() >> 4));
+                if (built && level.isPositionEntityTicking(bp) && spawn(level, f, i, x, s, at)) {
                     alive++;
                 }
             }
