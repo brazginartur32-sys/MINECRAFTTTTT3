@@ -219,12 +219,40 @@ final class Crater {
                         : b.hasProperty(BlockStateProperties.FACING) ? b.getValue(BlockStateProperties.FACING) : null;
                     boolean low = solid(this.level.getBlockState(p.below()));
                     this.keep.add(low ? p.below().asLong() : p.above().asLong());
+                    // печная труба, столб с фонарём: сплошной столб под ними стоит до самой земли, а не висит куском
+                    int tall = 0;
+                    while (tall < 18 && this.pillar(p.below(tall + 1))) {
+                        tall++;
+                    }
+
+                    if (tall >= 3) {
+                        for (int k = 1; k <= tall; k++) {
+                            this.keep.add(p.below(k).asLong());
+                        }
+                    }
+
                     if (face != null && !low) {
                         this.keep.add(p.relative(face.getOpposite()).asLong());
                     }
                 }
             }
         }
+    }
+
+    /** Блок отдельного столба: сам плотный, а хотя бы с двух сторон от него пусто или стенка другого толка. */
+    private boolean pillar(BlockPos p) {
+        BlockState b = this.level.getBlockState(p);
+        if (!solid(b) || !b.isCollisionShapeFullBlock(this.level, p)) {
+            return false;
+        }
+
+        int open = 0;
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            BlockState side = this.level.getBlockState(this.n.setWithOffset(p, dir));
+            open += side.getBlock() != b.getBlock() ? 1 : 0;
+        }
+
+        return open >= 2;
     }
 
     // ------------------------------------------------------------------ дыра
