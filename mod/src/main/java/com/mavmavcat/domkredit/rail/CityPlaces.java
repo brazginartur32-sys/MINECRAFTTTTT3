@@ -206,6 +206,10 @@ final class CityPlaces {
             for (int x = 3; x < w - 3; x += 4) {
                 parasol(b, in, x, Math.min(d - 3, z2 + 3), wool);
             }
+
+            for (int x : new int[]{1, w - 2}) {
+                b.set(x, 1, d - 2, Blueprint.lantern(false));
+            }
         }
 
         return out;
@@ -364,6 +368,7 @@ final class CityPlaces {
             b.set(x + 2, 1, d - 3, Blueprint.stairs(Blocks.QUARTZ_STAIRS, S));
             b.set(x + 2, 1, d - 4, Blueprint.slab(Blocks.QUARTZ_SLAB, false));
             b.fill(x + 1, 1, d - 3, x + 1, 3, d - 3, Blocks.OAK_FENCE);
+            b.set(x + 1, 1, d - 4, Blueprint.lantern(false));
             for (int dx = 0; dx <= 2; dx++) {
                 b.set(x + dx, 4, d - 3, dx == 1 ? Blocks.WHITE_WOOL : Blocks.YELLOW_WOOL);
                 b.set(x + dx, 4, d - 4, dx == 1 ? Blocks.YELLOW_WOOL : Blocks.WHITE_WOOL);

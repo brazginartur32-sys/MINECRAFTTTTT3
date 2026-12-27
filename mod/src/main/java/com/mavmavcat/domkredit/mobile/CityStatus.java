@@ -107,7 +107,7 @@ public final class CityStatus {
         RailNet rail = RailNet.get(server);
         boolean railPending = rc.enabled && !rail.planned && rail.failure.isEmpty();
         if (railPending) {
-            bar(server, "Дом в кредит: проектирую электричку до города " + rc.foreignCity + "… прошло " + waited
+            bar(server, "Дом в кредит: проектирую электричку до " + rc.city("а") + "… прошло " + waited
                     + ". Сервер может ненадолго замереть — это нормально.");
             return;
         }

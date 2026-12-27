@@ -105,7 +105,7 @@ public class HouseDeedItem extends Item {
                     BankService.bank(
                         "Здесь территория " + com.mavmavcat.domkredit.rail.RailConfig.get().countryOf
                             + ": строить свой дом за границей нельзя — там дом можно только купить (ратуша "
-                            + com.mavmavcat.domkredit.rail.RailConfig.get().foreignCity + "). Поставьте дом у нас, до КПП."
+                            + com.mavmavcat.domkredit.rail.RailConfig.get().city("а") + "). Поставьте дом у нас, до КПП."
                     )
                 );
                 return InteractionResult.FAIL;

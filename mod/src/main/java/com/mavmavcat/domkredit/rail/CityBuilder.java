@@ -41,9 +41,9 @@ public final class CityBuilder {
     /** Проверка реновации: чем подменить чертёж дома. */
     static Blueprint testDrawing;
     /** Версия города: выросла — старый город в мире перестраивается (купленные дома остаются). */
-    public static final int VERSION = 5;
-    /** С этой версии сам город прежний, исправлен только берег вокруг: перестраивается одна окраина. */
-    static final int SHORE = 5;
+    public static final int VERSION = 6;
+    /** С этой версии сам город прежний: перестраивается одна окраина. В 6-й версии исправлены дома (окна, двери, свет, гостиница). */
+    static final int SHORE = 6;
     public static final int EDGE = 24;
     private static final int LOW = 8;
     private static final int HIGH = 52;
@@ -583,6 +583,11 @@ public final class CityBuilder {
 
         out.add("лестницы: домов без замечаний " + ok);
         return out;
+    }
+
+    /** Придирчивый осмотр каждого дома по чертежу (аудит). */
+    public static List<String> check() {
+        return CityCheck.all();
     }
 
     /** Планы этажей зданий буквами (аудит): по одному зданию каждого вида, дома на продажу — все. */

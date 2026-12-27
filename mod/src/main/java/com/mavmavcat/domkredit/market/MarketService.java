@@ -479,7 +479,7 @@ public final class MarketService {
             String move = (pctMove > 0.0 ? "+" : "") + String.format(Locale.ROOT, "%.1f", pctMove) + "%";
             if (Math.abs(imp) >= 0.02) {
                 MinecraftServer server = p.level().getServer();
-                String text = "Кит " + what + " " + c.ticker + " на " + Math.round(diamonds) + " алм. — цена " + move;
+                String text = "Кит " + what + " " + c.ticker + " на " + com.mavmavcat.domkredit.bank.Wallet.text((int)Math.round(diamonds * Coin.ORE_VALUE[2]));
                 publish(server, d, new MarketNews.News(d.sec, c.ticker, "Киты", text, pctMove));
                 return " Вы сдвинули рынок: " + move + ", об этом уже пишут новости!";
             } else {
@@ -972,13 +972,9 @@ public final class MarketService {
                     + (dir > 0 ? " купил " : " продал ")
                     + c.ticker
                     + " на "
-                    + Math.round(diamonds)
-                    + " алм.: "
-                    + why
-                    + " ("
-                    + (pct > 0.0 ? "+" : "")
-                    + String.format(Locale.ROOT, "%.1f", pct)
-                    + "%)";
+                    + com.mavmavcat.domkredit.bank.Wallet.text((int)Math.round(diamonds * Coin.ORE_VALUE[2]))
+                    + ": "
+                    + why;
                 MarketService.publish(this.server, this.d, new MarketNews.News(this.d.sec, c.ticker, "Киты", text, pct));
             }
 

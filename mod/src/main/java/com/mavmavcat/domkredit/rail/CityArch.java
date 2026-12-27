@@ -109,6 +109,7 @@ final class CityArch {
             Built x = CACHE.get(key);
             if (x == null) {
                 x = make(plan, p);
+                blind(x.b);
                 finish(x.b);
                 CACHE.put(key, x);
             }
@@ -173,6 +174,102 @@ final class CityArch {
         }
 
         return -1;
+    }
+
+    /** Глухой ли блок целиком: за таким окно бессмысленно. */
+    static boolean full(BlockState s) {
+        return s.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+    }
+
+    static boolean pane(BlockState s) {
+        return s.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock && !s.is(Blocks.IRON_BARS);
+    }
+
+    /**
+     * Окна, за которыми вплотную шкаф, полка или торец перегородки: сзади и сбоку окно закладывается стеной, на фасаде у шкафа
+     * убирается верх (окно остаётся), а окно в торец перегородки закладывается.
+     */
+    private static void blind(Blueprint b) {
+        List<int[]> panes = new ArrayList<>();
+        b.forEach((x, y, z, s) -> {
+            if (pane(s)) {
+                panes.add(new int[]{x, y, z});
+            }
+        });
+        panes.sort((p, q) -> p[1] - q[1]);
+        int front = doorZ(b, b.width / 2);
+        Map<int[], BlockState> put = new LinkedHashMap<>();
+        for (int[] p : panes) {
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                int dx = d.getStepX();
+                int dz = d.getStepZ();
+                BlockState in = b.get(p[0] + dx, p[1], p[2] + dz);
+                if (!full(in) || !facesOut(b, p, d)) {
+                    continue;
+                }
+
+                if (d == S && p[2] <= front && shelf(in) && shelf(b.get(p[0], p[1] - 1, p[2] + 1))) {
+                    for (int y = p[1]; shelf(b.get(p[0], y, p[2] + 1)); y++) {
+                        b.air(p[0], y, p[2] + 1);
+                    }
+
+                    continue;
+                }
+
+                for (int h = -1; h <= 1; h += 2) {
+                    for (int y = p[1] + Math.min(h, 0); pane(b.get(p[0], y, p[2])); y += h) {
+                        put.put(new int[]{p[0], y, p[2]}, course(b, p[0], y, p[2], d));
+                    }
+                }
+
+                put.put(p, course(b, p[0], p[1], p[2], d));
+            }
+        }
+
+        put.forEach((q, s) -> b.set(q[0], q[1], q[2], s));
+    }
+
+    private static boolean shelf(BlockState s) {
+        String n = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
+        return s.is(Blocks.BOOKSHELF) || s.is(Blocks.CHISELED_BOOKSHELF) || s.is(Blocks.BARREL) || n.contains("cabinet");
+    }
+
+    /** Наружное ли это окно, если внутрь — сторона d: снаружи до края участка нет стен, внутри стена напротив есть. */
+    private static boolean facesOut(Blueprint b, int[] p, Direction d) {
+        for (int i = 1; i < 40; i++) {
+            int x = p[0] - d.getStepX() * i;
+            int z = p[2] - d.getStepZ() * i;
+            if (x < 0 || z < 0 || x >= b.width || z >= b.depth) {
+                break;
+            }
+
+            BlockState s = b.get(x, p[1], z);
+            if (pane(s) || full(s) && !(s.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)) {
+                return false;
+            }
+        }
+
+        for (int i = 2; i < 40; i++) {
+            BlockState s = b.get(p[0] + d.getStepX() * i, p[1], p[2] + d.getStepZ() * i);
+            if (pane(s) || full(s)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Чем сложен этот ряд стены: самый частый глухой блок. */
+    private static BlockState course(Blueprint b, int x, int y, int z, Direction d) {
+        Map<BlockState, Integer> n = new LinkedHashMap<>();
+        for (int i = 0; i < (d.getAxis() == Axis.Z ? b.width : b.depth); i++) {
+            BlockState s = d.getAxis() == Axis.Z ? b.get(i, y, z) : b.get(x, y, i);
+            if (full(s) && !s.hasProperty(BlockStateProperties.AXIS)) {
+                n.merge(s, 1, Integer::sum);
+            }
+        }
+
+        return n.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(st(Blocks.BRICKS));
     }
 
     static String[] wrap(String s) {
@@ -495,13 +592,17 @@ final class CityArch {
             b.set(c, 3, z2 - 2, lamp());
         }
 
+        boolean rear = yard || !shop && z2 + 1 < d;
         if (yard) {
             garden(out, in, s, w, z2 + 1, d - 1, seed, shop);
         } else if (z2 + 1 < d) {
             b.fill(0, 0, z2 + 1, w - 1, 0, d - 1, Blocks.SMOOTH_STONE);
+            if (rear) {
+                backDoor(b, s, c, z2);
+            }
         }
 
-        CityHomes.furnish(b, in, s, 1, w - 2, z1 + 1, z2 - 1, floors, c, seed, live, !shop, yard);
+        CityHomes.furnish(b, in, s, 1, w - 2, z1 + 1, z2 - 1, floors, c, seed, live, !shop, rear);
         b.set(c, top + 1, z2 / 2 + 1, Blueprint.lantern(false));
         if (!shop) {
             in.generator(w - 2, 1, Math.min(d - 1, z2 + 1), N);
@@ -530,12 +631,12 @@ final class CityArch {
         Blocks.POTTED_RED_TULIP, Blocks.POTTED_PINK_TULIP, Blocks.POTTED_CORNFLOWER, Blocks.POTTED_POPPY, Blocks.POTTED_AZURE_BLUET, Blocks.POTTED_ALLIUM
     };
 
-    /** Эркер: застеклённый выступ на верхних этажах; изнутри это светлая ниша (в ванной — глухая стена). */
+    /** Эркер: застеклённый выступ на верхних этажах; изнутри это светлая ниша (на втором, где ванная, стекло матовое). */
     private static void erker(Blueprint b, Style s, int ec, int floors, int z1, boolean toStreet) {
         int top = floors * 4;
         for (int y = 4; y <= top; y++) {
             for (int x = ec - 1; x <= ec + 1; x++) {
-                b.set(x, y, 0, y % 4 >= 2 ? PANE : st(s.trim()));
+                b.set(x, y, 0, y % 4 >= 2 ? (y < 8 ? st(Blocks.WHITE_STAINED_GLASS_PANE) : PANE) : st(s.trim()));
             }
 
             for (int x : new int[]{ec - 2, ec + 2}) {
@@ -552,11 +653,15 @@ final class CityArch {
             }
         }
 
-        for (int k = 2; k < floors; k++) {
+        for (int k = 1; k < floors; k++) {
             b.fill(ec - 1, k * 4 + 1, z1, ec + 1, k * 4 + 3, z1, (BlockState)null);
         }
+    }
 
-        b.fill(ec - 1, 5, z1, ec + 1, 7, z1, s.wall());
+    private static void backDoor(Blueprint b, Style s, int x, int z) {
+        b.fill(x, 1, z, x, 3, z, (BlockState)null);
+        b.set(x, 3, z, s.trim());
+        b.door(x, 1, z, s.door(), S, false);
     }
 
     private static void garden(Built out, Interior in, Style s, int w, int z0, int z1, int seed, boolean shop) {
@@ -565,10 +670,7 @@ final class CityArch {
         b.fill(0, 0, z0, w - 1, 0, z1, GRASS);
         b.fill(0, 0, z0, w - 1, 0, z0, Blocks.SMOOTH_STONE);
         // задняя дверь
-        b.set(c, 2, z0 - 1, (BlockState)null);
-        b.set(c, 3, z0 - 1, s.trim());
-        b.set(c, 1, z0 - 1, (BlockState)null);
-        b.door(c, 1, z0 - 1, s.door(), S, false);
+        backDoor(b, s, c, z0 - 1);
         b.fill(c, 0, z0, c, 0, z1, Blocks.POLISHED_ANDESITE);
         for (int z = z0; z <= z1; z++) {
             in.hedge(0, 1, z, "oak");
@@ -801,6 +903,7 @@ final class CityArch {
         b.fill(c - 1, 1, 3, c + 1, 3, 3, s.wall());
         b.set(c, 3, 3, s.trim());
         b.door(c, 1, 3, s.door(), N, false);
+        backDoor(b, s, c, 10);
         b.gableRoofX(0, w - 1, 2, 11, 5, s.roof(), Blueprint.slab(s.roofSlab(), false), st(s.wall()), 1, w - 2, 3, 10);
         b.fill(2, 5, 8, 2, 10, 8, Blocks.BRICKS);
         in.stove(2, 1, 9, S);
@@ -956,6 +1059,7 @@ final class CityArch {
         b.set(c, 3, z1, s.trim());
         for (int x : new int[]{c - 3, c + 3}) {
             b.fill(x, 1, z1 - 1, x, 3, z1 - 1, Blocks.QUARTZ_PILLAR);
+            b.fill(x, 2, z1, x, 3, z1, s.wall());
         }
 
         b.fill(c - 3, 4, 0, c + 3, 4, z1 - 1, Blueprint.slab(s.trimSlab(), false));
@@ -1015,9 +1119,8 @@ final class CityArch {
                 offices(b, in, w, z1, zb, fh, floors);
             }
             case GUARD -> {
-                counter(b, cz, 1, c, Blocks.POLISHED_ANDESITE);
-                // камеры
-                b.fill(1, 1, zb, 1, 1, zb, Blocks.HAY_BLOCK);
+                counter(b, cz, 1, c - 1, Blocks.POLISHED_ANDESITE);
+                // камера: пустая, дверь нараспашку
                 for (int x = c + 1; x <= w - 4; x++) {
                     b.fill(x, 1, zb - 2, x, 3, zb - 2, Blocks.IRON_BARS);
                 }
@@ -1025,6 +1128,13 @@ final class CityArch {
                 b.fill(c + 1, 1, zb - 1, c + 1, 3, zb, Blocks.IRON_BARS);
                 b.fill(w - 4, 1, zb - 1, w - 4, 3, zb, Blocks.IRON_BARS);
                 b.bed(c + 3, 1, zb, Blocks.GRAY_BED, W);
+                b.set(c + 4, 1, zb, Blocks.HAY_BLOCK);
+                b.door(c + 3, 1, zb - 2, Blocks.IRON_DOOR, N, false);
+                for (int y = 1; y <= 2; y++) {
+                    b.set(c + 3, y, zb - 2, b.get(c + 3, y, zb - 2).setValue(BlockStateProperties.OPEN, true));
+                }
+
+                b.set(c + 3, 3, zb - 1, lamp());
                 for (int x = 2; x < c; x++) {
                     in.cabinet(x, 1, zb, S, (x & 1) == 0);
                 }
@@ -1324,11 +1434,18 @@ final class CityArch {
             b.set(x, 4, hz - 1, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
         }
 
+        // рабочий свет на стройке
+        for (int z : new int[]{hz + 4, d - 6}) {
+            b.fill(9, 1, z, 9, 2, z, Blocks.SPRUCE_FENCE);
+            b.set(9, 3, z, Blueprint.lantern(false));
+        }
+
         // кран
         int kx = w - 6;
         int kz = d - 8;
         b.fill(kx, 1, kz, kx, 18, kz, Blocks.YELLOW_CONCRETE);
         b.fill(kx - 1, 1, kz - 1, kx + 1, 1, kz + 1, Blocks.GRAY_CONCRETE);
+        b.set(kx + 1, 2, kz + 1, Blueprint.lantern(false));
         b.fill(kx - 12, 18, kz, kx + 3, 18, kz, Blocks.YELLOW_CONCRETE);
         b.fill(kx + 2, 17, kz, kx + 3, 17, kz, Blocks.GRAY_CONCRETE);
         b.fill(kx - 10, 11, kz, kx - 10, 17, kz, Blocks.IRON_CHAIN);
@@ -1590,11 +1707,16 @@ final class CityArch {
         b.set(c + 3, 1, z2 - 4, Blueprint.facing(Blocks.LECTERN, N));
         for (int z = 6; z < z2; z += 5) {
             for (int x : new int[]{x1 + 3, x2 - 3}) {
-                b.fill(x, 9, z, x, 11, z, Blocks.IRON_CHAIN);
+                for (int y = 9; y < 40 && !b.has(x, y, z); y++) {
+                    b.set(x, y, z, Blocks.IRON_CHAIN);
+                }
+
                 b.set(x, 8, z, lamp());
             }
         }
 
+        b.fill(c, 7, 4, c, 10, 4, Blocks.IRON_CHAIN);
+        b.set(c, 6, 4, lamp());
         out.staff.add(new double[]{c, z2 - 4, 0});
         guests(out, new double[]{c, 9, 1}, new double[]{c + 1, 13, 1}, new double[]{c - 1, 15, 1});
         // церковный двор

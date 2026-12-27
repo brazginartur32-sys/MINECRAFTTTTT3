@@ -81,6 +81,8 @@ public final class WarService {
     private static long clock = -1L;
     /** Автотест: наблюдатели считаются игроками, ПВО не вмешивается. */
     public static boolean testing;
+    /** Проверка без игроков: война идёт и на пустом сервере. */
+    public static boolean alone;
     public static boolean noDefence;
 
     /** over — дом, над которым пройдёт путь (или null). */
@@ -205,7 +207,7 @@ public final class WarService {
 
     /** Чего ещё не достроили: пока дороги, метро и электричка не готовы на сто процентов, войны не бывает. null — всё готово. */
     public static String missing(MinecraftServer server) {
-        if (testing) {
+        if (testing || alone) {
             return null;
         }
 
@@ -516,7 +518,7 @@ public final class WarService {
                     d.nextWave = slept ? next : Math.min(Math.max(now, d.nextWave), next);
                 }
 
-                boolean idle = QUEUE.isEmpty() && REPLIES.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && !server.getPlayerList().getPlayers().isEmpty();
+                boolean idle = QUEUE.isEmpty() && REPLIES.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && (alone || !server.getPlayerList().getPlayers().isEmpty());
                 if (d.ambush > 0L) {
                     // затишье: ждут, пока на улицах станет людно
                     int victim = 1 - Politics.attacker(d);
@@ -2020,6 +2022,24 @@ public final class WarService {
             default -> Targets.pick(server, WarData.get(server), rng, true, false);
         };
         return t == null ? null : new int[]{t.x(), t.y(), t.z()};
+    }
+
+    /** Ближайшая к точке летящая цель. */
+    public static Vec3 debugNear(double x, double z, long now) {
+        Vec3 best = null;
+        double q = 1.0E9;
+        for (Flight f : FLIGHTS) {
+            if (f.kind.raid() && f.flying(now)) {
+                Vec3 v = f.at(now);
+                double d = Math.hypot(v.x - x, v.z - z);
+                if (d < q) {
+                    q = d;
+                    best = v;
+                }
+            }
+        }
+
+        return best;
     }
 
     public static int debugFlying() {

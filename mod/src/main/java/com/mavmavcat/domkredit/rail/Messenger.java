@@ -123,6 +123,10 @@ public class Messenger extends SavedData {
         return q.channel;
     }
 
+    public static String debugText(Messenger.Post q) {
+        return q.text;
+    }
+
     public static long debugId(Messenger.Post q) {
         return q.id;
     }

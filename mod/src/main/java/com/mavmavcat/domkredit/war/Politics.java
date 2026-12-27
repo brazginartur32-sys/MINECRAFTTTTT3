@@ -450,7 +450,14 @@ final class Politics {
             .replace("{mK}", String.valueOf(d.mood[0])).replace("{mS}", String.valueOf(d.mood[1])).replace("{shK}", String.valueOf(d.shot[0])).replace("{shS}", String.valueOf(d.shot[1]))
             .replace("{htK}", String.valueOf(d.hits[0])).replace("{htS}", String.valueOf(d.hits[1])).replace("{num}", String.valueOf(12 + Math.floorMod(d.waves * 7 + d.day * 5, 40)));
         // имя с маленькой буквы («фон Талер») в начале фразы
-        return out.isEmpty() ? out : Character.toUpperCase(out.charAt(0)) + out.substring(1);
+        StringBuilder u = new StringBuilder(out);
+        for (int i = 0; i < u.length(); i++) {
+            if (i == 0 || i > 1 && u.charAt(i - 1) == ' ' && ".!?".indexOf(u.charAt(i - 2)) >= 0 && u.indexOf("фон ", i) == i) {
+                u.setCharAt(i, Character.toUpperCase(u.charAt(i)));
+            }
+        }
+
+        return u.toString();
     }
 
     static String days(int n) {

@@ -42,6 +42,18 @@ public final class RailConfig {
         "Тревоги: что летит, куда и через сколько секунд"
     };
     public String countryOf = "Эльдарии";
+
+    /** Город соседей в падеже: «а» — Штайнбурга, «у» — Штайнбургу, «ом» — Штайнбургом, «е» — в Штайнбурге. */
+    public String city(String tail) {
+        String n = this.foreignCity;
+        return n.isEmpty() || "аеёиоуыэюяьй".indexOf(Character.toLowerCase(n.charAt(n.length() - 1))) >= 0 ? n : n + tail;
+    }
+
+    /** С кем: «с Эльдарией». */
+    public String countryWith() {
+        String n = this.country;
+        return n.endsWith("я") ? n.substring(0, n.length() - 1) + "ей" : n.endsWith("а") ? n.substring(0, n.length() - 1) + "ой" : this.countryOf;
+    }
     public int length = 6000;
     public int river = 700;
     public int riverWidth = 110;

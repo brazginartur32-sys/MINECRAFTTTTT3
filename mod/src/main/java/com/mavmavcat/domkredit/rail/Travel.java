@@ -641,7 +641,7 @@ public class Travel extends SavedData {
                 tell(pl, "Ви вже вдома — штамп про виїзд поставлено автоматично.");
             } else if (canEnter(pl) == null) {
                 stamp(pl, 1);
-                tell(pl, "Ви в " + RailConfig.get().foreignCity + " — штамп про в'їзд поставлено автоматично.");
+                tell(pl, "Ви в " + RailConfig.get().city("у") + " — штамп про в'їзд поставлено автоматично.");
             } else {
                 RailRoute.Stop home = l.route.stops[0];
                 double[] a = l.route.at(home.s());

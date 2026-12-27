@@ -784,7 +784,7 @@ public final class CityLife {
             Messenger.post(
                 p.level().getServer(),
                 3,
-                CityPlan.title(house) + " в " + RailConfig.get().foreignCity + " продан: новый хозяин — " + p.getGameProfile().name() + " из Кредитограда."
+                CityPlan.title(house) + " в " + RailConfig.get().city("е") + " продан: новый хозяин — " + p.getGameProfile().name() + " из Кредитограда."
             );
             say(
                 p,
@@ -793,7 +793,7 @@ public final class CityLife {
                     + " теперь ваш — ключи у вас, дверь откроется только вам. "
                     + where(house)
                     + " В телефоне: Навигатор → «Мой дом в "
-                    + RailConfig.get().foreignCity
+                    + RailConfig.get().city("е")
                     + "»; такси на площади довезёт: «Мой дом». Электричество подключат, как только окажетесь рядом с домом."
             );
             power(p.level().getServer(), false);

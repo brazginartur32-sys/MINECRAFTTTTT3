@@ -1081,6 +1081,11 @@ public final class SkyClient {
         return (int)Math.round(v * 100.0);
     }
 
+    /** Автотест: сколько трассеров в воздухе. */
+    public static int debugGuns() {
+        return SkyGuns.debugShells();
+    }
+
     static Map<String, Integer> debug() {
         Map<String, Integer> m = new HashMap<>();
         m.put("летит", FLYING.size());

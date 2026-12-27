@@ -2569,7 +2569,7 @@ public class PhoneScreen extends Screen {
         round(g, 14, y, 148, 40, -15054702, 5);
         this.fit(g, "Статус: " + e.get("status").getAsString(), 20, y + 5, 136, -1);
         this.fit(g, "Налог с зарплаты: " + e.get("tax").getAsLong() + " %", 20, y + 17, 136, -2690858);
-        this.fit(g, String.format(java.util.Locale.ROOT, "Индекс зарплат: %.3f · %s", e.get("index").getAsDouble(), inCity ? "вы в городе" : "вы не в " + city), 20, y + 28, 136, -2690858);
+        this.fit(g, String.format(java.util.Locale.ROOT, "Индекс зарплат: %.3f · %s", e.get("index").getAsDouble(), inCity ? "вы в городе" : "вы не в " + RailConfig.get().city("е")), 20, y + 28, 136, -2690858);
         y += 46;
         JsonArray jobs = e.getAsJsonArray("jobs");
         int job = e.get("job").getAsInt();
@@ -2620,13 +2620,13 @@ public class PhoneScreen extends Screen {
             if (inCity) {
                 y = this.bigButton(g, y, "Начать смену", -15054702, () -> ClientState.send("eld", 2, 0, 0, false));
             } else {
-                y = this.para(g, "Смена начинается в " + city + ": доедьте на электричке.", 16, y, 144, -10525848, 3) + 4;
+                y = this.para(g, "Смена начинается в " + RailConfig.get().city("е") + ": доедьте на электричке.", 16, y, 144, -10525848, 3) + 4;
             }
 
             y = this.bigButton(g, y, "Уволиться", -10453621, () -> ClientState.send("eld", 4, 0, 0, false));
         }
 
-        y = this.label(g, y + 2, "Биржа труда " + city);
+        y = this.label(g, y + 2, "Биржа труда " + RailConfig.get().city("а"));
         int access = e.get("access").getAsInt();
         for (int i = 0; i < jobs.size(); i++) {
             JsonObject jo = jobs.get(i).getAsJsonObject();
@@ -2650,7 +2650,7 @@ public class PhoneScreen extends Screen {
         if (access < 0) {
             y = this.para(g, "Контракт подписывают только с рабочей визой (Дія → Подорожі, по приглашению), ВНЖ или гражданством. Подписать — на месте, в " + city + ".", 16, y, 144, -2937041, 6) + 4;
         } else if (!inCity) {
-            y = this.para(g, "Устроиться и начать смену можно, когда вы в " + city + ".", 16, y, 144, -10525848, 3) + 4;
+            y = this.para(g, "Устроиться и начать смену можно, когда вы в " + RailConfig.get().city("е") + ".", 16, y, 144, -10525848, 3) + 4;
         }
 
         y = this.label(g, y + 2, "Документы");
@@ -2687,7 +2687,7 @@ public class PhoneScreen extends Screen {
                 y = this.bigButton(g, y, "Новый паспорт — " + e.get("passportFee").getAsInt() + " т", -15054702, () -> ClientState.send("eld", 11, 0, 0, false));
             }
         } else if (e.get("approved").getAsBoolean()) {
-            y = this.emptyNote(g, y, "Гражданство одобрено! Осталась присяга — лично, в ратуше " + city + ".");
+            y = this.emptyNote(g, y, "Гражданство одобрено! Осталась присяга — лично, в ратуше " + RailConfig.get().city("а") + ".");
             if (hall) {
                 y = this.bigButton(g, y, "Принести присягу", -13730510, () -> ClientState.send("eld", 9, 0, 0, false));
             }
@@ -3025,7 +3025,7 @@ public class PhoneScreen extends Screen {
                 JsonObject h = e.getAsJsonObject();
                 double hx = h.get("x").getAsInt() + 0.5;
                 double hz = h.get("z").getAsInt() + 0.5;
-                String title = "Мой дом в " + RailConfig.get().foreignCity;
+                String title = "Мой дом в " + RailConfig.get().city("е");
                 String sub = h.get("title").getAsString() + " · ≈ " + Gps.fmt(Math.hypot(hx - px, hz - pz)) + " · за границей";
                 y = this.navRow(g, y, "c" + h.get("title").getAsString(), ICON_HOUSE, title, sub, () -> Gps.startOffroad(hx, hz, title));
             }

@@ -160,7 +160,7 @@ public class Country extends SavedData {
                             String.format(
                                 Locale.ROOT,
                                 "Статистика %s: индекс зарплат %.3f (%+.1f%% за день). Безработица низкая, работодатели %s ищут людей — Биржа труда в ратуше.",
-                                cfg.countryOf, c.wageIndex, (c.wageIndex / was - 1.0) * 100.0, cfg.foreignCity
+                                cfg.countryOf, c.wageIndex, (c.wageIndex / was - 1.0) * 100.0, cfg.city("а")
                             )
                         );
                     }

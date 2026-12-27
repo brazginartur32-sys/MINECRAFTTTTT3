@@ -351,9 +351,11 @@ final class CityHomes {
     }
 
     private static void study(Blueprint b, Interior in, int x0, int x1, int y, int z0, int z1, int doorX, String color, boolean live) {
-        in.desk(x0, y, z0, N);
-        in.computer(x0, y + 1, z0, N);
-        in.chair(x0, y, z0 + 1, S);
+        // за дверью на балкон стола быть не должно
+        int at = b.get(x0, y, z0 - 1).getBlock() instanceof net.minecraft.world.level.block.DoorBlock ? x1 : x0;
+        in.desk(at, y, z0, N);
+        in.computer(at, y + 1, z0, N);
+        in.chair(at, y, z0 + 1, S);
         if (x1 - x0 >= 2) {
             b.fill(x1, y, z0, x1, y + 1, z0, Blocks.BOOKSHELF);
             in.armchair(x0, y, z1, W, color);
@@ -587,12 +589,12 @@ final class CityHomes {
         return bad;
     }
 
-    private static boolean panel(Blueprint b, int x, int y, int z, Direction d) {
+    static boolean panel(Blueprint b, int x, int y, int z, Direction d) {
         BlockState s = b.get(x, y, z);
         return s.getBlock() instanceof TrapDoorBlock && s.getValue(TrapDoorBlock.OPEN) && s.getValue(TrapDoorBlock.FACING) == d.getOpposite();
     }
 
-    private static boolean through(BlockState s) {
+    static boolean through(BlockState s) {
         return s.isAir() || s.is(com.mavmavcat.domkredit.ModBlocks.SOCKET) || com.mavmavcat.domkredit.house.Furniture.isSwitchBlock(s) || s.getBlock() instanceof DoorBlock || s.getBlock() instanceof CarpetBlock
             || s.getBlock() instanceof TrapDoorBlock && s.getValue(TrapDoorBlock.OPEN)
             || low(s.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
@@ -603,7 +605,7 @@ final class CityHomes {
     }
 
     /** Есть ли опора на высоте t (в половинках блока). */
-    private static boolean top(Blueprint b, int x, int t, int z) {
+    static boolean top(Blueprint b, int x, int t, int z) {
         BlockState s = b.get(x, Math.floorDiv(t - 1, 2), z);
         if (through(s)) {
             return false;
@@ -615,7 +617,7 @@ final class CityHomes {
     }
 
     /** Свободны ли 1,8 блока над ступнёй h (и над высотой high). */
-    private static boolean clear(Blueprint b, int x, int h, int z, int high) {
+    static boolean clear(Blueprint b, int x, int h, int z, int high) {
         for (int y = Math.floorDiv(h, 2) + (h % 2 == 0 ? 0 : 1); y * 2 < high + 3.6; y++) {
             BlockState s = b.get(x, y, z);
             if (!through(s)) {

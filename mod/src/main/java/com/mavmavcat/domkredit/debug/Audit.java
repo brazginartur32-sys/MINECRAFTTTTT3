@@ -63,6 +63,10 @@ public final class Audit {
                 say("%s", l);
             }
 
+            for (String l : com.mavmavcat.domkredit.rail.CityBuilder.check()) {
+                say("%s", l);
+            }
+
             for (String l : com.mavmavcat.domkredit.rail.CityBuilder.debugFloors(System.getProperty("dkm.types", "TOWNHOUSE,VILLA,RIVER"))) {
                 say("%s", l);
             }
@@ -135,6 +139,11 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 12) {
+            war(server);
+            return;
+        }
+
         if (MODE == 11) {
             for (int k = 0; k < 6; k++) {
                 for (String l : RailService.debugTraffic(300000, 77L + k, k >= 2)) {
@@ -157,6 +166,76 @@ public final class Audit {
         }
 
         physical(server);
+    }
+
+    private static long warFrom = -1L;
+    private static long warSeen;
+    private static long warDay = -1L;
+    private static int warPhase = -1;
+    private static final long[] ALERT = {-1L, -1L};
+    private static final int[] LAST = new int[4];
+
+    /** Режим 12: несколько дней войны без игрока, ускоренно. Печатает тревоги, посты и цены — читать глазами. */
+    private static void war(MinecraftServer server) {
+        com.mavmavcat.domkredit.war.WarData d = com.mavmavcat.domkredit.war.WarData.get(server);
+        long now = com.mavmavcat.domkredit.bank.BankService.now(server);
+        int days = Integer.getInteger("dkm.days", 5);
+        if (warFrom < 0L) {
+            warFrom = now;
+            com.mavmavcat.domkredit.war.WarService.alone = true;
+            d.aggressor = 1;
+            d.cause = 2;
+            d.tenseFrom = now;
+            d.omenAt = now + 14000L;
+            d.step = 0;
+            d.setDirty();
+            server.tickRateManager().requestGameToSprint(24000 * (days + 6));
+        }
+
+        String clock = String.format("д%d %02d:%02d", now / 24000L, (now / 1000L + 6L) % 24L, now % 1000L * 60L / 1000L);
+        if (d.phase != warPhase) {
+            warPhase = d.phase;
+            say("%s === фаза %d", clock, warPhase);
+        }
+
+        if (d.phase == com.mavmavcat.domkredit.war.WarData.PEACE && d.wars == 0 && d.omenAt <= 0L && now - warFrom > 40000L) {
+            // помирились до войны: проверить надо и её
+            say("%s помирились без войны — начинаем командой", clock);
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "война начать");
+        }
+
+        for (int s = 0; s < 2; s++) {
+            boolean on = com.mavmavcat.domkredit.war.WarService.alert(s == 1);
+            if (on && ALERT[s] < 0L) {
+                ALERT[s] = now;
+                LAST[s] = d.shot[s];
+                LAST[2 + s] = d.hits[s];
+            } else if (!on && ALERT[s] >= 0L) {
+                say("%s ОТБОЙ %s: длилась %d с, сбито %d, попаданий %d, цены +%.0f%%", clock, s == 0 ? "К" : "Ш", (now - ALERT[s]) / 20L, d.shot[s] - LAST[s], d.hits[s] - LAST[2 + s],
+                    (com.mavmavcat.domkredit.war.WarEconomy.prices(server, s == 1) - 1.0) * 100.0);
+                ALERT[s] = -1L;
+            }
+        }
+
+        for (com.mavmavcat.domkredit.rail.Messenger.Post q : com.mavmavcat.domkredit.rail.Messenger.get(server).posts) {
+            long id = com.mavmavcat.domkredit.rail.Messenger.debugId(q);
+            if (id > warSeen) {
+                warSeen = id;
+                int c = com.mavmavcat.domkredit.rail.Messenger.debugChannel(q);
+                say("%s [%s] %s", clock, com.mavmavcat.domkredit.rail.Messenger.channelName(c), com.mavmavcat.domkredit.rail.Messenger.debugText(q));
+            }
+        }
+
+        if (now / 24000L != warDay) {
+            warDay = now / 24000L;
+            say("%s ---- день: курс %.2f, надбавка %.2f, дома ×%.2f, разрушений %d, настроение %d/%d", clock, com.mavmavcat.domkredit.rail.Country.get(server).rate, com.mavmavcat.domkredit.war.WarEconomy.wage(server, false),
+                com.mavmavcat.domkredit.war.WarEconomy.homes(server), d.scars.size(), d.mood[0], d.mood[1]);
+        }
+
+        if (now - warFrom > 24000L * (days + 3) || d.wars > 0 && d.phase == com.mavmavcat.domkredit.war.WarData.PEACE && now - warFrom > 72000L) {
+            say("ВОЙНА ПРОМОТАНА: дней %d, волн %d, сбито %d/%d, попаданий %d/%d", (now - warFrom) / 24000L, d.waves, d.shot[0], d.shot[1], d.hits[0], d.hits[1]);
+            done(server);
+        }
     }
 
     /** Режим 10: стройка идёт сама, как при игроке, который стоит на месте. */

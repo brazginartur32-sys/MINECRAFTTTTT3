@@ -1011,6 +1011,12 @@ public final class RailService {
         dirty = true;
     }
 
+    /** Сколько ждать, по-человечески: «50 с», «1 мин 20 с». */
+    static String span(int sec) {
+        int s = Math.max(5, Math.round(sec / 5.0F) * 5);
+        return s < 60 ? s + " с" : s / 60 + " мин" + (s % 60 > 0 ? " " + s % 60 + " с" : "");
+    }
+
     private static void schedule(RailConfig c, long now) {
         long interval = c.intervalTicks();
         long trip = 12000L;
@@ -1030,7 +1036,7 @@ public final class RailService {
                     } else {
                         line.runs.put(key, r);
                         dirty = true;
-                        if (server != null && !war && (r.cancelled || r.delay > 0) && dep > now) {
+                        if (server != null && !war && (r.cancelled || r.delay >= 45) && dep > now) {
                             RailRoute.Stop[] st = line.route.stops(dir);
                             Messenger.post(
                                 server,
@@ -1044,7 +1050,7 @@ public final class RailService {
                                     + "», отправление через "
                                     + Math.max(1L, (dep - now) / 1200L)
                                     + " мин: "
-                                    + (r.cancelled ? "ОТМЕНЁН." : "задерживается на " + Math.max(1L, Math.round(r.delay / 60.0)) + " мин.")
+                                    + (r.cancelled ? "ОТМЕНЁН." : "задерживается на " + span(r.delay) + ".")
                             );
                         }
                     }
@@ -1067,7 +1073,7 @@ public final class RailService {
 
     static RailRun newRun(int dir, int k, long depart, RailConfig c) {
         RailRun r = new RailRun(k, dir, depart);
-        Random rng = new Random(seed ^ k * 1000003L + dir * 7919L);
+        Random rng = new Random(net.minecraft.util.Mth.murmurHash3Mixer((int)(seed ^ seed >>> 32) + k * 31 + dir * 7919) * 1000003L ^ seed);
         r.cancelled = rng.nextDouble() < c.cancelChance || war;
         if (!r.cancelled && rng.nextDouble() < c.delayChance) {
             r.delay = c.delayMin + rng.nextInt(Math.max(1, c.delayMax - c.delayMin + 1));
@@ -1272,7 +1278,7 @@ public final class RailService {
                     if (r.delay * 20L > c.intervalTicks() * 85L / 100L) {
                         r.cancelled = true;
                         if (server != null && !war) {
-                            Messenger.post(server, Messenger.BORDER, "Рейс " + title(r) + " снят: путь занят, поезд опоздал бы больше чем на " + r.delay / 60 + " мин. Билет действует на следующий.");
+                            Messenger.post(server, Messenger.BORDER, "Рейс " + title(r) + " снят: путь занят, поезд опоздал бы больше чем на " + span(r.delay) + ". Билет действует на следующий.");
                         }
 
                         continue;

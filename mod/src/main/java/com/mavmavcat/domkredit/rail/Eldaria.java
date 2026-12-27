@@ -388,8 +388,8 @@ public class Eldaria extends SavedData {
         RailConfig c = RailConfig.get();
         tell(pl, "Ратуша Штайнбурга",
             "Поздравляем! Вы принесли присягу и стали гражданином " + c.countryOf + ". Паспорт " + p.passport
-                + " у вас. Теперь: въезд без визы и без срока, налог 6 %, работа в ратуше, дома в " + c.foreignCity + " на 10 % дешевле.");
-        Messenger.post(s, 3, "В ратуше " + c.foreignCity + " новый гражданин: " + pl.getGameProfile().name() + " принёс присягу.");
+                + " у вас. Теперь: въезд без визы и без срока, налог 6 %, работа в ратуше, дома в " + c.city("е") + " на 10 % дешевле.");
+        Messenger.post(s, 3, "В ратуше " + c.city("а") + " новый гражданин: " + pl.getGameProfile().name() + " принёс присягу.");
         Travel.record(pl, "гражданство " + c.countryOf + " (паспорт " + p.passport + ")");
         return null;
     }
@@ -445,7 +445,7 @@ public class Eldaria extends SavedData {
             {"Главный город " + c.countryOf + "?", c.homeStation.split("-")[0], c.foreignCity, c.borderStation, "1"},
             {"Деньги " + c.countryOf + "?", "кредо", c.currency, "золото", "1"},
             {"Где проходят границу на поезде?", c.platform1, c.borderStation, c.platform2, "1"},
-            {"Где приносят присягу гражданина?", "в Дії", "на вокзале", "в ратуше " + c.foreignCity, "2"},
+            {"Где приносят присягу гражданина?", "в Дії", "на вокзале", "в ратуше " + c.city("а"), "2"},
             {"Сколько смен в день можно отработать?", "одну", "две", "сколько угодно", "1"},
             {"Можно ли поставить свой дом в " + c.countryIn.replace("ию", "ии") + "?", "да, где угодно", "только купить в ратуше", "только у реки", "1"},
             {"Налог гражданина с зарплаты?", "6 %", "15 %", "30 %", "0"},
@@ -941,7 +941,7 @@ public class Eldaria extends SavedData {
             default -> "Мешок мусора";
         };
         st.set(DataComponents.CUSTOM_NAME, Component.literal(name).withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GOLD)));
-        st.set(DataComponents.LORE, new ItemLore(List.of(Component.literal("Работа в " + RailConfig.get().foreignCity).withStyle(ChatFormatting.GRAY))));
+        st.set(DataComponents.LORE, new ItemLore(List.of(Component.literal("Работа в " + RailConfig.get().city("е")).withStyle(ChatFormatting.GRAY))));
         return st;
     }
 
@@ -1263,7 +1263,7 @@ public class Eldaria extends SavedData {
 
             p.citizenApproved = true;
             p.refusal = "";
-            tell(pl, who, "Гражданство одобрено! Придите в ратушу " + RailConfig.get().foreignCity + " к господину Аммерману — присяга и паспорт гражданина.");
+            tell(pl, who, "Гражданство одобрено! Придите в ратушу " + RailConfig.get().city("а") + " к господину Аммерману — присяга и паспорт гражданина.");
         }
     }
 

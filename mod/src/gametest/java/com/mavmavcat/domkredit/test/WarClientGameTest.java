@@ -288,6 +288,10 @@ public class WarClientGameTest implements FabricClientGameTest {
                 this.talks();
             }
 
+            if (mode.contains("5")) {
+                this.raid();
+            }
+
             if (mode.contains("1") || mode.contains("3")) {
                 this.city();
                 this.politics();
@@ -624,6 +628,157 @@ public class WarClientGameTest implements FabricClientGameTest {
         });
     }
 
+    // ------------------------------------------------------------------ настоящий налёт
+
+    /** Не постановка, а как в игре: волны, ПВО, зенитки, обломки, посты. Ночью и днём, у нас и у соседей. */
+    private void raid() {
+        WarService.testing = false;
+        WarService.noDefence = false;
+        WarService.alone = true;
+        this.cmd("gamemode creative @p");
+        int[] hub = this.on(p -> {
+            RoadNet n = RoadService.ready(p.level().getServer());
+            return new int[]{n.hubX, n.hubY, n.hubZ};
+        });
+        int[] city = this.on(p -> {
+            Vec3 v = com.mavmavcat.domkredit.rail.CityFront.center();
+            return v == null ? null : new int[]{(int)v.x, (int)v.y, (int)v.z};
+        });
+        this.cmd("dkwar start foreign");
+        this.quiet();
+        String[][] rounds = {{"night", "18000", "salvo"}, {"day", "3000", "wave cruise"}, {"dusk", "13200", "wave shahed"}, {"city", "18500", "salvo"}};
+        for (String[] r : rounds) {
+            int[] at = r[0].equals("city") ? city : hub;
+            if (at == null) {
+                continue;
+            }
+
+            this.cmd("time set " + r[1]);
+            this.on(p -> {
+                p.getAbilities().flying = true;
+                p.onUpdateAbilities();
+                return 0;
+            });
+            int top = this.on(p -> {
+                p.level().getChunk(at[0] >> 4, at[2] >> 4);
+                return p.level().getHeight(Types.MOTION_BLOCKING, at[0], at[2]);
+            });
+            double ey = top + 12.0;
+            this.look(at[0], ey, at[2], at[0] + 40, top, at[2] + 20);
+            this.ctx.waitTicks(220);
+            this.quiet();
+            long posts = this.on(p -> com.mavmavcat.domkredit.rail.Messenger.get(p.level().getServer()).next);
+            for (int i = 0; i < 6 && !this.on(p -> WarService.alert(r[0].equals("city"))); i++) {
+                this.cmd("dkwar " + r[2]);
+                this.ctx.waitTicks(3);
+            }
+
+            this.check(r[0] + ": сирена", this.on(p -> WarService.alert(p)));
+            int shots = 0;
+            int guns = 0;
+            int most = 0;
+            int last = -100;
+            int t = 0;
+            for (; t < 5200 && this.on(p -> WarService.alert(p)); t += 2) {
+                Vec3 w = this.on(p -> WarService.debugNear(p.getX(), p.getZ(), p.level().getGameTime()));
+                most = Math.max(most, this.on(p -> WarService.debugFlying()));
+                guns = Math.max(guns, this.ctx.computeOnClient(mc -> SkyClient.debugGuns()));
+                if (w != null) {
+                    double d = Math.sqrt(Math.pow(w.x - at[0], 2) + Math.pow(w.y - ey, 2) + Math.pow(w.z - at[2], 2));
+                    this.look(at[0], ey, at[2], w.x, w.y - (d < 170.0 ? d * 0.12 : 0.0), w.z);
+                    if (d < 170.0 && shots < 9 && t - last > 34) {
+                        last = t;
+                        this.ctx.waitTicks(1);
+                        this.ctx.takeScreenshot("war_raid_" + r[0] + "_" + shots++);
+                    }
+                }
+
+                this.ctx.waitTicks(2);
+            }
+
+            LOG.info("DKM-WAR: налёт {}: длился {} с, разом в небе {}, трассеров {}, разрушений {}", r[0], t / 20, most, guns, this.scars());
+            this.check(r[0] + ": отбой прозвучал", !this.on(p -> WarService.alert(p)));
+            this.check(r[0] + ": зенитки стреляли (" + guns + ")", guns > 0);
+            this.ctx.waitTicks(700);
+            for (String q : this.on(p -> {
+                List<String> l = new ArrayList<>();
+                for (var m : com.mavmavcat.domkredit.rail.Messenger.get(p.level().getServer()).posts) {
+                    if (com.mavmavcat.domkredit.rail.Messenger.debugId(m) >= posts) {
+                        l.add("[" + com.mavmavcat.domkredit.rail.Messenger.channelName(com.mavmavcat.domkredit.rail.Messenger.debugChannel(m)) + "] " + com.mavmavcat.domkredit.rail.Messenger.debugText(m));
+                    }
+                }
+
+                return l;
+            })) {
+                LOG.info("DKM-WAR ПОСТ {}: {}", r[0], q);
+            }
+
+            this.phone("raid_" + r[0], 160.0F, 330.0F);
+        }
+
+        this.sleep(hub);
+        this.cmd("dkwar stop");
+        WarService.alone = false;
+        WarService.testing = true;
+        WarService.noDefence = true;
+    }
+
+    /** Сами по себе волны пусть не начинаются. */
+    private void quiet() {
+        this.on(p -> {
+            WarData d = WarData.get(p.level().getServer());
+            d.nextWave = BankService.now(p.level().getServer()) + 23000L;
+            d.meetAt = 0L;
+            return 0;
+        });
+    }
+
+    /** Сирена поднимает с кровати; лечь снова можно, но утро не наступает до отбоя. */
+    private void sleep(int[] hub) {
+        this.cmd("time set 18000");
+        BlockPos bed = this.on(p -> {
+            BlockPos b = new BlockPos(hub[0] + 3, p.level().getHeight(Types.MOTION_BLOCKING, hub[0] + 3, hub[2] + 3) + 1, hub[2] + 3);
+            var st = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState();
+            var side = net.minecraft.world.level.block.BedBlock.FACING;
+            p.level().setBlock(b.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+            p.level().setBlock(b.below().north(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+            p.level().setBlock(b, st.setValue(side, net.minecraft.core.Direction.NORTH), 18);
+            p.level().setBlock(b.north(), st.setValue(side, net.minecraft.core.Direction.NORTH).setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 18);
+            p.teleportTo(p.level(), b.getX() + 1.5, b.getY(), b.getZ() + 0.5, java.util.Set.of(), 0.0F, 0.0F, false);
+            return b.north();
+        });
+        this.ctx.waitTicks(10);
+        this.on(p -> {
+            // сон сам может позвать сирену — здесь это лишнее
+            WarData.get(p.level().getServer()).pauseUntil = BankService.now(p.level().getServer()) + 10000L;
+            return p.startSleepInBed(bed).left().isPresent();
+        });
+        this.check("лёг спать", this.on(p -> p.isSleeping()));
+        this.on(p -> WarData.get(p.level().getServer()).pauseUntil = 0L);
+        this.cmd("dkwar wave shahed");
+        this.ctx.waitTicks(2);
+        boolean here = this.on(p -> WarService.alert(p));
+        for (int i = 0; i < 8 && !here; i++) {
+            this.cmd("dkwar wave shahed");
+            this.ctx.waitTicks(2);
+            here = this.on(p -> WarService.alert(p));
+        }
+
+        this.check("сирена подняла с кровати (тревога " + here + ")", here && !this.on(p -> p.isSleeping()));
+        this.ctx.takeScreenshot("war_woken");
+        this.on(p -> p.startSleepInBed(bed).left().isPresent());
+        this.check("в тревогу можно лечь снова", this.on(p -> p.isSleeping()));
+        long was = this.on(p -> BankService.now(p.level().getServer()));
+        this.ctx.waitTicks(130);
+        this.check("пока тревога, ночь не проматывается", this.on(p -> BankService.now(p.level().getServer())) - was < 400L);
+        this.on(p -> {
+            p.stopSleepInBed(true, true);
+            p.level().removeBlock(bed, false);
+            p.level().removeBlock(bed.south(), false);
+            return 0;
+        });
+    }
+
     // ------------------------------------------------------------------ переговоры, исходы, голоса
 
     private void talks() {
@@ -755,7 +910,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.look(ex, ey, ez, road[0], road[1], road[2]);
         this.ctx.waitTicks(200);
         BlockState[] was = this.snap(road, 25);
-        Kind[] kinds = new Kind[]{Kind.SHAHED, Kind.JET, Kind.CRUISE, Kind.GLIDE, Kind.BALLISTIC};
+        Kind[] kinds = new Kind[]{Kind.SHAHED, Kind.JET, Kind.CRUISE, Kind.GLIDE, Kind.BALLISTIC, Kind.CLUSTER};
         for (Kind k : kinds) {
             boolean night = k == Kind.SHAHED;
             this.cmd("time set " + (night ? 18000 : 2000));

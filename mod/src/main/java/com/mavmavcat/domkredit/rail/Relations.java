@@ -20,8 +20,8 @@ public final class Relations {
     public static final List<Relations.Type> TYPES = new ArrayList<>(
         List.of(
             new Relations.Type(
-                "МИД: начались переговоры с %o о безвизовом режиме",
-                "Источник в МИДе: на этой неделе сядут за стол переговоров о безвизе с %o",
+                "МИД: начались переговоры с %w о безвизовом режиме",
+                "Источник в МИДе: на этой неделе сядут за стол переговоров о безвизе с %w",
                 "Наше правительство готово обсуждать безвиз с соседями",
                 6,
                 -1.0,
@@ -30,8 +30,8 @@ public final class Relations {
                 1
             ),
             new Relations.Type(
-                "Решено: безвиз с %o вводится через %n дн.",
-                "Инсайд: безвиз с %o — дело решённое, объявят вот-вот",
+                "Решено: безвиз с %w вводится через %n дн.",
+                "Инсайд: безвиз с %w — дело решённое, объявят вот-вот",
                 "Граница откроется: безвиз для соседей через %n дн.",
                 10,
                 -2.0,
@@ -41,7 +41,7 @@ public final class Relations {
             ),
             new Relations.Type(
                 "%c приостанавливает безвиз: через %n дн. — визовый режим. Действующие визы остаются в силе",
-                "Слышал от пограничников: безвиз с %o скоро прикроют",
+                "Слышал от пограничников: безвиз с %w скоро прикроют",
                 "Правительство приостанавливает безвиз для соседей",
                 -14,
                 4.0,
@@ -60,9 +60,9 @@ public final class Relations {
                 4
             ),
             new Relations.Type(
-                "Подписано торговое соглашение с %o: пошлины снижены",
-                "По секрету: торговое соглашение с %o почти готово",
-                "Торговое соглашение подписано — на рынке %t подешевеют товары",
+                "Подписано торговое соглашение с %w: пошлины снижены",
+                "По секрету: торговое соглашение с %w почти готово",
+                "Торговое соглашение подписано — на рынке %T подешевеют товары",
                 12,
                 -3.0,
                 9.0,
@@ -92,7 +92,7 @@ public final class Relations {
             new Relations.Type(
                 "Туристический сезон: в %t пустили дополнительные поезда",
                 "Инсайд: на лето добавят электрички в %t",
-                "Ждём гостей: сезон открыт, в %t праздник",
+                "Ждём гостей: сезон открыт, в %i праздник",
                 5,
                 -1.0,
                 5.0,
@@ -111,11 +111,11 @@ public final class Relations {
         "СРОЧНО!!! Границу ЗАКРЫВАЮТ навсегда, электрички отменят ЗАВТРА!!!",
         "Талер обвалится в 10 раз — продавайте ВСЁ!!!",
         "Инопланетяне на станции «%b»?! Пограничники молчат!",
-        "В %t запретили кур! Срочно вывозите своих!",
+        "В %i запретили кур! Срочно вывозите своих!",
         "Говорят, за визу теперь берут алмазный блок!",
         "ВСЕХ, у кого есть талеры, будут проверять!!! Перешлите всем!",
         "Тоннель под горой ОБРУШИТСЯ, уже трещит!!!",
-        "Шок: в %t отменили деньги, только бартер!"
+        "Шок: в %i отменили деньги, только бартер!"
     };
 
     private Relations() {
@@ -125,6 +125,9 @@ public final class Relations {
         RailConfig c = RailConfig.get();
         return text.replace("%c", c.country)
             .replace("%o", c.countryOf)
+            .replace("%w", c.countryWith())
+            .replace("%T", c.city("а"))
+            .replace("%i", c.city("е"))
             .replace("%b", c.borderStation)
             .replace("%t", c.foreignCity)
             .replace("%n", String.valueOf((int)Math.round(days)));
@@ -138,11 +141,11 @@ public final class Relations {
         RailConfig c = RailConfig.get();
         Country co = Country.get(server);
         if (rng.nextDouble() < 1.0 / Math.max(1, c.eventEveryDays)) {
-            schedule(server, pick(co, rng), rng, false);
+            schedule(server, pick(co, rng, cold(server)), rng, false);
         }
 
         if (rng.nextDouble() < c.insiderFakeChance) {
-            schedule(server, rng.nextInt(TYPES.size()), rng, true);
+            schedule(server, cold(server) ? pick(co, rng, true) : rng.nextInt(TYPES.size()), rng, true);
         }
 
         int n = 1 + rng.nextInt(2);
@@ -152,10 +155,21 @@ public final class Relations {
         }
     }
 
-    private static int pick(Country co, Random rng) {
+    /** Соседям сейчас не до дружбы: назревает война, она идёт или только что стихла. */
+    private static boolean cold(MinecraftServer server) {
+        com.mavmavcat.domkredit.war.WarData d = com.mavmavcat.domkredit.war.WarData.get(server);
+        return d.phase != com.mavmavcat.domkredit.war.WarData.PEACE || d.omenAt > 0L;
+    }
+
+    private static int pick(Country co, Random rng, boolean cold) {
         for (int tries = 0; tries < 10; tries++) {
             int i = rng.nextInt(TYPES.size());
             int action = TYPES.get(i).action();
+            if (cold && TYPES.get(i).relations() >= 0) {
+                // в кризис и войну не подписывают соглашений и не открывают туристический сезон
+                continue;
+            }
+
             if (action != 2
                 && (action != 1 || !co.visaFree)
                 && (action != 3 || co.visaFree)
@@ -221,7 +235,7 @@ public final class Relations {
             Messenger.post(
                 server,
                 3,
-                String.format(Locale.ROOT, "Рынок %s: цены %s на %.0f%%.", c.foreignCity, ty.market() > 0.0 ? "выросли" : "снизились", Math.abs(ty.market()))
+                String.format(Locale.ROOT, "Рынок %s: цены %s на %.0f%%.", c.city("а"), ty.market() > 0.0 ? "выросли" : "снизились", Math.abs(ty.market()))
             );
         }
 
@@ -270,7 +284,7 @@ public final class Relations {
 
             String text = free
                 ? "С сегодняшнего дня действует безвиз с "
-                    + c.countryOf
+                    + c.countryWith()
                     + ": "
                     + c.visaFreeDays
                     + " дней из "
@@ -350,10 +364,23 @@ public final class Relations {
                     continue;
                 }
 
+                if (cold(server) && ty.relations() > 0) {
+                    // договаривались до ссоры — теперь не до того
+                    Messenger.post(server, 0, "МИД: «" + fill(ty.official(), p.param).replaceAll("[.]$", "") + "» — отложено до лучших времён. Сторонам сейчас не до этого.");
+                    co.pending.remove(p);
+                    continue;
+                }
+
                 official(server, co, ty, p, rng);
             }
 
             if (p.officialDone && p.applyAt >= 0L && !p.applied && t >= p.applyAt) {
+                if (ty.action() == 2 && cold(server)) {
+                    // безвиз вступит в силу, когда всё уляжется
+                    p.applyAt = t + 24000L;
+                    continue;
+                }
+
                 p.applied = true;
                 regime(server, co, ty.action() == 2);
             }
