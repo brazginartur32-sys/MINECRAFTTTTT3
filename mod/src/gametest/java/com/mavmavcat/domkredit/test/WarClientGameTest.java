@@ -861,6 +861,8 @@ public class WarClientGameTest implements FabricClientGameTest {
 
     private void politics() {
         this.cmd("gamemode creative @p");
+        // прошлая часть могла оставить войну: снимок границы — только в мирное время
+        this.cmd("dkwar stop");
         this.cmd("time set 2000");
         double[] gate = this.on(p -> {
             RailLine l = RailService.line();

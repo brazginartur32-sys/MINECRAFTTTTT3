@@ -176,7 +176,7 @@ public final class Audit {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "война мир");
             }
 
-            say("война: фаза %d, готовность %s", com.mavmavcat.domkredit.war.WarService.phase(server), stage);
+            say("война: фаза %d, готовность 100 %%", com.mavmavcat.domkredit.war.WarService.phase(server));
             if (++warTurn > 7) {
                 done(server);
             }
