@@ -1488,7 +1488,13 @@ public final class LawService {
         }
 
         LawData.Record rec = LawData.get(server).record(p.getUUID());
-        return rec.returnPos != 0L ? outside(server, BlockPos.of(rec.returnPos)) : server.overworld().getRespawnData().pos();
+        return back(server, rec);
+    }
+
+    /** Где задержали. Задержали у самой колонии или место забыто — точка появления: там город, а не забор с вышкой. */
+    private static BlockPos back(MinecraftServer server, LawData.Record rec) {
+        BlockPos at = rec.returnPos == 0L ? null : BlockPos.of(rec.returnPos);
+        return at == null || Campus.near(server, at.getX(), at.getZ()) ? server.overworld().getRespawnData().pos() : outside(server, at);
     }
 
     /** На свободу: вещи вернуть, дело закрыть. where — куда вывести (иначе — туда, где задержали), note — строка в историю. */
@@ -1521,7 +1527,7 @@ public final class LawService {
             p.stopRiding();
         }
 
-        BlockPos back = where != null ? where : rec.returnPos != 0L ? outside(server, BlockPos.of(rec.returnPos)) : server.overworld().getRespawnData().pos();
+        BlockPos back = where != null ? where : back(server, rec);
         p.teleportTo(server.overworld(), back.getX() + 0.5, back.getY(), back.getZ() + 0.5, Set.of(), p.getYRot(), 0.0F, true);
         if (rec.phones > 0) {
             BankService.give(p, new ItemStack(ModItems.PHONE, rec.phones));
