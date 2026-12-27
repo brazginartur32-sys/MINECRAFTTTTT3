@@ -791,7 +791,8 @@ public class WarClientGameTest implements FabricClientGameTest {
             return p.startSleepInBed(bed).left().isPresent();
         });
         this.check("лёг спать", this.on(p -> p.isSleeping()));
-        LOG.info("DKM-WAR: если не лёг — {}", this.on(p -> String.valueOf(p.startSleepInBed(bed).left().orElse(null))));
+        String why = this.on(p -> p.isSleeping() ? "" : String.valueOf(p.startSleepInBed(bed).left().orElse(null)));
+        LOG.info("DKM-WAR: почему не лёг: «{}»", why);
         this.on(p -> WarData.get(p.level().getServer()).pauseUntil = 0L);
         this.cmd("dkwar wave shahed");
         this.ctx.waitTicks(2);
