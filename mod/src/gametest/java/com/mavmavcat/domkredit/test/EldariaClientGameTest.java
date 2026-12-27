@@ -1,12 +1,14 @@
 package com.mavmavcat.domkredit.test;
 
 import com.mavmavcat.domkredit.ModItems;
+import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.house.Furniture;
 import com.mavmavcat.domkredit.rail.CityBuilder;
 import com.mavmavcat.domkredit.rail.CityLife;
 import com.mavmavcat.domkredit.rail.Country;
 import com.mavmavcat.domkredit.rail.Eldaria;
+import com.mavmavcat.domkredit.rail.Hotel;
 import com.mavmavcat.domkredit.rail.RailLine;
 import com.mavmavcat.domkredit.rail.RailNet;
 import com.mavmavcat.domkredit.rail.RailService;
@@ -16,6 +18,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -73,6 +76,15 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 return Country.foreignAt(a[0], a[2]);
             });
             this.check("у домашнего вокзала — наша страна", !homeForeign);
+            this.hotel(ctx, sp);
+            if ("2".equals(System.getProperty("dkm.eldTest"))) {
+                LOG.info("DKM-ELD: ГОТОВО (гостиница), ОШИБОК: {}", this.failures);
+                if (this.failures > 0) {
+                    throw new AssertionError("гостиница: ошибок " + this.failures);
+                }
+
+                return;
+            }
 
             // без документов контракт не подпишут
             String noDocs = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), 0));
@@ -347,6 +359,107 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 p.teleportTo(level, v.x, y, v.z, java.util.Set.of(), p.getYRot(), p.getXRot(), false);
             });
         }
+    }
+
+    /** Гостиница: без оплаты не войти и не лечь, номера отгорожены, а Дія не считает номер своим домом. */
+    private void hotel(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        sp.getServer().runCommand("gamemode survival @p");
+        BlockPos[] r = sp.getServer().computeOnServer(s -> Hotel.debugRoom(0));
+        tp(ctx, sp, Vec3.atBottomCenterOf(r[2]));
+        sp.getServer().runCommand("time set 14000");
+        ctx.waitTicks(80);
+        StringBuilder open = new StringBuilder();
+        for (int i = 0; i < 9; i++) {
+            int room = i;
+            int size = sp.getServer().computeOnServer(s -> {
+                BlockPos[] q = Hotel.debugRoom(room);
+                return flood(s.overworld(), q);
+            });
+            open.append(size).append(' ');
+            this.check("номер " + (i + 1) + " отгорожен (клеток " + size + ")", size > 8 && size < 60);
+        }
+
+        LOG.info("DKM-ELD: размеры номеров: {}", open);
+        this.check("без оплаты не лечь", sp.getServer().computeOnServer(s -> !lie(player(s), r[0])));
+        this.check("без оплаты дверь заперта", sp.getServer().computeOnServer(s -> !push(player(s), r[1])));
+        ctx.takeScreenshot("eld_hotel_locked");
+        // так портила Дія до 1.28: номер записан самобудом
+        BankData.SelfBuilt fake = sp.getServer().computeOnServer(s -> {
+            BankData.SelfBuilt x = new BankData.SelfBuilt();
+            x.id = 9999;
+            x.owner = player(s).getUUID();
+            x.inside = r[0];
+            x.min = r[0];
+            x.max = r[0].above(2);
+            x.due = BankService.now(s) + 50000L;
+            BankData.get(s).selfBuilt.add(x);
+            return x;
+        });
+        String paid = sp.getServer().computeOnServer(s -> Hotel.debugPay(player(s)));
+        int room = sp.getServer().computeOnServer(s -> Hotel.debugStay(s, player(s).getUUID()));
+        this.check("заселили: " + paid, room >= 0);
+        BlockPos[] my = sp.getServer().computeOnServer(s -> Hotel.debugRoom(Math.max(0, room)));
+        BlockPos[] other = sp.getServer().computeOnServer(s -> Hotel.debugRoom((room + 1) % 9));
+        tp(ctx, sp, Vec3.atBottomCenterOf(other[2]));
+        ctx.waitTicks(10);
+        this.check("чужой номер всё равно заперт", sp.getServer().computeOnServer(s -> !push(player(s), other[1]) && !lie(player(s), other[0])));
+        tp(ctx, sp, Vec3.atBottomCenterOf(my[2]));
+        ctx.waitTicks(10);
+        this.check("своя дверь открывается", sp.getServer().computeOnServer(s -> push(player(s), my[1])));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("eld_hotel_open");
+        tp(ctx, sp, Vec3.atBottomCenterOf(my[0].relative(sp.getServer().computeOnServer(s -> beside(s.overworld(), my[0])))));
+        ctx.waitTicks(20);
+        this.check("в своём номере можно лечь", sp.getServer().computeOnServer(s -> lie(player(s), my[0])));
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("eld_hotel_sleep");
+        ctx.waitTicks(260);
+        this.check("утро наступило", sp.getServer().computeOnServer(s -> Math.floorMod(s.overworld().getDayTime(), 24000L) < 3000L && !player(s).isSleeping()));
+        int homes = sp.getServer().computeOnServer(s -> (int)BankData.get(s).selfBuilt.stream().filter(x -> x.state >= 0).count());
+        this.check("Дія не записала номер самобудом, старую запись сняла (осталось " + homes + ", состояние " + fake.state + ")", homes == 0 && fake.state == -1);
+        sp.getServer().runOnServer(s -> BankData.get(s).selfBuilt.remove(fake));
+        sp.getServer().runCommand("gamemode creative @p");
+    }
+
+    private static boolean lie(ServerPlayer p, BlockPos bed) {
+        p.startSleepInBed(bed);
+        return p.isSleeping();
+    }
+
+    /** Нажать на дверь: открылась ли. */
+    private static boolean push(ServerPlayer p, BlockPos door) {
+        p.gameMode.useItemOn(p, p.level(), ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(door), Direction.UP, door, false));
+        return p.level().getBlockState(door).getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+    }
+
+    private static Direction beside(ServerLevel level, BlockPos bed) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (level.getBlockState(bed.relative(d)).getCollisionShape(level, bed.relative(d)).isEmpty()) {
+                return d;
+            }
+        }
+
+        return Direction.UP;
+    }
+
+    /** Сколько клеток доступно из номера, если дверь закрыта: стены нет — счёт уйдёт в коридор. */
+    private static int flood(ServerLevel level, BlockPos[] room) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        queue.add(room[0].above());
+        while (!queue.isEmpty() && seen.size() < 400) {
+            BlockPos q = queue.poll();
+            var st = level.getBlockState(q);
+            if (st.getBlock() instanceof net.minecraft.world.level.block.DoorBlock || st.isCollisionShapeFullBlock(level, q) || st.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock || !seen.add(q)) {
+                continue;
+            }
+
+            for (Direction d : Direction.values()) {
+                queue.add(q.relative(d));
+            }
+        }
+
+        return seen.size();
     }
 
     /** Каждый продающийся дом: купили — и ток дошёл до всей техники. */
