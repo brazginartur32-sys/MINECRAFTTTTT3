@@ -21,6 +21,10 @@ public final class RailRun {
     public boolean signal;
     public boolean express;
     public boolean gap;
+    /** Когда поезд отправится с каждой станции по расписанию (без опозданий); у конечной — прибытие. */
+    public double[] plan = new double[0];
+    /** То же, но как выходит на деле: считает сервер с учётом поездов впереди, границы и света. */
+    public double[] eta = new double[0];
     private double legV;
 
     public RailRun(int id, int dir, long depart) {
@@ -114,6 +118,66 @@ public final class RailRun {
         }
 
         return Double.MAX_VALUE;
+    }
+
+    /** Отправление со станции: точное, если оно уже решено, иначе — ожидаемое. */
+    public double leaves(int stop) {
+        double dep = this.departure(stop);
+        double e = stop < this.eta.length ? this.eta[stop] : Double.MAX_VALUE;
+        return dep == Double.MAX_VALUE ? e : (e == Double.MAX_VALUE ? dep : Math.max(dep, e));
+    }
+
+    /** Время ещё не решено окончательно: поезд ждёт света, пограничников или свободного пути. */
+    public boolean guess(int stop) {
+        double dep = this.departure(stop);
+        return dep == Double.MAX_VALUE || this.leaves(stop) > dep + 40.0;
+    }
+
+    /** На сколько секунд поезд опаздывает на этой станции. */
+    public int late(int stop) {
+        double e = this.leaves(stop);
+        return stop < this.plan.length && e != Double.MAX_VALUE ? (int)Math.max(0.0, (e - this.plan[stop]) / 20.0) : this.delay;
+    }
+
+    /** Когда голова поезда будет на этой отметке пути; MAX — не доедет. */
+    public double passes(double at) {
+        for (RailRun.Seg s : this.segs) {
+            if (s.t1() == Double.MAX_VALUE) {
+                return s.d0() >= at ? s.t0() : Double.MAX_VALUE;
+            }
+
+            if (s.d(s.t1()) >= at) {
+                double a = s.t0();
+                double b = s.t1();
+                for (int i = 0; i < 40 && b - a > 0.5; i++) {
+                    double m = (a + b) / 2.0;
+                    if (s.d(m) >= at) {
+                        b = m;
+                    } else {
+                        a = m;
+                    }
+                }
+
+                return b;
+            }
+        }
+
+        return Double.MAX_VALUE;
+    }
+
+    public RailRun copy() {
+        RailRun r = new RailRun(this.id, this.dir, this.depart);
+        r.cancelled = this.cancelled;
+        r.delay = this.delay;
+        r.halted = this.halted;
+        r.segs.addAll(this.segs);
+        r.vlim = this.vlim;
+        r.signal = this.signal;
+        r.express = this.express;
+        r.gap = this.gap;
+        r.plan = this.plan;
+        r.eta = this.eta;
+        return r;
     }
 
     public void planFrom(double t, double d, double v, int from, double[] stopD, double[] dwell, RailConfig c) {
@@ -261,7 +325,14 @@ public final class RailRun {
     public void resume(double t, double[] stopD, double[] dwell, RailConfig c, double stay) {
         if (!this.segs.isEmpty()) {
             RailRun.Seg last = this.segs.get(this.segs.size() - 1);
-            if (last.t1() == Double.MAX_VALUE && !(t < last.t0())) {
+            if (last.t1() == Double.MAX_VALUE && t < last.t0()) {
+                // ещё тормозит — едет дальше с той скорости, какая есть (раньше вставал посреди перегона навсегда)
+                double d = this.d(t);
+                double v = this.v(t);
+                this.halted = false;
+                this.cut(t);
+                this.planFrom(t, d, v, firstAfter(stopD, d), stopD, dwell, c);
+            } else if (last.t1() == Double.MAX_VALUE) {
                 this.halted = false;
                 this.segs.remove(this.segs.size() - 1);
                 double end = t;
@@ -276,7 +347,7 @@ public final class RailRun {
         }
     }
 
-    private static int firstAfter(double[] stopD, double d) {
+    static int firstAfter(double[] stopD, double d) {
         for (int i = 0; i < stopD.length; i++) {
             if (stopD[i] > d + 0.5) {
                 return i;
@@ -322,6 +393,8 @@ public final class RailRun {
         buf.writeBoolean(this.cancelled);
         buf.writeVarInt(this.delay);
         buf.writeBoolean(this.halted);
+        times(buf, this.plan);
+        times(buf, this.eta);
         buf.writeVarInt(this.segs.size());
 
         for (RailRun.Seg s : this.segs) {
@@ -335,6 +408,23 @@ public final class RailRun {
         }
     }
 
+    private static void times(FriendlyByteBuf buf, double[] a) {
+        buf.writeByte(a.length);
+        for (double v : a) {
+            buf.writeVarLong(v == Double.MAX_VALUE ? 0L : (long)v + 1L);
+        }
+    }
+
+    private static double[] times(FriendlyByteBuf buf) {
+        double[] a = new double[buf.readByte()];
+        for (int i = 0; i < a.length; i++) {
+            long v = buf.readVarLong();
+            a[i] = v == 0L ? Double.MAX_VALUE : v - 1L;
+        }
+
+        return a;
+    }
+
     public static RailRun read(FriendlyByteBuf buf) {
         int id = buf.readVarInt();
         int b = buf.readByte();
@@ -343,6 +433,8 @@ public final class RailRun {
         r.cancelled = buf.readBoolean();
         r.delay = buf.readVarInt();
         r.halted = buf.readBoolean();
+        r.plan = times(buf);
+        r.eta = times(buf);
         int n = buf.readVarInt();
 
         for (int i = 0; i < n; i++) {

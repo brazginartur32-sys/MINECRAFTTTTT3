@@ -135,6 +135,17 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 11) {
+            for (int k = 0; k < 6; k++) {
+                for (String l : RailService.debugTraffic(300000, 77L + k, k >= 2)) {
+                    say("ДВИЖЕНИЕ %d %s: %s", k, k >= 2 ? "со светом-мигалкой" : "спокойно", l);
+                }
+            }
+
+            done(server);
+            return;
+        }
+
         if (MODE == 9) {
             grid(server);
             return;

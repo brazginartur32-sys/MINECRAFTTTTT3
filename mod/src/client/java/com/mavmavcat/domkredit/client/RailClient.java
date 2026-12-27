@@ -214,6 +214,31 @@ public final class RailClient {
         return new double[]{c[0] + f[0] * a - f[1] * v, top + h, c[2] + f[1] * a + f[0] * v};
     }
 
+    /** Строка табло: когда поезд отправится с этой станции, почему стоит и на сколько опаздывает. */
+    static String when(RailLine l, RailRun run, int idx, double now) {
+        double at = run.leaves(idx);
+        if (at == Double.MAX_VALUE) {
+            return "время уточняется";
+        }
+
+        double sec = Math.max(0.0, (at - now) / 20.0);
+        boolean here = run.stop(now) == idx;
+        String t = (run.guess(idx) ? "≈ " : "") + clock(sec);
+        String s;
+        if (run.halted) {
+            s = "нет тока, " + t;
+        } else if (here && run.waiting(now)) {
+            s = (l.route.stops(run.dir)[idx].kind() == 2 ? "проверка, " : "ждёт путь, ") + t;
+        } else if (sec < 10.0) {
+            s = "отправляется";
+        } else {
+            s = (here ? "посадка, " : "через ") + t;
+        }
+
+        int late = run.late(idx);
+        return late >= 30 ? s + " (+" + Math.max(1, Math.round(late / 60.0F)) + " мин)" : s;
+    }
+
     private static void board(WorldRenderContext ctx, RailLine l, Vec3 cam, Minecraft mc, ViewCull view) {
         RailRoute r = l.route;
         double[] p = station(r, 0.5, 11.02, 4.0);
@@ -234,12 +259,12 @@ public final class RailClient {
             List<RailRun> deps = new ArrayList<>();
 
             for (RailRun run : l.runs.values()) {
-                if (run.dir == 0 && (run.cancelled ? run.depart >= now : run.departure(0) >= now - 20L)) {
+                if (run.dir == 0 && (run.cancelled ? run.depart >= now : run.leaves(0) >= now - 20L)) {
                     deps.add(run);
                 }
             }
 
-            deps.sort((a, b) -> Double.compare(a.cancelled ? a.depart : a.departure(0), b.cancelled ? b.depart : b.departure(0)));
+            deps.sort((a, b) -> Double.compare(a.cancelled ? a.depart : a.leaves(0), b.cancelled ? b.depart : b.leaves(0)));
             String to = r.stops[r.stops.length - 1].name();
 
             for (int i = 0; i < Math.min(3, deps.size()); i++) {
@@ -249,14 +274,11 @@ public final class RailClient {
                 if (run.cancelled) {
                     when = "ОТМЕНЁН";
                     color = -44992;
-                } else if (run.halted) {
-                    when = "ЗАДЕРЖИВАЕТСЯ";
-                    color = -32720;
                 } else {
-                    double sec = (run.departure(0) - now) / 20.0;
-                    when = sec < 10.0 ? "ОТПРАВЛЯЕТСЯ" : (run.stop(now) == 0 ? "посадка · " + clock(sec) : "через " + clock(sec));
-                    if (run.delay > 0) {
-                        when = when + " (+" + Math.max(1L, Math.round(run.delay / 60.0)) + " мин)";
+                    when = when(l, run, 0, now);
+                    if (run.halted) {
+                        color = -32720;
+                    } else if (run.late(0) >= 30) {
                         color = -26048;
                     }
                 }

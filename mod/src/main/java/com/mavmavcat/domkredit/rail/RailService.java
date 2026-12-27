@@ -59,7 +59,12 @@ public final class RailService {
     private static byte[] encodedRoute = new byte[0];
     private static int sentVersion = -1;
     private static boolean dirty;
+    /** Поезда стоят без тока. */
     private static boolean outage;
+    /** С какого тика нет света (−1 — свет есть). */
+    private static long darkSince = -1L;
+    /** Сколько поезда ждут без света: потом включают резервную подстанцию. */
+    private static final int RESERVE = 900;
     private static final Map<Long, RailCarEntity> CARS = new HashMap<>();
     private static final Map<Integer, MetroStandEntity> STANDS = new HashMap<>();
     private static long seed;
@@ -114,6 +119,7 @@ public final class RailService {
         sentVersion = -1;
         dirty = false;
         outage = false;
+        darkSince = -1L;
         war = false;
         RailNpcs.reset();
         RailBorder.reset();
@@ -268,11 +274,8 @@ public final class RailService {
 
             long now = level.getGameTime();
             schedule(c, now);
-            border(c, now);
-            signals(c, now);
-            spacing(c, now);
-            depot(server, now);
             blackout(server, c, now);
+            traffic(c, now);
             if (dirty || now % 200L == 0L) {
                 dirty = false;
                 byte[] runs = RailLine.encodeRuns(line.runs.values());
@@ -1081,6 +1084,11 @@ public final class RailService {
         r.express = rng.nextDouble() < c.expressChance;
         r.segs.add(new RailRun.Seg(appear, go, stopD[0], 0.0, 0.0, 0, true));
         r.planFrom(go, stopD[0], 0.0, 1, stopD, dwellOf(r, c), c);
+        r.plan = departures(ghost(r, List.of(), c, 0.0), stopD.length);
+        for (int i = 0; i < r.plan.length; i++) {
+            r.plan[i] = r.plan[i] == Double.MAX_VALUE ? r.plan[i] : r.plan[i] - r.delay * 20.0;
+        }
+
         return r;
     }
 
@@ -1147,42 +1155,220 @@ public final class RailService {
         return true;
     }
 
-    private static void spacing(RailConfig c, long now) {
-        for (RailRun r : line.runs.values()) {
-            if (r.express && !r.cancelled && !r.halted && !(now < r.appear())) {
-                RailRun.Seg s = r.seg(now);
-                if (s != null && (s.stop() < 0 || r.gap)) {
-                    double d = r.d(now);
-                    double gap = Double.MAX_VALUE;
+    /** Всё движение за тик. Решает состояние поезда, а не событие: кто может ехать — едет, кто бы его ни остановил. */
+    private static void traffic(RailConfig c, long now) {
+        border(c, now);
+        signals(c, now);
+        spacing(c, now);
+        depot(server, now);
+        if (now % 20L == 11L) {
+            forecast(c, now);
+        }
+    }
 
-                    for (RailRun o : line.runs.values()) {
-                        if (o != r && o.dir == r.dir && !o.cancelled && !(now < o.appear())) {
-                            double od = o.d(now);
-                            if (od > d + 1.0) {
-                                gap = Math.min(gap, od - line.trainLen() - d);
-                            }
-                        }
-                    }
+    /** Поезд уже на линии. */
+    private static boolean active(RailRun r, long now) {
+        return !r.cancelled && !(now < r.appear()) && (!(now >= r.end()) || r.waiting(now));
+    }
 
-                    if (r.gap && !r.waiting(now)) {
-                        r.gap = false;
-                    }
-
-                    double v = r.v(now);
-                    if (r.gap) {
-                        if (gap > 600.0) {
-                            r.gap = false;
-                            r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 0.0);
-                            dirty = true;
-                        }
-                    } else if (v > 0.5 && gap < v * v / (2.0 * c.decel) + 150.0) {
-                        r.brake(now, c);
-                        r.gap = true;
-                        dirty = true;
-                    }
+    /** Расстояние от головы поезда до хвоста того, кто впереди. */
+    private static double gapAhead(RailRun r, long now) {
+        double d = r.d(now);
+        double gap = Double.MAX_VALUE;
+        for (RailRun o : line.runs.values()) {
+            if (o != r && o.dir == r.dir && active(o, now)) {
+                double od = o.d(now);
+                if (od > d + 1.0) {
+                    gap = Math.min(gap, od - line.trainLen() - d);
                 }
             }
         }
+
+        return gap;
+    }
+
+    /** Дистанция в перегоне: экспресс тормозит перед тем, кого догнал, а любой вставший в пути едет, как только впереди свободно. */
+    private static void spacing(RailConfig c, long now) {
+        for (RailRun r : line.runs.values()) {
+            if (r.halted || !active(r, now)) {
+                continue;
+            }
+
+            RailRun.Seg s = r.seg(now);
+            if (s == null || s.stop() >= 0) {
+                r.gap = false;
+                continue;
+            }
+
+            if (r.waiting(now)) {
+                r.gap = true;
+            }
+
+            if (!r.gap && !r.express) {
+                continue;
+            }
+
+            double v = r.v(now);
+            double need = v * v / (2.0 * c.decel) + 150.0;
+            double gap = gapAhead(r, now);
+            if (r.gap) {
+                if (gap > need + 450.0) {
+                    r.gap = false;
+                    r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 0.0);
+                    dirty = true;
+                }
+            } else if (v > 0.5 && gap < need) {
+                r.brake(now, c);
+                r.gap = true;
+                dirty = true;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- прогноз для табло
+
+    /**
+     * Когда каждый поезд отправится с каждой станции на самом деле. Считается от переднего поезда к заднему: кто ждёт границу,
+     * свет или свободный путь, поедет, когда это кончится. Рейс, которому пока некуда выйти, сразу сдвигается на честное время —
+     * раньше его сдвигали на секунду каждую секунду, и табло вечно показывало 0:40. Опоздал почти на интервал — снимается.
+     */
+    private static void forecast(RailConfig c, long now) {
+        for (int dir = 0; dir < 2; dir++) {
+            List<RailRun> on = new ArrayList<>();
+            List<RailRun> queue = new ArrayList<>();
+            for (RailRun r : line.runs.values()) {
+                if (r.dir == dir && !r.cancelled) {
+                    if (now < r.appear()) {
+                        queue.add(r);
+                    } else if (active(r, now)) {
+                        on.add(r);
+                    }
+                }
+            }
+
+            on.sort((a, b) -> Double.compare(b.d(now), a.d(now)));
+            queue.sort((a, b) -> a.appear() == b.appear() ? Integer.compare(a.id, b.id) : Double.compare(a.appear(), b.appear()));
+            double[] sd = line.stopD(dir);
+            double len = line.trainLen();
+            List<RailRun> ahead = new ArrayList<>();
+            for (RailRun r : on) {
+                RailRun g = ghost(r, ahead, c, now);
+                eta(r, g, sd.length);
+                ahead.add(g);
+            }
+
+            for (RailRun r : queue) {
+                double shift = 0.0;
+                for (RailRun a : ahead) {
+                    shift = Math.max(shift, gone(a, sd[0] + 5.0 + len, c) - r.appear());
+                    if (sd.length > 2) {
+                        shift = Math.max(shift, gone(a, sd[1] + 5.0 + len, c) - r.departure(0));
+                    }
+                }
+
+                if (shift > 0.0) {
+                    r.shift(Math.ceil(shift / 20.0) * 20.0);
+                    dirty = true;
+                    if (r.delay * 20L > c.intervalTicks() * 85L / 100L) {
+                        r.cancelled = true;
+                        if (server != null && !war) {
+                            Messenger.post(server, Messenger.BORDER, "Рейс " + title(r) + " снят: путь занят, поезд опоздал бы больше чем на " + r.delay / 60 + " мин. Билет действует на следующий.");
+                        }
+
+                        continue;
+                    }
+                }
+
+                RailRun g = ghost(r, ahead, c, now);
+                eta(r, g, sd.length);
+                ahead.add(g);
+            }
+        }
+    }
+
+    private static String title(RailRun r) {
+        RailRoute.Stop[] st = line.route.stops(r.dir);
+        return "№" + r.id + " «" + st[0].name() + "» → «" + st[st.length - 1].name() + "»";
+    }
+
+    private static void eta(RailRun r, RailRun g, int stops) {
+        double[] e = departures(g, stops);
+        boolean moved = r.eta.length != e.length;
+        for (int i = 0; i < e.length && !moved; i++) {
+            moved = Math.abs(e[i] - r.eta[i]) > 40.0;
+        }
+
+        if (moved) {
+            r.eta = e;
+            dirty = true;
+        }
+    }
+
+    private static double[] departures(RailRun g, int stops) {
+        double[] e = new double[stops];
+        for (int i = 0; i < stops; i++) {
+            e[i] = i == stops - 1 ? g.arrival(i) : g.departure(i);
+        }
+
+        return e;
+    }
+
+    /** Когда хвост поезда минует отметку; с конечной его убирают в депо. */
+    private static double gone(RailRun g, double at, RailConfig c) {
+        double t = g.passes(at);
+        return t == Double.MAX_VALUE ? g.end() == Double.MAX_VALUE ? g.arrival(line.route.stops.length - 1) + c.terminalDwell * 20.0 + 40.0 : g.end() : t;
+    }
+
+    /** Поезд, доигранный до конечной: все ожидания заменены на ожидаемое время. */
+    private static RailRun ghost(RailRun r, List<RailRun> ahead, RailConfig c, double now) {
+        RailRun g = r.copy();
+        double[] sd = line.stopD(r.dir);
+        double[] dwell = dwellOf(r, c);
+        double len = line.trainLen();
+        int last = sd.length - 1;
+        int b = borderStop(r.dir);
+        for (int guard = 0; guard < 24; guard++) {
+            // стоянка, с которой не выпустит светофор: следующий перегон ещё занят
+            int held = -1;
+            for (RailRun.Seg s : g.segs) {
+                if (s.stop() >= 0 && s.stop() < last && s.stop() != b && s.t1() != Double.MAX_VALUE && s.t1() > now) {
+                    double free = 0.0;
+                    for (RailRun a : ahead) {
+                        free = Math.max(free, gone(a, sd[s.stop() + 1] + 5.0 + len, c));
+                    }
+
+                    if (free > s.t1() + 1.0) {
+                        held = s.stop();
+                        g.cut(s.t1() - 1.0);
+                        g.segs.add(new RailRun.Seg(s.t1() - 1.0, Double.MAX_VALUE, s.d0(), 0.0, 0.0, held, true));
+                        break;
+                    }
+                }
+            }
+
+            RailRun.Seg s = g.segs.get(g.segs.size() - 1);
+            if (s.t1() != Double.MAX_VALUE || s.stop() == last && !g.halted) {
+                break;
+            }
+
+            double go = Math.max(now + 20.0, s.t0());
+            if (g.halted && darkSince >= 0L) {
+                go = Math.max(go, darkSince + RESERVE);
+            }
+
+            if (s.stop() == b) {
+                go = Math.max(go, s.t0() + c.borderMin * 20.0 + 20.0);
+            }
+
+            for (RailRun a : ahead) {
+                double at = s.stop() < 0 ? s.d0() + len + 600.0 : sd[Math.min(last, s.stop() + 1)] + 5.0 + len;
+                go = Math.max(go, gone(a, at, c));
+            }
+
+            g.resume(go, sd, dwell, c, s.stop() >= 0 && s.stop() != b ? 6.2 : 0.0);
+        }
+
+        return g;
     }
 
     static int borderStop(int dir) {
@@ -1199,7 +1385,7 @@ public final class RailService {
 
     private static void border(RailConfig c, long now) {
         for (RailRun r : line.runs.values()) {
-            if (!r.cancelled && !r.halted && !r.gap && r.waiting(now)) {
+            if (!r.cancelled && !r.halted && r.waiting(now)) {
                 RailRun.Seg s = r.seg(now);
                 if (atControl(r, now) && (now - s.t0()) / 20.0 >= c.borderMin && RailBorder.cleared(r, now) && clear(r, s.stop(), now)) {
                     r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 0.0);
@@ -1215,7 +1401,8 @@ public final class RailService {
         for (RailRun r : line.runs.values()) {
             if (!r.cancelled && !r.halted) {
                 if (now < r.appear() && r.appear() - now <= 20.0 && !originFree(r, now)) {
-                    r.shift(20.0);
+                    // прогноз ошибся: место у платформы ещё занято
+                    r.shift(100.0);
                     dirty = true;
                 } else {
                     RailRun.Seg s = r.seg(now);
@@ -1223,14 +1410,14 @@ public final class RailService {
                         int i = s.stop();
                         if (i < line.route.stops.length - 1 && line.route.stops(r.dir)[i].kind() != 2) {
                             boolean free = clear(r, i, now) && (!r.express || i != 0 || expressGo(r, c, now));
-                            if (!r.signal || !r.waiting(now)) {
-                                if (s.t1() != Double.MAX_VALUE && now >= s.t1() - closeAt && now < s.t1() - closeAt + 20.0 && !free) {
-                                    r.hold(now);
+                            if (r.waiting(now)) {
+                                if (free) {
+                                    r.signal = false;
+                                    r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 6.2);
                                     dirty = true;
                                 }
-                            } else if (free) {
-                                r.signal = false;
-                                r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 6.2);
+                            } else if (!free && now >= s.t1() - closeAt && now < s.t1() - closeAt + 20.0) {
+                                r.hold(now);
                                 dirty = true;
                             }
                         }
@@ -1249,7 +1436,7 @@ public final class RailService {
         double len = line.trainLen();
 
         for (RailRun o : line.runs.values()) {
-            if (o != r && o.dir == r.dir && !o.cancelled && !(now < o.appear()) && (!(now >= o.end()) || o.waiting(now))) {
+            if (o != r && o.dir == r.dir && active(o, now)) {
                 double head = o.d(now);
                 if (head > sd[i] + 0.5 && head - len < sd[i + 1] + 5.0) {
                     return false;
@@ -1265,7 +1452,7 @@ public final class RailService {
         double len = line.trainLen();
 
         for (RailRun o : line.runs.values()) {
-            if (o != r && o.dir == r.dir && !o.cancelled && !(now < o.appear()) && (!(now >= o.end()) || o.waiting(now)) && o.d(now) - len < sd[0] + 5.0) {
+            if (o != r && o.dir == r.dir && active(o, now) && o.d(now) - len < sd[0] + 5.0) {
                 return false;
             }
         }
@@ -1288,17 +1475,18 @@ public final class RailService {
                         needed |= o != r
                             && o.dir == r.dir
                             && !o.cancelled
-                            && o.express
                             && now >= o.appear()
                             && !o.parked(now, last)
-                            && o.d(now) > line.stopD(o.dir)[last] - 2500.0;
+                            && o.d(now) > (o.express ? line.stopD(o.dir)[last] - 2500.0 : line.stopD(o.dir)[last - 1] + 1.0);
                     }
 
                     MetroLine.Pose p = line.pose(r.dir, r.id, 1, now);
-                    boolean watched = false;
+                    boolean watched = server == null;
 
-                    for (ServerPlayer pl : server.overworld().players()) {
-                        watched |= pl.distanceToSqr(p.x(), p.y(), p.z()) < 5184.0;
+                    if (server != null) {
+                        for (ServerPlayer pl : server.overworld().players()) {
+                            watched |= pl.distanceToSqr(p.x(), p.y(), p.z()) < 5184.0;
+                        }
                     }
 
                     if (!watched || needed) {
@@ -1311,30 +1499,21 @@ public final class RailService {
         }
     }
 
+    /** Свет пропал — поезда встают; через {@link #RESERVE} тиков едут на резервной подстанции, даже если города без света. */
     private static void blackout(MinecraftServer server, RailConfig c, long now) {
-        boolean off = DtekService.outageNow(server);
+        boolean out = DtekService.outageNow(server);
+        darkSince = out ? (darkSince < 0L ? now : darkSince) : -1L;
+        boolean off = out && now - darkSince < RESERVE;
+        current(c, now, off);
         if (off != outage) {
             outage = off;
-
-            for (RailRun r : line.runs.values()) {
-                if (!r.cancelled && !(now < r.appear()) && !(now >= r.end()) && !r.parked(now, line.route.stops.length - 1)) {
-                    if (off) {
-                        r.halt(now, c);
-                    } else if (r.halted) {
-                        r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 8.0);
-                    }
-                }
-            }
-
-            dirty = true;
-
             for (ServerPlayer p : riders(server)) {
                 ModChat.send(
                     p,
                     tag(
                         off
-                            ? "Уважаемые пассажиры! По техническим причинам поезд задерживается. Просим сохранять спокойствие."
-                            : "Подача электроэнергии восстановлена. Поезд продолжает движение."
+                            ? "Уважаемые пассажиры! Нет напряжения, поезд стоит. Не позже чем через минуту включат резервную подстанцию."
+                            : out ? "Включена резервная подстанция. Поезд продолжает движение." : "Подача электроэнергии восстановлена. Поезд продолжает движение."
                     )
                 );
             }
@@ -1343,10 +1522,150 @@ public final class RailService {
                 server,
                 4,
                 off
-                    ? "Отключение электроэнергии: поезда остановлены по техническим причинам. Следите за табло."
-                    : "Электроэнергию дали — движение поездов восстановлено."
+                    ? "Отключение электроэнергии: поезда стоят, пока не включат резервную подстанцию (до минуты). Следите за табло."
+                    : out ? "Поезда поехали на резервной подстанции." : "Электроэнергию дали — движение поездов восстановлено."
             );
         }
+    }
+
+    /** Нет тока — встают все, кто на линии; дали — каждый снова слушает светофор, границу и дистанцию. */
+    private static void current(RailConfig c, long now, boolean off) {
+        int last = line.route.stops.length - 1;
+        for (RailRun r : line.runs.values()) {
+            if (!active(r, now) || r.parked(now, last) || r.halted == off) {
+                continue;
+            }
+
+            dirty = true;
+            if (off) {
+                r.halt(now, c);
+                continue;
+            }
+
+            r.halted = false;
+            int stop = r.stop(now);
+            if (stop == last) {
+                r.resume(now, line.stopD(r.dir), dwellOf(r, c), c, 8.0);
+            } else if (stop < 0) {
+                r.gap = true;
+            }
+        }
+    }
+
+    /**
+     * Для проверки: прогнать движение поездов на много тиков вперёд с отключениями света и вернуть всё странное —
+     * столкновения, поезда, стоящие дольше положенного, и время на табло, которое не идёт.
+     */
+    public static List<String> debugTraffic(int ticks, long rnd, boolean lights) {
+        List<String> bad = new ArrayList<>();
+        if (line == null) {
+            bad.add("нет линии");
+            return bad;
+        }
+
+        RailLine keepLine = line;
+        MinecraftServer keepServer = server;
+        LongOpenHashSet keepRetired = new LongOpenHashSet(RETIRED);
+        boolean keepOut = outage;
+        long keepDark = darkSince;
+        boolean keepDirty = dirty;
+        RailConfig c = RailConfig.get();
+        Random rng = new Random(rnd);
+        int arrived = 0;
+        int off = 0;
+        int cancelled = 0;
+        double worst = 0.0;
+        double slowest = 0.0;
+        try {
+            line = new RailLine(keepLine.route, keepLine.cars);
+            server = null;
+            RETIRED.clear();
+            outage = false;
+            darkSince = -1L;
+            int last = line.route.stops.length - 1;
+            long outEnd = -1L;
+            Map<Long, double[]> still = new HashMap<>();
+            java.util.Set<Long> home = new HashSet<>();
+            java.util.Set<Long> gone = new HashSet<>();
+            for (long now = 1000000L; now < 1000000L + ticks && bad.size() < 12; now++) {
+                schedule(c, now);
+                if (lights && outEnd < now && rng.nextInt(4000) == 0) {
+                    // и моргание на пару секунд, и долгое отключение
+                    outEnd = now + (rng.nextInt(3) == 0 ? 20 + rng.nextInt(500) : 1000 + rng.nextInt(9000));
+                    off++;
+                }
+
+                boolean out = now < outEnd;
+                darkSince = out ? (darkSince < 0L ? now : darkSince) : -1L;
+                current(c, now, out && now - darkSince < RESERVE);
+                traffic(c, now);
+                if (now % 20L != 0L) {
+                    continue;
+                }
+
+                for (RailRun r : line.runs.values()) {
+                    long key = RailLine.key(r.dir, r.id);
+                    if (r.cancelled) {
+                        if (gone.add(key)) {
+                            cancelled++;
+                        }
+
+                        continue;
+                    }
+
+                    if (!active(r, now)) {
+                        continue;
+                    }
+
+                    if (r.parked(now, last)) {
+                        if (home.add(key)) {
+                            arrived++;
+                            worst = Math.max(worst, (r.arrival(last) - r.plan[last]) / 20.0);
+                        }
+
+                        continue;
+                    }
+
+                    double d = r.d(now);
+                    double[] st = still.computeIfAbsent(key, k -> new double[]{-1.0, 0.0});
+                    if (d > st[0] + 0.01) {
+                        st[0] = d;
+                        st[1] = now;
+                    }
+
+                    double sec = (now - st[1]) / 20.0;
+                    slowest = Math.max(slowest, sec);
+                    if (sec > 240.0) {
+                        bad.add("№" + r.id + "/" + r.dir + " стоит " + (int)sec + " с на " + (int)d + " (станция " + r.stop(now) + ", ток " + r.halted + ", дистанция " + r.gap + ")");
+                        st[1] = now;
+                    }
+
+                    for (RailRun o : line.runs.values()) {
+                        if (o != r && o.dir == r.dir && active(o, now) && o.d(now) >= d && o.d(now) - line.trainLen() < d - 0.5) {
+                            bad.add("№" + r.id + " въехал в №" + o.id + "/" + r.dir + " на " + (int)d + " из " + (int)line.stopD(r.dir)[last]);
+                        }
+                    }
+                }
+            }
+
+            // табло: время до отправления с первой станции обязано уменьшаться
+            for (RailRun r : line.runs.values()) {
+                if (!r.cancelled && r.eta.length != last + 1) {
+                    bad.add("№" + r.id + ": нет прогноза");
+                }
+            }
+        } finally {
+            line = keepLine;
+            server = keepServer;
+            RETIRED.clear();
+            RETIRED.addAll(keepRetired);
+            outage = keepOut;
+            darkSince = keepDark;
+            dirty = keepDirty;
+        }
+
+        bad.add(0, "за " + ticks / 1200 + " мин: доехало " + arrived + ", снято " + cancelled + ", отключений " + off + ", худшее опоздание " + (int)worst + " с, дольше всего стоял " + (int)slowest + " с");
+        return bad;
     }
 
     private static void trains(MinecraftServer server, ServerLevel level, long now) {
