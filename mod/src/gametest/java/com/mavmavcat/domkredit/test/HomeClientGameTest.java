@@ -97,8 +97,11 @@ public class HomeClientGameTest implements FabricClientGameTest {
                 BankService.give(p, new ItemStack(ModItems.PHONE));
                 return 0;
             });
-            this.fines();
-            this.hours();
+            if (!mode.equals("roads")) {
+                this.fines();
+                this.hours();
+            }
+
             this.roads();
         }
 
@@ -293,6 +296,10 @@ public class HomeClientGameTest implements FabricClientGameTest {
         int hz = (int)Math.round(n[3] + dz / d * 48.0);
         this.cmd("tp @p " + n[2] + " " + (n[4] + 30) + " " + n[3]);
         this.ctx.waitTicks(200);
+        for (int i = 0; i < 40 && !this.on(p -> p.level().hasChunk(hx >> 4, hz >> 4)); i++) {
+            this.ctx.waitTicks(20);
+        }
+
         int y = this.on(p -> p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, hx, hz));
         this.cmd(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:cobblestone", hx - 5, y - 4, hz - 5, hx + 5, y - 1, hz + 5));
         this.cmd(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:oak_planks hollow", hx - 4, y - 1, hz - 4, hx + 4, y + 4, hz + 4));
@@ -324,6 +331,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         int[] area = new int[]{n[2] - 11, n[3] - 11, n[2] + 11, n[3] + 11};
         int py = this.on(p -> p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, n[2], n[3]));
         BlockState[] before = this.snap(area, py);
+        int rich = this.on(Wallet::have);
         String r = this.on(p -> AccessRoads.apply(p, ref));
         LOG.info("DKM-HOME место {} тип {} дом {} {} {}: {}", index, n[5], hx, y, hz, r);
         String state = "";
@@ -337,6 +345,16 @@ public class HomeClientGameTest implements FabricClientGameTest {
             AccessRoads.debugFinish(p.level().getServer());
             return 0;
         });
+        if (state.equals("заявок нет")) {
+            // проехать негде: дороги нет, но и деньги вернули
+            int left = this.on(Wallet::have);
+            this.check("проехать негде — деньги вернули: " + rich + " → " + left, left == rich);
+            this.look((n[2] + hx) / 2.0, y + 70.0, (n[3] + hz) / 2.0 + 1.0, (n[2] + hx) / 2.0, y, (n[3] + hz) / 2.0);
+            this.ctx.waitTicks(60);
+            this.ctx.takeScreenshot(TestScreenshotOptions.of("home_road_" + k + "_no").withSize(854, 480));
+            return;
+        }
+
         // едем вдоль дороги, чтобы чанки были загружены
         boolean built = false;
         for (int i = 0; i < 40 && !built; i++) {
@@ -372,7 +390,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         int cut = 0;
         StringBuilder what = new StringBuilder();
         for (int i = 0; i < before.length; i++) {
-            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
+            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
                 what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(' ');
             }
         }

@@ -417,6 +417,7 @@ public final class AccessRoads {
                         com.mavmavcat.domkredit.DomKredit.LOGGER.warn("Подъезд к дому не спроектирован", err);
                     }
 
+                    com.mavmavcat.domkredit.DomKredit.LOGGER.info("Подъезд к «{}» не проложить: {}", a.title, err != null ? "сбой" : path.isEmpty() ? why(server, net, home) : "проект не дотянулся до дороги, точек " + path.size());
                     refuse(server, net, a);
                     return;
                 }
@@ -428,6 +429,23 @@ public final class AccessRoads {
             },
             server
         );
+    }
+
+    /** Что мешает выехать от двери: в журнал. */
+    private static String why(MinecraftServer server, RoadNet net, AccessRoads.Home home) {
+        int[] own = home.box();
+        BlockPos door = home.door();
+        double ox = door.getX() + 0.5 - (own[0] + own[2] + 1) / 2.0;
+        double oz = door.getZ() + 0.5 - (own[1] + own[3] + 1) / 2.0;
+        int ux = Math.abs(ox) > Math.abs(oz) ? (int)Math.signum(ox) : 0;
+        int uz = ux == 0 ? (oz >= 0.0 ? 1 : -1) : 0;
+        int x = door.getX() + ux * 6;
+        int z = door.getZ() + uz * 6;
+        RoadTerrain t = new RoadTerrain(server.overworld());
+        double[] c = contact(net, x, z, null);
+        StringBuilder b = new StringBuilder("дверь " + door.toShortString() + ", выезд " + x + " " + z + ", земля " + t.roadHeight(x, z) + ", глубина " + t.depth(x, z));
+        b.append(hit(obstacles(server, net, own), x, z, true) ? ", чужой участок" : "").append(Zones.near(Zones.active(), x, z, 5) != null ? ", постройка рядом" : "");
+        return b.append(c == null ? ", дорог нет" : ", до дороги " + Math.round(Math.sqrt(c[2]))).toString();
     }
 
     /** Проложить нельзя: заявку снимаем, деньги возвращаем. */
