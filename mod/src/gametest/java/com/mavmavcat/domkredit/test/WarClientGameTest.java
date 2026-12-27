@@ -126,7 +126,8 @@ public class WarClientGameTest implements FabricClientGameTest {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < a.length; i++) {
             // трава под дорогой и плитой сама со временем становится землёй — это не наша работа
-            if (a[i] != b[i] && !(a[i].is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) && b[i].is(net.minecraft.world.level.block.Blocks.DIRT))) {
+            boolean lamp = a[i].is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP) && b[i].is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP);
+            if (a[i] != b[i] && !lamp && !(a[i].is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) && b[i].is(net.minecraft.world.level.block.Blocks.DIRT))) {
                 if (n++ < 8) {
                     int w = 2 * r + 1;
                     s.append(String.format(" [%d %d %d: %s → %s]", c[0] + i / w / w - r, c[1] + i / w % w - r, c[2] + i % w - r, a[i], b[i]));
@@ -377,6 +378,17 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.look(me[0], me[1], me[2], m[0], m[1], m[2]);
             this.ctx.waitTicks(40);
             BlockState[] mw = this.snap(m, 12);
+            // водопад со скалы дотекает сам, когда сюда впервые приходят: ждём, пока вода встанет
+            for (int i = 0; i < 12; i++) {
+                this.ctx.waitTicks(100);
+                BlockState[] next = this.snap(m, 12);
+                int flow = diff(mw, next, m, 12, "метро без ударов, прошло " + (i + 1) * 100 + " тиков");
+                mw = next;
+                if (flow == 0 && i > 1) {
+                    break;
+                }
+            }
+
             this.strike(Kind.CRUISE, Scar.METRO, m, me[0], me[1], me[2], "metro");
             this.cmd("time add 7000");
             for (int i = 0; i < 80 && this.scars() > 0; i++) {

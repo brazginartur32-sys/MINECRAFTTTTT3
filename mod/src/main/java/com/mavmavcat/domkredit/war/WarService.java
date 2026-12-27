@@ -266,12 +266,30 @@ public final class WarService {
             d.nextWave = now + 4000L;
         }
 
+        if (d.lastStation > now) {
+            d.lastStation = now;
+        }
+
+        if (d.cityDark > now + 24000L) {
+            d.cityDark = now;
+        }
+
+        for (Scar q : d.scars) {
+            if (q.hitAt > now) {
+                long back = q.hitAt - now;
+                q.hitAt -= back;
+                q.fixAt -= back;
+                q.fixEnd -= back;
+            }
+        }
+
         Random rng = new Random(level.getSeed() ^ day * 6364136223846793005L + d.phase * 77L);
         switch (d.phase) {
             case WarData.PEACE:
                 if (fresh && !d.off && day >= d.quietUntil && RailService.line() != null) {
                     int rel = Country.get(server).relations;
-                    double chance = 0.06 + Math.max(0, 55 - rel) * 0.009;
+                    // первая ссора приходит скорее: иначе её можно ждать неделями
+                    double chance = (d.wars == 0 ? 0.16 : 0.07) + Math.max(0, 55 - rel) * 0.009;
                     if (rng.nextDouble() < chance) {
                         quarrel(server, d, rng.nextInt(100) < 50 ? 0 : 1, rng.nextInt(CAUSES.length), now + 24000L + rng.nextInt(20000));
                     }
@@ -784,7 +802,7 @@ public final class WarService {
                 int n = WAVE_SHOT[s] + WAVE_HIT[s];
                 Messenger.post(
                     server, Messenger.SKY,
-                    "🟢 " + side(s) + ": отбой тревоги. " + (WAVE_HIT[s] == 0 ? "Сбито всё: " + n + " из " + n + "." : "Сбито " + WAVE_SHOT[s] + " из " + n + ", попаданий: " + WAVE_HIT[s] + ". Где сейчас чинят — в приложении «Тревога»."),
+                    "🟢 " + side(s) + ": отбой тревоги. " + (n == 0 ? "Цели ушли, попаданий нет." : WAVE_HIT[s] == 0 ? "Сбито всё: " + n + " из " + n + "." : "Сбито " + WAVE_SHOT[s] + " из " + n + ", попаданий: " + WAVE_HIT[s] + ". Где сейчас чинят — в приложении «Тревога»."),
                     !Targets.watchers(server, s == 1).isEmpty()
                 );
             }

@@ -148,6 +148,11 @@ public final class GridService {
             construct(server, level, d);
         }
 
+        // часы перевели назад командой — авария не растягивается на недели
+        if (d.downUntil > BankService.now(server) + 48000L) {
+            d.downUntil = BankService.now(server);
+        }
+
         if (d.downUntil > 0L && BankService.now(server) >= d.downUntil) {
             d.downUntil = 0L;
             d.setDirty();
