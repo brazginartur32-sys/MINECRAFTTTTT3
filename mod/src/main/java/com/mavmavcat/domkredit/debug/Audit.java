@@ -463,6 +463,10 @@ public final class Audit {
     private static void police(MinecraftServer server) {
         com.mavmavcat.domkredit.law.LawData d = com.mavmavcat.domkredit.law.LawData.get(server);
         if (d.house == 2 || com.mavmavcat.domkredit.law.PoliceHouse.ready(server)) {
+            for (String l : com.mavmavcat.domkredit.law.CampusPlan.check()) {
+                say("СУД чертёж: %s", l);
+            }
+
             for (String l : com.mavmavcat.domkredit.law.PoliceStation.check()) {
                 say("ПОЛИЦИЯ чертёж: %s", l);
             }

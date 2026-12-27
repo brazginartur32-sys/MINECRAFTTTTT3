@@ -1,0 +1,481 @@
+package com.mavmavcat.domkredit.law;
+
+import com.mavmavcat.domkredit.DomKredit;
+import com.mavmavcat.domkredit.ModEntities;
+import com.mavmavcat.domkredit.entity.EscortEntity;
+import com.mavmavcat.domkredit.entity.ModNpc;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import com.mavmavcat.domkredit.entity.PatrolCarEntity;
+import com.mavmavcat.domkredit.entity.Track;
+import com.mavmavcat.domkredit.net.FadePayload;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.Heightmap.Types;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Сценка с игроком: шаги по очереди, у каждого — предельное время, поэтому застрять она не может.
+ * Конвой, машина и люди живут только в сцене; если игрок вышел или что-то пошло не так, стадию дела подхватывает Custody.
+ */
+final class Scene {
+    private record Step(String name, int limit, Runnable start, BooleanSupplier done) {
+    }
+
+    final MinecraftServer server;
+    final ServerLevel level;
+    final UUID who;
+    final String title;
+    ServerPlayer p;
+    EscortEntity esc;
+    PatrolCarEntity car;
+    final List<ModNpc> cast = new ArrayList<>();
+    /** Конвоиры: первый идёт впереди, второй сзади. */
+    ModNpc front;
+    ModNpc rear;
+    private final ArrayDeque<Step> steps = new ArrayDeque<>();
+    private final Map<BlockPos, Integer> doors = new HashMap<>();
+    private Step cur;
+    int age;
+    int total;
+    private Track track;
+    private double gone;
+    private double pace;
+    private boolean over;
+    /** Каждый тик, пока сцена идёт (реплики в пути и т. п.). */
+    Runnable every;
+
+    Scene(ServerPlayer p, String title) {
+        this.p = p;
+        this.who = p.getUUID();
+        this.server = p.level().getServer();
+        this.level = this.server.overworld();
+        this.title = title;
+    }
+
+    // ------------------------------------------------------------------ шаги
+
+    Scene then(String name, int limit, Runnable start, BooleanSupplier done) {
+        this.steps.add(new Step(name, limit, start, done));
+        return this;
+    }
+
+    Scene run(Runnable what) {
+        return this.then("", 1, what, () -> true);
+    }
+
+    Scene pause(int ticks) {
+        return this.then("пауза", ticks, null, () -> false);
+    }
+
+    Scene say(ModNpc npc, String line, int ticks) {
+        return this.then("слова", ticks, () -> this.speak(npc, line), () -> false);
+    }
+
+    void speak(ModNpc npc, String line) {
+        if (npc != null && npc.isAlive()) {
+            npc.sayTo(this.p, line);
+            npc.lookAt(this.p.position());
+        }
+    }
+
+    /** Остальные шаги больше не нужны. */
+    void skip() {
+        this.steps.clear();
+        this.cur = null;
+    }
+
+    boolean idle() {
+        return this.cur == null && this.steps.isEmpty();
+    }
+
+    String step() {
+        return this.cur == null ? "—" : this.cur.name;
+    }
+
+    /** true — сцена закончена. */
+    boolean tick(ServerPlayer player) {
+        this.p = player;
+        this.total++;
+        if (this.over) {
+            return true;
+        }
+
+        this.lead();
+        this.shut(false);
+        if (this.every != null) {
+            this.every.run();
+        }
+
+        for (int guard = 0; guard < 24; guard++) {
+            if (this.cur == null) {
+                this.cur = this.steps.poll();
+                this.age = 0;
+                if (this.cur == null) {
+                    return true;
+                }
+
+                Step mine = this.cur;
+                if (mine.start != null) {
+                    mine.start.run();
+                }
+
+                if (this.cur != mine) {
+                    // шаг сам перестроил сцену
+                    continue;
+                }
+            }
+
+            Step mine = this.cur;
+            boolean late = ++this.age > mine.limit;
+            boolean done = mine.done.getAsBoolean();
+            if (this.cur != mine) {
+                continue;
+            }
+
+            if (!done && !late) {
+                return false;
+            }
+
+            if (late && !done && mine.limit > 200) {
+                DomKredit.LOGGER.info("Полиция: сцена «{}», шаг «{}» закрыт по времени", this.title, mine.name);
+                if (this.track != null && this.esc != null) {
+                    this.esc.place(this.track.end(), this.esc.getYRot(), false);
+                }
+
+                this.track = null;
+            }
+
+            this.cur = null;
+            if (this.age > 1) {
+                return this.steps.isEmpty();
+            }
+        }
+
+        return false;
+    }
+
+    /** Убрать всех участников. Игрок остаётся там, где стоит. */
+    void end() {
+        this.over = true;
+        this.shut(true);
+        if (this.p != null && (this.p.getVehicle() instanceof EscortEntity || this.p.getVehicle() instanceof PatrolCarEntity)) {
+            this.p.stopRiding();
+        }
+
+        if (this.esc != null) {
+            this.esc.discard();
+            this.esc = null;
+        }
+
+        if (this.car != null) {
+            this.car.ejectPassengers();
+            this.car.discard();
+            this.car = null;
+        }
+
+        for (ModNpc n : this.cast) {
+            n.discard();
+        }
+
+        this.cast.clear();
+    }
+
+    // ------------------------------------------------------------------ люди
+
+    OfficerEntity actor(int role, int skin, String name, Vec3 at, float yaw) {
+        OfficerEntity o = ModEntities.OFFICER.create(this.level, EntitySpawnReason.EVENT);
+        if (o == null) {
+            return null;
+        }
+
+        o.setup(role, skin, name, BlockPos.containing(at), yaw);
+        o.snapTo(at.x, at.y, at.z, yaw, 0.0F);
+        o.puppet();
+        this.level.addFreshEntity(o);
+        this.cast.add(o);
+        return o;
+    }
+
+    void dismiss(ModNpc npc) {
+        if (npc != null) {
+            npc.discard();
+            this.cast.remove(npc);
+        }
+    }
+
+    // ------------------------------------------------------------------ игрок
+
+    /** Взять под конвой там, где стоит (или на заданном месте). */
+    void hold(Vec3 at, float yaw, int mode) {
+        if (this.p.isSleeping()) {
+            this.p.stopSleepInBed(true, true);
+        }
+
+        if (this.p.isPassenger()) {
+            this.p.stopRiding();
+        }
+
+        if (this.esc != null) {
+            this.esc.discard();
+        }
+
+        this.p.closeContainer();
+        if (this.p.position().distanceToSqr(at) > 4.0 || this.p.level() != this.level) {
+            this.p.teleportTo(this.level, at.x, at.y, at.z, Set.of(), yaw, 0.0F, true);
+        }
+
+        EscortEntity e = ModEntities.ESCORT.create(this.level, EntitySpawnReason.EVENT);
+        if (e != null) {
+            e.snapTo(at.x, at.y, at.z, yaw, 0.0F);
+            e.mode(mode);
+            this.level.addFreshEntity(e);
+            this.esc = e;
+            this.p.startRiding(e, true, true);
+        }
+    }
+
+    void mode(int m) {
+        if (this.esc != null) {
+            this.esc.mode(m);
+        }
+    }
+
+    /** Отпустить: дальше ходит сам. */
+    void loose(Vec3 at) {
+        if (this.p.isPassenger()) {
+            this.p.stopRiding();
+        }
+
+        if (this.esc != null) {
+            this.esc.discard();
+            this.esc = null;
+        }
+
+        this.p.teleportTo(this.level, at.x, at.y, at.z, Set.of(), this.p.getYRot(), this.p.getXRot(), true);
+    }
+
+    Scene seat(Vec3 at, float yaw) {
+        return this.run(() -> {
+            if (this.esc == null) {
+                this.hold(at, yaw, EscortEntity.SIT);
+            }
+
+            this.esc.mode(EscortEntity.SIT);
+            this.esc.stop();
+            this.esc.snapTo(at.x, at.y, at.z, yaw, 0.0F);
+        });
+    }
+
+    // ------------------------------------------------------------------ ходьба
+
+    /** Повести по точкам: первый конвоир впереди, второй сзади. */
+    Scene walk(java.util.function.Supplier<List<Vec3>> way, double speed) {
+        return this.then("ведут", 1200, () -> {
+            List<Vec3> l = new ArrayList<>(way.get());
+            if (this.esc == null) {
+                this.hold(this.p.position(), this.p.getYRot(), EscortEntity.CUFFED);
+            }
+
+            if (this.esc == null || l.isEmpty()) {
+                return;
+            }
+
+            l.add(0, this.esc.position());
+            this.esc.mode(EscortEntity.CUFFED);
+            this.track = new Track(l);
+            this.gone = 0.0;
+            this.pace = speed;
+        }, () -> this.track == null);
+    }
+
+    private void lead() {
+        if (this.track == null || this.esc == null) {
+            this.track = null;
+            return;
+        }
+
+        this.gone += this.pace;
+        double len = this.track.length();
+        boolean end = this.gone >= len;
+        double s = Math.min(len, this.gone);
+        Vec3 at = this.track.at(s);
+        this.esc.place(at, this.track.yaw(s), !end);
+        this.open(at);
+        follow(this.front, this.track, s + 1.5);
+        follow(this.rear, this.track, s - 1.3);
+        if (this.front != null) {
+            this.open(this.front.position());
+        }
+
+        if (end) {
+            this.track = null;
+        }
+    }
+
+    /** Конвоир не прыгает на своё место в строю, а догоняет. */
+    private static void follow(ModNpc npc, Track t, double s) {
+        if (npc == null || !npc.isAlive()) {
+            return;
+        }
+
+        Vec3 want = t.at(s);
+        Vec3 d = want.subtract(npc.position());
+        double l = d.length();
+        Vec3 next = l > 0.42 && l < 12.0 ? npc.position().add(d.scale(0.42 / l)) : want;
+        double dx = next.x - npc.getX();
+        double dz = next.z - npc.getZ();
+        npc.stand(next, dx * dx + dz * dz > 1.0E-4 ? (float)Math.toDegrees(Math.atan2(-dx, dz)) : npc.getYRot());
+    }
+
+    /** Один участник идёт по точкам сам (судья, следователь). */
+    Scene stroll(java.util.function.Supplier<ModNpc> who, List<Vec3> way, double speed) {
+        Track[] t = new Track[1];
+        double[] s = new double[1];
+        return this.then("идёт", 400, () -> {
+            ModNpc n = who.get();
+            if (n != null) {
+                List<Vec3> l = new ArrayList<>(way);
+                l.add(0, n.position());
+                t[0] = new Track(l);
+            }
+        }, () -> {
+            ModNpc n = who.get();
+            if (n == null || t[0] == null) {
+                return true;
+            }
+
+            s[0] += speed;
+            double q = Math.min(t[0].length(), s[0]);
+            n.stand(t[0].at(q), t[0].yaw(q));
+            this.open(n.position());
+            return s[0] >= t[0].length();
+        });
+    }
+
+    // ------------------------------------------------------------------ двери
+
+    void open(Vec3 at) {
+        BlockPos c = BlockPos.containing(at.x, at.y + 0.2, at.z);
+        for (BlockPos q : BlockPos.betweenClosed(c.offset(-1, 0, -1), c.offset(1, 0, 1))) {
+            BlockState st = this.level.getBlockState(q);
+            if (st.getBlock() instanceof DoorBlock door && Math.hypot(q.getX() + 0.5 - at.x, q.getZ() + 0.5 - at.z) < 1.35) {
+                BlockPos key = q.immutable();
+                if (!st.getValue(BlockStateProperties.OPEN)) {
+                    door.setOpen(null, this.level, st, key, true);
+                    this.doors.put(key, this.total + 26);
+                } else if (this.doors.containsKey(key)) {
+                    this.doors.put(key, this.total + 26);
+                }
+            }
+        }
+    }
+
+    private void shut(boolean all) {
+        this.doors.entrySet().removeIf(e -> {
+            if (!all && this.total < e.getValue()) {
+                return false;
+            }
+
+            BlockState st = this.level.getBlockState(e.getKey());
+            if (st.getBlock() instanceof DoorBlock door && st.getValue(BlockStateProperties.OPEN)) {
+                door.setOpen(null, this.level, st, e.getKey(), false);
+            }
+
+            return true;
+        });
+    }
+
+    // ------------------------------------------------------------------ экран и звук
+
+    void fade(String text) {
+        ServerPlayNetworking.send(this.p, new FadePayload(1, text));
+    }
+
+    void show() {
+        ServerPlayNetworking.send(this.p, new FadePayload(2, ""));
+    }
+
+    static void title(ServerPlayer p, Component big, Component small, int stay) {
+        p.connection.send(new ClientboundSetTitlesAnimationPacket(4, stay, 10));
+        p.connection.send(new ClientboundSetSubtitleTextPacket(small));
+        p.connection.send(new ClientboundSetTitleTextPacket(big));
+    }
+
+    void sound(SoundEvent s, float volume, float pitch) {
+        this.level.playSound(null, this.p.getX(), this.p.getY(), this.p.getZ(), s, SoundSource.PLAYERS, volume, pitch);
+    }
+
+    // ------------------------------------------------------------------ путь пешком
+
+    private static Vec3 floor(ServerLevel level, BlockPos q) {
+        return new Vec3(q.getX() + 0.5, WalkNodeEvaluator.getFloorLevel(level, q), q.getZ() + 0.5);
+    }
+
+    /** Дорога пешком: как прошёл бы человек; если прохода нет — напрямик по земле. */
+    static List<Vec3> path(ServerLevel level, Mob probe, Vec3 from, Vec3 to) {
+        List<Vec3> out = new ArrayList<>();
+        Vec3 keep = probe.position();
+        probe.setPos(from);
+        probe.setOnGround(true);
+        Path path = probe.getNavigation().createPath(BlockPos.containing(to), 1);
+        probe.setPos(keep);
+        Vec3 last = from;
+        if (path != null) {
+            for (int i = 0; i < path.getNodeCount(); i++) {
+                last = floor(level, path.getNodePos(i));
+                out.add(last);
+            }
+        }
+
+        double gap = Math.hypot(to.x - last.x, to.z - last.z);
+        int n = (int)Math.ceil(gap);
+        for (int i = 1; i < n; i++) {
+            double k = (double)i / n;
+            double x = last.x + (to.x - last.x) * k;
+            double z = last.z + (to.z - last.z) * k;
+            double y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(x), (int)Math.floor(z));
+            out.add(new Vec3(x, Math.abs(y - last.y) > 6.0 ? last.y + (to.y - last.y) * k : y, z));
+        }
+
+        out.add(to);
+        return out;
+    }
+
+    /** Твёрдый пол под ногами: чтобы не класть человека в воздухе. */
+    static Vec3 ground(ServerLevel level, Entity e) {
+        BlockPos q = e.blockPosition();
+        for (int i = 0; i < 24; i++) {
+            BlockPos b = q.below(i);
+            if (!level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty()) {
+                return new Vec3(e.getX(), Math.min(e.getY(), WalkNodeEvaluator.getFloorLevel(level, b)), e.getZ());
+            }
+        }
+
+        return e.position();
+    }
+}

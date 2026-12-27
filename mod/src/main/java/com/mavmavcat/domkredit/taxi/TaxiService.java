@@ -523,7 +523,7 @@ public final class TaxiService {
         return new BlockPos(x, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
     }
 
-    static boolean clearRun(ServerLevel level, BlockPos from, int dx, int dz, int len) {
+    public static boolean clearRun(ServerLevel level, BlockPos from, int dx, int dz, int len) {
         int prev = from.getY();
 
         for (int i = 1; i <= len; i++) {

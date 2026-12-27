@@ -87,6 +87,7 @@ public class DomKredit implements ModInitializer {
         MetroService.init();
         com.mavmavcat.domkredit.grid.GridService.init();
         com.mavmavcat.domkredit.law.PoliceHouse.init();
+        com.mavmavcat.domkredit.law.Campus.init();
         RailService.init();
         RailCommands.register();
         com.mavmavcat.domkredit.war.WarCommands.register();
@@ -133,6 +134,8 @@ public class DomKredit implements ModInitializer {
             Safe.run("MarketService", () -> MarketService.tick(server));
             Safe.run("FurnitureService", () -> FurnitureService.tick(server));
             Safe.run("LawService", () -> LawService.tick(server));
+            Safe.run("Custody", () -> com.mavmavcat.domkredit.law.Custody.tick(server));
+            Safe.run("Campus", () -> com.mavmavcat.domkredit.law.Campus.tick(server));
             Safe.run("PoliceHouse", () -> com.mavmavcat.domkredit.law.PoliceHouse.tick(server));
             Safe.run("UtilityService", () -> UtilityService.tick(server));
             Safe.run("LanternCleanup", () -> LanternCleanup.tick(server));
@@ -177,6 +180,7 @@ public class DomKredit implements ModInitializer {
             PowerGrid.reset();
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            com.mavmavcat.domkredit.law.Custody.onLeave(handler.getPlayer());
             FoodService.onLeave(handler.getPlayer());
             TaxiService.onLeave(handler.getPlayer());
             MarketService.onLeave(handler.getPlayer());

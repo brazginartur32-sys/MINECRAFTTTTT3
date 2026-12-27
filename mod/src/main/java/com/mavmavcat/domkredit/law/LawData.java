@@ -27,6 +27,15 @@ public class LawData extends SavedData {
     /** Кого сейчас ищут: номер растёт с каждым пойманным. */
     public int most;
     private static final int VERSION = 2;
+    /** Какой чертёж участка уже построен (растёт — здание перестраивается по месту). */
+    public int look;
+    /** Суд и колония: 0 — место не выбрано, 1 — выбрано, 2 — негде; угол, высота, готовые столбцы (−1 — построено), чертёж. */
+    public int camp;
+    public int cx;
+    public int cy;
+    public int cz;
+    public int ccols;
+    public int clook;
 
     public static LawData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -56,6 +65,17 @@ public class LawData extends SavedData {
             d.hcols = h[5];
             d.hutGone = h[6] != 0;
             d.most = h[7];
+        }
+
+        d.look = tag.getIntOr("look", 0);
+        int[] c = tag.getIntArray("camp").orElse(new int[0]);
+        if (c.length >= 6) {
+            d.camp = c[0];
+            d.cx = c[1];
+            d.cy = c[2];
+            d.cz = c[3];
+            d.ccols = c[4];
+            d.clook = c[5];
         }
 
         CompoundTag rs = tag.getCompoundOrEmpty("records");
@@ -97,6 +117,8 @@ public class LawData extends SavedData {
         tag.putInt("version", 2);
         tag.putInt("money", 1);
         tag.putIntArray("house", new int[]{this.house, this.hx, this.hy, this.hz, this.hturn, this.hcols, this.hutGone ? 1 : 0, this.most});
+        tag.putInt("look", this.look);
+        tag.putIntArray("camp", new int[]{this.camp, this.cx, this.cy, this.cz, this.ccols, this.clook});
         CompoundTag rs = new CompoundTag();
         this.records.forEach((k, v) -> rs.put(k.toString(), v.save()));
         tag.put("records", rs);
@@ -129,6 +151,65 @@ public class LawData extends SavedData {
         public long taskUntil;
         /** Справка о несудимости действует до этого времени. */
         public long certUntil;
+        /** Где сейчас задержанный: одна из стадий ниже. */
+        public int stage;
+        /** Статья, по которой задержан, и сила доказательств: 0 — нет, 3 — поймали с поличным. */
+        public String charge = "";
+        public int evidence;
+        /** Что было на задержании и допросе: сопротивление, ложь следователю, признание, раскаяние, адвокат (1 — свой). */
+        public int resisted;
+        public int lies;
+        public boolean confessed;
+        public boolean sorry;
+        public int lawyer;
+        /** Ущерб хозяину и возмещён ли он. */
+        public int damage;
+        public boolean paid;
+        /** Допрос пройден — ждёт суда. */
+        public boolean heard;
+        /** Условный срок действует до этого времени; число приговоров. */
+        public long probation;
+        public int convictions;
+        /** Колония: сколько игровых тиков осталось и сколько было назначено. */
+        public long termLeft;
+        public long termAll;
+        /** Поощрения, взыскания, карцер (игровых тиков), лицевой счёт. */
+        public int goods;
+        public int bads;
+        public long shizo;
+        public int account;
+        /** Распорядок одного дня: номер дня, сшито рукавиц, что уже отмечено (биты Colony). */
+        public long day = -1L;
+        public int sewn;
+        public int marks;
+        /** Подкоп: есть ли ложка, готовность 0…100. */
+        public boolean spoon;
+        public int dug;
+        public boolean appealed;
+        /** Сбежал из колонии: срок ждёт. */
+        public boolean fugitive;
+        /** Что было раньше: строки для телефона, новые в начале. */
+        public final java.util.List<String> history = new java.util.ArrayList<>();
+        public static final int FREE = 0;
+        /** Задержан, едет в участок. */
+        public static final int TAKEN = 1;
+        /** Изолятор: ждёт следователя или суда. */
+        public static final int HELD = 2;
+        /** На допросе. */
+        public static final int ASKED = 3;
+        /** Везут в суд или идёт заседание. */
+        public static final int TRIAL = 4;
+        /** Камера участка — срок в секундах. */
+        public static final int JAIL = 5;
+        /** Колония — срок в игровых часах. */
+        public static final int COLONY = 6;
+
+        public void note(long day, String text) {
+            this.history.add(0, "День " + (day + 1L) + ": " + text);
+            while (this.history.size() > 12) {
+                this.history.remove(this.history.size() - 1);
+            }
+        }
 
         CompoundTag save() {
             CompoundTag t = new CompoundTag();
@@ -154,6 +235,16 @@ public class LawData extends SavedData {
             t.putInt("step", this.step);
             t.putLong("taskUntil", this.taskUntil);
             t.putLong("certUntil", this.certUntil);
+            t.putString("charge", this.charge);
+            t.putIntArray(
+                "case",
+                new int[]{
+                    this.stage, this.evidence, this.resisted, this.lies, this.confessed ? 1 : 0, this.sorry ? 1 : 0, this.lawyer, this.damage, this.paid ? 1 : 0, this.heard ? 1 : 0,
+                    this.convictions, this.goods, this.bads, this.account, this.sewn, this.marks, this.spoon ? 1 : 0, this.dug, this.appealed ? 1 : 0, this.fugitive ? 1 : 0
+                }
+            );
+            t.putLongArray("terms", new long[]{this.probation, this.termLeft, this.termAll, this.shizo, this.day});
+            t.putString("history", String.join("\n", this.history));
             return t;
         }
 
@@ -183,6 +274,49 @@ public class LawData extends SavedData {
             r.certUntil = t.getLongOr("certUntil", 0L);
             if (r.step >= r.points.length) {
                 r.task = 0;
+            }
+
+            r.charge = t.getStringOr("charge", "");
+            int[] c = t.getIntArray("case").orElse(new int[0]);
+            if (c.length >= 20) {
+                r.stage = c[0];
+                r.evidence = c[1];
+                r.resisted = c[2];
+                r.lies = c[3];
+                r.confessed = c[4] != 0;
+                r.sorry = c[5] != 0;
+                r.lawyer = c[6];
+                r.damage = c[7];
+                r.paid = c[8] != 0;
+                r.heard = c[9] != 0;
+                r.convictions = c[10];
+                r.goods = c[11];
+                r.bads = c[12];
+                r.account = c[13];
+                r.sewn = c[14];
+                r.marks = c[15];
+                r.spoon = c[16] != 0;
+                r.dug = c[17];
+                r.appealed = c[18] != 0;
+                r.fugitive = c[19] != 0;
+            } else if (r.jailed) {
+                // миры до 1.29: сидел в камере — досиживает там же
+                r.stage = JAIL;
+            }
+
+            long[] q = t.getLongArray("terms").orElse(new long[0]);
+            if (q.length >= 5) {
+                r.probation = q[0];
+                r.termLeft = q[1];
+                r.termAll = q[2];
+                r.shizo = q[3];
+                r.day = q[4];
+            }
+
+            for (String h : t.getStringOr("history", "").split("\n")) {
+                if (!h.isEmpty()) {
+                    r.history.add(h);
+                }
             }
 
             return r;

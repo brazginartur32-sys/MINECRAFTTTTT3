@@ -74,7 +74,12 @@ public final class LawService {
     private static final Map<Integer, HouseArea> AREAS = new HashMap<>();
     private static final Map<Integer, List<BlockPos>> CRATERS = new HashMap<>();
     private static Map<Entity, BlockPos> fuses = new HashMap<>();
-    private static final Map<UUID, UUID> CHASE = new HashMap<>();
+    /** Кто бегал от наряда или дрался с ним. */
+    private static final Map<UUID, Long> FLED = new HashMap<>();
+    /** Сигнализация дома банка: когда сработала для этого игрока. */
+    private static final Map<UUID, long[]> ALARM = new HashMap<>();
+    /** Во что оценивают сломанный блок чужого дома. */
+    private static final int BLOCK_PRICE = 8;
     private static final Map<UUID, Long> RESISTED = new HashMap<>();
     private static long guardSaidAt = -99999L;
     private static int guardLine = -1;
@@ -130,7 +135,12 @@ public final class LawService {
         BLASTS.clear();
         CLOSE.clear();
         RESISTED.clear();
-        CHASE.clear();
+        FLED.clear();
+        ALARM.clear();
+        Custody.reset();
+        Campus.reset();
+        Colony.reset();
+        Court.reset();
         CRATERS.clear();
         fuses = new HashMap<>();
         guardSaidAt = -99999L;
@@ -296,10 +306,16 @@ public final class LawService {
         if (player instanceof ServerPlayer sp && !level.isClientSide()) {
             MinecraftServer server = sp.level().getServer();
             if (jailed(sp)) {
+                LawData law = LawData.get(server);
+                LawData.Record rec = law.records.get(sp.getUUID());
+                if (rec != null && rec.stage == LawData.Record.COLONY) {
+                    return Colony.use(sp, hit.getBlockPos(), hand);
+                }
+
                 if (level.getBlockState(hit.getBlockPos()).getBlock() instanceof BedBlock) {
-                    LawData law = LawData.get(server);
-                    LawData.Record rec = law.records.get(sp.getUUID());
-                    if (rec != null && rec.jailLeft > 3) {
+                    if (rec != null && rec.stage == LawData.Record.HELD) {
+                        Custody.nap(sp);
+                    } else if (rec != null && rec.stage == LawData.Record.JAIL && rec.jailLeft > 3) {
                         rec.jailLeft = 3;
                         law.setDirty();
                         sp.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0, false, false));
@@ -494,7 +510,7 @@ public final class LawService {
                         CASES.remove(c);
                         t.stage = 3;
                         speak(p, in, in.bank ? "Это он! Охрана, держите его!" : "Это вы! Вы разгромили мой дом! Полиция уже едет!");
-                        makeWanted(p, c.what, c.seconds, true);
+                        makeWanted(p, c.what, c.seconds, true, 3, c.blocks);
                         repairLater(in.id, now);
                         return;
                     }
@@ -509,7 +525,7 @@ public final class LawService {
                     speak(p, in, in.bank ? "Опять вы?! Охрана банка вызывает полицию." : pick(p, AGAIN));
                     rec.offenses++;
                     law.setDirty();
-                    makeWanted(p, "повторное проникновение в чужой дом", 120, true);
+                    makeWanted(p, Crime.AGAIN, 120, true);
                     return;
                 }
 
@@ -538,11 +554,11 @@ public final class LawService {
                 speak(p, in, in.bank ? "Опять вы?! Охрана банка вызывает полицию." : pick(p, AGAIN));
                 rec.offenses++;
                 law.setDirty();
-                makeWanted(p, "повторное проникновение в чужой дом", 120, true);
+                makeWanted(p, Crime.AGAIN, 120, true);
             } else if (t.stage == 2 && now - t.since >= 300L) {
                 t.stage = 3;
                 speak(p, in, in.bank ? "Вы не покинули объект — охрана банка вызывает полицию." : pick(p, STAY));
-                makeWanted(p, "незаконное проникновение в чужой дом", 90, true);
+                makeWanted(p, Crime.TRESPASS, 90, true);
             }
         }
     }
@@ -564,11 +580,11 @@ public final class LawService {
     public static void assault(ServerPlayer p, ResidentEntity r) {
         if (!jailed(p)) {
             LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
-            if (!rec.wanted.equals("нападение на жильца")) {
+            if (!rec.wanted.equals(Crime.ASSAULT)) {
                 r.sayTo(p, "Помогите! Полиция!");
             }
 
-            makeWanted(p, "нападение на жильца", 150, true);
+            makeWanted(p, Crime.ASSAULT, 150, true);
         }
     }
 
@@ -582,12 +598,123 @@ public final class LawService {
 
             for (LawService.Sold s : sold(sp.level().getServer())) {
                 if (s.level == level && s.area.structure(pos, state)) {
-                    openCase(sp, s, "порча чужого дома", 150, witnessed(sp, s));
-                    break;
+                    if (s.bank) {
+                        alarm(sp, s, Crime.BANK);
+                    } else {
+                        smash(sp, s);
+                    }
+
+                    return true;
                 }
             }
 
+            city(sp, pos, state);
             return true;
+        }
+    }
+
+    private static LawService.Case caseOf(ServerPlayer p, int houseId) {
+        for (LawService.Case c : CASES) {
+            if (c.houseId == houseId && p.getUUID().equals(c.player)) {
+                return c;
+            }
+        }
+
+        return null;
+    }
+
+    /** Чужой дом: хозяин видит, слышит стук, а соседи замечают дыру в стене. */
+    private static void smash(ServerPlayer p, LawService.Sold s) {
+        openCase(p, s, Crime.BREAKING, 150, witnessed(p, s));
+        LawService.Case c = caseOf(p, s.id);
+        if (c == null) {
+            return;
+        }
+
+        c.blocks++;
+        ResidentEntity r = resident(s);
+        if (!c.witness && c.blocks >= 4 && r != null && r.distanceTo(p) < 28.0F) {
+            // грохот слышно и через стену
+            CASES.remove(c);
+            LawService.Case heard = new LawService.Case(c.player, c.houseId, c.what, now(p.level().getServer()) + 120L, true, c.seconds);
+            heard.blocks = c.blocks;
+            CASES.add(heard);
+            r.sayTo(p, "Кто там стены ломает?! Я уже звоню в полицию!");
+        } else if (!c.witness && c.blocks == 8) {
+            c.due = Math.min(c.due, now(p.level().getServer()) + 300L);
+            p.displayClientMessage(Component.literal("Соседи выглядывают из окон…").withStyle(ChatFormatting.YELLOW), true);
+        }
+    }
+
+    /** Дом банка под сигнализацией: первый блок — предупреждение, второй — наряд. */
+    private static void alarm(ServerPlayer p, LawService.Sold s, String what) {
+        MinecraftServer server = p.level().getServer();
+        long now = now(server);
+        long[] a = ALARM.computeIfAbsent(p.getUUID(), k -> new long[]{-1L, 0L, 0L});
+        if (a[0] != s.id || now - a[1] > 1200L) {
+            a[0] = s.id;
+            a[1] = now;
+            a[2] = 0L;
+        }
+
+        a[2]++;
+        boolean hit = !what.equals(Crime.BANK);
+        for (int i = 0; i < 4; i++) {
+            p.level().playSound(null, s.area.center, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 2.5F, i % 2 == 0 ? 1.9F : 1.4F);
+        }
+
+        p.level().playSound(null, p.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 2.0F, 1.6F);
+        if (a[2] == 1L && !hit) {
+            Scene.title(p, Component.literal("СИГНАЛИЗАЦИЯ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Это дом банка. Отойдите!").withStyle(ChatFormatting.YELLOW), 40);
+            speak(p, s, "Сработала сигнализация! Вас видит камера. Ещё один блок — и к вам выедет наряд.");
+            repairLater(s.id, now);
+            return;
+        }
+
+        LawService.Case c = caseOf(p, s.id);
+        if (c == null) {
+            CASES.removeIf(q -> q.houseId == s.id && q.player == null);
+            c = new LawService.Case(p.getUUID(), s.id, what, now + 60L, true, 150);
+            c.blocks = (int)a[2];
+            CASES.add(c);
+            speak(p, s, "Наряд вызван! Камера сняла ваше лицо, номер дела уже заведён.");
+        } else {
+            c.blocks++;
+        }
+
+        LawData.Record rec = LawData.get(server).record(p.getUUID());
+        if (!rec.wanted.isEmpty()) {
+            rec.damage = Math.min(640, rec.damage + BLOCK_PRICE);
+        }
+    }
+
+    /** Улицы и здания Штайнбурга: чинит сторож, а вандалу — сперва предупреждение, потом штраф. */
+    private static void city(ServerPlayer p, BlockPos pos, BlockState state) {
+        ServerLevel level = p.level();
+        if (level != p.level().getServer().overworld() || !com.mavmavcat.domkredit.rail.CityLife.inCity(level, pos)) {
+            return;
+        }
+
+        com.mavmavcat.domkredit.rail.CityKeeper.hurt(level, pos);
+        if (p.isCreative() || !com.mavmavcat.domkredit.rail.CityKeeper.guards(level, pos, state)) {
+            return;
+        }
+
+        long now = now(p.level().getServer());
+        long[] a = ALARM.computeIfAbsent(p.getUUID(), k -> new long[]{-1L, 0L, 0L});
+        if (a[0] != -2L || now - a[1] > 6000L) {
+            a[0] = -2L;
+            a[1] = now;
+            a[2] = 0L;
+        }
+
+        a[2]++;
+        if (a[2] == 3L) {
+            ModChat.send(p, com.mavmavcat.domkredit.rail.Country.tag("Полиция Штайнбурга", "Halt! Это городское имущество. Продолжите — выпишем штраф, а город всё равно всё починит."));
+        } else if (a[2] == 10L) {
+            a[2] = -40L;
+            com.mavmavcat.domkredit.diia.Fines.give(p, 48, com.mavmavcat.domkredit.diia.Fines.POLICE, "Псування міського майна у Штайнбурзі.");
+            ModChat.send(p, com.mavmavcat.domkredit.rail.Country.tag("Полиция Штайнбурга", "Протокол составлен: порча городского имущества, штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, 48) + ". Он уже в вашей Дії."));
         }
     }
 
@@ -609,6 +736,14 @@ public final class LawService {
 
         for (LawService.Case c : new ArrayList<>(CASES)) {
             if (c.houseId == s.id && p.getUUID().equals(c.player)) {
+                if (loud && !c.what.equals(what)) {
+                    // ломал, а теперь взорвал: дело становится тяжелее
+                    CASES.remove(c);
+                    LawService.Case worse = new LawService.Case(c.player, c.houseId, what, Math.min(c.due, now + 200L), true, Math.max(seconds, c.seconds));
+                    worse.blocks = c.blocks + 20;
+                    CASES.add(worse);
+                }
+
                 return true;
             }
 
@@ -617,8 +752,10 @@ public final class LawService {
             }
         }
 
-        int delay = loud ? 10 + p.getRandom().nextInt(11) : (witness ? 15 + p.getRandom().nextInt(16) : 60 + p.getRandom().nextInt(121));
-        CASES.add(new LawService.Case(p.getUUID(), s.id, what, now + delay * 20L, witness, seconds));
+        int delay = loud ? 10 + p.getRandom().nextInt(11) : (witness ? 15 + p.getRandom().nextInt(16) : 35 + p.getRandom().nextInt(56));
+        LawService.Case fresh = new LawService.Case(p.getUUID(), s.id, what, now + delay * 20L, witness, seconds);
+        fresh.blocks = loud ? 30 : 0;
+        CASES.add(fresh);
         if (witness && !loud) {
             ResidentEntity r = resident(s);
             if (r != null) {
@@ -757,7 +894,7 @@ public final class LawService {
                             r.evacuate(street);
                         }
 
-                        if (suspect != null && openCase(suspect, s, "подрыв чужого дома", 180, witnessed(suspect, s), true)) {
+                        if (suspect != null && openCase(suspect, s, Crime.BLAST, 180, witnessed(suspect, s), true)) {
                             if (suspect.distanceToSqr(s.area.center.getX(), s.area.center.getY(), s.area.center.getZ()) < 9216.0) {
                                 if (r != null) {
                                     r.sayTo(suspect, "Мой дом! Что это было?! Алло, полиция? У меня взрыв!");
@@ -887,14 +1024,14 @@ public final class LawService {
                             restore(server, house);
                         }
                     } else {
-                        double chance = (c.witness ? 0.9 : (c.what.startsWith("подрыв") ? 0.6 : 0.45)) + 0.1 * rec.arrests;
+                        double chance = (c.witness ? 1.0 : c.what.equals(Crime.BLAST) ? 0.85 : 0.6 + Math.min(0.2, c.blocks * 0.02)) + 0.1 * rec.arrests;
                         ServerPlayer p = server.getPlayerList().getPlayer(c.player);
                         LawService.Sold s = house;
-                        if (p != null && server.overworld().getRandom().nextDouble() < Math.min(0.95, chance)) {
+                        if (p != null && server.overworld().getRandom().nextDouble() < chance) {
                             ModChat.send(
-                                p, police("Дело «" + c.what + "» раскрыто: " + (c.witness ? "вас опознал хозяин дома." : "вас узнали по записям камер."))
+                                p, police("Дело «" + c.what + "» раскрыто: " + (s != null && s.bank ? "вас сняла камера банка." : c.witness ? "вас опознал хозяин дома." : "вас узнали по записям камер."))
                             );
-                            makeWanted(p, c.what, c.seconds, c.witness);
+                            makeWanted(p, c.what, c.seconds, c.witness, c.witness ? 3 : 1 + p.getRandom().nextInt(2), c.blocks);
                         } else if (p != null) {
                             ModChat.send(
                                 p,
@@ -931,14 +1068,26 @@ public final class LawService {
     }
 
     private static void makeWanted(ServerPlayer p, String reason, int seconds, boolean hot) {
-        LawData law = LawData.get(p.level().getServer());
+        makeWanted(p, reason, seconds, hot, hot ? 3 : 2, 0);
+    }
+
+    /** evidence — сила доказательств 0…3, blocks — сколько блоков сломано (ущерб). */
+    private static void makeWanted(ServerPlayer p, String reason, int seconds, boolean hot, int evidence, int blocks) {
+        MinecraftServer server = p.level().getServer();
+        LawData law = LawData.get(server);
         LawData.Record rec = law.record(p.getUUID());
         if (!rec.jailed) {
             boolean fresh = rec.wanted.isEmpty();
-            rec.wanted = reason;
+            if (fresh || Crime.weight(reason) >= Crime.weight(rec.wanted)) {
+                // среди нескольких дел главным остаётся самое тяжёлое
+                rec.wanted = reason;
+            }
+
+            rec.evidence = fresh ? evidence : Math.max(rec.evidence, evidence);
+            rec.damage = Math.min(640, (fresh ? 0 : rec.damage) + blocks * BLOCK_PRICE);
             rec.sentence = Math.min(360, Math.max(rec.sentence, seconds + 30 * rec.arrests));
-            long now = now(p.level().getServer());
-            long soon = now + (hot ? 3 + p.getRandom().nextInt(4) : 20 + p.getRandom().nextInt(20)) * 20L;
+            long now = now(server);
+            long soon = now + (hot ? 2 + p.getRandom().nextInt(3) : 20 + p.getRandom().nextInt(20)) * 20L;
             if (fresh) {
                 rec.escapes = 0;
                 rec.nextPatrol = soon;
@@ -948,23 +1097,32 @@ public final class LawService {
             }
 
             law.setDirty();
+            // дело серьёзнее пустяка — где-то далеко пора готовить суд
+            if (!Crime.petty(reason)) {
+                Campus.want(server);
+            }
         }
+    }
+
+    /** Сбежал из колонии. */
+    static void hunted(ServerPlayer p) {
+        makeWanted(p, Crime.ESCAPE, 240, false, 3, 0);
     }
 
     public static void escaped(ServerPlayer p) {
         LawData law = LawData.get(p.level().getServer());
         LawData.Record rec = law.record(p.getUUID());
-        if (CHASE.remove(p.getUUID()) != null && !rec.wanted.isEmpty() && !rec.jailed) {
+        if (!rec.wanted.isEmpty() && !rec.jailed) {
             rec.escapes++;
             rec.nextPatrol = now(p.level().getServer()) + (60 + p.getRandom().nextInt(61)) * 20L;
             law.setDirty();
-            if (rec.escapes >= 3 && !rec.wanted.equals("неуплата штрафа")) {
+            if (rec.escapes >= 3 && !rec.wanted.equals(Crime.UNPAID) && !rec.wanted.equals(Crime.ESCAPE)) {
                 ModChat.send(p, police("Розыск по делу «" + rec.wanted + "» приостановлен: подозреваемый не найден."));
                 rec.wanted = "";
                 rec.sentence = 0;
                 rec.escapes = 0;
             } else {
-                p.displayClientMessage(Component.literal("Вы ушли от участкового… пока что.").withStyle(ChatFormatting.GRAY), true);
+                p.displayClientMessage(Component.literal("Вы ушли от патруля… пока что.").withStyle(ChatFormatting.GRAY), true);
             }
         }
     }
@@ -985,24 +1143,9 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
-        // в Эльдарии своя стража: наш участковый ждёт, пока разыскиваемый вернётся
-        if (now >= rec.nextPatrol && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
-            for (PoliceEntity e : p.level().getEntitiesOfClass(PoliceEntity.class, p.getBoundingBox().inflate(160.0))) {
-                if (p.getUUID().equals(e.target())) {
-                    return;
-                }
-            }
-
-            PoliceEntity cop = ModNpc.spawn(ModEntities.POLICE, p, streetDoor(p));
-            if (cop != null) {
-                cop.setup(PoliceEntity.NAMES[p.getRandom().nextInt(PoliceEntity.NAMES.length)]);
-                CHASE.put(p.getUUID(), cop.getUUID());
-                ModChat.send(
-                    p, police(rec.escapes == 0 ? "Участковый прибыл на место. Сдайтесь — или попробуйте скрыться." : "Участковый снова вышел на ваш след.")
-                );
-                p.level().playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 1.0F, 0.5F);
-            }
-
+        // в Эльдарии своя стража: наш патруль ждёт, пока разыскиваемый вернётся
+        if (now >= rec.nextPatrol && !Patrol.active(p.getUUID()) && p.isAlive() && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
+            Patrol.send(p, rec.escapes > 0);
             rec.nextPatrol = now + 3000L;
         }
     }
@@ -1026,7 +1169,7 @@ public final class LawService {
         return null;
     }
 
-    private static BlockPos streetDoor(ServerPlayer p) {
+    static BlockPos streetDoor(ServerPlayer p) {
         for (LawService.Sold s : sold(p.level().getServer())) {
             if (inside(p, s)) {
                 BlockPos best = null;
@@ -1054,25 +1197,6 @@ public final class LawService {
         return null;
     }
 
-    private static void checkChase(ServerPlayer p) {
-        UUID id = CHASE.get(p.getUUID());
-        if (id != null) {
-            Entity e = p.level().getEntity(id);
-            boolean lost = e == null || !e.isAlive() || p.distanceTo(e) > 40.0F && !(e instanceof PoliceEntity cop && cop.hasLineOfSight(p));
-            if (lost) {
-                if (e != null) {
-                    e.discard();
-                }
-
-                escaped(p);
-            }
-        }
-    }
-
-    public static void arrest(ServerPlayer p) {
-        arrest(p, false);
-    }
-
     /** Камера: в участке, если он построен, иначе — старая тюрьма. */
     private static BlockPos cell(ServerPlayer p) {
         int i = Math.floorMod(p.getUUID().hashCode(), CELLS.length);
@@ -1080,124 +1204,234 @@ public final class LawService {
         return PoliceHouse.ready(server) ? PoliceHouse.cell(server, i) : CELLS[i];
     }
 
-    /** voluntary — пришёл сам: срок уже уменьшен, меньше минуты тоже бывает. */
+    /** voluntary — пришёл сам: срок уже уменьшен, меньше минуты тоже бывает, допроса и суда нет. */
     public static void arrest(ServerPlayer p, boolean voluntary) {
-        MinecraftServer server = p.level().getServer();
-        LawData law = LawData.get(server);
-        LawData.Record rec = law.record(p.getUUID());
+        LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
         if (!rec.jailed) {
             int sentence = voluntary ? Math.max(30, rec.sentence) : Math.max(60, rec.sentence);
-            String reason = rec.wanted.isEmpty() ? "нарушение порядка" : rec.wanted;
-            rec.jailed = true;
-            rec.jailLeft = sentence;
-            rec.returnPos = p.blockPosition().asLong();
-            rec.arrests++;
-            rec.wanted = "";
-            rec.sentence = sentence;
-            long now = now(server);
-
-            for (LawService.Case c : new ArrayList<>(CASES)) {
-                if (p.getUUID().equals(c.player)) {
-                    CASES.remove(c);
-                    LawService.Sold h = soldById(server, c.houseId);
-                    if (h != null && !BuildManager.isBuilding(h.id)) {
-                        restore(server, h);
-                    }
-                }
-            }
-
-            BLASTS.values().removeIf(b -> b.player.equals(p.getUUID()));
-            KNOCKS.removeIf(k -> k.player.equals(p.getUUID()));
-            RESISTED.remove(p.getUUID());
-            CHASE.remove(p.getUUID());
-            rec.escapes = 0;
-            rec.fineDue = 0L;
-            BankData bank = BankData.get(server);
-            // Срок за неуплату штрафа заменяет сам штраф: после него долг по штрафам (и из Дії тоже) списан,
-            // иначе через три дня розыск начался бы снова.
-            boolean unpaid = reason.equals("неуплата штрафа");
-            int left = unpaid ? 0 : bank.fines(p.getUUID()) - rec.fineAmount;
-            if (unpaid) {
-                ModChat.send(p, police("Срок за неуплату штрафа заменяет сам штраф: после отбытия долг по штрафам списан."));
-            }
-
-            if (unpaid || left <= 0) {
-                bank.clearFines(p.getUUID(), BankData.Fine.SERVED);
-            } else {
-                bank.clearFines(p.getUUID(), com.mavmavcat.domkredit.diia.Fines.POLICE, BankData.Fine.SERVED);
-            }
-
-            rec.fineAmount = 0;
-            bank.setDirty();
-            if (p.isPassenger()) {
-                p.stopRiding();
-            }
-
-            int phones = 0;
-
-            for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
-                ItemStack st = p.getInventory().getItem(i);
-                if (st.is(ModItems.PHONE)) {
-                    phones += st.getCount();
-                    p.getInventory().setItem(i, ItemStack.EMPTY);
-                }
-            }
-
-            rec.phones += phones;
-            law.setDirty();
-            INVITES.remove(p.getUUID());
-            TRESPASS.remove(p.getUUID());
-            if (!PoliceHouse.ready(server)) {
-                buildJail(server, law);
-            }
-
-            BlockPos cell = cell(p);
-            p.teleportTo(server.overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), 90.0F, 0.0F, true);
-            ModChat.send(
-                p,
-                police(
-                    "Вы задержаны: "
-                        + reason
-                        + ". Срок — "
-                        + time(sentence)
-                        + "."
-                        + (phones > 0 ? " Телефон изъят до освобождения." : "")
-                        + " Распорядок: подъём, прогулка по камере, отбой — ждите."
-                )
-            );
-            p.level().playSound(null, p.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 1.0F, 0.8F);
+            detain(p);
+            jail(p, sentence, rec.charge);
         }
     }
 
-    private static String time(int seconds) {
+    /** Взят под стражу: дела собраны в одно, розыск снят. Дальше — Custody. */
+    static void detain(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        LawData law = LawData.get(server);
+        LawData.Record rec = law.record(p.getUUID());
+        rec.charge = rec.wanted.isEmpty() ? "нарушение порядка" : rec.wanted;
+        rec.jailed = true;
+        rec.stage = LawData.Record.TAKEN;
+        if (!rec.fugitive || rec.returnPos == 0L || !Campus.near(server, p.getX(), p.getZ())) {
+            // пойманного у самой колонии потом везут домой, а не к её забору
+            rec.returnPos = p.blockPosition().asLong();
+        }
+
+        rec.arrests++;
+        rec.wanted = "";
+        rec.confessed = false;
+        rec.sorry = false;
+        rec.lawyer = 0;
+        rec.lies = 0;
+        rec.paid = false;
+        rec.heard = false;
+        rec.resisted = FLED.remove(p.getUUID()) != null ? 1 : 0;
+        for (LawService.Case c : new ArrayList<>(CASES)) {
+            if (p.getUUID().equals(c.player)) {
+                CASES.remove(c);
+                rec.damage += c.blocks * BLOCK_PRICE;
+                LawService.Sold h = soldById(server, c.houseId);
+                if (h != null && !BuildManager.isBuilding(h.id)) {
+                    restore(server, h);
+                }
+            }
+        }
+
+        rec.damage = Math.min(640, rec.damage);
+        BLASTS.values().removeIf(b -> b.player.equals(p.getUUID()));
+        KNOCKS.removeIf(k -> k.player.equals(p.getUUID()));
+        RESISTED.remove(p.getUUID());
+        rec.escapes = 0;
+        rec.fineDue = 0L;
+        INVITES.remove(p.getUUID());
+        TRESPASS.remove(p.getUUID());
+        law.setDirty();
+    }
+
+    /** Телефоны — на хранение; сколько изъято. */
+    static int takePhones(ServerPlayer p) {
+        LawData law = LawData.get(p.level().getServer());
+        LawData.Record rec = law.record(p.getUUID());
+        int phones = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (st.is(ModItems.PHONE)) {
+                phones += st.getCount();
+                p.getInventory().setItem(i, ItemStack.EMPTY);
+            }
+        }
+
+        rec.phones += phones;
+        law.setDirty();
+        return phones;
+    }
+
+    /** Срок вместо штрафов: за неуплату — всех, за остальное — полицейских. */
+    static void serve(ServerPlayer p, String reason) {
+        MinecraftServer server = p.level().getServer();
+        LawData.Record rec = LawData.get(server).record(p.getUUID());
+        BankData bank = BankData.get(server);
+        // Срок за неуплату штрафа заменяет сам штраф: после него долг по штрафам (и из Дії тоже) списан,
+        // иначе через три дня розыск начался бы снова.
+        boolean unpaid = reason.equals(Crime.UNPAID);
+        int left = unpaid ? 0 : bank.fines(p.getUUID()) - rec.fineAmount;
+        if (unpaid) {
+            ModChat.send(p, police("Срок за неуплату штрафа заменяет сам штраф: после отбытия долг по штрафам списан."));
+        }
+
+        if (unpaid || left <= 0) {
+            bank.clearFines(p.getUUID(), BankData.Fine.SERVED);
+        } else {
+            bank.clearFines(p.getUUID(), com.mavmavcat.domkredit.diia.Fines.POLICE, BankData.Fine.SERVED);
+        }
+
+        rec.fineAmount = 0;
+        bank.setDirty();
+    }
+
+    /** Камера участка на столько секунд. */
+    static void jail(ServerPlayer p, int seconds, String reason) {
+        LawData law = LawData.get(p.level().getServer());
+        LawData.Record rec = law.record(p.getUUID());
+        rec.jailed = true;
+        rec.stage = LawData.Record.JAIL;
+        rec.jailLeft = seconds;
+        rec.sentence = seconds;
+        serve(p, reason);
+        int phones = takePhones(p) + rec.phones;
+        rec.note(Custody.day(p.level().getServer()), "арест " + time(seconds) + " — " + reason);
+        law.setDirty();
+        if (!inCell(p)) {
+            toCell(p);
+        }
+
+        ModChat.send(
+            p,
+            police(
+                "Вы под арестом: "
+                    + reason
+                    + ". Срок — "
+                    + time(seconds)
+                    + "."
+                    + (phones > 0 ? " Телефон изъят до освобождения." : "")
+                    + " Распорядок: подъём, прогулка по камере, отбой — ждите."
+            )
+        );
+        p.level().playSound(null, p.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.PLAYERS, 1.0F, 0.8F);
+    }
+
+    /** Поставить в камеру (в участке или, пока его нет, в старой тюрьме). */
+    static void toCell(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        if (!PoliceHouse.ready(server)) {
+            buildJail(server, LawData.get(server));
+        }
+
+        if (p.isPassenger()) {
+            p.stopRiding();
+        }
+
+        BlockPos cell = cell(p);
+        p.teleportTo(server.overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), 90.0F, 0.0F, true);
+    }
+
+    static void keepIn(ServerPlayer p) {
+        if (!inCell(p)) {
+            toCell(p);
+        }
+    }
+
+    static int cellNumber(ServerPlayer p) {
+        return Math.floorMod(p.getUUID().hashCode(), CELLS.length);
+    }
+
+    /** Побежал от наряда. */
+    static void fled(ServerPlayer p) {
+        FLED.put(p.getUUID(), now(p.level().getServer()));
+        resist(p);
+    }
+
+    public static void hitCop(ServerPlayer p, PoliceEntity cop) {
+        if (!jailed(p) && wanted(p)) {
+            FLED.put(p.getUUID(), now(p.level().getServer()));
+            LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
+            if (Crime.weight(rec.wanted) < Crime.weight(Crime.COP)) {
+                rec.wanted = Crime.COP;
+                rec.evidence = 3;
+            }
+
+            if (resist(p)) {
+                cop.sayTo(p, "Нападение на сотрудника? Это уже другая статья!");
+                Patrol.shock(p);
+            }
+        }
+    }
+
+    static String time(int seconds) {
         return seconds / 60 + ":" + String.format("%02d", seconds % 60);
     }
 
     private static void release(ServerPlayer p, LawData law, LawData.Record rec) {
+        rec.offenses = 0;
+        free(p, "Срок окончен — вы свободны. Телефон вернули. Больше не нарушайте!", null, null);
+    }
+
+    /** Куда вернуть человека: туда, где его задержали. */
+    static BlockPos home(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        LawData.Record rec = LawData.get(server).record(p.getUUID());
+        return rec.returnPos != 0L ? outside(server, BlockPos.of(rec.returnPos)) : server.overworld().getRespawnData().pos();
+    }
+
+    /** На свободу: вещи вернуть, дело закрыть. where — куда вывести (иначе — туда, где задержали), note — строка в историю. */
+    static void free(ServerPlayer p, String text, String note, BlockPos where) {
+        MinecraftServer server = p.level().getServer();
+        LawData law = LawData.get(server);
+        LawData.Record rec = law.record(p.getUUID());
         rec.jailed = false;
+        rec.stage = LawData.Record.FREE;
         rec.jailLeft = 0;
         rec.sentence = 0;
         rec.wanted = "";
+        rec.charge = "";
+        rec.evidence = 0;
+        rec.damage = 0;
         rec.escapes = 0;
         rec.fineDue = 0L;
         rec.fineAmount = 0;
-        rec.offenses = 0;
+        rec.fugitive = false;
+        if (note != null) {
+            rec.note(Custody.day(server), note);
+        }
+
         CASES.removeIf(c -> p.getUUID().equals(c.player));
         BLASTS.values().removeIf(b -> b.player.equals(p.getUUID()));
         TRESPASS.remove(p.getUUID());
         INVITES.remove(p.getUUID());
-        restoreDamaged(p.level().getServer());
-        BlockPos back = rec.returnPos != 0L
-            ? outside(p.level().getServer(), BlockPos.of(rec.returnPos))
-            : p.level().getServer().overworld().getRespawnData().pos();
-        p.teleportTo(p.level().getServer().overworld(), back.getX() + 0.5, back.getY(), back.getZ() + 0.5, Set.of(), p.getYRot(), 0.0F, true);
+        restoreDamaged(server);
+        if (p.isPassenger()) {
+            p.stopRiding();
+        }
+
+        BlockPos back = where != null ? where : rec.returnPos != 0L ? outside(server, BlockPos.of(rec.returnPos)) : server.overworld().getRespawnData().pos();
+        p.teleportTo(server.overworld(), back.getX() + 0.5, back.getY(), back.getZ() + 0.5, Set.of(), p.getYRot(), 0.0F, true);
         if (rec.phones > 0) {
             BankService.give(p, new ItemStack(ModItems.PHONE, rec.phones));
             rec.phones = 0;
         }
 
         law.setDirty();
-        ModChat.send(p, police("Срок окончен — вы свободны. Телефон вернули. Больше не нарушайте!"));
+        ModChat.send(p, police(text));
         p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.2F);
     }
 
@@ -1247,8 +1481,11 @@ public final class LawService {
 
     public static void onRespawn(ServerPlayer oldPlayer, ServerPlayer p, boolean alive) {
         if (jailed(p)) {
-            BlockPos cell = cell(p);
-            p.teleportTo(p.level().getServer().overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), 90.0F, 0.0F, true);
+            if (LawData.get(p.level().getServer()).record(p.getUUID()).stage == LawData.Record.COLONY) {
+                Colony.toBed(p);
+            } else {
+                toCell(p);
+            }
         }
     }
 
@@ -1259,7 +1496,7 @@ public final class LawService {
                 return InteractionResult.PASS;
             }
 
-            sp.displayClientMessage(Component.literal("В камере это нельзя.").withStyle(ChatFormatting.RED), true);
+            sp.displayClientMessage(Component.literal("Под стражей это нельзя.").withStyle(ChatFormatting.RED), true);
             return InteractionResult.FAIL;
         } else {
             return InteractionResult.PASS;
@@ -1434,7 +1671,10 @@ public final class LawService {
 
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 LawData.Record rec = law.records.get(p.getUUID());
-                if (rec != null && rec.jailed) {
+                if (rec != null && rec.jailed && rec.stage != LawData.Record.JAIL) {
+                    // задержание, допрос, суд и колония — в Custody
+                    anyJailed = true;
+                } else if (rec != null && rec.jailed) {
                     anyJailed = true;
                     if (!inCell(p)) {
                         BlockPos cell = cell(p);
@@ -1494,7 +1734,7 @@ public final class LawService {
                         if ((rec.fineDue > 0L || rec.fineAmount > 0) && data.fines(p.getUUID()) == 0) {
                             rec.fineDue = 0L;
                             rec.fineAmount = 0;
-                            if (rec.wanted.equals("неуплата штрафа") || rec.wanted.equals("незаконное проникновение в чужой дом")) {
+                            if (rec.wanted.equals(Crime.UNPAID) || rec.wanted.equals(Crime.TRESPASS)) {
                                 rec.wanted = "";
                                 rec.sentence = 0;
                                 rec.escapes = 0;
@@ -1516,14 +1756,11 @@ public final class LawService {
                         }
 
                         if (rec.fineDue > 0L && now > rec.fineDue && data.fines(p.getUUID()) > 0 && rec.wanted.isEmpty()) {
-                            makeWanted(p, "неуплата штрафа", 120, false);
+                            makeWanted(p, Crime.UNPAID, 120, false);
                         }
 
                         if (!rec.wanted.isEmpty()) {
-                            checkChase(p);
                             dispatch(p, rec, now);
-                        } else {
-                            CHASE.remove(p.getUUID());
                         }
                     }
                 }
@@ -1534,7 +1771,6 @@ public final class LawService {
             }
 
             INVITES.values().removeIf(i -> now > i.until + 1200L);
-            CHASE.keySet().removeIf(u -> server.getPlayerList().getPlayer(u) == null);
         }
     }
 
@@ -1638,7 +1874,8 @@ public final class LawService {
         CASES.clear();
 
         for (LawService.Case c : all) {
-            CASES.add(new LawService.Case(c.player, c.houseId, c.what, now, c.witness, c.seconds));
+            c.due = now;
+            CASES.add(c);
         }
 
         return all.size();
@@ -1654,6 +1891,10 @@ public final class LawService {
             o.addProperty("wanted", rec.wanted);
             o.addProperty("jailed", rec.jailed);
             o.addProperty("jailLeft", rec.jailLeft);
+            o.addProperty("stage", rec.stage);
+            o.addProperty("convictions", rec.convictions);
+            o.addProperty("probation", rec.probation > BankService.now(server) ? (rec.probation - BankService.now(server) + 23999L) / 24000L : 0L);
+            o.addProperty("history", String.join("\n", rec.history));
             o.addProperty("arrests", rec.arrests);
             o.addProperty("offenses", rec.offenses);
             o.addProperty("fineLeft", rec.fineDue > 0L ? Math.max(0L, rec.fineDue - now(server)) : -1L);
@@ -1665,7 +1906,23 @@ public final class LawService {
     private record Blast(UUID player, long at) {
     }
 
-    private record Case(UUID player, int houseId, String what, long due, boolean witness, int seconds) {
+    private static final class Case {
+        final UUID player;
+        final int houseId;
+        final String what;
+        final boolean witness;
+        final int seconds;
+        long due;
+        int blocks;
+
+        Case(UUID player, int houseId, String what, long due, boolean witness, int seconds) {
+            this.player = player;
+            this.houseId = houseId;
+            this.what = what;
+            this.due = due;
+            this.witness = witness;
+            this.seconds = seconds;
+        }
     }
 
     private record Close(ServerLevel level, BlockPos pos, long at) {

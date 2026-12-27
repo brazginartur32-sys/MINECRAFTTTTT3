@@ -59,7 +59,13 @@ public class PatrolCarEntity extends Mob {
 
     /** Ехать по линии: точки — середина днища, top — блоков за тик. */
     public void drive(List<Vec3> line, double top, boolean brake) {
-        this.way = List.copyOf(line);
+        List<Vec3> l = new java.util.ArrayList<>(line);
+        if (this.tickCount > 0 && !l.isEmpty() && l.get(0).distanceToSqr(this.position()) < 200.0) {
+            // разворот с места: плавно выезжает на линию
+            l.add(0, this.position());
+        }
+
+        this.way = List.copyOf(l);
         this.mark = new double[this.way.size()];
         for (int i = 1; i < this.mark.length; i++) {
             this.mark[i] = this.mark[i - 1] + this.way.get(i).distanceTo(this.way.get(i - 1));
@@ -69,9 +75,24 @@ public class PatrolCarEntity extends Mob {
         this.top = top;
         this.brake = brake;
         this.now = brake ? Math.max(this.now, 0.05) : this.now;
-        if (this.way.size() > 1) {
+        if (this.way.size() > 1 && this.tickCount == 0) {
             this.place(0.0, true);
         }
+    }
+
+    /** Поставить на место и развернуть. */
+    public void park(Vec3 at, float yaw) {
+        this.way = List.of();
+        this.mark = new double[0];
+        this.now = 0.0;
+        this.snapTo(at.x, at.y, at.z, yaw, 0.0F);
+        this.yBodyRot = yaw;
+        this.yHeadRot = yaw;
+    }
+
+    /** Место у борта: где выходит задержанный (или полицейский — с другой стороны). */
+    public Vec3 beside(boolean cop, double back) {
+        return new Vec3(cop ? 1.7 : -1.7, 0.0, back).yRot(-this.getYRot() * (float) (Math.PI / 180.0)).add(this.position());
     }
 
     public boolean arrived() {

@@ -14,23 +14,18 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
 public class PoliceEntity extends ModNpc {
     public static final String[] NAMES = new String[]{"Петренко", "Коваль", "Сидоренко", "Мельник", "Бондар", "Кравчук"};
     private static final String[] SPOTTED = new String[]{"Полиция! Стоять на месте!", "Гражданин, остановитесь! Полиция.", "Вот вы где. Не двигайтесь!"};
     private static final String[] CHASE = new String[]{"Бежать бесполезно!", "Стоять, кому говорю!", "Далеко не уйдёте!", "Не усложняйте себе жизнь!"};
-    private static final String[] ARREST = new String[]{
-        "Гражданин, вы задержаны. Пройдёмте.", "Всё, набегались. Вы задержаны.", "Руки за спину. Вы задержаны до выяснения."
-    };
-    private boolean done;
     private boolean spotted;
     private int talkCooldown;
     private int lastChase = -1;
-    private Vec3 lastPlayerPos;
-    private int fleeTicks;
     private double lastDist = Double.MAX_VALUE;
     private int noProgress;
+    /** Бежит за нарушителем (а не просто подходит). */
+    public boolean chasing;
 
     public PoliceEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -44,6 +39,11 @@ public class PoliceEntity extends ModNpc {
         this.setCustomNameVisible(true);
     }
 
+    /** Чей это наряд. */
+    public void after(ServerPlayer p) {
+        this.target = p.getUUID();
+    }
+
     @Override
     protected MutableComponent speakerName() {
         return Component.literal("Участковый " + this.personName).withStyle(ChatFormatting.BLUE);
@@ -51,7 +51,12 @@ public class PoliceEntity extends ModNpc {
 
     @Override
     protected double walkSpeed() {
-        return 1.25;
+        return this.chasing ? 1.45 : 1.25;
+    }
+
+    @Override
+    protected double stopDistance() {
+        return this.chasing ? 1.0 : 2.5;
     }
 
     @Override
@@ -63,69 +68,59 @@ public class PoliceEntity extends ModNpc {
         return lines[this.getRandom().nextInt(lines.length)];
     }
 
+    /** Крикнуть вслед; реже раза в 8 секунд. */
+    public void shout(ServerPlayer p) {
+        if (this.talkCooldown <= 0) {
+            int i;
+            do {
+                i = this.getRandom().nextInt(CHASE.length);
+            } while (i == this.lastChase);
+
+            this.lastChase = i;
+            this.say(p, CHASE[i]);
+            this.talkCooldown = 160;
+        }
+    }
+
+    public void order(ServerPlayer p) {
+        this.spotted = true;
+        this.talkCooldown = 100;
+        this.say(p, this.pick(SPOTTED) + " Руки за голову!");
+    }
+
+    public void calmed(ServerPlayer p) {
+        if (this.spotted) {
+            this.say(p, "Вопрос закрыт. Всего доброго.");
+        }
+    }
+
+    public void away() {
+        this.vanish();
+    }
+
+    /** Погоней и задержанием управляет Patrol; здесь — только чтобы не застрял за забором. */
     @Override
     protected void serverTick(ServerPlayer p, double dist) {
-        if (!this.done) {
-            if (LawService.jailed(p) || !LawService.wanted(p)) {
-                this.done = true;
-                if (!LawService.jailed(p) && this.spotted) {
-                    this.say(p, "Вопрос закрыт. Всего доброго.");
-                }
+        this.talkCooldown--;
+        if (this.isPassenger() || this.tickCount % 20 != 0) {
+            return;
+        }
 
-                this.leave(20);
-            } else if (this.isNear(p)) {
-                this.done = true;
-                this.say(p, this.pick(ARREST));
-                LawService.arrest(p);
-                this.leave(10);
-            } else {
-                if (this.tickCount % 20 == 0) {
-                    Vec3 pos = p.position();
-                    double moved = this.lastPlayerPos == null ? 0.0 : Math.hypot(pos.x - this.lastPlayerPos.x, pos.z - this.lastPlayerPos.z);
-                    this.lastPlayerPos = pos;
-                    this.fleeTicks = moved > 3.5 ? this.fleeTicks + 20 : Math.max(0, this.fleeTicks - 40);
-                    boolean closer = dist < this.lastDist - 0.6;
-                    this.lastDist = dist;
-                    this.noProgress = closer ? 0 : this.noProgress + 20;
-                    if (this.fleeTicks == 0 && this.noProgress >= 80) {
-                        this.noProgress = 0;
-                        BlockPos spot = sightSpot((ServerLevel)this.level(), p);
-                        this.teleportTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
-                        this.getNavigation().stop();
-                        return;
-                    }
-                }
-
-                if ((!(dist > 40.0) || this.hasLineOfSight(p)) && this.tickCount <= 2400) {
-                    if (--this.talkCooldown <= 0 && !(dist > 24.0) && this.hasLineOfSight(p)) {
-                        if (!this.spotted) {
-                            this.spotted = true;
-                            this.say(p, this.pick(SPOTTED));
-                            this.talkCooldown = 300;
-                        } else if (this.fleeTicks > 0) {
-                            int i;
-                            do {
-                                i = this.getRandom().nextInt(CHASE.length);
-                            } while (i == this.lastChase);
-
-                            this.lastChase = i;
-                            this.say(p, CHASE[i]);
-                            this.talkCooldown = 300;
-                        }
-                    }
-                } else {
-                    this.done = true;
-                    LawService.escaped(p);
-                    this.vanish();
-                }
-            }
+        boolean closer = dist < this.lastDist - 0.6;
+        this.lastDist = dist;
+        this.noProgress = closer || dist < 4.0 && this.hasLineOfSight(p) ? 0 : this.noProgress + 20;
+        if (this.noProgress >= 100 && dist < 40.0) {
+            this.noProgress = 0;
+            BlockPos spot = sightSpot((ServerLevel)this.level(), p);
+            this.teleportTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            this.getNavigation().stop();
         }
     }
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
-        if (!this.done && source.getEntity() instanceof ServerPlayer sp && sp.getUUID().equals(this.target) && LawService.resist(sp)) {
-            this.say(sp, "Сопротивление полиции? Срок будет больше.");
+        if (!this.isPuppet() && source.getEntity() instanceof ServerPlayer sp && sp.getUUID().equals(this.target)) {
+            LawService.hitCop(sp, this);
         }
 
         return false;

@@ -856,6 +856,11 @@ public final class PoliceHouse {
         }
     }
 
+    /** Дежурный за стойкой, если он сейчас в игре. */
+    static OfficerEntity duty(MinecraftServer server) {
+        return STAFF[0] != null && server.overworld().getEntity(STAFF[0]) instanceof OfficerEntity o && o.isAlive() ? o : null;
+    }
+
     private static Component lore(String text, ChatFormatting color) {
         return Component.literal(text).withStyle(s -> s.withItalic(false).withColor(color));
     }

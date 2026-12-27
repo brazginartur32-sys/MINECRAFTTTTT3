@@ -28,6 +28,21 @@ public class OfficerEntity extends ModNpc {
     public static final int FILTER = 4;
     /** Ремонтная бригада у воронки. */
     public static final int WORKER = 5;
+    /** Следователь, судья и остальные в зале, конвой, колония. */
+    public static final int INVESTIGATOR = 6;
+    public static final int JUDGE = 7;
+    public static final int PROSECUTOR = 8;
+    public static final int LAWYER = 9;
+    public static final int SECRETARY = 10;
+    public static final int CONVOY = 11;
+    public static final int WATCH = 12;
+    public static final int INMATE = 13;
+    public static final int COOK = 14;
+    public static final int MEDIC = 15;
+    public static final int MASTER = 16;
+    public static final int WARDEN = 17;
+    public static final int KEEPER = 18;
+    public static final int PUBLIC = 19;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(OfficerEntity.class, EntityDataSerializers.INT);
     /** 0 — полиция, 1 — военные Кредитограда, 2 — военные Штайнбурга, 3 — ремонтники. */
     private static final EntityDataAccessor<Integer> SKIN = SynchedEntityData.defineId(OfficerEntity.class, EntityDataSerializers.INT);
@@ -74,6 +89,11 @@ public class OfficerEntity extends ModNpc {
             case 0 -> ChatFormatting.BLUE;
             case 1 -> ChatFormatting.DARK_GREEN;
             case 3 -> ChatFormatting.GOLD;
+            case 4 -> ChatFormatting.DARK_PURPLE;
+            case 5 -> ChatFormatting.RED;
+            case 6, 7 -> ChatFormatting.AQUA;
+            case 9, 16 -> ChatFormatting.BLUE;
+            case 11, 12 -> ChatFormatting.GREEN;
             default -> ChatFormatting.GRAY;
         };
     }
@@ -83,8 +103,56 @@ public class OfficerEntity extends ModNpc {
         return false;
     }
 
+    private boolean roams;
+    private int sentAt;
+    private double pace = 0.9;
+
+    /** Послать на новое место: идёт сам, а если застрял — окажется там через полминуты. */
+    public void send(BlockPos post, float yaw, double speed) {
+        if (!post.equals(this.post)) {
+            this.sentAt = this.tickCount;
+        }
+
+        this.post = post.immutable();
+        this.yaw = yaw;
+        this.pace = speed;
+        this.roams = true;
+    }
+
+    public BlockPos post() {
+        return this.post;
+    }
+
+    public boolean there() {
+        return this.post != null && this.distanceToSqr(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5) < 1.6;
+    }
+
     @Override
     protected void idleTick() {
+        if (this.roams && this.post != null) {
+            if (this.tickCount % 20 != 0) {
+                return;
+            }
+
+            double d = this.distanceToSqr(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5);
+            if (d > 0.7) {
+                if (this.tickCount - this.sentAt > 700) {
+                    this.sentAt = this.tickCount;
+                    this.snapTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.yaw, 0.0F);
+                } else if (this.getNavigation().isDone() || this.tickCount % 80 == 0) {
+                    this.getNavigation().moveTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.pace);
+                }
+            } else {
+                this.sentAt = this.tickCount;
+                if (this.level().getNearestPlayer(this, 4.0) == null) {
+                    this.setYBodyRot(this.yaw);
+                    this.setYHeadRot(this.yaw);
+                }
+            }
+
+            return;
+        }
+
         // столкнули с поста — возвращается
         if (this.post != null && this.tickCount % 40 == 0) {
             double d = this.distanceToSqr(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5);

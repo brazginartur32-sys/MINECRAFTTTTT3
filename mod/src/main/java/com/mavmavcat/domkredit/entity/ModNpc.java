@@ -120,6 +120,43 @@ public abstract class ModNpc extends PathfinderMob {
         return true;
     }
 
+    private boolean puppet;
+
+    /** Участник сцены (задержание, конвой, суд): сам не ходит, его ведёт сценарий. */
+    public void puppet() {
+        this.puppet = true;
+        this.noPhysics = true;
+        this.setNoAi(true);
+        this.setNoGravity(true);
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    public boolean isPuppet() {
+        return this.puppet;
+    }
+
+    public void stand(Vec3 p, float yaw) {
+        this.setPos(p);
+        this.look(yaw, 0.0F);
+    }
+
+    public void look(float yaw, float pitch) {
+        float y = this.getYRot() + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(yaw - this.getYRot()), -18.0F, 18.0F);
+        this.setYRot(y);
+        this.setYHeadRot(y);
+        this.setYBodyRot(y);
+        this.setXRot(pitch);
+    }
+
+    public void lookAt(Vec3 at) {
+        double dx = at.x - this.getX();
+        double dz = at.z - this.getZ();
+        if (dx * dx + dz * dz > 0.01) {
+            this.look((float)Math.toDegrees(Math.atan2(-dx, dz)), (float)Math.toDegrees(-Math.atan2(at.y - this.getY(), Math.hypot(dx, dz))));
+        }
+    }
+
     protected boolean catchesUp() {
         return true;
     }
@@ -130,7 +167,7 @@ public abstract class ModNpc extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (this.level() instanceof ServerLevel) {
+        if (this.level() instanceof ServerLevel && !this.puppet) {
             if (!this.follows()) {
                 this.idleTick();
             } else {

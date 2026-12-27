@@ -92,7 +92,7 @@ public class MenuScreen extends TouchScrollScreen {
             y += 21 + this.note(it, w).size() * 9 + 3;
         }
 
-        this.addRenderableWidget(Button.builder(Component.literal("До свидания"), q -> this.onClose()).bounds(x, y + 2, w, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal(this.data.has("leave") ? this.data.get("leave").getAsString() : "До свидания"), q -> this.onClose()).bounds(x, y + 2, w, 20).build());
         this.layoutDone(this.top, y + 22);
     }
 

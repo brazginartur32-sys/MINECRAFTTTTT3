@@ -38,6 +38,12 @@ public final class Menu {
         return this;
     }
 
+    /** Надпись на нижней кнопке вместо «До свидания». */
+    public Menu leave(String text) {
+        this.o.addProperty("leave", text);
+        return this;
+    }
+
     private void send(ServerPlayer p, String toast) {
         this.o.add("lines", this.lines);
         this.o.add("items", this.items);
@@ -74,8 +80,17 @@ public final class Menu {
         return switch (npc.role()) {
             case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.menu(p, npc);
             case OfficerEntity.FILTER -> WarBorder.menu(p, npc);
+            case OfficerEntity.INVESTIGATOR -> com.mavmavcat.domkredit.law.Custody.menu(p, npc);
+            case OfficerEntity.JUDGE -> com.mavmavcat.domkredit.law.Court.menu(p, npc);
+            case OfficerEntity.WATCH, OfficerEntity.INMATE, OfficerEntity.COOK, OfficerEntity.MEDIC, OfficerEntity.MASTER, OfficerEntity.WARDEN, OfficerEntity.KEEPER ->
+                com.mavmavcat.domkredit.law.Colony.menu(p, npc);
             default -> null;
         };
+    }
+
+    /** Люди, с которыми говорят под стражей: их окна не закрываются из-за ареста. */
+    private static boolean inside(int role) {
+        return role >= OfficerEntity.INVESTIGATOR;
     }
 
     /** Нажали кнопку: действие и снова меню со свежими строками. */
@@ -85,10 +100,23 @@ public final class Menu {
             String toast = switch (npc.role()) {
                 case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.act(p, npc, a, b);
                 case OfficerEntity.FILTER -> WarBorder.act(p, npc, a, b);
+                case OfficerEntity.INVESTIGATOR -> com.mavmavcat.domkredit.law.Custody.act(p, npc, a, b);
+                case OfficerEntity.JUDGE -> com.mavmavcat.domkredit.law.Court.act(p, npc, a, b);
+                case OfficerEntity.WATCH, OfficerEntity.INMATE, OfficerEntity.COOK, OfficerEntity.MEDIC, OfficerEntity.MASTER, OfficerEntity.WARDEN, OfficerEntity.KEEPER ->
+                    com.mavmavcat.domkredit.law.Colony.act(p, npc, a, b);
                 default -> null;
             };
-            if (p.isAlive() && p.distanceTo(npc) < 8.0F && !com.mavmavcat.domkredit.law.LawService.jailed(p)) {
-                open(p, npc, toast);
+            if (p.isAlive() && npc.isAlive() && p.distanceTo(npc) < 8.0F && (inside(npc.role()) || !com.mavmavcat.domkredit.law.LawService.jailed(p))) {
+                Menu m = inside(npc.role()) ? build(p, npc) : null;
+                if (inside(npc.role()) && m == null) {
+                    // разговор окончен: ответ — в чат
+                    close(p);
+                    if (toast != null) {
+                        npc.sayTo(p, toast);
+                    }
+                } else {
+                    open(p, npc, toast);
+                }
             } else {
                 close(p);
             }

@@ -46,6 +46,15 @@ public final class UtilityService {
     /** Дом в Штайнбурге: номер в списках — после всех банковских. */
     private static final int CITY = 1000000;
 
+    /** Хозяин в колонии: срок платежей по всем его домам отодвигается на столько же. */
+    public static void postpone(MinecraftServer server, UUID owner, long ticks) {
+        for (UtilityService.Home h : homes(server, BankData.get(server), owner)) {
+            if (h.next() > 0L) {
+                h.set(h.next() + ticks, h.owed(), h.billedAt() > 0L ? h.billedAt() + ticks : h.billedAt(), h.off());
+            }
+        }
+    }
+
     private static List<UtilityService.Home> homes(MinecraftServer server, BankData data, UUID owner) {
         List<UtilityService.Home> out = new ArrayList<>();
 

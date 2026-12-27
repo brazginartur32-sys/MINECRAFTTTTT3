@@ -42,6 +42,7 @@ public class EscortEntity extends Entity {
     private int at;
     private double speed = 0.12;
     private int empty;
+    private int steered;
 
     public EscortEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -100,6 +101,16 @@ public class EscortEntity extends Entity {
         this.entityData.set(MOVING, false);
     }
 
+    /** Сцена ведёт сама: место, взгляд, идёт ли. */
+    public void place(Vec3 p, float yaw, boolean moving) {
+        this.way = List.of();
+        this.at = 0;
+        this.setPos(p);
+        this.setYRot(this.getYRot() + Mth.clamp(Mth.wrapDegrees(yaw - this.getYRot()), -16.0F, 16.0F));
+        this.steered = 2;
+        this.entityData.set(MOVING, moving);
+    }
+
     public void face(float yaw) {
         this.setYRot(yaw);
     }
@@ -144,7 +155,11 @@ public class EscortEntity extends Entity {
             moved = true;
         }
 
-        this.entityData.set(MOVING, moved);
+        if (this.steered > 0) {
+            this.steered--;
+        } else {
+            this.entityData.set(MOVING, moved);
+        }
     }
 
     @Override

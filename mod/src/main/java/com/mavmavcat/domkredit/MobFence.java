@@ -44,7 +44,7 @@ public final class MobFence {
     public static boolean inZone(ServerLevel level, double x, double y, double z) {
         return level != level.getServer().overworld()
             ? false
-            : RailService.mobZone(x, y, z) || MetroService.inMetroAt(x, y, z, 2.0) || road(level, BlockPos.containing(x, y, z));
+            : com.mavmavcat.domkredit.law.Campus.inside(level.getServer(), x, z) || RailService.mobZone(x, y, z) || MetroService.inMetroAt(x, y, z, 2.0) || road(level, BlockPos.containing(x, y, z));
     }
 
     private static boolean road(ServerLevel level, BlockPos feet) {
