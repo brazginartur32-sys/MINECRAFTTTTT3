@@ -326,8 +326,8 @@ final class Scene {
         Vec3 at = this.track.at(s);
         this.esc.place(at, this.track.yaw(s), !end);
         this.open(at);
-        follow(this.front, this.track, s + 1.5);
-        follow(this.rear, this.track, s - 1.3);
+        follow(this.front, this.track, s + 1.5, 0.0);
+        follow(this.rear, this.track, s - 1.3, 0.9);
         if (this.front != null) {
             this.open(this.front.position());
         }
@@ -338,12 +338,21 @@ final class Scene {
     }
 
     /** Конвоир не прыгает на своё место в строю, а догоняет. */
-    private static void follow(ModNpc npc, Track t, double s) {
+    private static void follow(ModNpc npc, Track t, double s, double aside) {
         if (npc == null || !npc.isAlive()) {
             return;
         }
 
         Vec3 want = t.at(s);
+        if (aside > 0.0) {
+            // замыкающий идёт сбоку, если там свободно: иначе он закрывает задержанному весь вид
+            double a = Math.toRadians(t.yaw(s));
+            Vec3 by = want.add(Math.cos(a) * aside, 0.0, Math.sin(a) * aside);
+            if (npc.level().noCollision(npc.getBoundingBox().move(by.subtract(npc.position())).inflate(-0.05, 0.0, -0.05).move(0.0, 0.1, 0.0))) {
+                want = by;
+            }
+        }
+
         Vec3 d = want.subtract(npc.position());
         double l = d.length();
         Vec3 next = l > 0.42 && l < 12.0 ? npc.position().add(d.scale(0.42 / l)) : want;

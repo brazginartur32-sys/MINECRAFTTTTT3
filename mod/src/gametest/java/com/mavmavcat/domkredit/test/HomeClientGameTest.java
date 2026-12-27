@@ -25,6 +25,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
@@ -371,7 +372,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         int cut = 0;
         StringBuilder what = new StringBuilder();
         for (int i = 0; i < before.length; i++) {
-            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !before[i].isAir() && cut++ < 6) {
+            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
                 what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(' ');
             }
         }

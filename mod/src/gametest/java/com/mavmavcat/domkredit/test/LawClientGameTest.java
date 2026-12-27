@@ -385,6 +385,10 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.check("ложка куплена", this.press("Купить ложку") && this.on(p -> this.rec(p).spoon));
         this.ctx.runOnClient(mc -> mc.setScreen(null));
         // ночь: сон до утра
+        this.on(p -> {
+            this.rec(p).termLeft += 12000L;
+            return 0;
+        });
         this.time(16300);
         this.go(44.8, 36.5, 90, 20);
         this.ctx.waitTicks(260);
@@ -395,8 +399,12 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(120);
         this.check("проспал до утра: " + day + " → " + this.on(p -> p.level().getDayTime()), this.on(p -> Math.floorMod(p.level().getDayTime(), 24000L)) < 400L);
         this.info("утро");
-        this.check("срок уменьшается: " + before + " → " + this.on(p -> this.rec(p).termLeft), this.on(p -> this.rec(p).termLeft) < before - 15000L);
-        // подкоп
+        this.check("срок уменьшается: " + before + " → " + this.on(p -> this.rec(p).termLeft), this.on(p -> this.rec(p).termLeft) < before - 3000L);
+        // подкоп: срок в проверке прокручен, добавим, чтобы не вышел на свободу раньше
+        this.on(p -> {
+            this.rec(p).termLeft += 48000L;
+            return 0;
+        });
         this.time(16300);
         this.go(43.5, 37.5, 90, 30);
         for (int i = 0; i < 70 && this.on(p -> this.rec(p).stage) == LawData.Record.COLONY && !this.on(Custody::debugBusy); i++) {

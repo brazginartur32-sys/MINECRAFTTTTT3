@@ -153,7 +153,7 @@ public final class Court {
             }
 
             if (s.rear != null) {
-                s.rear.stand(at(s, 20.5, 1, 26.2), Direction.SOUTH.toYRot());
+                s.rear.stand(at(s, 24.4, 1, 26.4), Direction.SOUTH.toYRot());
             }
         }).pause(16);
         session(s, t);

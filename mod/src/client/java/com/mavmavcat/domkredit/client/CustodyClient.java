@@ -33,6 +33,8 @@ public final class CustodyClient {
     private static CameraType before;
     private static boolean forced;
     private static Entity seat;
+    private static int mode = -1;
+    private static int turning;
 
     private CustodyClient() {
     }
@@ -56,6 +58,7 @@ public final class CustodyClient {
             }
         }
 
+        steer(mc, v);
         boolean want = v instanceof EscortEntity e && e.mode() != EscortEntity.SIT;
         if (want && !forced) {
             forced = true;
@@ -66,6 +69,37 @@ public final class CustodyClient {
             if (mc.options.getCameraType() == CameraType.THIRD_PERSON_BACK && before != null) {
                 mc.options.setCameraType(before);
             }
+        }
+    }
+
+    /** Взгляд сам поворачивается туда, куда ведут или усадили; чуть осмотреться по сторонам это не мешает. */
+    private static void steer(Minecraft mc, Entity v) {
+        if (!(v instanceof EscortEntity e)) {
+            mode = -1;
+            turning = 0;
+            return;
+        }
+
+        if (e.mode() != mode) {
+            mode = e.mode();
+            turning = 24;
+        }
+
+        if (turning <= 0 && !e.moving()) {
+            return;
+        }
+
+        float free = turning > 0 ? 3.0F : 28.0F;
+        turning = Math.max(0, turning - 1);
+        float d = Mth.wrapDegrees(e.getYRot() - mc.player.getYRot());
+        if (Math.abs(d) > free) {
+            float y = mc.player.getYRot() + Mth.clamp(d * 0.2F, -14.0F, 14.0F);
+            mc.player.setYRot(y);
+            mc.player.setYHeadRot(y);
+        }
+
+        if (turning > 0 && Math.abs(mc.player.getXRot()) > 20.0F) {
+            mc.player.setXRot(mc.player.getXRot() * 0.85F);
         }
     }
 
