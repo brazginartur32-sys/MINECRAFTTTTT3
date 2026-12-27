@@ -168,7 +168,8 @@ public final class LawService {
             .append(Component.literal(text).withStyle(s -> s.withBold(false).withColor(ChatFormatting.WHITE)));
     }
 
-    private static long now(MinecraftServer server) {
+    /** Часы полиции: не прыгают от сна, поэтому сроки розыска и патрулей — только по ним, а не по BankService.now. */
+    static long now(MinecraftServer server) {
         return server.overworld().getGameTime();
     }
 
@@ -1225,6 +1226,11 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
+        if (rec.nextPatrol > now + 9000L) {
+            // так далеко выезд не назначают: часы мира перевели назад
+            rec.nextPatrol = now + 600L;
+        }
+
         // в Эльдарии своя стража: наш патруль ждёт, пока разыскиваемый вернётся
         if (now >= rec.nextPatrol && !Patrol.active(p.getUUID()) && p.isAlive() && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
             if (!Breakout.raid(p, rec)) {

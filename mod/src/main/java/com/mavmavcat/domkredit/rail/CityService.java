@@ -264,7 +264,7 @@ public final class CityService {
 
     private static void hand(ServerPlayer p, Offer o) {
         ItemStack s = icon(o);
-        Spoilage.stamp(s, p.level().getGameTime());
+        Spoilage.stamp(s, com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer()));
         BankService.give(p, s);
     }
 

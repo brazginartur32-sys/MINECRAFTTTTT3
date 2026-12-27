@@ -814,7 +814,7 @@ public final class Breakout {
         r.runs++;
         r.note(Custody.day(server), how);
         LawService.hunted(p);
-        r.nextPatrol = BankService.now(server) + 6000L;
+        r.nextPatrol = LawService.now(server) + 6000L;
         Custody.dirty(p);
         Custody.bar(p, null, 0.0F, null);
         COUNT.remove(p.getUUID());
@@ -1041,7 +1041,7 @@ public final class Breakout {
 
         h.end();
         news(p, "news");
-        r.nextPatrol = BankService.now(p.level().getServer()) + 3600L;
+        r.nextPatrol = LawService.now(p.level().getServer()) + 3600L;
         Custody.dirty(p);
     }
 
@@ -1201,7 +1201,7 @@ public final class Breakout {
         }
 
         ModChat.send(p, Component.literal("Прохожий: ").withStyle(ChatFormatting.GRAY).append(Component.literal("«" + s + "»").withStyle(ChatFormatting.WHITE)));
-        long now = BankService.now(server);
+        long now = LawService.now(server);
         if (help) {
             BankService.give(p, new ItemStack(Items.APPLE));
             r.nextPatrol = Math.max(r.nextPatrol, now + 1800L);
@@ -1368,7 +1368,7 @@ public final class Breakout {
         }
 
         p.teleportTo(level, back.getX() + 0.5, back.getY(), back.getZ() + 0.5, Set.of(), 0.0F, 0.0F, true);
-        r.nextPatrol = BankService.now(p.level().getServer()) + 2400L;
+        r.nextPatrol = LawService.now(p.level().getServer()) + 2400L;
         count(p)[NEWS] = (int)Custody.day(p.level().getServer());
         news(p, "news");
     }
@@ -1538,7 +1538,7 @@ public final class Breakout {
     public static void taxi(ServerPlayer p) {
         LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());
         if (r != null && r.fugitive && p.getRandom().nextInt(100) < 45) {
-            r.nextPatrol = Math.min(r.nextPatrol, BankService.now(p.level().getServer()) + 700L);
+            r.nextPatrol = Math.min(r.nextPatrol, LawService.now(p.level().getServer()) + 700L);
             Custody.dirty(p);
         }
     }

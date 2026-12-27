@@ -745,7 +745,7 @@ public final class CityLife {
             }
 
             ItemStack stack = new ItemStack(CityLife.CityGoods.ITEMS[stall][item], CityLife.CityGoods.COUNT[stall][item]);
-            Spoilage.stamp(stack, p.level().getGameTime());
+            Spoilage.stamp(stack, com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer()));
             BankService.give(p, stack);
             say(p, n.name() + ": «" + CityLife.CityGoods.title(stall, item) + " — пожалуйста! Заходите ещё.»");
             return null;

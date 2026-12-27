@@ -109,7 +109,9 @@ public class GridClientGameTest implements FabricClientGameTest {
             ctx.takeScreenshot("grid_outage");
             sp.getServer().runOnServer(DtekService::debugClear);
             ctx.waitTicks(120);
-            this.check("свет вернулся", lamps(sp)[1] == night[0]);
+            int[] back = lamps(sp);
+            // пока шла проверка, могли догрузиться новые куски города — сравниваем с тем, что есть сейчас
+            this.check("свет вернулся (" + back[1] + " из " + back[0] + ", раньше " + night[0] + "; отключение " + sp.getServer().computeOnServer(DtekService::outageNow) + ")", back[1] == back[0]);
             sp.getServer().runOnServer(s -> GridService.strike(s, BankService.now(s) + 400L));
             boolean blink = false;
             for (int i = 0; i < 30; i++) {

@@ -49,7 +49,7 @@ public final class RailGoods {
         }
 
         ItemStack stack = new ItemStack(item(i));
-        Spoilage.stamp(stack, p.level().getGameTime());
+        Spoilage.stamp(stack, com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer()));
         BankService.give(p, stack);
         ModChat.send(
             p,
