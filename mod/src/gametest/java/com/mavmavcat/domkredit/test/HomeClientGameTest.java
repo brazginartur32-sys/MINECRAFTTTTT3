@@ -212,6 +212,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.cmd("tp @p " + (hub[0] + top % 1000) + ".5 " + top / 1000 + " " + (hub[1] + 9) + ".5");
         this.ctx.waitTicks(100);
         this.ctx.takeScreenshot(TestScreenshotOptions.of("home_curfew").withSize(854, 480));
+        LOG.info("DKM-HOME улица: {}", this.on(p -> p.blockPosition().toShortString() + " небо " + p.level().canSeeSky(p.blockPosition().above()) + " площадь " + hub[0] + " " + hub[1] + " час " + Hours.curfew(p.level().getServer(), false)));
         for (int k = 0; k < 2; k++) {
             int was = this.on(p -> BankData.get(p.level().getServer()).fines(p.getUUID()));
             int n = this.on(p -> WarData.get(p.level().getServer()).curfew.getOrDefault(p.getUUID(), 0));
