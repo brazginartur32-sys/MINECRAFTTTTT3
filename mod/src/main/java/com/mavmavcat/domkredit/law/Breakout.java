@@ -1227,7 +1227,7 @@ public final class Breakout {
                 p.level().playSound(null, p.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1.0F, 1.0F);
                 tell(p, "Переоделись в своё. Роба — в печку. Узнавать будут реже, но искать не перестанут.");
             }
-        } else if (n[TOLD]++ % 90 == 4) {
+        } else if (Math.floorMod(n[TOLD]++, 90) == 4) {
             tell(p, "Роба вас выдаёт: прохожие звонят 102. Доберитесь до дома — переоденетесь.");
         }
     }
@@ -1585,6 +1585,19 @@ public final class Breakout {
         }
 
         return false;
+    }
+
+    public static BlockPos debugHome(ServerPlayer p) {
+        return LawService.home(p);
+    }
+
+    /** Явка с повинной к любому дежурному рядом. */
+    public static void debugSurrender(ServerPlayer p) {
+        com.mavmavcat.domkredit.entity.PoliceEntity c = ModEntities.POLICE.create(p.level(), EntitySpawnReason.EVENT);
+        c.setup("Дежурный");
+        c.snapTo(p.getX(), p.getY(), p.getZ() + 2.0, 180.0F, 0.0F);
+        p.level().addFreshEntity(c);
+        surrender(p, c);
     }
 
     public static PatrolCarEntity debugVan() {

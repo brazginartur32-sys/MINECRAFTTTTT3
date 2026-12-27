@@ -302,6 +302,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 this.war(only);
             }
 
+            if (mode.contains("hunt")) {
+                this.hunt();
+            }
+
             if (mode.contains("run")) {
                 this.run(only.isEmpty() ? null : Arrays.asList(only.split(",")));
             }
@@ -383,6 +387,118 @@ public class LifeClientGameTest implements FabricClientGameTest {
         }
     }
 
+    private boolean until(String what, int limit, java.util.function.BooleanSupplier done) {
+        for (int i = 0; i < limit; i += 4) {
+            if (done.getAsBoolean()) {
+                this.check(what + " (" + i + " тиков)", true);
+                this.snap(what);
+                return true;
+            }
+
+            this.ctx.waitTicks(4);
+            if (i % 120 == 60) {
+                this.snap(what);
+            }
+        }
+
+        this.check(what + " — не дождались: " + this.state(), false);
+        this.snap(what);
+        return false;
+    }
+
+    /** Поставить на землю в стороне от колонии или где угодно в мире. */
+    private void drop(double x, double z, float yaw) {
+        this.on(p -> {
+            p.level().getChunk((int)Math.floor(x) >> 4, (int)Math.floor(z) >> 4);
+            int y = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(x), (int)Math.floor(z));
+            p.teleportTo(p.level(), x, y, z, java.util.Set.of(), yaw, 0.0F, true);
+            return 0;
+        });
+        this.ctx.waitTicks(10);
+    }
+
+    private long later(long ticks) {
+        return this.on(p -> {
+            long now = com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer());
+            this.rec(p).nextPatrol = now + ticks;
+            return now;
+        });
+    }
+
+    /** Жизнь в бегах: оторваться, попутка, переодеться, прохожий, обыск дома, явка с повинной. */
+    private void hunt() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.calm();
+        this.time(1000);
+        this.calm();
+        this.on(p -> {
+            Breakout.debugOut(p, true);
+            return 0;
+        });
+        this.until("вышли с собакой", 900, () -> this.on(p -> Breakout.debug(p).contains("людей 2")));
+        for (int i = 0; i < 5 && this.on(p -> Breakout.debug(p).startsWith("погоня")); i++) {
+            Vec3 a = this.on(p -> Campus.debugAt(p.level().getServer(), 34.5, 1, 5.5));
+            this.drop(a.x - 90.0 + i % 2 * 180.0, a.z, 0.0F);
+            this.ctx.waitTicks(90);
+        }
+
+        this.until("оторвались", 400, () -> this.on(p -> Breakout.debug(p).equals("погони нет") && this.rec(p).fugitive));
+        this.later(500000L);
+        this.go(30.5, 1, 5.5, 180.0F);
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        this.until("попутка остановилась", 400, () -> this.on(Custody::debugBusy));
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        net.minecraft.core.BlockPos home = this.on(Breakout::debugHome);
+        this.until("попутка довезла до дома", 900, () -> this.on(p -> !Custody.debugBusy(p) && Math.sqrt(p.blockPosition().distSqr(home)) < 20.0));
+        this.later(500000L);
+        this.drop(home.getX() + 0.5, home.getZ() + 0.5, 0.0F);
+        this.until("переоделся", 300, () -> this.on(p -> (this.rec(p).bag & 16) == 0));
+
+        // прохожий узнаёт робу
+        this.on(p -> this.rec(p).bag |= 16);
+        this.drop(home.getX() + 40.5, home.getZ() + 0.5, 0.0F);
+        this.sp.getServer().runCommand("execute at @p run summon minecraft:villager ~2 ~ ~2 {NoAI:1b}");
+        long now = this.later(500000L);
+        this.until("прохожий позвонил", 2400, () -> this.on(p -> this.rec(p).nextPatrol < now + 100000L || p.getInventory().countItem(net.minecraft.world.item.Items.APPLE) > 0));
+        this.later(500000L);
+
+        // обыск: домик с дверью у самого дома
+        this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
+        this.drop(home.getX() + 0.5, home.getZ() + 0.5, 0.0F);
+        this.sp.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~4 ~12 minecraft:air");
+        this.sp.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~-1 ~12 minecraft:stone_bricks");
+        this.sp.getServer().runCommand("execute at @p run fill ~-3 ~ ~-3 ~3 ~3 ~3 minecraft:white_concrete hollow");
+        this.sp.getServer().runCommand("execute at @p run fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 minecraft:oak_planks");
+        this.sp.getServer().runCommand("execute at @p run fill ~-2 ~ ~-2 ~2 ~2 ~2 minecraft:air");
+        this.sp.getServer().runCommand("execute at @p run setblock ~ ~ ~3 minecraft:oak_door[facing=south,half=lower]");
+        this.sp.getServer().runCommand("execute at @p run setblock ~ ~1 ~3 minecraft:oak_door[facing=south,half=upper]");
+        this.sp.getServer().runCommand("execute at @p run setblock ~2 ~2 ~ minecraft:lantern");
+        this.ctx.waitTicks(20);
+        boolean raid = this.on(Breakout::debugRaid);
+        this.check("обыск дома начался", raid);
+        if (raid) {
+            this.live("обыск", 4000, () -> this.on(p -> !Custody.debugBusy(p) && this.rec(p).stage > 1));
+        }
+
+        // явка
+        this.calm();
+        this.on(p -> {
+            Breakout.debugOut(p, false);
+            return 0;
+        });
+        this.drop(home.getX() + 0.5, home.getZ() - 20.5, 0.0F);
+        this.ctx.waitTicks(40);
+        long left = this.on(p -> this.rec(p).termLeft);
+        this.on(p -> {
+            Breakout.debugSurrender(p);
+            return 0;
+        });
+        this.live("явка", 2400, () -> this.on(p -> !Custody.debugBusy(p) && Life.debugIdle(p) && this.rec(p).stage == LawData.Record.COLONY));
+        String end = this.on(p -> "в бегах " + this.rec(p).fugitive + ", срок был " + left + ", стал " + this.rec(p).termLeft);
+        this.check("после явки: " + end, this.on(p -> !this.rec(p).fugitive && this.rec(p).termLeft <= left));
+        this.after("явка");
+    }
+
     private void run(List<String> only) {
         for (String how : List.of("лаз", "верёвка", "форма", "фургон", "пролом")) {
             if (only != null && !only.contains(how)) {
@@ -418,7 +534,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 continue;
             }
 
-            this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && (!this.rec(p).fugitive || this.pick != 0 || how.equals("фургон") && !Custody.debugBusy(p))));
+            this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && !Custody.debugBusy(p) && (!this.rec(p).fugitive || this.pick != 0 || how.equals("фургон"))));
             LOG.info("DKM-LIFE после «{}»: {}", how, this.on(p -> "стадия " + this.rec(p).stage + ", в бегах " + this.rec(p).fugitive + " " + p.blockPosition().toShortString()));
             this.after(how);
         }
