@@ -145,7 +145,8 @@ final class PoliceSite {
                     // крыльцо смотрит на площадку
                     double bx = t.wx(PoliceStation.DOOR_U, 4) - this.n.x;
                     double bz = t.wz(PoliceStation.DOOR_U, 4) - this.n.z;
-                    double cost = far * 1.2 + Math.max(0.0, far + 3.0 - Math.hypot(bx, bz)) * 3.0;
+                    // лучше всего — вместо будки: на том же месте и без двух участков рядом
+                    double cost = 30.0 + far * 1.2 + Math.max(0.0, far + 3.0 - Math.hypot(bx, bz)) * 3.0 - (this.overHut(t) ? 30.0 : 0.0);
                     if (cost >= bestCost) {
                         continue;
                     }

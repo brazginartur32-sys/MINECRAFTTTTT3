@@ -154,6 +154,8 @@ public final class PoliceStation {
             }
         }
 
+        // перила сбоку: со ступенек не свалиться
+        b.fill(8, 1, 10, 11, 4, 10, Blocks.IRON_BARS);
         for (int x = 8; x <= 10; x++) {
             b.air(x, 5, 11);
             b.air(x, 5, 12);
