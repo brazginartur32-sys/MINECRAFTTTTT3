@@ -357,6 +357,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
             this.calm();
             this.on(p -> {
                 Life.debugWar(false, where);
+                Life.debugHeal(p);
                 return 0;
             });
             if (i == 0) {

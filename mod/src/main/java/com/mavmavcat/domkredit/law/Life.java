@@ -756,6 +756,12 @@ public final class Life {
         LifeWar.debugAlarm(on, where);
     }
 
+    /** Проверка: колонию отстроили. */
+    public static void debugHeal(ServerPlayer p) {
+        LawData d = LawData.get(p.level().getServer());
+        com.mavmavcat.domkredit.war.WarService.settle(p.level(), d.cx, d.cz, d.cx + CampusPlan.W, d.cz + CampusPlan.D);
+    }
+
     /** Проверка: ударить или тронуть ближайшего. */
     public static void debugPunch(ServerPlayer p) {
         OfficerEntity best = null;
