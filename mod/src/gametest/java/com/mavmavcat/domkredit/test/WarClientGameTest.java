@@ -673,6 +673,8 @@ public class WarClientGameTest implements FabricClientGameTest {
             for (int i = 0; i < 6; i++) {
                 var v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 v.setInvulnerable(true);
+                // безымянных у дороги не пускает MobFence
+                v.setCustomName(net.minecraft.network.chat.Component.literal("Прохожий"));
                 v.setPos(p.getX() + i * 0.5, p.getY() + 2.0, p.getZ() + 3);
                 v.setNoAi(true);
                 v.setNoGravity(true);
