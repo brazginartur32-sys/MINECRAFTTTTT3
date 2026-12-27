@@ -1252,7 +1252,7 @@ public class PhoneScreen extends Screen {
         return switch (this.page) {
             case CATALOG, DETAIL -> -13730510;
             case CARS, CAR_DETAIL -> -3790808;
-            case BANK, CASH -> -4684277;
+            case BANK, CASH, WALLET -> -4684277;
             case SHOP, GOOD_DETAIL -> -8708190;
             case PROPERTY -> -15374912;
             case FOOD, FOOD_CAT -> -1542626;
