@@ -1054,7 +1054,11 @@ final class CityArch {
                         in.lamp(x + 1, y + 1, z1 + 1, "white");
                         in.cabinet(x + 3, y, z1 + 1, N, false);
                         b.set(x + 1, y + 2, z1 + 3, lamp());
+                        out.plates.add(new Plate(x + 2, y + 1, z1 + 6, S, new String[]{"", "№ " + Hotel.number((k - 1) * Hotel.ROW + (x - 1) / 5), "", ""}));
                     }
+
+                    // стена между последним номером и лестницей
+                    b.fill(w - 4, y, z1 + 1, w - 4, y + 2, z1 + 5, s.wall());
 
                     b.fill(1, y, zb - 2, w - 4, y, zb - 2, Blocks.RED_CARPET);
                     b.set(1, y, zb, Blocks.POTTED_BAMBOO);

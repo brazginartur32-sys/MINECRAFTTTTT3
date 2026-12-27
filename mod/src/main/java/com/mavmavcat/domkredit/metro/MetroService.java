@@ -1174,6 +1174,7 @@ public final class MetroService {
             }
 
             if (near) {
+                prices(level, si, st);
                 for (int d = 0; d < 2; d++) {
                     BlockPos pos = MetroBuilder.boardPos(st, d);
                     if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
@@ -1208,6 +1209,39 @@ public final class MetroService {
                 }
             }
         }
+    }
+
+    /** Станции, где вывески уже проверены: в мирах до 1.27 на них осталась цена в меди. */
+    private static final java.util.Set<Integer> PRICED = new java.util.HashSet<>();
+
+    private static void prices(ServerLevel level, int si, MetroLine.Station st) {
+        if (PRICED.contains(si)) {
+            return;
+        }
+
+        List<BlockPos> old = new ArrayList<>();
+        for (int cx = (int)st.px - 72 >> 4; cx <= (int)st.px + 72 >> 4; cx++) {
+            for (int cz = (int)st.pz - 72 >> 4; cz <= (int)st.pz + 72 >> 4; cz++) {
+                LevelChunk c = level.getChunkSource().getChunkNow(cx, cz);
+                if (c == null) {
+                    return;
+                }
+
+                c.getBlockEntities().forEach((pos, be) -> {
+                    if (be instanceof SignBlockEntity sign) {
+                        for (int i = 0; i < 4; i++) {
+                            if (sign.getFrontText().getMessage(i, false).getString().contains("медн")) {
+                                old.add(pos.immutable());
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        old.forEach(pos -> MetroBuilder.writeSign(level, line, pos));
+        PRICED.add(si);
     }
 
     public static String clock(double seconds) {

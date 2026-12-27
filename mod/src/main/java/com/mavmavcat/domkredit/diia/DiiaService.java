@@ -333,10 +333,32 @@ public final class DiiaService {
         return "Протокол про самовільне будівництво складено. Штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, fine) + ". Зареєструйте будинок у Дії, бо наступного разу буде більше.";
     }
 
+    /** Чужое здание: за границей, в деревне или руинах мира, в участке или на электростанции. Самобудом игрока оно не бывает. */
+    private static boolean alien(ServerLevel level, BlockPos pos) {
+        MinecraftServer server = level.getServer();
+        if (level == server.overworld()) {
+            if (com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX(), pos.getZ())) {
+                return true;
+            }
+
+            for (int[] b : new int[][]{com.mavmavcat.domkredit.law.PoliceHouse.box(server), com.mavmavcat.domkredit.grid.GridService.box(server)}) {
+                if (b != null && pos.getX() >= b[0] && pos.getX() <= b[2] && pos.getZ() >= b[1] && pos.getZ() <= b[3]) {
+                    return true;
+                }
+            }
+        }
+
+        return level.structureManager().getStructureWithPieceAt(pos, s -> true).isValid();
+    }
+
     public static void onSleep(ServerPlayer p, BlockPos bed) {
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
         ServerLevel level = p.level();
+        if (alien(level, bed)) {
+            return;
+        }
+
         if (!insideBankHouse(data, level, bed) && recordAt(data, p, bed) == null) {
             String dim = level.dimension().identifier().toString();
 
@@ -392,13 +414,23 @@ public final class DiiaService {
 
             for (BankData.SelfBuilt s : data.selfBuilt) {
                 ServerPlayer p = server.getPlayerList().getPlayer(s.owner);
+                // раньше Дія записывала в самобуд гостиницу и деревенский дом, где игрок просто ночевал
+                if (s.state == 0 && server.getTickCount() % 200 == 7) {
+                    ServerLevel at = BuildManager.levelOf(server, dummy(s));
+                    if (at.hasChunkAt(s.inside) ? alien(at, s.inside) : at == server.overworld() && com.mavmavcat.domkredit.rail.Country.foreignAt(s.inside.getX(), s.inside.getZ())) {
+                        s.state = -1;
+                        data.setDirty();
+                        if (p != null) {
+                            tell(p, "Помилку виправлено: житло за адресою " + s.inside.getX() + ", " + s.inside.getY() + ", " + s.inside.getZ() + " — не ваше будівництво. Запис видалено, штрафу не буде.");
+                        }
+                    }
+                }
+
                 switch (s.state) {
                     case 0:
                         if (t >= s.due && p != null) {
                             if (far(p, s)) {
-                                // хозяин в другом измерении или за границей — инспектор зайдёт, когда он вернётся
-                                s.due = t + 1200L;
-                                data.setDirty();
+                                // хозяин в другом измерении или за границей — инспектор зайдёт, когда он вернётся (срок при этом не двигается)
                                 continue;
                             }
 
@@ -579,6 +611,7 @@ public final class DiiaService {
                 j.addProperty("y", s.inside.getY());
                 j.addProperty("z", s.inside.getZ());
                 j.addProperty("left", s.due - t);
+                j.addProperty("far", far(p, s));
                 j.addProperty("report", s.report);
                 j.addProperty("area", s.area);
                 j.addProperty("repair", s.repairState);

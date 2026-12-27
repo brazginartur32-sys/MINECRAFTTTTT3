@@ -1956,10 +1956,10 @@ public class PhoneScreen extends Screen {
         int price = (int)Math.ceil((double)amount * BankService.COPPER_VALUE[ore] * (1.0 + com.mavmavcat.domkredit.bank.Wallet.ORE_SELL) - 1.0E-9);
         y = this.bigButton(g, y, "Купить " + amount + " за " + price + ks, Cash.num("card") + Cash.num("cash") >= price ? -4684277 : -5197648, () -> ClientState.send("wallet", 5, ore, amount, 0, false));
         boolean auto = Cash.flag("auto");
-        y = this.bigButton(g, y, auto ? "Руда при оплате: ВКЛ" : "Руда при оплате: ВЫКЛ", auto ? -13730510 : -6381922, () -> ClientState.send("wallet", 8, 0, 0, 0, false));
+        y = this.bigButton(g, y, auto ? "Изумруд при оплате: ВКЛ" : "Изумруд при оплате: ВЫКЛ", auto ? -13730510 : -6381922, () -> ClientState.send("wallet", 8, 0, 0, 0, false));
         y = this.para(
                 g,
-                "Если на карте не хватает, банк сам купит у вас немного руды: спишется только сумма покупки, остаток — на карту. Незерит (" + (int)Coin.ORE_VALUE[5] + ks + ") принимает только биржа «Крипта».",
+                "Платят только кредо, а в Штайнбурге — талерами: медь, железо и золото в оплату не берут, их сначала продают банку. Если включено и на карте не хватает, банк сам купит у вас алмаз или изумруд: спишется только сумма покупки, остаток — на карту. Незерит (" + (int)Coin.ORE_VALUE[5] + ks + ") принимает только биржа «Крипта».",
                 16, y, 144, -10525848, 99
             )
             + 6;
@@ -2782,7 +2782,7 @@ public class PhoneScreen extends Screen {
 
                     for (RailRun run : line.runs.values()) {
                         if (run.dir == dir && (!run.express || r.stops(dir)[idx].kind() != 1)) {
-                            double dep = run.cancelled ? run.depart : run.departure(idx);
+                            double dep = run.cancelled ? run.depart : run.leaves(idx);
                             if ((run.cancelled || dep == Double.MAX_VALUE || !(dep < now)) && (!run.cancelled || run.depart >= now)) {
                                 deps.add(new double[]{dep == Double.MAX_VALUE ? now + 1.0E9 : dep, run.id});
                                 byId.put(run.id, run);
@@ -2807,17 +2807,9 @@ public class PhoneScreen extends Screen {
                         if (run.cancelled) {
                             when = "отменён";
                             color = -3790808;
-                        } else if (run.halted) {
-                            when = "задерживается";
-                            color = -1683200;
-                        } else if (deps.get(i)[0] > now + 1.0E8) {
-                            when = "ожидает проверки на границе";
-                            color = -1683200;
                         } else {
-                            double sec = (deps.get(i)[0] - now) / 20.0;
-                            when = sec < 15.0 ? "отправляется" : "через " + (int)(sec / 60.0) + ":" + String.format("%02d", (int)sec % 60);
-                            if (run.delay > 0) {
-                                when = when + " (+" + Math.max(1L, Math.round(run.delay / 60.0)) + " мин)";
+                            when = RailClient.when(line, run, idx, now);
+                            if (run.halted || run.late(idx) >= 30) {
                                 color = -1683200;
                             }
                         }
@@ -2841,7 +2833,7 @@ public class PhoneScreen extends Screen {
                         if (ex == null) {
                             exLine = "экспресса в ближайшее время нет";
                         } else {
-                            double sec = Math.max(0.0, (ex.departure(idx) == Double.MAX_VALUE ? 0.0 : ex.departure(idx) - now) / 20.0);
+                            double sec = Math.max(0.0, (ex.leaves(idx) == Double.MAX_VALUE ? 0.0 : ex.leaves(idx) - now) / 20.0);
                             exLine = "экспресс №"
                                 + ex.id % 1000
                                 + " (без остановок на платформах) — через "
@@ -3813,7 +3805,7 @@ public class PhoneScreen extends Screen {
             this.fit(g, sent ? "Курьер уже рядом с вами!" : "Будет через " + left / 20L + " сек.", 20, y + 18, 136, -1);
             this.fit(
                 g,
-                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + Cash.txt(order.get("total").getAsInt()) + "и",
+                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + Cash.txt(order.get("total").getAsInt()),
                 20,
                 y + 30,
                 136,
@@ -3911,13 +3903,13 @@ public class PhoneScreen extends Screen {
             y = this.label(g, y, "Оплата");
             y = this.segmented(g, y, new String[]{"На сайте", "Курьеру"}, this.foodPrepaid ? 0 : 1, i -> this.foodPrepaid = i == 0);
             round(g, 14, y, 148, 20, -1, 4);
-            this.item(g, 4, 18, y + 2, 1.0F);
+            this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 18, y + 2, 1.0F);
             this.fit(g, "Итого: " + Cash.txt(total) + " · у вас " + Cash.mine(), 37, y + 6, 120, Cash.enough(total) ? -14671580 : -2937041);
             y += 26;
             String cartStr = cart.toString();
             boolean pre = this.foodPrepaid;
             boolean empty = total == 0;
-            y = this.bigButton(g, y, empty ? "Корзина пуста" : "Заказать за " + total, empty ? -5197648 : -1542626, () -> {
+            y = this.bigButton(g, y, empty ? "Корзина пуста" : "Заказать за " + Cash.txt(total), empty ? -5197648 : -1542626, () -> {
                 if (!empty) {
                     ClientState.foodCartSent = true;
                     ClientState.send("food:" + cartStr, 0, 0, 0, pre);
@@ -3949,8 +3941,8 @@ public class PhoneScreen extends Screen {
                 round(g, 14, y, 148, rowH, -1, 4);
                 this.itemStack(g, d.item(), 18, y + 5, 1.0F);
                 this.fit(g, d.title(), 37, y + 3, 70, -14671580);
-                this.item(g, 4, 37, y + 12, 0.6F);
-                this.fit(g, String.valueOf(d.price()), 48, y + 14, 20, -10525848);
+                this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 37, y + 12, 0.6F);
+                this.fit(g, Cash.txt(d.price()), 48, y + 14, 58, -10525848);
                 Spoilage.Life life = Spoilage.life(d.item());
                 int shelfColor = -10525848;
                 String shelf;
@@ -3976,7 +3968,7 @@ public class PhoneScreen extends Screen {
         }
 
         round(g, 14, y, 148, 20, -1, 4);
-        this.item(g, 4, 18, y + 2, 1.0F);
+        this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 18, y + 2, 1.0F);
         this.fit(g, "В корзине " + items + " · " + Cash.txt(total), 37, y + 6, 120, -14671580);
         y += 26;
         y = this.bigButton(g, y, "К оформлению заказа", -1542626, this::back);
@@ -5676,7 +5668,7 @@ public class PhoneScreen extends Screen {
             this.fit(g, s.get("title").getAsString(), 20, y + 28, 136, state == 9 ? -13730510 : (state != 7 && state != 0 ? -8708190 : -2937041));
             int ly = y + 39;
             if (state == 0) {
-                this.fit(g, left > 0L ? "До штрафу: " + durationUa(left) : "Термін минув — чекайте інспектора", 20, ly, 136, -2937041);
+                this.fit(g, left > 0L ? "До штрафу: " + durationUa(left) : s.has("far") && s.get("far").getAsBoolean() ? "Термін минув — інспектор чекає вас удома" : "Термін минув — інспектор уже їде", 20, ly, 136, -2937041);
             } else if (state == 3 || state == 5) {
                 this.fit(g, left > 0L ? "Залишилось: " + durationUa(left) : "Ось-ось…", 20, ly, 136, -10525848);
             }
@@ -5787,7 +5779,7 @@ public class PhoneScreen extends Screen {
                 y + 26,
                 136,
                 14,
-                "Оформити: " + t.get("passportFee").getAsInt() + " меді, " + t.get("passportHours").getAsInt() + " год",
+                "Оформити: " + Cash.txt(t.get("passportFee").getAsInt()) + ", " + t.get("passportHours").getAsInt() + " год",
                 -16777216,
                 () -> ClientState.send("travel_passport", 0, 0, 0, false)
             );
@@ -5802,7 +5794,7 @@ public class PhoneScreen extends Screen {
                 y + 26,
                 136,
                 14,
-                "Загубили? Переоформити: " + t.get("passportFee").getAsInt() + " меді",
+                "Загубили? Переоформити: " + Cash.txt(t.get("passportFee").getAsInt()),
                 -16777216,
                 () -> ClientState.send("travel_passport", 0, 0, 0, false)
             );
@@ -5817,7 +5809,7 @@ public class PhoneScreen extends Screen {
                 y + 26,
                 136,
                 14,
-                "Оформити новий: " + t.get("passportFee").getAsInt() + " меді",
+                "Оформити новий: " + Cash.txt(t.get("passportFee").getAsInt()),
                 -16777216,
                 () -> ClientState.send("travel_passport", 0, 0, 0, false)
             );
@@ -5914,14 +5906,14 @@ public class PhoneScreen extends Screen {
             y = this.bigButton(
                 g,
                 y,
-                "Туристична віза: " + t.get("touristFee").getAsInt() + " меді, " + t.get("touristDays").getAsInt() + " дн.",
+                "Туристична віза: " + Cash.txt(t.get("touristFee").getAsInt()) + ", " + t.get("touristDays").getAsInt() + " дн.",
                 -16777216,
                 () -> ClientState.send("travel_visa", 0, 0, 0, false)
             );
             y = this.bigButton(
                 g,
                 y,
-                "Робоча віза: " + t.get("workFee").getAsInt() + " меді, " + t.get("workDays").getAsInt() + " дн.",
+                "Робоча віза: " + Cash.txt(t.get("workFee").getAsInt()) + ", " + t.get("workDays").getAsInt() + " дн.",
                 -16777216,
                 () -> ClientState.send("travel_visa", 1, 0, 0, false)
             );
@@ -6407,13 +6399,13 @@ public class PhoneScreen extends Screen {
     private static String duration(long ticks) {
         long d = ticks / 24000L;
         long h = ticks % 24000L / 1000L;
-        return d > 0L ? d + " дн. " + h + " ч" : (h > 0L ? h + " ч" : "меньше часа");
+        return d > 0L ? d + " дн. " + h + " ч" : (h > 0L ? h + " ч" : "") + (h > 0L ? " " : "") + ticks % 1000L * 60L / 1000L + " мин";
     }
 
     private static String durationUa(long ticks) {
         long d = ticks / 24000L;
         long h = ticks % 24000L / 1000L;
-        return d > 0L ? d + " дн. " + h + " год." : (h > 0L ? h + " год." : "менше години");
+        return d > 0L ? d + " дн. " + h + " год." : (h > 0L ? h + " год. " : "") + ticks % 1000L * 60L / 1000L + " хв.";
     }
 
     private static JsonObject nearestLoan() {

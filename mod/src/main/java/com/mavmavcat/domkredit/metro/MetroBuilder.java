@@ -851,7 +851,7 @@ public final class MetroBuilder {
         }
     }
 
-    private static void writeSign(ServerLevel level, MetroLine line, BlockPos pos) {
+    static void writeSign(ServerLevel level, MetroLine line, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
             Component[] text = signText(line, pos);
             if (text != null) {
@@ -889,11 +889,11 @@ public final class MetroBuilder {
             }
 
             if (io == 12 && h == 7 && j >= -1 && j <= 1) {
-                return new Component[]{lit("Вход: 4 ₭"), lit("с карты"), lit("ПКМ по турникету"), lit("Выход свободный")};
+                return new Component[]{lit("Вход: " + MetroService.FARE + " ₭"), lit("с карты"), lit("ПКМ по турникету"), lit("Выход свободный")};
             }
 
             if (io == t + 7 && j == 0 && h == 9 + st.rise) {
-                return new Component[]{lit("М  МЕТРО"), lit(name), lit("Проезд 4 медн."), lit("")};
+                return new Component[]{lit("М  МЕТРО"), lit(name), lit("Проезд " + MetroService.FARE + " ₭"), lit("")};
             }
         }
 

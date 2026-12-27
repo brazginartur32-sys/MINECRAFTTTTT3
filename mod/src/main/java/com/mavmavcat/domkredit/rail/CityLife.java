@@ -183,6 +183,7 @@ public final class CityLife {
 
         if (server.getTickCount() % 20 == 0) {
             staff(server, level, f, near);
+            Hotel.tick(server, level, f, near);
         }
     }
 
@@ -443,7 +444,7 @@ public final class CityLife {
         return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().endsWith("electricity_generator");
     }
 
-    private static boolean loaded(ServerLevel level, CityLife.Frame f, CityPlan.Parcel p) {
+    static boolean loaded(ServerLevel level, CityLife.Frame f, CityPlan.Parcel p) {
         for (int a : new int[]{p.a0(), p.a1()}) {
             for (int w : new int[]{p.w0(), p.w1()}) {
                 Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
@@ -526,6 +527,7 @@ public final class CityLife {
         NPCS.clear();
         POSTS.clear();
         CityService.reset();
+        Hotel.reset();
         CityFolk.reset();
         frame = null;
         frameOf = null;
@@ -1014,6 +1016,14 @@ public final class CityLife {
     }
 
     public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        if (!level.isClientSide() && player instanceof ServerPlayer sp && level.getBlockState(hit.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.BedBlock) {
+            String why = Hotel.bed(sp, hit.getBlockPos());
+            if (why != null) {
+                sp.displayClientMessage(Hotel.note(why), true);
+                return InteractionResult.FAIL;
+            }
+        }
+
         if (!level.isClientSide()
             && level instanceof ServerLevel sl
             && sl == sl.getServer().overworld()
@@ -1032,6 +1042,15 @@ public final class CityLife {
             }
 
             CityPlan.Parcel p = CityBuilder.PLAN.at(a, w);
+            if (p != null && p.type() == CityPlan.Type.HOTEL && player instanceof ServerPlayer sp) {
+                String why = Hotel.door(sp, f, pos);
+                if (why != null) {
+                    Hotel.knock(level, pos);
+                    sp.displayClientMessage(Hotel.note(why), true);
+                    return InteractionResult.FAIL;
+                }
+            }
+
             if (p == null || p.kind() == CityPlan.SHOP || p.kind() == CityPlan.CIVIC || p.kind() == CityPlan.GREEN) {
                 // магазины и конторы открыты для всех
                 return InteractionResult.PASS;

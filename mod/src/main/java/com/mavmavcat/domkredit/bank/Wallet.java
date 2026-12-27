@@ -34,8 +34,9 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * Кредо — единственные деньги Кредитограда. Лежат на карте (счёт в банке) и бывают наличными: монета 1, купюры 10, 100 и 1000.
  * 1 кредо стоит столько же, сколько раньше стоил медный слиток, поэтому старые цены и долги переводятся точно.
  * <p>
- * Руда — товар, а не деньги: банк и обменники покупают её за кредо. Если на карте не хватает, при оплате банк сам покупает
- * у игрока немного руды (это можно выключить): со слитка уходит только сумма покупки, остаток — на карту, а не медью в карманы.
+ * Руда — товар, а не деньги: банк и обменники покупают её за кредо. Медью, железом и золотом заплатить нельзя — их сначала
+ * продают банку. Если на карте не хватает, при оплате банк сам покупает у игрока алмаз или изумруд (это можно выключить):
+ * уходит только сумма покупки, остаток — на карту, а не медью в карманы.
  * <p>
  * В Штайнбурге все цены в кредо пересчитываются в талеры по курсу дня ({@link #foreign}): сначала платят талеры
  * (наличные, потом счёт), а нехватку банк списывает с карты в кредо.
@@ -128,9 +129,22 @@ public final class Wallet extends SavedData {
         return (int)Math.min(Integer.MAX_VALUE / 2, n);
     }
 
-    /** Сколько игрок может заплатить в кредо: карта, наличные и (если разрешено) руда. */
+    /** Что банк сам купит при оплате: только алмазы и изумруды. */
+    private static final int[] GEMS = new int[]{2, 3};
+
+    /** Сколько банк даст за алмазы и изумруды в карманах. */
+    public static int gems(ServerPlayer p) {
+        long n = 0L;
+        for (int c : GEMS) {
+            n += (long)BankService.count(p, HouseType.currencyItem(c)) * BankService.COPPER_VALUE[c];
+        }
+
+        return (int)Math.min(Integer.MAX_VALUE / 2, n);
+    }
+
+    /** Сколько игрок может заплатить в кредо: карта, наличные и (если разрешено) алмазы с изумрудами. */
     public static int able(ServerPlayer p) {
-        return (int)Math.min(Integer.MAX_VALUE / 2, (long)have(p) + (of(p).ore ? ore(p) : 0));
+        return (int)Math.min(Integer.MAX_VALUE / 2, (long)have(p) + (of(p).ore ? gems(p) : 0));
     }
 
     public static int talers(ServerPlayer p) {
@@ -170,14 +184,13 @@ public final class Wallet extends SavedData {
             return null;
         }
 
-        Wallet.Account a = of(p);
         int ore = ore(p);
         return "Не хватает: нужно " + kredo + " " + SIGN + ", у вас " + have(p) + " " + SIGN
-            + (ore > 0 && !a.ore ? " (и руды на " + ore + " " + SIGN + " — обменяйте в банке)." : ".");
+            + (ore > 0 ? ". Руды на " + ore + " " + SIGN + " — продайте её в «Банке»: рудой не платят." : ".");
     }
 
     /**
-     * Оплата в кредо: карта, потом наличные, потом руда. За границей та же покупка списывается талерами по курсу.
+     * Оплата в кредо: карта, потом наличные, потом алмаз или изумруд, который банк купит сам. За границей та же покупка списывается талерами по курсу.
      *
      * @return null — оплачено, иначе причина отказа (ничего не списано)
      */
@@ -201,10 +214,14 @@ public final class Wallet extends SavedData {
 
     /** Списать кредо, когда уже ясно, что их хватает. */
     private static void spend(ServerPlayer p, int kredo, String what) {
+        spend(p, kredo, what, false);
+    }
+
+    private static void spend(ServerPlayer p, int kredo, String what, boolean any) {
         Wallet.Account a = of(p);
         int own = have(p);
         if (own < kredo) {
-            melt(p, kredo - own);
+            melt(p, kredo - own, any ? BY_VALUE : GEMS);
         }
 
         int card = Math.min(a.kredo, kredo);
@@ -218,20 +235,20 @@ public final class Wallet extends SavedData {
     }
 
     /** Банк покупает ровно столько руды, чтобы хватило: начинает с дешёвой, лишнее с последнего слитка — на карту. */
-    private static void melt(ServerPlayer p, int need) {
+    private static void melt(ServerPlayer p, int need, int[] ores) {
         Wallet.Account a = of(p);
         int got = 0;
         StringBuilder sold = new StringBuilder();
         // один слиток, которого хватает, лучше горсти мелочи: берём самый дешёвый из подходящих
         int single = -1;
-        for (int c : BY_VALUE) {
+        for (int c : ores) {
             if (BankService.COPPER_VALUE[c] >= need && BankService.count(p, HouseType.currencyItem(c)) > 0) {
                 single = c;
                 break;
             }
         }
 
-        for (int c : single >= 0 ? new int[]{single} : BY_VALUE) {
+        for (int c : single >= 0 ? new int[]{single} : ores) {
             int v = BankService.COPPER_VALUE[c];
             int n = Math.min(BankService.count(p, HouseType.currencyItem(c)), (need - got + v - 1) / v);
             if (n > 0) {
@@ -247,7 +264,7 @@ public final class Wallet extends SavedData {
 
         a.kredo += got;
         ModChat.send(
-            p, tag("Банк купил руду: " + sold + " → " + got + " " + SIGN + (got > need ? ". Остаток " + (got - need) + " " + SIGN + " — на карте." : "."))
+            p, tag("Банк купил у вас: " + sold + " → " + got + " " + SIGN + (got > need ? ". Остаток " + (got - need) + " " + SIGN + " — на карте." : "."))
         );
     }
 
@@ -302,7 +319,8 @@ public final class Wallet extends SavedData {
     public static int seize(ServerPlayer p, int upTo, String what) {
         int n = Math.min(upTo, (int)Math.min(Integer.MAX_VALUE / 2, (long)have(p) + ore(p)));
         if (n > 0) {
-            spend(p, n, what);
+            // приставы не выбирают: забирают и медь с железом
+            spend(p, n, what, true);
         }
 
         return Math.max(0, n);
@@ -580,7 +598,7 @@ public final class Wallet extends SavedData {
         Wallet.Account a = of(p);
         a.ore = !a.ore;
         dirty(p);
-        return a.ore ? "Теперь, если на карте не хватит, банк купит у вас немного руды." : "Руду при оплате больше не трогаем.";
+        return a.ore ? "Теперь, если на карте не хватит, банк купит у вас алмаз или изумруд." : "Алмазы и изумруды при оплате больше не трогаем.";
     }
 
     private static void coin(ServerPlayer p, float pitch) {
@@ -643,7 +661,7 @@ public final class Wallet extends SavedData {
     public static final class Account {
         public int kredo;
         public int taler;
-        /** Банк сам покупает руду, если на карте не хватает. */
+        /** Банк сам покупает алмаз или изумруд, если на карте не хватает. */
         public boolean ore = true;
         final List<String> log = new ArrayList<>();
 

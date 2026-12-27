@@ -41,6 +41,8 @@ public class Country extends SavedData {
     public final java.util.Set<Integer> powered = new java.util.HashSet<>();
     /** Дома, купленные до 1.27 и уже перестроенные (или купленные новыми). */
     public final java.util.Set<Integer> renovated = new java.util.HashSet<>();
+    /** Гостиница «Адлер»: кто какой номер снял и до какого времени. */
+    final Map<UUID, Hotel.Stay> rooms = new HashMap<>();
     /** Коммуналка домов, купленных в Штайнбурге: номер участка → счёт (в талерах). */
     public final Map<Integer, Country.Util> utils = new HashMap<>();
     /** Индекс зарплат Эльдарии: растёт почти каждый день (экономика сильнее, чем дома), им умножаются ставки работы. */
@@ -252,6 +254,16 @@ public class Country extends SavedData {
             c.powered.add(id);
         }
 
+        CompoundTag rm = tag.getCompoundOrEmpty("rooms");
+        for (String k : rm.keySet()) {
+            CompoundTag r = rm.getCompoundOrEmpty(k);
+            try {
+                c.rooms.put(UUID.fromString(k), new Hotel.Stay(r.getIntOr("room", 0), r.getLongOr("until", 0L)));
+            } catch (IllegalArgumentException e) {
+                // чужая запись — пропускаем
+            }
+        }
+
         for (int id : tag.getIntArray("renovated").orElse(new int[0])) {
             c.renovated.add(id);
         }
@@ -295,6 +307,14 @@ public class Country extends SavedData {
         CompoundTag ut = new CompoundTag();
         this.utils.forEach((k, v) -> ut.put(String.valueOf(k), v.save()));
         tag.put("utils", ut);
+        CompoundTag rm = new CompoundTag();
+        this.rooms.forEach((k, v) -> {
+            CompoundTag r = new CompoundTag();
+            r.putInt("room", v.room());
+            r.putLong("until", v.until());
+            rm.put(k.toString(), r);
+        });
+        tag.put("rooms", rm);
         return tag;
     }
 

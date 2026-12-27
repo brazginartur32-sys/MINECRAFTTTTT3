@@ -66,7 +66,7 @@ public final class CityService {
             new Offer("Билет на сеанс", Items.PAPER, 0, 3, FILM), new Offer("Попкорн", Items.COOKIE, 5, 1, GOODS), new Offer("Лимонад", Items.HONEY_BOTTLE, 0, 1, DRINK)),
         new Menu("Штадтбад", "Спасатель Уве", "По бортику не бегать, с вышки не прыгать — вышки нет.",
             new Offer("Плавание с дорожкой", Items.HEART_OF_THE_SEA, 0, 2, SWIM), new Offer("Сауна", Items.CAMPFIRE, 0, 3, SAUNA), new Offer("Полотенце на память", Items.WHITE_CARPET, 1, 2, GOODS)),
-        new Menu("Гостиница «Адлер»", "Портье Генрих", "Номера с видом на вокзал. Завтрак включён.",
+        new Menu("Гостиница «Адлер»", "Портье Генрих", "Номера с видом на вокзал: свой ключ, своя кровать — до полудня.",
             new Offer("Номер на ночь", Items.RED_BED, 0, 5, ROOM), new Offer("Завтрак в номер", Items.BREAD, 3, 2, DISH)),
         new Menu("Городская больница", "Доктор Пульс", "На что жалуетесь? Только коротко.",
             new Offer("Приём и лечение", Items.GLISTERING_MELON_SLICE, 0, 4, HEAL), new Offer("Аптечка (золотое яблоко)", Items.GOLDEN_APPLE, 1, 12, GOODS)),
@@ -183,8 +183,11 @@ public final class CityService {
             return "Доктор Пульс: «Вы здоровы как бык. Не занимайте очередь».";
         }
 
-        if (o.kind() == ROOM && level.getDayTime() % 24000L < 12500L) {
-            return "Портье: «Номера — с вечера. Приходите, когда стемнеет».";
+        if (o.kind() == ROOM) {
+            String full = Hotel.full(p);
+            if (full != null) {
+                return full;
+            }
         }
 
         String why = Country.pay(p, o.price(), o.name());
@@ -216,7 +219,7 @@ public final class CityService {
                 level.sendParticles(ParticleTypes.HEART, p.getX(), p.getY() + 2.0, p.getZ(), 6, 0.4, 0.3, 0.4, 0.0);
                 say(p, m, "«Дышите. Не дышите. Всё, здоровы. Следующий!»");
             }
-            case ROOM -> room(p, m);
+            case ROOM -> say(p, m, Hotel.checkIn(p));
             case FILM -> {
                 Visit v = visit(p, at, FILM, 1200);
                 v.film = p.getRandom().nextInt(FILMS.length);
@@ -255,23 +258,6 @@ public final class CityService {
 
     private static void effect(ServerPlayer p, net.minecraft.core.Holder<MobEffect> e, int ticks, int level) {
         p.addEffect(new MobEffectInstance(e, ticks, level, false, false, true));
-    }
-
-    /** Ночь в гостинице: выспались — наступило утро (если в мире есть другие игроки — просто отдых). */
-    private static void room(ServerPlayer p, Menu m) {
-        MinecraftServer server = p.level().getServer();
-        ServerLevel level = server.overworld();
-        p.setHealth(p.getMaxHealth());
-        effect(p, MobEffects.REGENERATION, 400, 0);
-        p.resetStat(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.TIME_SINCE_REST));
-        effect(p, MobEffects.BLINDNESS, 50, 0);
-        if (server.getPlayerList().getPlayers().size() == 1) {
-            long day = level.getDayTime();
-            level.setDayTime((day / 24000L + 1L) * 24000L);
-            say(p, m, "«Доброе утро! Завтрак — внизу». Вы отлично выспались.");
-        } else {
-            say(p, m, "«Располагайтесь». Вы прилегли и отдохнули.");
-        }
     }
 
     /** Раз в секунду: сидит за столиком — отдыхает, смотрит кино, плавает, парится. */
