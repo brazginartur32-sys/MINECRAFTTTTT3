@@ -159,6 +159,13 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 }
             }
 
+            if (i % 20 == 0 && i > 40) {
+                this.on(p -> {
+                    Life.debugFollow(p);
+                    return 0;
+                });
+            }
+
             if (this.pick % 2 == 1 && i % 8 == 0) {
                 this.on(p -> {
                     Life.debugPunch(p);

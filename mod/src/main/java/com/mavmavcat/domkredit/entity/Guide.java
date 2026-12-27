@@ -12,10 +12,14 @@ public final class Guide {
     private static final String[] ARROWS = new String[]{"⬆ прямо", "⬈ правее", "➡ направо", "⬊ назад и направо", "⬇ назад", "⬋ назад и налево", "⬅ налево", "⬉ левее"};
     private static final String[] SIDES = new String[]{"юг", "юго-запад", "запад", "северо-запад", "север", "северо-восток", "восток", "юго-восток"};
 
+    /** Куда показывали последним: по этому ходит автотест. */
+    public static net.minecraft.world.phys.Vec3 last;
+
     private Guide() {
     }
 
     public static void point(ServerPlayer p, double x, double y, double z, String what) {
+        last = new net.minecraft.world.phys.Vec3(x, y, z);
         double dist = Math.hypot(x - p.getX(), z - p.getZ());
         double want = Math.toDegrees(Math.atan2(-(x - p.getX()), z - p.getZ()));
         double rel = Mth.wrapDegrees(want - p.getYRot());

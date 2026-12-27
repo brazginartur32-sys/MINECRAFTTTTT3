@@ -775,6 +775,32 @@ public final class Life {
         }
     }
 
+    /** Проверка: дойти туда, куда показывает стрелка, и нажать на это место. */
+    public static void debugFollow(ServerPlayer p) {
+        Vec3 to = com.mavmavcat.domkredit.entity.Guide.last;
+        com.mavmavcat.domkredit.entity.Guide.last = null;
+        Event e = NOW.get(p.getUUID());
+        if (to == null || p.isPassenger() || Custody.busy(p)) {
+            return;
+        }
+
+        if (to.distanceTo(p.position()) > 1.6) {
+            for (int i = 0; i < 40; i++) {
+                double a = i * 0.8;
+                double d = 0.35 + i * 0.05;
+                Vec3 v = new Vec3(to.x + Math.cos(a) * d, Math.floor(to.y + 0.01), to.z + Math.sin(a) * d);
+                if (p.level().noCollision(p, p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v).deflate(0.02)) && !p.level().getBlockState(BlockPos.containing(v).below()).isAir()) {
+                    p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), p.getYRot(), 0.0F, true);
+                    break;
+                }
+            }
+        }
+
+        if (e != null && e.onTap != null) {
+            e.onTap.test(BlockPos.containing(to));
+        }
+    }
+
     public static boolean debugHeld(ServerPlayer p) {
         return controls(p);
     }
