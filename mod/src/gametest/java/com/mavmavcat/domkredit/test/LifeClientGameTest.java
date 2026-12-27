@@ -418,7 +418,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 continue;
             }
 
-            this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && (!this.rec(p).fugitive || this.pick != 0)));
+            this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && (!this.rec(p).fugitive || this.pick != 0 || how.equals("фургон") && !Custody.debugBusy(p))));
             LOG.info("DKM-LIFE после «{}»: {}", how, this.on(p -> "стадия " + this.rec(p).stage + ", в бегах " + this.rec(p).fugitive + " " + p.blockPosition().toShortString()));
             this.after(how);
         }
