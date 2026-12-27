@@ -76,8 +76,8 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 return Country.foreignAt(a[0], a[2]);
             });
             this.check("у домашнего вокзала — наша страна", !homeForeign);
-            this.hotel(ctx, sp);
             if ("2".equals(System.getProperty("dkm.eldTest"))) {
+                this.hotel(ctx, sp);
                 LOG.info("DKM-ELD: ГОТОВО (гостиница), ОШИБОК: {}", this.failures);
                 if (this.failures > 0) {
                     throw new AssertionError("гостиница: ошибок " + this.failures);
@@ -96,6 +96,9 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                     BankService.give(player(s), new ItemStack(ModItems.TALER, 64));
                 }
             });
+            this.hotel(ctx, sp);
+            tp(ctx, sp, hall);
+            ctx.waitTicks(40);
             String signed = sp.getServer().computeOnServer(s -> Eldaria.sign(player(s), Eldaria.POST));
             this.check("контракт почтальона подписан (" + signed + ")", signed == null);
             morning(sp);
@@ -363,6 +366,8 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
     /** Гостиница: без оплаты не войти и не лечь, номера отгорожены, а Дія не считает номер своим домом. */
     private void hotel(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        // без визы полиция увезла бы на вокзал посреди ночи
+        sp.getServer().runOnServer(s -> Travel.debugGrant(player(s), 1));
         sp.getServer().runCommand("gamemode survival @p");
         BlockPos[] r = sp.getServer().computeOnServer(s -> Hotel.debugRoom(0));
         tp(ctx, sp, Vec3.atBottomCenterOf(r[2]));
