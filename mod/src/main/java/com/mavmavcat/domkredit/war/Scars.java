@@ -9,6 +9,7 @@ import com.mavmavcat.domkredit.BuildCleanup;
 import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.UtilityService;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.rail.Messenger;
 import com.mavmavcat.domkredit.road.SignView;
@@ -119,6 +120,7 @@ public final class Scars {
             Scar s = it.next();
             if (s.over(x0, z0, x1, z1)) {
                 if (!s.open || finish(level, s)) {
+                    UtilityService.repaired(level.getServer(), s::over);
                     it.remove();
                     d.setDirty();
                 }
@@ -205,6 +207,7 @@ public final class Scars {
 
             if (s.next >= n) {
                 crew(level, s, false);
+                UtilityService.repaired(server, s::over);
                 it.remove();
                 d.setDirty();
                 if (d.phase >= WarData.TENSION) {

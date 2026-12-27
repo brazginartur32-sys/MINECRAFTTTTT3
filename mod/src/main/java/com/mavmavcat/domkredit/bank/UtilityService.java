@@ -373,6 +373,40 @@ public final class UtilityService {
         }
     }
 
+    /** Прямоугольник на карте: задевает ли его ремонт. */
+    public interface Area {
+        boolean over(int x0, int z0, int x1, int z1);
+    }
+
+    /**
+     * Дом отстроили после прилёта. Генератор вернулся таким, каким был в миг удара, — а если тогда не было света, то выключенным.
+     * Подключаем заново по общим правилам: за паузу, долг и отключение по графику это не действует.
+     */
+    public static void repaired(MinecraftServer server, UtilityService.Area scar) {
+        for (BankData.OwnedHouse h : BankData.get(server).houses) {
+            ServerLevel level = h.placed && !h.building ? BuildManager.levelOf(server, h) : null;
+            if (level == server.overworld()) {
+                BoundingBox b = BuildManager.bounds(BuildManager.blueprintOf(level, h), h.origin, h.rotation);
+                if (scar.over(b.minX(), b.minZ(), b.maxX(), b.maxZ())) {
+                    com.mavmavcat.domkredit.power.DtekService.reconnectLater(server, "h" + h.id);
+                }
+            }
+        }
+
+        for (BankData.SelfBuilt s : BankData.get(server).selfBuilt) {
+            if (s.min != null && server.getLevel(BuildManager.dimensionKey(s.dimension)) == server.overworld() && scar.over(s.min.getX(), s.min.getZ(), s.max.getX(), s.max.getZ())) {
+                com.mavmavcat.domkredit.power.DtekService.reconnectLater(server, "s" + s.id);
+            }
+        }
+
+        for (CityLife.CityHome c : CityLife.cityHomes(server)) {
+            if (scar.over(c.box().minX(), c.box().minZ(), c.box().maxX(), c.box().maxZ())) {
+                c.util().dark = true;
+                Country.get(server).setDirty();
+            }
+        }
+    }
+
     private static String cutOff(String path) {
         if (path.endsWith("electricity_generator")) {
             return "Генератор опломбирован";
