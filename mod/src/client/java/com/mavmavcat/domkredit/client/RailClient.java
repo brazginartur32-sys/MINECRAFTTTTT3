@@ -46,6 +46,8 @@ public final class RailClient {
     private static int crossVersion = Integer.MIN_VALUE;
     private static RailRoute crossRoute;
 
+    private static final java.util.ArrayDeque<Long> PUSHED = new java.util.ArrayDeque<>();
+
     private RailClient() {
     }
 
@@ -63,6 +65,14 @@ public final class RailClient {
             PushPayload.TYPE,
             (payload, context) -> {
                 Minecraft mc = context.client();
+                // телефон в руках — плашка закрыла бы пол-экрана: хватит счётчика непрочитанного; и не больше трёх за десять секунд
+                long t = System.currentTimeMillis();
+                PUSHED.removeIf(q -> t - q > 10000L);
+                if (mc.screen instanceof PhoneScreen || PUSHED.size() >= 3) {
+                    return;
+                }
+
+                PUSHED.add(t);
                 mc.getToastManager()
                     .addToast(
                         SystemToast.multiline(mc, SystemToastId.PERIODIC_NOTIFICATION, Component.literal(payload.title()), Component.literal(payload.text()))
