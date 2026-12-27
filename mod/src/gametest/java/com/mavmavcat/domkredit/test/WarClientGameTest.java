@@ -732,6 +732,11 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.phone("raid_" + r[0], 160.0F, 330.0F);
         }
 
+        if (only != null && only.contains("far") && city != null) {
+            this.look(city[0], city[1] + 30.0, city[2], city[0] + 10, city[1], city[2]);
+            this.ctx.waitTicks(90);
+        }
+
         this.sleep(hub);
         this.cmd("dkwar stop");
         WarService.alone = false;
@@ -766,6 +771,8 @@ public class WarClientGameTest implements FabricClientGameTest {
     private void sleep(int[] hub) {
         this.cmd("time set 18000");
         BlockPos bed = this.on(p -> {
+            // из Штайнбурга сюда далеко: без чанка высота земли — дно мира, и кровать оказалась бы в камне
+            p.level().getChunk(hub[0] + 3 >> 4, hub[2] + 3 >> 4);
             BlockPos b = new BlockPos(hub[0] + 3, p.level().getHeight(Types.MOTION_BLOCKING, hub[0] + 3, hub[2] + 3) + 1, hub[2] + 3);
             var st = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState();
             var side = net.minecraft.world.level.block.BedBlock.FACING;
@@ -776,13 +783,15 @@ public class WarClientGameTest implements FabricClientGameTest {
             p.teleportTo(p.level(), b.getX() + 1.5, b.getY(), b.getZ() + 0.5, java.util.Set.of(), 0.0F, 0.0F, false);
             return b.north();
         });
-        this.ctx.waitTicks(10);
+        LOG.info("DKM-WAR: кровать {}", bed);
+        this.ctx.waitTicks(40);
         this.on(p -> {
             // сон сам может позвать сирену — здесь это лишнее
             WarData.get(p.level().getServer()).pauseUntil = BankService.now(p.level().getServer()) + 10000L;
             return p.startSleepInBed(bed).left().isPresent();
         });
         this.check("лёг спать", this.on(p -> p.isSleeping()));
+        LOG.info("DKM-WAR: если не лёг — {}", this.on(p -> String.valueOf(p.startSleepInBed(bed).left().orElse(null))));
         this.on(p -> WarData.get(p.level().getServer()).pauseUntil = 0L);
         this.cmd("dkwar wave shahed");
         this.ctx.waitTicks(2);
