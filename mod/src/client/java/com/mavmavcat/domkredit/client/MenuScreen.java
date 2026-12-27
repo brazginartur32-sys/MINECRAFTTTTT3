@@ -55,6 +55,11 @@ public class MenuScreen extends TouchScrollScreen {
         return this.data.get("npc").getAsInt();
     }
 
+    /** Вопрос по ходу случая: спросить могут и через весь плац; закрывает его сервер. */
+    private boolean far() {
+        return this.data.has("leave");
+    }
+
     private int wide() {
         return Math.min(300, this.width - 20);
     }
@@ -92,7 +97,14 @@ public class MenuScreen extends TouchScrollScreen {
             y += 21 + this.note(it, w).size() * 9 + 3;
         }
 
-        this.addRenderableWidget(Button.builder(Component.literal(this.data.has("leave") ? this.data.get("leave").getAsString() : "До свидания"), q -> this.onClose()).bounds(x, y + 2, w, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal(this.far() ? this.data.get("leave").getAsString() : "До свидания"), q -> {
+            if (this.far()) {
+                // промолчал — это тоже ответ, ждать незачем
+                ClientState.send("menu", this.npc(), com.mavmavcat.domkredit.law.Life.CHOICE, -1, false);
+            }
+
+            this.onClose();
+        }).bounds(x, y + 2, w, 20).build());
         this.layoutDone(this.top, y + 22);
     }
 
@@ -106,7 +118,7 @@ public class MenuScreen extends TouchScrollScreen {
         super.tick();
         Minecraft mc = Minecraft.getInstance();
         Entity e = mc.level == null ? null : mc.level.getEntity(this.npc());
-        if (e == null || mc.player == null || mc.player.distanceTo(e) > 8.0F) {
+        if (mc.player == null || !this.far() && (e == null || mc.player.distanceTo(e) > 8.0F)) {
             this.onClose();
         }
     }

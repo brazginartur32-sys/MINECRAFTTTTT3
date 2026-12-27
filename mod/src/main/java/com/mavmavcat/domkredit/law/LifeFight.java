@@ -400,8 +400,6 @@ final class LifeFight {
             a.act(Act.FIGHT);
             b.act(Act.FIGHT);
             e.speak(a, e.line("brawl.start"));
-            Vec3 v = Life.beside(e.level, p, ded, 2.2);
-            ded.send(net.minecraft.core.BlockPos.containing(v), 0.0F, 1.3, Act.TALK);
             e.goal = "Дерутся " + a.title() + " и " + b.title();
         });
         // бьются по очереди всё время, пока решаете
@@ -423,6 +421,7 @@ final class LifeFight {
                 }
             }
         };
+        e.come(() -> ded, 2.4, 1.3, 130);
         e.ask(() -> ded, 220, 3, () -> List.of("Гляди-ка, сцепились! Ставка три кредо: кто кого?"), () -> List.of(
             new Event.Option("Ставлю на Толика", "Быстрый, но трусоватый. 3 ₭.", e.r.account >= 3, () -> bet[0] = 1), new Event.Option("Ставлю на Аркадия", "Бухгалтер бьёт точно по счетам. 3 ₭.", e.r.account >= 3, () -> bet[0] = 2),
             Event.opt("Разнять", "Нажмите на любого из них. Можете получить сами.", () -> bet[0] = 3), Event.opt("Не моё дело", "Каша интереснее.", () -> bet[0] = 0)

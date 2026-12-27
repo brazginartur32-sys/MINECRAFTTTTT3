@@ -780,6 +780,17 @@ public final class Life {
         Vec3 to = com.mavmavcat.domkredit.entity.Guide.last;
         com.mavmavcat.domkredit.entity.Guide.last = null;
         Event e = NOW.get(p.getUUID());
+        if (to == null && e != null && !e.lent.isEmpty() && !p.isPassenger()) {
+            // смотреть на тех, кто занят случаем
+            Vec3 c = Vec3.ZERO;
+            for (OfficerEntity o : e.lent) {
+                c = c.add(o.position().scale(1.0 / e.lent.size()));
+            }
+
+            Vec3 d = c.subtract(p.position());
+            p.teleportTo(p.level(), p.getX(), p.getY(), p.getZ(), java.util.Set.of(), (float)Math.toDegrees(Math.atan2(-d.x, d.z)), 8.0F, true);
+        }
+
         if (to == null || p.isPassenger() || Custody.busy(p)) {
             return;
         }

@@ -581,6 +581,11 @@ final class LifeWar {
                 }
             }
 
+            if (drill && w[HIT] >= 0) {
+                // проверка: попали — отбой
+                drill = false;
+            }
+
             if (!alarm() && w[T] > 120 && (w[TARGET] < 0 || w[HIT] >= 0)) {
                 clearSky(e, k, w[HIT]);
                 return true;
@@ -648,6 +653,7 @@ final class LifeWar {
             return;
         }
 
+        e.come(() -> t, 2.2, 1.0, 120);
         e.ask(() -> t, 200, 2, () -> List.of(new String[]{"Мы тут все умрём, да? Скажи честно!", "У меня руки трясутся. У тебя тоже?", "А если завалит? А если насовсем?"}[e.p.getRandom().nextInt(3)]), () -> List.of(Event.opt("«Дыши. Я рядом»", "Иногда этого хватает.", () -> {
             Life.rep(e.p, e.r, 6);
             t.bubble(new String[]{"Спасибо… Дышу. Вдох. Выдох. Кекс.", "Ладно. Рядом — это хорошо.", "Ты нормальный. Я запомню."}[e.p.getRandom().nextInt(3)]);

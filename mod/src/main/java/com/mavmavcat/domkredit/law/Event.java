@@ -36,6 +36,8 @@ class Event extends Scene {
     private List<Option> options = List.of();
     private boolean answered;
     private int waited;
+    /** Вариант, который означает молчание. */
+    private int silent;
 
     Event(ServerPlayer p, String title) {
         super(p, title);
@@ -143,6 +145,7 @@ class Event extends Scene {
             this.options = options.get();
             this.answered = false;
             this.waited = 0;
+            this.silent = def;
             was[0] = this.goal;
             if (this.asker == null || this.options.isEmpty()) {
                 this.answered = true;
@@ -195,6 +198,11 @@ class Event extends Scene {
 
         for (int i = 0; i < this.options.size(); i++) {
             Option o = this.options.get(i);
+            if (i == this.silent && o.text.matches("Промолчать|\\(?Молчать\\)?")) {
+                // та же кнопка, что внизу
+                continue;
+            }
+
             m.item(Life.CHOICE, i, o.text, o.note, o.on);
         }
 
@@ -202,6 +210,11 @@ class Event extends Scene {
     }
 
     boolean answer(OfficerEntity npc, int i) {
+        if (!this.answered && i == -1 && npc != null && npc == this.asker) {
+            this.choose(this.silent);
+            return true;
+        }
+
         if (this.answered || npc != this.asker || i < 0 || i >= this.options.size() || !this.options.get(i).on) {
             return false;
         }
