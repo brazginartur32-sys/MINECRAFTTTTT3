@@ -17,11 +17,8 @@ import net.minecraft.world.level.Level;
 
 public class PoliceEntity extends ModNpc {
     public static final String[] NAMES = new String[]{"Петренко", "Коваль", "Сидоренко", "Мельник", "Бондар", "Кравчук"};
-    private static final String[] SPOTTED = new String[]{"Полиция! Стоять на месте!", "Гражданин, остановитесь! Полиция.", "Вот вы где. Не двигайтесь!"};
-    private static final String[] CHASE = new String[]{"Бежать бесполезно!", "Стоять, кому говорю!", "Далеко не уйдёте!", "Не усложняйте себе жизнь!"};
     private boolean spotted;
     private int talkCooldown;
-    private int lastChase = -1;
     private double lastDist = Double.MAX_VALUE;
     private int noProgress;
     /** Бежит за нарушителем (а не просто подходит). */
@@ -64,20 +61,10 @@ public class PoliceEntity extends ModNpc {
         return false;
     }
 
-    private String pick(String[] lines) {
-        return lines[this.getRandom().nextInt(lines.length)];
-    }
-
     /** Крикнуть вслед; реже раза в 8 секунд. */
     public void shout(ServerPlayer p) {
         if (this.talkCooldown <= 0) {
-            int i;
-            do {
-                i = this.getRandom().nextInt(CHASE.length);
-            } while (i == this.lastChase);
-
-            this.lastChase = i;
-            this.say(p, CHASE[i]);
+            this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, "cop.shout"));
             this.talkCooldown = 160;
         }
     }
@@ -85,7 +72,7 @@ public class PoliceEntity extends ModNpc {
     public void order(ServerPlayer p) {
         this.spotted = true;
         this.talkCooldown = 100;
-        this.say(p, this.pick(SPOTTED) + " Руки за голову!");
+        this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, LawService.runaway(p) ? "cop.order.run" : "cop.order"));
     }
 
     public void calmed(ServerPlayer p) {

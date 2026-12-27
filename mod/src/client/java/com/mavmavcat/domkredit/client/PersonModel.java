@@ -93,6 +93,14 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
         pose.translate((i == 0 ? 1.0F : -1.0F) / 16.0F, -4.0F / 16.0F, 0.0F);
     }
 
+    /** К запястью: правому или левому. */
+    public void wrist(int i, PoseStack pose) {
+        this.root().translateAndRotate(pose);
+        this.arm[i].translateAndRotate(pose);
+        this.fore[i].translateAndRotate(pose);
+        pose.translate(0.0F, 3.6F / 16.0F, 0.0F);
+    }
+
     private void arms(float x, float y, float z, float bend) {
         for (int i = 0; i < 2; i++) {
             this.arm(i, x, y, z, bend);
@@ -161,7 +169,7 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                     this.head.xRot -= 0.06F;
                 }
             }
-            case Act.BACK, Act.CUFFED -> this.arms(0.55F, 0.75F, 0.1F, -0.55F);
+            case Act.BACK, Act.CUFFED -> this.arms(0.5F, -0.62F, 0.1F, -0.42F);
             case Act.CROSSED -> {
                 if (still) {
                     this.arms(-0.75F, 0.45F, 0.0F, 1.35F);
@@ -237,6 +245,43 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                 this.arms(-2.35F, -0.25F, 0.55F, 1.45F);
                 this.head.xRot = 0.2F;
             }
+            case Act.KNEEL -> {
+                this.arms(-2.35F, -0.25F, 0.55F, 1.45F);
+                this.legs(0.05F, 0.1F, 1.55F);
+                this.head.xRot = 0.35F;
+            }
+            case Act.PRONE -> {
+                this.arms(-2.55F, -0.25F, 0.6F, 1.35F);
+                this.legs(0.0F, 0.16F, 0.0F);
+                this.head.yRot = 0.7F;
+                this.head.xRot = -0.1F;
+            }
+            case Act.PIN -> {
+                float k = Mth.sin(t * 0.5F);
+                this.leg(0, -0.1F, 0.12F, 1.6F);
+                this.leg(1, -1.45F, 0.12F, 1.45F);
+                this.arm(0, -0.75F + 0.08F * k, 0.3F, 0.0F, 0.15F);
+                this.arm(1, -0.75F - 0.08F * k, 0.3F, 0.0F, 0.15F);
+                this.body.xRot = 0.4F;
+                this.head.xRot = 0.55F;
+                this.head.yRot *= 0.3F;
+            }
+            case Act.HOLD -> {
+                this.arm(0, -0.45F, -0.35F, 0.42F, 0.55F);
+                this.arm(1, 0.0F + walk * 0.4F * speed, 0.0F, 0.06F, 0.2F);
+            }
+            case Act.HOLD_LEFT -> {
+                this.arm(1, -0.45F, -0.35F, 0.42F, 0.55F);
+                this.arm(0, -walk * 0.4F * speed, 0.0F, 0.06F, 0.2F);
+            }
+            case Act.SWING -> {
+                this.arm(0, -2.75F, 0.1F, 0.2F, 0.9F);
+                this.arm(1, -0.8F, 0.3F, 0.0F, 0.9F);
+                if (still) {
+                    this.leg(0, 0.3F, 0.1F, 0.25F);
+                    this.leg(1, -0.35F, 0.1F, 0.3F);
+                }
+            }
             case Act.SPREAD -> {
                 this.arms(0.0F, 0.0F, 1.5F, 0.0F);
                 if (still) {
@@ -244,7 +289,7 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                 }
             }
             case Act.DOWN -> {
-                this.arms(0.55F, 0.85F, 0.1F, -0.6F);
+                this.arms(0.5F, -0.62F, 0.1F, -0.42F);
                 this.legs(0.0F, 0.08F, 0.0F);
                 this.head.yRot = 0.9F;
                 this.head.xRot = -0.15F;

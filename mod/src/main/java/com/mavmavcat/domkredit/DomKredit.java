@@ -190,6 +190,7 @@ public class DomKredit implements ModInitializer {
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> BankService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> com.mavmavcat.domkredit.diia.Fines.onJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> com.mavmavcat.domkredit.law.Life.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RoadService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> MetroService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RailService.join(handler.getPlayer()));
@@ -205,6 +206,7 @@ public class DomKredit implements ModInitializer {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
         PlayerBlockBreakEvents.CANCELED.register((world, player, pos, state, be) -> BuildCleanup.breakEnd());
         ServerEntityEvents.ENTITY_LOAD.register(BuildCleanup::onLoad);
+        ServerEntityEvents.ENTITY_LOAD.register(com.mavmavcat.domkredit.law.Breakout::onLoad);
         ServerEntityEvents.ENTITY_LOAD.register(com.mavmavcat.domkredit.road.SignView::onLoad);
         UseItemCallback.EVENT.register(LawService::onUseItem);
         AttackEntityCallback.EVENT.register(LawService::onAttackEntity);

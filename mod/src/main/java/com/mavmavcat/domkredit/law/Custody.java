@@ -63,6 +63,7 @@ public final class Custody {
         WAIT.clear();
         TALKS.clear();
         BARS.clear();
+        Life.reset();
         Patrol.reset();
     }
 
@@ -73,6 +74,7 @@ public final class Custody {
             s.end();
         }
 
+        Life.leave(p);
         TALKS.remove(p.getUUID());
         bar(p, null, 0.0F, null);
     }
@@ -89,11 +91,17 @@ public final class Custody {
         return Math.floorDiv(BankService.now(server), 24000L);
     }
 
-    static boolean busy(ServerPlayer p) {
+    static boolean scene(ServerPlayer p) {
         return SCENES.containsKey(p.getUUID());
     }
 
+    static boolean busy(ServerPlayer p) {
+        return SCENES.containsKey(p.getUUID()) || Life.controls(p);
+    }
+
     static void start(ServerPlayer p, Scene s) {
+        // случай в колонии уступает большой сцене: освобождению, побегу, сну
+        Life.stop(p.getUUID());
         Scene old = SCENES.put(p.getUUID(), s);
         if (old != null && old != s) {
             old.end();
@@ -153,18 +161,19 @@ public final class Custody {
         }
 
         Colony.tick(server);
+        Life.tick(server);
         if (server.getTickCount() % 20 == 11) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 LawData.Record r = LawData.get(server).records.get(p.getUUID());
                 if (r != null && r.jailed && p.isAlive() && !SCENES.containsKey(p.getUUID())) {
                     second(server, p, r);
                 } else if (r == null || !r.jailed) {
-                    if (BARS.containsKey(p.getUUID())) {
+                    if (BARS.containsKey(p.getUUID()) && !Breakout.chased(p)) {
                         bar(p, null, 0.0F, null);
                     }
 
                     if (r != null && r.fugitive && p.isAlive() && !SCENES.containsKey(p.getUUID())) {
-                        Colony.runaway(p, r);
+                        Breakout.runaway(p, r);
                     }
                 }
             }
@@ -294,35 +303,13 @@ public final class Custody {
         PoliceEntity b = cops.size() > 1 ? cops.get(1) : cops.get(0);
         Vec3 at = Scene.ground(p.level(), p);
         float yaw = p.getYRot();
-        double rad = Math.toRadians(yaw);
-        Vec3 fwd = new Vec3(-Math.sin(rad), 0.0, Math.cos(rad));
-        Vec3 side = new Vec3(-fwd.z, 0.0, fwd.x);
-        Vec3 pa = at.add(fwd.scale(-1.1));
-        Vec3 pb = at.add(fwd.scale(1.7)).add(side.scale(0.9));
         s.run(() -> {
-            s.hold(at, yaw, calmly ? EscortEntity.HANDS : EscortEntity.DOWN);
-            Scene.title(p, Component.empty(), Component.literal(calmly ? "Вы подняли руки. Не двигайтесь." : "Вас сбили с ног!").withStyle(ChatFormatting.YELLOW), 40);
+            s.hold(at, yaw, calmly ? EscortEntity.HANDS : EscortEntity.STAND);
+            Scene.title(p, Component.empty(), Component.literal(calmly ? "Вы подняли руки. Не двигайтесь." : "Догнали!").withStyle(ChatFormatting.YELLOW), 40);
         });
-        s.then("подходят", 64, null, () -> near(a, pa, 0.2, at) & (a == b || near(b, pb, 0.2, at)));
-        if (calmly) {
-            s.say(a, "Вот так. Без резких движений. На колени.", 12);
-            s.run(() -> s.mode(EscortEntity.KNEEL)).pause(26);
-            s.say(a, "Лицом вниз. Руки за спину.", 8);
-            s.run(() -> {
-                s.mode(EscortEntity.DOWN);
-                s.sound(SoundEvents.PLAYER_SMALL_FALL, 1.0F, 0.8F);
-            }).pause(16);
-        } else {
-            s.say(a, "Лежать! Руки за спину! Не дёргаться!", 26);
-        }
-
+        Grab.player(s, () -> a, () -> b == a ? null : b, calmly, Lines.pick(p, r.charge.equals(Crime.ESCAPE) ? "cop.order.run" : "cop.order"), Lines.pick(p, "cop.frisk"));
         s.say(b, "Вы задержаны. Подозрение: " + r.charge + ", " + Crime.article(r.charge) + ".", 38);
-        s.run(() -> {
-            s.sound(SoundEvents.CHAIN_PLACE, 1.0F, 1.5F);
-            Scene.title(s.p, Component.empty(), Component.literal("*щёлк* — наручники").withStyle(ChatFormatting.GRAY), 30);
-        }).pause(8);
-        s.run(() -> s.sound(SoundEvents.CHAIN_PLACE, 1.0F, 1.8F));
-        s.say(a, "Имеете право молчать и право на адвоката. Всё сказанное услышит следователь.", 46);
+        s.say(a, Lines.pick(p, "cop.rights"), 34);
         s.run(() -> {
             if (LawService.takePhones(s.p) > 0) {
                 ModChat.send(s.p, LawService.police("При осмотре изъят телефон. Вернут, когда отпустят."));
@@ -332,8 +319,7 @@ public final class Custody {
             s.say(b, "И за бег — отдельное спасибо. Впишем в протокол.", 24);
         }
 
-        s.run(() -> s.mode(EscortEntity.CUFFED));
-        s.say(b, "Встаём. " + (s.car != null ? "В машину." : "Машина за углом."), 18);
+        s.say(b, "Пошли. " + (s.car != null ? "В машину." : "Машина за углом."), 18);
         s.run(() -> {
             s.front = a;
             s.rear = b == a ? null : b;
@@ -343,20 +329,11 @@ public final class Custody {
     }
 
     private static boolean near(ModNpc n, Vec3 to, double speed, Vec3 look) {
-        Vec3 d = to.subtract(n.position());
-        double l = d.length();
-        if (l > speed) {
-            n.stand(n.position().add(d.scale(speed / l)), (float)Math.toDegrees(Math.atan2(-d.x, d.z)));
-            return false;
-        }
-
-        n.setPos(to);
-        n.lookAt(look);
-        return true;
+        return Grab.near(n, to, speed, look);
     }
 
     /** До машины, на заднее сиденье и в участок. */
-    private static void ride(Scene s, LawData.Record r) {
+    static void ride(Scene s, LawData.Record r) {
         RoadNet.Node st = Patrol.station(s.server);
         if (s.car != null) {
             s.walk(() -> Scene.path(s.level, s.front, s.esc.position(), s.car.beside(false, -0.6)), 0.19);
@@ -376,7 +353,7 @@ public final class Custody {
                     s.car.siren(true);
                 }
             });
-            s.say(s.front, "Поехали. Ремня нет, держитесь зубами.", 50);
+            s.say(s.front, Lines.pick(s.p, "cop.ride"), 50);
             s.then("едут в участок", 420, null, () -> s.car == null || s.car.left() < 26.0);
         } else {
             s.pause(10);

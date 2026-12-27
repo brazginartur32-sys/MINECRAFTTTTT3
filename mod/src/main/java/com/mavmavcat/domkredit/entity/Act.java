@@ -63,11 +63,33 @@ public final class Act {
     /** Руки в стороны: его обыскивают. */
     public static final int SPREAD = 31;
 
+    /** Лицом вниз, руки на затылке: положили, но ещё не сковали. */
+    public static final int PRONE = 32;
+    /** Колено на спине лежащего, руки сводит в наручники. */
+    public static final int PIN = 33;
+    /** Ведёт задержанного под руку: правой и левой. */
+    public static final int HOLD = 34;
+    public static final int HOLD_LEFT = 35;
+    /** Замахнулся дубинкой. */
+    public static final int SWING = 36;
+    /** На коленях, руки за голову. */
+    public static final int KNEEL = 37;
+
     private Act() {
+    }
+
+    /** Лежит: −1 — лицом вниз, 1 — на спине, 0 — нет. */
+    public static int lying(int a) {
+        return a == DOWN || a == PRONE ? -1 : a == OUT || a == LIE ? 1 : 0;
+    }
+
+    /** На руках наручники. */
+    public static boolean cuffed(int a) {
+        return a == DOWN || a == CUFFED;
     }
 
     /** Поза, в которой человек не ходит и не поворачивается к игроку. */
     public static boolean low(int a) {
-        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE;
+        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE || a == PRONE || a == PIN || a == KNEEL;
     }
 }

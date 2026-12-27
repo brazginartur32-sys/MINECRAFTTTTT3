@@ -191,6 +191,11 @@ public final class BankService {
     }
 
     private static String canBorrow(ServerPlayer p, int newLoans) {
+        String wanted = com.mavmavcat.domkredit.law.Breakout.refuse(p);
+        if (wanted != null) {
+            return wanted;
+        }
+
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
         int active = 0;

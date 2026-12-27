@@ -1,0 +1,758 @@
+package com.mavmavcat.domkredit.law;
+
+import com.mavmavcat.domkredit.Safe;
+import com.mavmavcat.domkredit.entity.Act;
+import com.mavmavcat.domkredit.entity.EscortEntity;
+import com.mavmavcat.domkredit.entity.Menu;
+import com.mavmavcat.domkredit.entity.ModNpc;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/** Жизнь в колонии: кто, когда и с чем подойдёт. Один случай за раз на игрока, повторы — только когда перебраны остальные. */
+public final class Life {
+    /** Номер действия меню: ответ на вопрос случая. */
+    public static final int CHOICE = 900;
+    // запрещённое при себе (Record.bag)
+    static final int PHONE = 1;
+    static final int CARDS = 2;
+    static final int UNIFORM = 4;
+    static final int PEPPER = 8;
+    /** На нём роба колонии (и после побега, пока не переоделся). */
+    static final int ROBE = 16;
+    // что уже было за срок (Record.past)
+    static final int HELLO = 1;
+    static final int BOSS = 2;
+    static final int RIOT = 4;
+    static final int OPER = 8;
+    static final int WAVED = 16;
+    // люди: номера в Colony.PEOPLE
+    static final int WARDEN = 0;
+    static final int ZOYA = 1;
+    static final int ZHORA = 2;
+    static final int PETROVICH = 4;
+    static final int BOYKO = 5;
+    static final int KABAN = 8;
+    static final int DED = 9;
+    static final int LYOHA = 10;
+    static final int PROF = 11;
+    static final int TOLIK = 12;
+    static final int GREY = 13;
+    static final int ARKADY = 14;
+    static final String[] PASSWORDS = {"Рассрочка", "Ипотека", "Каша", "Кактус", "Процент", "Рукавица", "Свёкла", "Поручитель", "Турник", "Компот"};
+    static final String[] STASH = {"под матрасом", "за кирпичом", "в книге", "у Деда в метле"};
+
+    private static final Map<UUID, Event> NOW = new HashMap<>();
+    private static final Map<UUID, Integer> REST = new HashMap<>();
+    private static final Map<UUID, Map<String, Integer>> SEEN = new HashMap<>();
+    /** Счётчики секунд: у стены, без дела, прогул. */
+    private static final Map<UUID, int[]> COUNT = new HashMap<>();
+    private static final Map<UUID, Vec3> SPOT = new HashMap<>();
+    static final int WALL = 0;
+    static final int IDLE = 1;
+    static final int SHIRK = 2;
+    static final int CALM = 3;
+    /** Чем занимаются в колонии: здания, у стен которых не ругаются. */
+    private static final int[][] INDOORS = {{64, 12, 70, 18}, {45, 14, 59, 22}, {41, 34, 59, 46}, {62, 34, 79, 46}, {82, 18, 96, 30}, {84, 34, 96, 44}, {44, 50, 58, 60}, {80, 13, 92, 17}};
+
+    private record Kind(String id, int parts, double weight, Predicate<ServerPlayer> can, Function<ServerPlayer, Event> make) {
+    }
+
+    /** В бараке наверху: в подвале коек и проходов из этих случаев нет. */
+    private static boolean above(ServerPlayer p) {
+        return Colony.inBarrack(p) && Colony.local(p)[1] > 0.0;
+    }
+
+    private static int bits(int... parts) {
+        int m = 0;
+        for (int p : parts) {
+            m |= 1 << p;
+        }
+
+        return m;
+    }
+
+    private static final int FREE = bits(Colony.P_FREE);
+    private static final int MEALS = bits(Colony.P_FOOD1, Colony.P_FOOD2, Colony.P_FOOD3);
+    private static final int WORK = bits(Colony.P_WORK1, Colony.P_WORK2);
+    private static final int NIGHT = bits(Colony.P_NIGHT);
+
+    private static final List<Kind> KINDS = List.of(
+        new Kind("наезд", FREE | MEALS, 3.0, p -> Custody.rec(p).rep < 45 && (Custody.rec(p).marks & Colony.SAFE) == 0 && has(p, GREY) && near(p, GREY, 45), LifeFight::rob),
+        new Kind("чужая драка", FREE | MEALS | WORK, 2.0, p -> has(p, TOLIK, ARKADY, DED) && near(p, ARKADY, 34), LifeFight::brawl),
+        new Kind("поручение", FREE | MEALS, 2.0, p -> has(p, TOLIK, ARKADY, PROF, DED), LifeDay::errand),
+        new Kind("пенальти", FREE, 2.0, p -> has(p, LYOHA) && Colony.box(Colony.local(p), 60, 47, 82, 61), LifeDay::ball),
+        new Kind("кино", FREE, 1.6, p -> has(p, DED, LYOHA, PROF, TOLIK, ARKADY), LifeDay::movie),
+        new Kind("посылка", FREE | MEALS, 1.6, p -> has(p, KABAN), LifeDay::parcel),
+        new Kind("свидание", FREE | WORK, 1.6, p -> has(p, BOYKO), LifeDay::visit),
+        new Kind("живот", FREE | WORK, 1.0, p -> has(p, ZOYA), LifeDay::sick),
+        new Kind("опер", FREE | WORK, 1.6, p -> (Custody.rec(p).past & OPER) == 0 && Custody.rec(p).snitch == 0 && has(p, KABAN), LifeDay::oper),
+        new Kind("донос", FREE | WORK, 1.4, p -> Custody.rec(p).snitch > 0 && has(p, KABAN), LifeDay::report),
+        new Kind("комиссия", FREE | WORK, 1.2, p -> (Custody.rec(p).past & BOSS) == 0 && has(p, WARDEN, KABAN, DED, LYOHA), LifeDay::boss),
+        new Kind("бунт", MEALS, 0.9, p -> (Custody.rec(p).past & RIOT) == 0 && has(p, KABAN, GREY, TOLIK, LYOHA, ZHORA), LifeFight::riot),
+        new Kind("наряд", FREE | MEALS, 1.2, p -> count(p)[IDLE] > 18 && has(p, KABAN) && near(p, KABAN, 40), LifeDay::broom),
+        new Kind("байка", FREE | NIGHT, 1.4, p -> has(p, DED) && Colony.inBarrack(p), LifeDay::story),
+        new Kind("станок", WORK, 2.0, p -> has(p, PETROVICH) && Colony.box(Colony.local(p), 83, 19, 95, 29), LifeDay::machine),
+        new Kind("храп", NIGHT, 1.2, p -> has(p, LYOHA, GREY) && above(p), LifeDay::snore),
+        new Kind("шмон", NIGHT, 2.2, p -> has(p, KABAN, BOYKO, ARKADY, TOLIK, LYOHA) && above(p), LifeFight::search),
+        new Kind("тёмная", NIGHT, 6.0, p -> Custody.rec(p).snitch > 1 && has(p, GREY, LYOHA) && above(p), LifeFight::dark)
+    );
+
+    private Life() {
+    }
+
+    public static void reset() {
+        NOW.clear();
+        REST.clear();
+        SEEN.clear();
+        COUNT.clear();
+        SPOT.clear();
+        Lines.reset();
+        LifeWar.reset();
+        Breakout.reset();
+    }
+
+    // ------------------------------------------------------------------ что идёт сейчас
+
+    static Event of(UUID who) {
+        return NOW.get(who);
+    }
+
+    /** Игрока держат: ведут, положили, посадили — сам он не ходит. */
+    static boolean controls(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        return e != null && e.esc != null;
+    }
+
+    static boolean firm(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        return e != null && e.firm;
+    }
+
+    static boolean start(ServerPlayer p, Event e) {
+        Event old = NOW.get(p.getUUID());
+        if (Custody.scene(p) || old != null && old.firm && !e.firm) {
+            e.end();
+            return false;
+        }
+
+        NOW.put(p.getUUID(), e);
+        if (old != null && old != e) {
+            old.end();
+            // люди, которых старый случай отпустил, могли понадобиться новому
+            for (OfficerEntity o : e.lent) {
+                o.borrowed = true;
+            }
+        }
+
+        com.mavmavcat.domkredit.DomKredit.LOGGER.debug("Колония: случай «{}»", e.title);
+        return true;
+    }
+
+    static void stop(UUID who) {
+        Event e = NOW.remove(who);
+        if (e != null) {
+            e.end();
+        }
+    }
+
+    static void release(OfficerEntity o) {
+        for (Event e : NOW.values()) {
+            if (e.lent.contains(o)) {
+                return;
+            }
+        }
+
+        o.borrowed = false;
+        o.wild = false;
+        if (o.isPuppet()) {
+            o.free();
+        }
+
+        o.act(Act.STAND);
+        Colony.home(o);
+    }
+
+    static String goal(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        return e == null ? null : e.goal;
+    }
+
+    /** Одеть в робу или вернуть одежду: видят все. */
+    static void dress(ServerPlayer p, boolean on) {
+        LawData.Record r = Custody.rec(p);
+        r.bag = on ? r.bag | ROBE : r.bag & ~ROBE;
+        Custody.dirty(p);
+        for (ServerPlayer q : p.level().getServer().getPlayerList().getPlayers()) {
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(q, new com.mavmavcat.domkredit.net.FadePayload(on ? com.mavmavcat.domkredit.net.FadePayload.DRESS : com.mavmavcat.domkredit.net.FadePayload.UNDRESS, p.getUUID().toString()));
+        }
+    }
+
+    /** Вошёл в игру: кто в робе — видно сразу. */
+    public static void onJoin(ServerPlayer p) {
+        LawData d = LawData.get(p.level().getServer());
+        LawData.Record mine = d.records.get(p.getUUID());
+        if (mine != null && (mine.stage == LawData.Record.COLONY && mine.jailed || (mine.bag & ROBE) != 0)) {
+            dress(p, true);
+        }
+
+        for (ServerPlayer q : p.level().getServer().getPlayerList().getPlayers()) {
+            LawData.Record r = d.records.get(q.getUUID());
+            if (q != p && r != null && (r.bag & ROBE) != 0) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new com.mavmavcat.domkredit.net.FadePayload(com.mavmavcat.domkredit.net.FadePayload.DRESS, q.getUUID().toString()));
+            }
+        }
+    }
+
+    static void leave(ServerPlayer p) {
+        Event e = NOW.remove(p.getUUID());
+        if (e != null) {
+            e.p = p;
+            e.end();
+        }
+    }
+
+    static void tick(MinecraftServer server) {
+        for (UUID id : new ArrayList<>(NOW.keySet())) {
+            Event e = NOW.get(id);
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p == null || !p.isAlive() || p.isRemoved() || p.level() != server.overworld()) {
+                NOW.remove(id);
+                e.end();
+                continue;
+            }
+
+            boolean done;
+            try {
+                done = e.tick(p) || e.r.stage != LawData.Record.COLONY && !e.r.fugitive;
+            } catch (RuntimeException x) {
+                Safe.report("Колония:" + e.title + ":" + e.step(), x);
+                e.show();
+                done = true;
+            }
+
+            if (done && NOW.get(id) == e) {
+                NOW.remove(id);
+                Vec3 at = e.esc == null ? null : Scene.ground(e.level, e.esc);
+                if (at != null) {
+                    e.loose(at);
+                }
+
+                e.end();
+                REST.put(id, 18 + p.getRandom().nextInt(26));
+            }
+        }
+
+        LifeWar.tick(server);
+        Breakout.tick(server);
+    }
+
+    // ------------------------------------------------------------------ касания, удары, ответы
+
+    public static Menu menu(ServerPlayer p, OfficerEntity npc) {
+        Event e = NOW.get(p.getUUID());
+        return e == null ? null : e.menu(npc);
+    }
+
+    public static void answer(ServerPlayer p, OfficerEntity npc, int i) {
+        Event e = NOW.get(p.getUUID());
+        if (e != null) {
+            e.answer(npc, i);
+        }
+    }
+
+    /** Нажали на человека рукой: в драке это удар, в случае — его дело. */
+    public static boolean poke(ServerPlayer p, OfficerEntity npc) {
+        Event e = NOW.get(p.getUUID());
+        return e != null && !e.waiting() && e.onHit != null && e.onHit.test(npc);
+    }
+
+    /** Ударили кого-то в колонии. Настоящего урона нет: что было дальше, решает случай. */
+    static void hit(ServerPlayer p, Entity target) {
+        LawData.Record r = Custody.rec(p);
+        if (r.stage != LawData.Record.COLONY || Custody.busy(p) || !(target instanceof OfficerEntity o) || r.shizo > 0L) {
+            return;
+        }
+
+        Event e = NOW.get(p.getUUID());
+        if (e != null && e.onHit != null) {
+            e.onHit.test(o);
+            return;
+        }
+
+        int i = o.slot - 200;
+        if (o.borrowed || i < 0 || i > ARKADY || e != null && e.firm) {
+            return;
+        }
+
+        start(p, i >= DED ? LifeFight.punch(p, i) : LifeFight.guardHit(p, o));
+    }
+
+    /** Нажатие на блок: true — случай (или скамейка, турник) его съел. */
+    static boolean tap(ServerPlayer p, LawData.Record r, BlockPos pos, int u, int y, int t, BlockState st) {
+        Event e = NOW.get(p.getUUID());
+        if (e != null) {
+            return e.onTap != null && e.onTap.test(pos);
+        }
+
+        if (r.shizo > 0L) {
+            start(p, st.getBlock() instanceof net.minecraft.world.level.block.DoorBlock || st.is(net.minecraft.world.level.block.Blocks.IRON_BARS) ? LifeDay.sorry(p) : LifeDay.knock(p));
+            return true;
+        }
+
+        if (st.getBlock() instanceof StairBlock && (y == 1 || y == CampusPlan.LOW)) {
+            start(p, LifeDay.sit(p, u, y, t, st.getValue(StairBlock.FACING)));
+            return true;
+        }
+
+        if (Breakout.tap(p, r, pos, u, y, t, st)) {
+            return true;
+        }
+
+        if (st.is(net.minecraft.world.level.block.Blocks.IRON_BARS) && t == 54 && (u == 66 || u == 67)) {
+            start(p, LifeDay.pullups(p));
+            return true;
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------ каждая секунда
+
+    /** Кому: «Лёхе ногу придавило». */
+    static String dative(OfficerEntity o) {
+        return switch (o.slot - 200) {
+            case DED -> "Деду";
+            case LYOHA -> "Лёхе";
+            case PROF -> "Профессору";
+            case TOLIK -> "Толику";
+            case GREY -> "Серому";
+            default -> "Аркадию";
+        };
+    }
+
+    static int[] count(ServerPlayer p) {
+        return COUNT.computeIfAbsent(p.getUUID(), k -> new int[4]);
+    }
+
+    static boolean has(ServerPlayer p, int... who) {
+        for (int i : who) {
+            OfficerEntity o = Colony.person(i, p.level());
+            if (o == null || o.borrowed) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    static boolean near(ServerPlayer p, int i, double d) {
+        OfficerEntity o = Colony.person(i, p.level());
+        return o != null && o.distanceTo(p) < d;
+    }
+
+    /** Место рядом с игроком, где человек может стоять и видеть его. */
+    static Vec3 beside(ServerLevel level, ServerPlayer p, ModNpc o, double far) {
+        for (int i = 0; i < 24; i++) {
+            double a = Math.toRadians(p.getYRot() + 90.0 + i * 47.0);
+            double d = Math.max(1.4, far - (i / 8) * 0.4);
+            Vec3 v = new Vec3(p.getX() + Math.cos(a) * d, p.getY(), p.getZ() + Math.sin(a) * d);
+            if (level.noCollision(o, o.getType().getDimensions().makeBoundingBox(v).deflate(0.02)) && !level.getBlockState(BlockPos.containing(v).below()).isAir()) {
+                return v;
+            }
+        }
+
+        return p.position();
+    }
+
+    /** Секунда в колонии (не в карцере): кто что говорит, где игрок стоит и не пора ли чему-нибудь случиться. */
+    static void second(ServerPlayer p, LawData.Record r, int part, double[] q) {
+        chatter(p, part);
+        int[] n = count(p);
+        Vec3 was = SPOT.put(p.getUUID(), p.position());
+        n[IDLE] = was != null && was.distanceToSqr(p.position()) < 0.3 ? n[IDLE] + 1 : 0;
+        Event e = NOW.get(p.getUUID());
+        if ((e == null || !e.firm) && !Custody.scene(p) && LifeWar.second(p, r, part, q)) {
+            return;
+        }
+
+        if (e != null || Custody.busy(p)) {
+            n[WALL] = 0;
+            return;
+        }
+
+        if (wall(p, q, n) || shirk(p, r, part, q, n)) {
+            return;
+        }
+
+        int rest = REST.merge(p.getUUID(), -1, Integer::sum);
+        if ((r.past & HELLO) == 0 && rest < 0 && part != Colony.P_ROLL1 && part != Colony.P_ROLL2 && has(p, DED, TOLIK, GREY) && near(p, DED, 60)) {
+            start(p, LifeDay.hello(p));
+            return;
+        }
+
+        if (rest > 0 || part == Colony.P_ROLL1 || part == Colony.P_ROLL2) {
+            return;
+        }
+
+        REST.put(p.getUUID(), 6);
+        Map<String, Integer> seen = SEEN.computeIfAbsent(p.getUUID(), k -> new HashMap<>());
+        List<Kind> can = new ArrayList<>();
+        int least = Integer.MAX_VALUE;
+        for (Kind k : KINDS) {
+            if ((k.parts & 1 << part) != 0 && k.can.test(p)) {
+                can.add(k);
+                least = Math.min(least, seen.getOrDefault(k.id, 0));
+            }
+        }
+
+        int floor = least;
+        can.removeIf(k -> seen.getOrDefault(k.id, 0) > floor);
+        // ночью — реже: люди всё-таки спят; и не каждую секунду, а с промежутками
+        if (can.isEmpty() || p.getRandom().nextInt(100) >= (part == Colony.P_NIGHT ? 34 : 62)) {
+            return;
+        }
+
+        double all = 0.0;
+        for (Kind k : can) {
+            all += k.weight;
+        }
+
+        double x = p.getRandom().nextDouble() * all;
+        for (Kind k : can) {
+            x -= k.weight;
+            if (x <= 0.0) {
+                seen.merge(k.id, 1, Integer::sum);
+                Event made = k.make.apply(p);
+                if (made != null) {
+                    start(p, made);
+                }
+
+                return;
+            }
+        }
+    }
+
+    /** Кто-нибудь рядом что-нибудь говорит: над головой, без чата. */
+    private static void chatter(ServerPlayer p, int part) {
+        if (p.level().getServer().getTickCount() / 20 % 7 != 0) {
+            return;
+        }
+
+        List<Integer> l = new ArrayList<>();
+        for (int i = 0; i <= ARKADY; i++) {
+            OfficerEntity o = Colony.person(i, p.level());
+            if (o != null && !o.borrowed && !o.isSleeping() && !o.speaking() && o.distanceTo(p) < 10.0F && (i >= DED || o.role() == OfficerEntity.WATCH)) {
+                l.add(i);
+            }
+        }
+
+        if (!l.isEmpty() && p.getRandom().nextInt(3) > 0) {
+            int i = l.get(p.getRandom().nextInt(l.size()));
+            OfficerEntity o = Colony.person(i, p.level());
+            boolean meal = Colony.meal(part) != 0 && i >= DED;
+            o.bubble(Lines.pick(p, i < DED ? part == Colony.P_NIGHT ? "guard.night" : "guard.idle" : meal ? "eat.near" : "idle." + i, "n", password(p)));
+        }
+    }
+
+    static String password(ServerPlayer p) {
+        return PASSWORDS[(int)Math.floorMod(Custody.day(p.level().getServer()) * 7L + 3L, (long)PASSWORDS.length)];
+    }
+
+    // ------------------------------------------------------------------ запретка и прогул
+
+    static boolean indoors(double[] q) {
+        for (int[] b : INDOORS) {
+            if (Colony.box(q, b[0], b[1], b[2], b[3])) {
+                return true;
+            }
+        }
+
+        return q[1] < -0.6;
+    }
+
+    private static boolean wall(ServerPlayer p, double[] q, int[] n) {
+        double d = Math.min(Math.min(q[0] - 39.0, 97.0 - q[0]), Math.min(q[2] - 13.0, 62.0 - q[2]));
+        if (d > 1.7 || indoors(q) || Breakout.allowed(p, q)) {
+            n[WALL] = Math.max(0, n[WALL] - 1);
+            return false;
+        }
+
+        n[WALL]++;
+        if (n[WALL] == 2 || n[WALL] == 5) {
+            boolean shot = n[WALL] == 5;
+            int i = q[0] < 67 ? 6 : 7;
+            OfficerEntity o = Colony.person(i, p.level());
+            String s = Lines.pick(p, shot ? "wall.shot" : "wall.warn");
+            if (o != null) {
+                o.act(Act.AIM);
+                o.sayTo(p, s);
+            } else {
+                Colony.tell(p, "С вышки: «" + s + "»");
+            }
+
+            Scene.title(p, Component.literal(shot ? "ВЫСТРЕЛ В ВОЗДУХ" : "СТОЙ!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Запретная зона. Отойдите от стены.").withStyle(ChatFormatting.YELLOW), 40);
+            p.level().playSound(null, p.blockPosition(), shot ? SoundEvents.FIREWORK_ROCKET_BLAST : SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.HOSTILE, 1.6F, shot ? 0.6F : 0.5F);
+        } else if (n[WALL] >= 8) {
+            n[WALL] = 0;
+            start(p, LifeFight.shot(p));
+            return true;
+        }
+
+        return false;
+    }
+
+    private static boolean shirk(ServerPlayer p, LawData.Record r, int part, double[] q, int[] n) {
+        boolean work = part == Colony.P_WORK1 || part == Colony.P_WORK2;
+        if (!work || r.sewn >= Colony.QUOTA || Colony.box(q, 80, 18, 96, 30) || (r.marks & Colony.EXCUSED) != 0) {
+            n[SHIRK] = Math.max(0, n[SHIRK] - 2);
+            return false;
+        }
+
+        if (++n[SHIRK] == 42 && has(p, KABAN)) {
+            n[SHIRK] = -45;
+            start(p, LifeDay.refuse(p));
+            return true;
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------ общее для случаев
+
+    static void rep(ServerPlayer p, LawData.Record r, int d) {
+        int was = r.rep;
+        r.rep = Math.max(-100, Math.min(100, r.rep + d));
+        Custody.dirty(p);
+        if (d != 0 && was != r.rep) {
+            Colony.info(p, (d > 0 ? "Уважение +" : "Уважение −") + Math.abs(d) + " · " + standing(r.rep), d > 0 ? ChatFormatting.GREEN : ChatFormatting.RED);
+        }
+    }
+
+    static String standing(int rep) {
+        return rep >= 60 ? "вас слушают" : rep >= 25 ? "вас уважают" : rep > -10 ? "вы как все" : rep > -40 ? "на вас косятся" : "с вами не разговаривают";
+    }
+
+    /** Что запретного у игрока сейчас. */
+    static List<String> contraband(LawData.Record r) {
+        List<String> l = new ArrayList<>();
+        if (r.spoon) {
+            l.add("Ложка заточенная");
+        }
+
+        if (r.rope > 0) {
+            l.add("Верёвка из простыней");
+        }
+
+        if ((r.bag & PHONE) != 0) {
+            l.add("Телефон-малютка");
+        }
+
+        if ((r.bag & CARDS) != 0) {
+            l.add("Колода карт");
+        }
+
+        if ((r.bag & UNIFORM) != 0) {
+            l.add("Форма охранника");
+        }
+
+        if ((r.bag & PEPPER) != 0) {
+            l.add("Пакет перца");
+        }
+
+        return l;
+    }
+
+    /** Повести человека с конвоиром рядом по дороге; параллельно с игроком. */
+    static BooleanSupplier march(OfficerEntity guard, OfficerEntity who, List<Vec3> way, double speed, Direction look) {
+        com.mavmavcat.domkredit.entity.Track[] t = new com.mavmavcat.domkredit.entity.Track[1];
+        double[] s = {0.0};
+        return () -> {
+            if (who == null || !who.isAlive()) {
+                return true;
+            }
+
+            if (t[0] == null) {
+                List<Vec3> l = new ArrayList<>(way);
+                l.add(0, who.position());
+                t[0] = new com.mavmavcat.domkredit.entity.Track(l);
+                who.act(Act.CUFFED);
+                Grab.act(guard, Act.HOLD);
+            }
+
+            s[0] = Math.min(t[0].length(), s[0] + speed);
+            who.stand(t[0].at(s[0]), t[0].yaw(s[0]));
+            if (guard != null) {
+                double a = Math.toRadians(t[0].yaw(s[0]));
+                Vec3 by = t[0].at(s[0]).add(Math.cos(a) * 0.72, 0.0, Math.sin(a) * 0.72);
+                guard.stand(by, t[0].yaw(s[0]));
+            }
+
+            if (s[0] >= t[0].length()) {
+                if (look != null) {
+                    who.look(look.toYRot(), 0.0F);
+                }
+
+                return true;
+            }
+
+            return false;
+        };
+    }
+
+    /** Дорога пешком по территории: сперва своя голова (двери), потом заданные точки. */
+    static List<Vec3> way(Event e, Supplier<? extends ModNpc> probe, Vec3 from, double[]... points) {
+        List<Vec3> l = new ArrayList<>();
+        Vec3 first = Campus.at(e.server, points[0][0], points[0].length > 2 ? points[0][2] : 1.0, points[0][1]);
+        ModNpc n = probe.get();
+        if (n != null) {
+            l.addAll(Scene.path(e.level, n, from, first));
+        } else {
+            l.add(first);
+        }
+
+        for (int i = 1; i < points.length; i++) {
+            l.add(Campus.at(e.server, points[i][0], points[i].length > 2 ? points[i][2] : 1.0, points[i][1]));
+        }
+
+        return l;
+    }
+
+    /** Двое прибежали и крутят; потом под руки в карцер. Время в карцере пошло. */
+    static Event cell(ServerPlayer p, int hours, boolean calmly) {
+        Event e = new Event(p, "в ШИЗО");
+        toCell(e, hours, calmly, false);
+        return e;
+    }
+
+    /** Дальше по случаю — карцер. held — игрок уже скручен. */
+    static void toCell(Event e, int hours, boolean calmly, boolean held) {
+        e.firm = true;
+        e.goal = "Вас ведут в ШИЗО";
+        OfficerEntity[] g = new OfficerEntity[2];
+        e.run(() -> {
+            g[0] = e.lend(KABAN);
+            g[1] = e.lend(BOYKO);
+            e.r.shizo = Math.max(e.r.shizo, hours * Crime.HOUR);
+            Custody.dirty(e.p);
+            if (!held) {
+                e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), calmly ? EscortEntity.HANDS : EscortEntity.STAND);
+            }
+        });
+        if (!held) {
+            e.then("бегут", 130, null, () -> e.chase(g[0], 3.2, 1.5) & e.chase(g[1], 3.4, 1.5));
+            e.run(() -> closeUp(e, g));
+            Grab.player(e, () -> g[0], () -> g[1], calmly, e.line(calmly ? "fight.obey" : "fight.baton"), Lines.pick(e.p, "cop.frisk"));
+        }
+
+        walkCell(e, () -> g[0], () -> g[1], hours);
+    }
+
+    /** Кто не добежал — уже рядом: дальше их ведёт сцена. */
+    static void closeUp(Event e, OfficerEntity... g) {
+        for (OfficerEntity o : g) {
+            if (o != null) {
+                if (o.distanceTo(e.p) > 7.0F) {
+                    Vec3 v = beside(e.level, e.p, o, 3.0);
+                    o.snapTo(v.x, v.y, v.z, o.getYRot(), 0.0F);
+                }
+
+                o.wild = false;
+                o.puppet();
+            }
+        }
+    }
+
+    private static void walkCell(Event e, Supplier<OfficerEntity> a, Supplier<OfficerEntity> b, int hours) {
+        e.run(() -> {
+            closeUp(e, a.get(), b.get());
+            e.front = b.get();
+            e.rear = a.get();
+            e.tight = true;
+            Scene.title(e.p, Component.literal("ШИЗО").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(Crime.hoursText(hours) + " в одиночке"), 50);
+        });
+        e.walk(() -> way(e, a, e.esc.position(), new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5}), 0.24);
+        e.run(() -> {
+            e.mode(EscortEntity.KNEEL);
+            e.speak(a.get(), e.line("shizo.in"));
+        }).pause(20);
+        Grab.off(e, a::get, null, 90.0F);
+        e.stroll(b::get, List.of(Campus.at(e.server, 89.6, 1, 36.5), Campus.at(e.server, 88.5, 1, 36.5), Campus.at(e.server, 86.5, 1, 37.5)), 0.2);
+        e.stroll(a::get, List.of(Campus.at(e.server, 89.6, 1, 36.5), Campus.at(e.server, 88.5, 1, 36.5), Campus.at(e.server, 86.5, 1, 38.5)), 0.2);
+        e.run(() -> {
+            e.r.shizo = hours * Crime.HOUR;
+            Custody.dirty(e.p);
+            e.sound(SoundEvents.IRON_DOOR_CLOSE, 1.2F, 0.6F);
+            Colony.tell(e.p, "Штрафной изолятор на " + Crime.hoursText(hours) + ". Можно стучать соседу в стену, качаться и думать о жизни. К двери — если надумаете покаяться.");
+        }).pause(10);
+    }
+
+    // ------------------------------------------------------------------ для проверки
+
+    public static String debug(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        LawData.Record r = Custody.rec(p);
+        return (e == null ? "—" : e.title + "/" + e.step() + (e.waiting() ? "?" : "") + (e.goal == null ? "" : " «" + e.goal + "»")) + " уважение " + r.rep + ", стук " + r.snitch + ", кличка " + r.nick + ", запретное " + contraband(r)
+            + ", отдых " + REST.getOrDefault(p.getUUID(), 0);
+    }
+
+    public static boolean debugIdle(ServerPlayer p) {
+        return !NOW.containsKey(p.getUUID());
+    }
+
+    public static boolean debugWaiting(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        return e != null && e.waiting();
+    }
+
+    public static List<String> debugKinds() {
+        List<String> l = new ArrayList<>();
+        for (Kind k : KINDS) {
+            l.add(k.id);
+        }
+
+        return l;
+    }
+
+    public static boolean debugStart(ServerPlayer p, String id) {
+        for (Kind k : KINDS) {
+            if (k.id.equals(id)) {
+                Event e = k.make.apply(p);
+                return e != null && start(p, e);
+            }
+        }
+
+        Event e = switch (id) {
+            case "привет" -> LifeDay.hello(p);
+            case "прогул" -> LifeDay.refuse(p);
+            case "запретка" -> LifeFight.shot(p);
+            case "шизо" -> cell(p, 1, true);
+            default -> null;
+        };
+        return e != null && start(p, e);
+    }
+
+    public static void debugRest(ServerPlayer p, int seconds) {
+        REST.put(p.getUUID(), seconds);
+    }
+}

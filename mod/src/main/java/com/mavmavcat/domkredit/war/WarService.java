@@ -190,6 +190,18 @@ public final class WarService {
         }
     }
 
+    /** Налёт на колонию: настоящая цель, и ПВО может её сбить. Через сколько тактов долетит. */
+    public static int colony(ServerLevel level, int x, int y, int z, String where, boolean surely) {
+        Kind[] with = {Kind.SHAHED, Kind.JET, Kind.JET, Kind.CRUISE, Kind.CRUISE};
+        Kind k = with[level.getRandom().nextInt(with.length)];
+        long now = level.getGameTime();
+        boolean was = noDefence;
+        noDefence |= surely;
+        launch(level.getServer(), level, WarData.get(level.getServer()), new Launch(now, k, new Targets.Target(Scar.COLONY, x, y, z, false, where, false), (level.getRandom().nextDouble() - 0.5) * 0.9, null, 1.0F), now);
+        noDefence = was;
+        return (int)Flight.duration(k, distance(k)) + 10;
+    }
+
     /** Поблизости разбомбили вышку, и её ещё чинят. */
     public static boolean towerDown(MinecraftServer server, double x, double z, double r) {
         for (Scar q : WarData.get(server).scars) {

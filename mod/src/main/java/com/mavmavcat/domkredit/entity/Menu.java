@@ -77,6 +77,15 @@ public final class Menu {
     }
 
     private static Menu build(ServerPlayer p, OfficerEntity npc) {
+        Menu ask = com.mavmavcat.domkredit.law.Life.menu(p, npc);
+        if (ask != null) {
+            return ask;
+        }
+
+        if (npc.borrowed) {
+            return null;
+        }
+
         return switch (npc.role()) {
             case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.menu(p, npc);
             case OfficerEntity.FILTER -> WarBorder.menu(p, npc);
@@ -96,7 +105,12 @@ public final class Menu {
     /** Нажали кнопку: действие и снова меню со свежими строками. */
     public static void act(ServerPlayer p, int entity, int a, int b) {
         Entity e = p.level().getEntity(entity);
-        if (e instanceof OfficerEntity npc && npc.isAlive() && p.distanceTo(npc) < 8.0F) {
+        if (a == com.mavmavcat.domkredit.law.Life.CHOICE) {
+            close(p);
+            if (e instanceof OfficerEntity npc) {
+                com.mavmavcat.domkredit.law.Life.answer(p, npc, b);
+            }
+        } else if (e instanceof OfficerEntity npc && npc.isAlive() && p.distanceTo(npc) < 8.0F) {
             String toast = switch (npc.role()) {
                 case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.act(p, npc, a, b);
                 case OfficerEntity.FILTER -> WarBorder.act(p, npc, a, b);

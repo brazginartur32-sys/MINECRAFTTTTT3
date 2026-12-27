@@ -118,6 +118,18 @@ public class OfficerEntity extends ModNpc {
     private int postAct;
     /** Занят событием: распорядок его не трогает. */
     public boolean borrowed;
+    /** Бежит или дерётся: им правит событие, на пост не возвращается. */
+    public boolean wild;
+
+    /** Остаться там, где стоит. */
+    public void stay() {
+        this.post = this.blockPosition();
+        this.yaw = this.getYRot();
+        this.spot = null;
+        this.roams = true;
+        this.sentAt = this.tickCount;
+        this.postAct = Act.STAND;
+    }
 
     /** Послать на новое место: идёт сам, а если застрял — окажется там через полминуты. */
     public void send(BlockPos post, float yaw, double speed) {
@@ -235,6 +247,10 @@ public class OfficerEntity extends ModNpc {
 
     @Override
     protected void idleTick() {
+        if (this.wild) {
+            return;
+        }
+
         if (this.settled) {
             this.glance();
             return;
@@ -310,7 +326,7 @@ public class OfficerEntity extends ModNpc {
             return InteractionResult.PASS;
         }
 
-        if (player instanceof ServerPlayer sp) {
+        if (player instanceof ServerPlayer sp && !com.mavmavcat.domkredit.law.Life.poke(sp, this)) {
             Menu.open(sp, this, null);
         }
 

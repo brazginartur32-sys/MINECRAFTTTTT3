@@ -28,6 +28,11 @@ public final class CampusPlan {
     static final int[] BOOK = {51, 1, 55};
     static final int[] LINE = {70, 1, 26};
     static final int[][] SHIZO = {{91, 1, 36}, {91, 1, 42}};
+    /** Подвал под бараком: на какой высоте стоят, черта, своя койка. */
+    static final int LOW = -5;
+    static final int LOW_LINE = 40;
+    static final int[] LOW_BED = {44, LOW, 37};
+    static final int[] LOW_STAIR = {55, 1, 44};
     private static Blueprint drawing;
 
     private CampusPlan() {
@@ -246,9 +251,11 @@ public final class CampusPlan {
         office(b);
         square(b);
         barrack(b);
+        basement(b);
         canteen(b);
         factory(b);
         punishment(b);
+        visits(b);
         sport(b);
         library(b);
         for (int[] q : new int[][]{{62, 33}, {79, 33}, {62, 19}, {59, 47}, {82, 47}, {44, 32}, {82, 32}, {43, 48}, {95, 47}, {82, 60}}) {
@@ -373,6 +380,52 @@ public final class CampusPlan {
         lights(b, new int[]{46, 38}, new int[]{54, 38}, new int[]{46, 43}, new int[]{54, 43});
     }
 
+    /** Укрытие: x 43–61, z 36–45, спуск у южной стены барака на запад. */
+    private static void basement(Blueprint b) {
+        b.fill(42, -6, 35, 62, -1, 46, Blocks.STONE_BRICKS);
+        b.fill(43, -6, 36, 61, -6, 45, Blocks.SMOOTH_STONE);
+        b.hollow(43, LOW, 36, 61, -2, 45);
+        // спуск: шесть ступеней на запад
+        for (int i = 0; i < 6; i++) {
+            int x = 55 - i;
+            for (int z = 44; z <= 45; z++) {
+                b.fill(x, LOW, z, x, -i, z, Blocks.STONE_BRICKS);
+                b.set(x, -i, z, Blueprint.stairs(Blocks.STONE_BRICK_STAIRS, Direction.EAST));
+                b.hollow(x, 1 - i, z, x, i < 4 ? 0 : i == 4 ? -1 : -2, z);
+            }
+        }
+
+        for (int z = 44; z <= 45; z++) {
+            // ступень в пол барака и потолок над нижними
+            b.air(55, 1, z);
+            b.set(51, 0, z, Blocks.SPRUCE_PLANKS);
+            b.set(50, 0, z, Blocks.SPRUCE_PLANKS);
+            b.set(50, -1, z, Blocks.STONE_BRICKS);
+            b.set(51, 1, z, Blocks.OAK_FENCE);
+        }
+
+        b.fill(51, 1, 43, 55, 1, 43, Blocks.OAK_FENCE);
+        // черта для расчёта, койки, скамьи
+        b.fill(45, -6, LOW_LINE, 59, -6, LOW_LINE, Blocks.YELLOW_CONCRETE);
+        for (int x = 44; x <= 56; x += 2) {
+            b.bed(x, LOW, 37, x == LOW_BED[0] ? Blocks.LIGHT_BLUE_BED : Blocks.GRAY_BED, Direction.NORTH);
+        }
+
+        b.fill(43, LOW, 39, 43, LOW, 43, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.WEST));
+        b.fill(61, LOW, 38, 61, LOW, 43, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.EAST));
+        // лопаты, вода, сухари
+        b.fill(56, LOW, 45, 57, LOW, 45, Blocks.BARREL);
+        b.set(58, LOW, 45, Blueprint.waterCauldron());
+        b.fill(59, LOW, 45, 61, LOW + 1, 45, Blocks.BARREL);
+        b.fill(58, LOW, 36, 61, LOW + 1, 36, Blocks.BOOKSHELF);
+        b.set(43, LOW, 45, Blueprint.waterCauldron());
+        b.fill(47, LOW, 45, 48, LOW, 45, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
+        b.set(47, LOW + 1, 45, Blueprint.candles(Blocks.CANDLE, 3));
+        for (int[] q : new int[][]{{46, 39}, {52, 39}, {58, 39}, {46, 43}, {58, 43}, {49, 42}, {55, 41}}) {
+            b.set(q[0], -2, q[1], Blueprint.lantern(true));
+        }
+    }
+
     private static void canteen(Blueprint b) {
         house(b, 62, 34, 79, 46, Blocks.WHITE_CONCRETE, Blocks.POLISHED_DIORITE);
         gap(b, 70, 71, 34, 1, 2);
@@ -439,6 +492,31 @@ public final class CampusPlan {
         lights(b, new int[]{86, 39}, new int[]{92, 37}, new int[]{92, 41});
     }
 
+    /** Комната свиданий и опера: стол через решётку, у ворот. */
+    private static void visits(Blueprint b) {
+        b.fill(80, 0, 13, 92, 0, 17, Blocks.OAK_PLANKS);
+        b.fill(80, 1, 13, 80, 4, 17, Blocks.BRICKS);
+        b.fill(92, 1, 13, 92, 4, 17, Blocks.BRICKS);
+        b.fill(80, 5, 13, 92, 5, 17, Blocks.SMOOTH_STONE);
+        b.fill(81, 1, 18, 81, 4, 18, Blocks.BRICKS);
+        b.set(80, 5, 18, Blocks.SMOOTH_STONE);
+        b.fill(80, 1, 18, 80, 4, 18, Blocks.BRICKS);
+        b.door(80, 1, 15, Blocks.IRON_DOOR, Direction.WEST, false);
+        b.fill(86, 1, 13, 86, 1, 17, Blueprint.slab(Blocks.DARK_OAK_SLAB, true));
+        for (int z : new int[]{13, 14, 16, 17}) {
+            b.fill(86, 2, z, 86, 4, z, Blocks.IRON_BARS);
+        }
+
+        b.set(86, 4, 15, Blocks.IRON_BARS);
+        b.set(85, 1, 15, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.WEST));
+        b.set(87, 1, 15, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.EAST));
+        b.set(91, 1, 13, Blocks.POTTED_FERN);
+        b.set(91, 1, 17, Blocks.BARREL);
+        b.set(82, 1, 17, Blocks.BARREL);
+        b.set(82, 2, 17, Blocks.POTTED_CACTUS);
+        lights(b, new int[]{83, 15}, new int[]{89, 15});
+    }
+
     private static void sport(Blueprint b) {
         b.fill(63, 0, 50, 79, 0, 60, Blocks.SMOOTH_SANDSTONE);
         // турник
@@ -501,11 +579,25 @@ public final class CampusPlan {
         boolean[] in = reach(b, 67, 21);
         int[][] yard = {
             {70, 26}, {44, 37}, {42, 37}, {48, 20}, {56, 20}, {61, 20}, {69, 41}, {76, 41}, {94, 21}, {94, 26}, {85, 21}, {93, 27}, {86, 38}, {66, 53}, {72, 53}, {76, 53}, {51, 53}, {46, 35},
-            {53, 36}, {54, 45}, {65, 36}, {86, 24}
+            {53, 36}, {56, 45}, {56, 42}, {47, 44}, {65, 36}, {86, 24}
         };
         for (int[] q : yard) {
             if (!in[q[1] * W + q[0]]) {
                 bad.add("колония: не дойти до " + q[0] + "," + q[1]);
+            }
+        }
+
+        java.util.Set<Long> low = down(b, 56, 1, 44);
+        for (int[] q : new int[][]{{49, 44}, {44, 38}, {58, 40}, {46, 40}, {52, 42}, {58, 44}, {60, 41}, {54, 38}}) {
+            if (!low.contains(net.minecraft.core.BlockPos.asLong(q[0], LOW, q[1]))) {
+                bad.add("подвал: не дойти до " + q[0] + "," + q[1]);
+            }
+        }
+
+        for (long q : low) {
+            if (net.minecraft.core.BlockPos.getY(q) < LOW) {
+                bad.add("подвал: провал в полу");
+                break;
             }
         }
 
@@ -517,6 +609,31 @@ public final class CampusPlan {
         }
 
         return bad;
+    }
+
+    /** Обход со ступенями: вверх и вниз на блок. */
+    private static java.util.Set<Long> down(Blueprint b, int x, int y, int z) {
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        ArrayDeque<int[]> q = new ArrayDeque<>();
+        q.add(new int[]{x, y, z});
+        while (!q.isEmpty()) {
+            int[] c = q.poll();
+            if (!seen.add(net.minecraft.core.BlockPos.asLong(c[0], c[1], c[2])) || c[1] > 1) {
+                continue;
+            }
+
+            for (int[] d : new int[][]{{0, 1}, {1, 0}, {0, -1}, {-1, 0}}) {
+                for (int dy = 1; dy >= -1; dy--) {
+                    int[] n = {c[0] + d[0], c[1] + dy, c[2] + d[1]};
+                    int[] over = dy > 0 ? new int[]{c[0], c[1] + 2, c[2]} : new int[]{n[0], c[1] + 1, n[2]};
+                    if (n[0] > 40 && n[0] < 64 && n[2] > 33 && n[2] < 47 && stand(b, n[0], n[1], n[2]) && free(b, over[0], over[1], over[2])) {
+                        q.add(n);
+                    }
+                }
+            }
+        }
+
+        return seen;
     }
 
     private static boolean[] reach(Blueprint b, int x, int z) {

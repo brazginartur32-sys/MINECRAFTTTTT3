@@ -54,6 +54,18 @@ public final class Blueprint {
         }
     }
 
+    /** Пустота под землёй: обычный воздух там при стройке заменяется грунтом. */
+    public void hollow(int x1, int y1, int z1, int x2, int y2, int z2) {
+        for (int x = x1; x <= x2; x++) {
+            for (int y = y1; y <= y2; y++) {
+                for (int z = z1; z <= z2; z++) {
+                    this.blocks.put(key(x, y, z), Blocks.CAVE_AIR.defaultBlockState());
+                    this.minY = Math.min(this.minY, y);
+                }
+            }
+        }
+    }
+
     public void set(int x, int y, int z, Block block) {
         this.set(x, y, z, block.defaultBlockState());
     }

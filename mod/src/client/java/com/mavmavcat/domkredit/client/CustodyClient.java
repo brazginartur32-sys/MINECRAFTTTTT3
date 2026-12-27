@@ -31,8 +31,8 @@ public final class CustodyClient {
     public static final RenderStateDataKey<Integer> HANDS = RenderStateDataKey.create(() -> "domkredit:custody");
     public static final int CAR = 30;
     /** Кто сейчас в робе колонии. */
-    public static final RenderStateDataKey<Boolean> ROBE = RenderStateDataKey.create(() -> "domkredit:robe");
-    private static final java.util.Set<java.util.UUID> DRESSED = new java.util.HashSet<>();
+    public static final RenderStateDataKey<Integer> ROBE = RenderStateDataKey.create(() -> "domkredit:robe");
+    private static final java.util.Map<java.util.UUID, Integer> DRESSED = new java.util.HashMap<>();
     private static CameraType before;
     private static boolean forced;
     private static Entity seat;
@@ -53,11 +53,12 @@ public final class CustodyClient {
         });
     }
 
-    static void dress(boolean on, String who) {
+    /** 0 — своё, 1 — роба, 2 — форма охранника. */
+    static void dress(int what, String who) {
         try {
             java.util.UUID id = java.util.UUID.fromString(who);
-            if (on) {
-                DRESSED.add(id);
+            if (what != 0) {
+                DRESSED.put(id, what);
             } else {
                 DRESSED.remove(id);
             }
@@ -133,7 +134,7 @@ public final class CustodyClient {
 
     /** Поза: вызывается из AvatarRendererMixin, когда состояние для отрисовки уже собрано. */
     public static void pose(Entity who, AvatarRenderState state, float partial) {
-        state.setData(ROBE, DRESSED.contains(who.getUUID()));
+        state.setData(ROBE, DRESSED.getOrDefault(who.getUUID(), 0));
         Entity v = who.getVehicle();
         if (v instanceof PatrolCarEntity) {
             state.setData(HANDS, CAR);
@@ -153,26 +154,47 @@ public final class CustodyClient {
         state.isCrouching = false;
         state.bodyRot = yaw;
         state.yRot = Mth.clamp(Mth.wrapDegrees(state.yRot), -35.0F, 35.0F);
-        if (mode == EscortEntity.DOWN || mode == EscortEntity.PUSHUP) {
-            state.swimAmount = 1.0F;
-            state.isVisuallySwimming = true;
-            state.yRot = mode == EscortEntity.DOWN ? 50.0F : 0.0F;
-            state.xRot = mode == EscortEntity.DOWN ? -20.0F : -35.0F;
-            state.walkAnimationSpeed = 0.0F;
-        } else if (mode == EscortEntity.LIE) {
-            state.swimAmount = 0.0F;
-            state.isVisuallySwimming = false;
-            state.pose = net.minecraft.world.entity.Pose.SLEEPING;
-            state.bedOrientation = null;
-            state.bodyRot = yaw + 180.0F;
-            state.yRot = 0.0F;
-            state.xRot = 0.0F;
+        state.swimAmount = 0.0F;
+        state.isVisuallySwimming = false;
+        float ease = e.modeEase(partial);
+        int now = EscortEntity.lying(mode);
+        int was = EscortEntity.lying(e.modeWas());
+        state.setData(LAY, (now != 0 ? was == now ? 1.0F : ease : was != 0 ? 1.0F - ease : 0.0F) * (now != 0 ? now : was));
+        if (now != 0) {
+            state.yRot = mode == EscortEntity.PUSHUP || now > 0 ? 0.0F : 50.0F;
+            state.xRot = mode == EscortEntity.PUSHUP ? -35.0F : now > 0 ? 5.0F : -8.0F;
             state.walkAnimationSpeed = 0.0F;
         } else {
-            state.swimAmount = 0.0F;
-            state.isVisuallySwimming = false;
             state.walkAnimationSpeed = e.moving() ? 0.55F : 0.0F;
             state.walkAnimationPos = e.moving() ? (e.tickCount + partial) * 0.75F : 0.0F;
+        }
+    }
+
+    /** Насколько лежит и как: знак — лицом вниз (−) или на спине (+). */
+    private static final RenderStateDataKey<Float> LAY = RenderStateDataKey.create(() -> "domkredit:lay");
+
+    /** Опустить стоящую фигуру на землю: k — насколько, side — лицом вниз (−1) или на спину (1). */
+    static void lay(PoseStack pose, float k, int side) {
+        pose.translate(0.0F, 0.2F * k, -0.85F * k * side);
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90.0F * k * side));
+    }
+
+    /** Поворот всего тела игрока: лежит, отжимается, висит на турнике. */
+    public static void body(AvatarRenderState state, PoseStack pose) {
+        int mode = state.getDataOrDefault(HANDS, -1);
+        if (mode < 0 || mode == CAR) {
+            return;
+        }
+
+        float wave = 0.5F - 0.5F * Mth.cos(state.getDataOrDefault(BEAT, 0.0F));
+        float lay = state.getDataOrDefault(LAY, 0.0F);
+        if (mode == EscortEntity.PUSHUP) {
+            pose.translate(0.0F, 0.1F * Math.abs(lay), 0.75F * Math.abs(lay));
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees((-66.0F - 15.0F * wave) * Math.abs(lay)));
+        } else if (lay != 0.0F) {
+            lay(pose, Math.abs(lay), lay < 0.0F ? -1 : 1);
+        } else if (mode == EscortEntity.PULLUP) {
+            pose.translate(0.0F, 0.12F + 0.52F * (1.0F - wave), 0.0F);
         }
     }
 
@@ -202,7 +224,7 @@ public final class CustodyClient {
                 m.head.xRot = 0.35F - 0.25F * wave;
             }
             case EscortEntity.PUSHUP -> {
-                arms(m, -1.75F + 0.25F * wave, -0.1F, 0.15F + 0.75F * wave);
+                arms(m, -1.42F + 0.6F * wave, -0.1F, 0.25F + 0.7F * wave);
                 m.rightLeg.xRot = 0.0F;
                 m.leftLeg.xRot = 0.0F;
                 m.rightLeg.zRot = 0.04F;
@@ -234,14 +256,22 @@ public final class CustodyClient {
                 m.leftArm.yRot -= 0.35F * Mth.sin(beat * 1.6F);
                 m.head.xRot = 0.35F;
             }
-            case EscortEntity.HANDS, EscortEntity.KNEEL -> {
+            case EscortEntity.HANDS, EscortEntity.KNEEL, EscortEntity.PRONE -> {
                 m.rightArm.xRot = -2.75F;
                 m.leftArm.xRot = -2.75F;
                 m.rightArm.yRot = -0.35F;
                 m.leftArm.yRot = 0.35F;
                 m.rightArm.zRot = 0.55F;
                 m.leftArm.zRot = -0.55F;
-                m.head.xRot = 0.25F;
+                if (mode == EscortEntity.PRONE) {
+                    m.rightLeg.xRot = 0.0F;
+                    m.leftLeg.xRot = 0.0F;
+                    m.rightLeg.zRot = 0.16F;
+                    m.leftLeg.zRot = -0.16F;
+                } else {
+                    m.head.xRot = 0.25F;
+                }
+
                 if (mode == EscortEntity.KNEEL) {
                     m.rightLeg.xRot = 1.35F;
                     m.leftLeg.xRot = 1.35F;
@@ -306,6 +336,7 @@ public final class CustodyClient {
     @Environment(EnvType.CLIENT)
     private static final class Robe extends RenderLayer<AvatarRenderState, PlayerModel> {
         private static final Identifier CLOTH = com.mavmavcat.domkredit.DomKredit.id("textures/entity/person/robe.png");
+        private static final Identifier GUARD = com.mavmavcat.domkredit.DomKredit.id("textures/entity/person/uniform.png");
         private final PlayerModel model;
 
         Robe(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
@@ -315,11 +346,12 @@ public final class CustodyClient {
 
         @Override
         public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, float yaw, float pitch) {
-            if (state.isInvisible || !state.getDataOrDefault(ROBE, false)) {
+            int what = state.getDataOrDefault(ROBE, 0);
+            if (state.isInvisible || what == 0) {
                 return;
             }
 
-            out.submitModel(this.model, state, pose, RenderTypes.entityCutoutNoCull(CLOTH), light, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
+            out.submitModel(this.model, state, pose, RenderTypes.entityCutoutNoCull(what == 2 ? GUARD : CLOTH), light, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
         }
     }
 }

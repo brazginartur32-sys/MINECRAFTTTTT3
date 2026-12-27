@@ -24,6 +24,8 @@ import net.minecraft.world.phys.Vec3;
 /** Машина патруля: едет точно по заданной линии (дорога или ровная земля), впереди двое полицейских, сзади — задержанный. */
 public class PatrolCarEntity extends Mob {
     private static final EntityDataAccessor<Boolean> SIREN = SynchedEntityData.defineId(PatrolCarEntity.class, EntityDataSerializers.BOOLEAN);
+    /** 0 — патруль, 1 — гражданская: хлебный фургон, попутка, друг. */
+    private static final EntityDataAccessor<Integer> LOOK = SynchedEntityData.defineId(PatrolCarEntity.class, EntityDataSerializers.INT);
     private List<Vec3> way = List.of();
     private double[] mark = new double[0];
     private double done;
@@ -47,6 +49,15 @@ public class PatrolCarEntity extends Mob {
     protected void defineSynchedData(Builder b) {
         super.defineSynchedData(b);
         b.define(SIREN, false);
+        b.define(LOOK, 0);
+    }
+
+    public int look() {
+        return this.entityData.get(LOOK);
+    }
+
+    public void look(int kind) {
+        this.entityData.set(LOOK, kind);
     }
 
     public boolean siren() {

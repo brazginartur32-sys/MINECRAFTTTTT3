@@ -10,6 +10,10 @@ import net.minecraft.util.FormattedCharSequence;
 public class PersonState extends ArmedEntityRenderState {
     public int act;
     public int skin;
+    /** Насколько лежит (0…1) и как: −1 — лицом вниз, 1 — на спине. */
+    public float lay;
+    public int side;
+    public boolean cuffed;
     /** Сидит в машине. */
     public boolean seated;
     /** Длинная мантия или халат вместо куртки. */

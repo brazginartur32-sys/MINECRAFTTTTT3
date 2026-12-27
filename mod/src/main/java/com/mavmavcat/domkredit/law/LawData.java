@@ -188,6 +188,23 @@ public class LawData extends SavedData {
         public boolean appealed;
         /** Сбежал из колонии: срок ждёт. */
         public boolean fugitive;
+        /** Жизнь в колонии: кличка, уважение своих (−100…100), сколько раз стучал. */
+        public String nick = "";
+        public int rep;
+        public int snitch;
+        /** Запрещённое (биты Life), связанные простыни, где спрятано (0 — при себе). */
+        public int bag;
+        public int rope;
+        public int stash;
+        /** Беглец: насколько его узнают (0…100), сколько раз бегал. */
+        public int heat;
+        public int runs;
+        /** Колония разбита: временно сидит в участке. */
+        public boolean moved;
+        public int fights;
+        public int wins;
+        /** Что уже было за этот срок (биты Life). */
+        public int past;
         /** Что было раньше: строки для телефона, новые в начале. */
         public final java.util.List<String> history = new java.util.ArrayList<>();
         public static final int FREE = 0;
@@ -242,6 +259,10 @@ public class LawData extends SavedData {
                     this.stage, this.evidence, this.resisted, this.lies, this.confessed ? 1 : 0, this.sorry ? 1 : 0, this.lawyer, this.damage, this.paid ? 1 : 0, this.heard ? 1 : 0,
                     this.convictions, this.goods, this.bads, this.account, this.sewn, this.marks, this.spoon ? 1 : 0, this.dug, this.appealed ? 1 : 0, this.fugitive ? 1 : 0
                 }
+            );
+            t.putString("nick", this.nick);
+            t.putIntArray(
+                "life", new int[]{this.rep, this.snitch, this.bag, this.rope, this.stash, this.heat, this.runs, this.moved ? 1 : 0, this.fights, this.wins, this.past}
             );
             t.putLongArray("terms", new long[]{this.probation, this.termLeft, this.termAll, this.shizo, this.day});
             t.putString("history", String.join("\n", this.history));
@@ -302,6 +323,22 @@ public class LawData extends SavedData {
             } else if (r.jailed) {
                 // миры до 1.29: сидел в камере — досиживает там же
                 r.stage = JAIL;
+            }
+
+            r.nick = t.getStringOr("nick", "");
+            int[] f = t.getIntArray("life").orElse(new int[0]);
+            if (f.length >= 11) {
+                r.rep = f[0];
+                r.snitch = f[1];
+                r.bag = f[2];
+                r.rope = f[3];
+                r.stash = f[4];
+                r.heat = f[5];
+                r.runs = f[6];
+                r.moved = f[7] != 0;
+                r.fights = f[8];
+                r.wins = f[9];
+                r.past = f[10];
             }
 
             long[] q = t.getLongArray("terms").orElse(new long[0]);

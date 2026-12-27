@@ -1181,6 +1181,11 @@ public final class LawService {
         return "розыск «" + r.wanted + "», улики " + r.evidence + ", ущерб " + r.damage + " " + b;
     }
 
+    /** Его ищут за побег. */
+    public static boolean runaway(ServerPlayer p) {
+        return LawData.get(p.level().getServer()).record(p.getUUID()).wanted.equals(Crime.ESCAPE);
+    }
+
     /** Сбежал из колонии. */
     static void hunted(ServerPlayer p) {
         makeWanted(p, Crime.ESCAPE, 240, false, 3, 0);
@@ -1222,7 +1227,10 @@ public final class LawService {
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
         // в Эльдарии своя стража: наш патруль ждёт, пока разыскиваемый вернётся
         if (now >= rec.nextPatrol && !Patrol.active(p.getUUID()) && p.isAlive() && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
-            Patrol.send(p, rec.escapes > 0);
+            if (!Breakout.raid(p, rec)) {
+                Patrol.send(p, rec.escapes > 0);
+            }
+
             rec.nextPatrol = now + 3000L;
         }
     }
@@ -1586,7 +1594,13 @@ public final class LawService {
     }
 
     public static InteractionResult onAttackEntity(Player player, Level level, InteractionHand hand, Entity entity, EntityHitResult hit) {
-        return player instanceof ServerPlayer sp && !level.isClientSide() && jailed(sp) ? InteractionResult.FAIL : InteractionResult.PASS;
+        if (player instanceof ServerPlayer sp && !level.isClientSide() && jailed(sp)) {
+            // в колонии кулаки — это драка со всеми последствиями, но без настоящего урона
+            Life.hit(sp, entity);
+            return InteractionResult.FAIL;
+        }
+
+        return InteractionResult.PASS;
     }
 
     public static void guardTalk(GuardEntity g) {

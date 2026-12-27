@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
  * Сценка с игроком: шаги по очереди, у каждого — предельное время, поэтому застрять она не может.
  * Конвой, машина и люди живут только в сцене; если игрок вышел или что-то пошло не так, стадию дела подхватывает Custody.
  */
-final class Scene {
+class Scene {
     private record Step(String name, int limit, Runnable start, BooleanSupplier done) {
     }
 
@@ -58,6 +58,8 @@ final class Scene {
     ModNpc front;
     ModNpc rear;
     private final ArrayDeque<Step> steps = new ArrayDeque<>();
+    private ArrayDeque<Step> pocket;
+    boolean inline;
     private final Map<BlockPos, Integer> doors = new HashMap<>();
     private Step cur;
     int age;
@@ -68,6 +70,10 @@ final class Scene {
     private boolean over;
     /** Каждый тик, пока сцена идёт (реплики в пути и т. п.). */
     Runnable every;
+    /** Параллельные дела (второй конвоир крутит второго драчуна): каждый тик, пока не вернёт true. */
+    private final List<BooleanSupplier> aside = new ArrayList<>();
+    /** Ведут под руки: конвоиры по бокам, а не впереди и сзади. */
+    boolean tight;
 
     Scene(ServerPlayer p, String title) {
         this.p = p;
@@ -80,8 +86,37 @@ final class Scene {
     // ------------------------------------------------------------------ шаги
 
     Scene then(String name, int limit, Runnable start, BooleanSupplier done) {
-        this.steps.add(new Step(name, limit, start, done));
+        (this.pocket == null ? this.steps : this.pocket).add(new Step(name, limit, start, done));
         return this;
+    }
+
+    /** Шаги, добавленные из шага, идут сразу за ним, а не в конец (для случаев с выбором). */
+    void nest(Runnable what) {
+        if (!this.inline) {
+            what.run();
+            return;
+        }
+
+        ArrayDeque<Step> was = this.pocket;
+        ArrayDeque<Step> mine = new ArrayDeque<>();
+        this.pocket = mine;
+        try {
+            what.run();
+        } finally {
+            this.pocket = was;
+            while (!mine.isEmpty()) {
+                this.steps.addFirst(mine.pollLast());
+            }
+        }
+    }
+
+    void also(BooleanSupplier what) {
+        this.aside.add(what);
+    }
+
+    /** Подождать, пока закончатся параллельные дела. */
+    Scene join(int limit) {
+        return this.then("вместе", limit, null, this.aside::isEmpty);
     }
 
     Scene run(Runnable what) {
@@ -106,6 +141,10 @@ final class Scene {
     /** Остальные шаги больше не нужны. */
     void skip() {
         this.steps.clear();
+        if (this.pocket != null) {
+            this.pocket.clear();
+        }
+
         this.cur = null;
     }
 
@@ -131,7 +170,14 @@ final class Scene {
             this.every.run();
         }
 
+        this.aside.removeIf(BooleanSupplier::getAsBoolean);
+
         for (int guard = 0; guard < 24; guard++) {
+            if (this.over) {
+                // случай закончили изнутри его же шага
+                return true;
+            }
+
             if (this.cur == null) {
                 this.cur = this.steps.poll();
                 this.age = 0;
@@ -141,7 +187,7 @@ final class Scene {
 
                 Step mine = this.cur;
                 if (mine.start != null) {
-                    mine.start.run();
+                    this.nest(mine.start);
                 }
 
                 if (this.cur != mine) {
@@ -152,7 +198,9 @@ final class Scene {
 
             Step mine = this.cur;
             boolean late = ++this.age > mine.limit;
-            boolean done = mine.done.getAsBoolean();
+            boolean[] ok = new boolean[1];
+            this.nest(() -> ok[0] = mine.done.getAsBoolean());
+            boolean done = ok[0];
             if (this.cur != mine) {
                 continue;
             }
@@ -330,8 +378,13 @@ final class Scene {
         Vec3 at = this.track.at(s);
         this.esc.place(at, this.track.yaw(s), !end);
         this.open(at);
-        follow(this.front, this.track, s + 1.5, 0.0);
-        follow(this.rear, this.track, s - 1.3, 0.9);
+        follow(this.front, this.track, this.tight ? s + 0.15 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
+        follow(this.rear, this.track, this.tight ? s + 0.05 : s - 1.3, this.tight ? 0.72 : 0.9, s - 1.3);
+        if (this.tight) {
+            Grab.act(this.front, com.mavmavcat.domkredit.entity.Act.HOLD_LEFT);
+            Grab.act(this.rear, com.mavmavcat.domkredit.entity.Act.HOLD);
+        }
+
         if (this.front != null) {
             this.open(this.front.position());
         }
@@ -342,18 +395,21 @@ final class Scene {
     }
 
     /** Конвоир не прыгает на своё место в строю, а догоняет. */
-    private static void follow(ModNpc npc, Track t, double s, double aside) {
+    private static void follow(ModNpc npc, Track t, double s, double aside, double alone) {
         if (npc == null || !npc.isAlive()) {
             return;
         }
 
         Vec3 want = t.at(s);
-        if (aside > 0.0) {
+        if (aside != 0.0) {
             // замыкающий идёт сбоку, если там свободно: иначе он закрывает задержанному весь вид
             double a = Math.toRadians(t.yaw(s));
             Vec3 by = want.add(Math.cos(a) * aside, 0.0, Math.sin(a) * aside);
             if (npc.level().noCollision(npc.getBoundingBox().move(by.subtract(npc.position())).inflate(-0.05, 0.0, -0.05).move(0.0, 0.1, 0.0))) {
                 want = by;
+            } else {
+                // боком не пройти (дверь, лестница): один впереди, другой сзади
+                want = t.at(alone);
             }
         }
 

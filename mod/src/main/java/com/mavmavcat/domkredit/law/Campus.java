@@ -336,6 +336,9 @@ public final class Campus {
             Direction.NORTH, -2241386, -13096418, 0.5F
         );
         sign(level, d, "r", "На свободу —\nс чистой совестью", 67.5, 2.4, 18.94 + 0.12, Direction.SOUTH, 0, -1, 0.45F);
+        sign(level, d, "t", "↓ УКРЫТИЕ", 53.5, 2.4, 45.94, Direction.NORTH, -5570561 & -65536 | 0xB02A2A, -1, 0.8F);
+        sign(level, d, "u", "Черта. Рассчитайсь!", 52.5, -2.6, 36.06, Direction.SOUTH, dark, -1, 0.7F);
+        sign(level, d, "v", "Лопаты", 57.0, -3.6, 45.94, Direction.NORTH, 0, -1, 0.6F);
         sign(level, d, "s", "Спортгородок", 70.5, 3.6, 59.94, Direction.NORTH, 0, -13096418, 0.7F);
     }
 

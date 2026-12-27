@@ -78,7 +78,7 @@ public final class Scars {
             case Scar.CITY -> new long[]{5400L, 8400L};
             case Scar.HOME -> new long[]{4200L, 7200L};
             case Scar.METRO -> new long[]{3000L, 5400L};
-            case Scar.POLICE -> new long[]{4200L, 6600L};
+            case Scar.POLICE, Scar.COLONY -> new long[]{4200L, 6600L};
             case Scar.TOWER -> new long[]{4200L, 7800L};
             case Scar.RAIL -> new long[]{3000L, 5400L};
             case Scar.LAKE, Scar.DEBRIS -> new long[]{2400L, 3000L};
@@ -231,6 +231,7 @@ public final class Scars {
             case Scar.CITY -> "Разрушения устранены";
             case Scar.METRO -> "Вход в метро починен";
             case Scar.POLICE -> "Участок полиции починен";
+            case Scar.COLONY -> "Колония отстроена";
             case Scar.HOME -> "Дом отстроен, стёкла вставлены";
             case Scar.TOWER -> "Вышка стоит, связь вернулась";
             case Scar.RAIL -> "Пути уложены заново";

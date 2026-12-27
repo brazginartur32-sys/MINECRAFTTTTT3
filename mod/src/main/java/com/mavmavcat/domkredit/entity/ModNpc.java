@@ -73,6 +73,30 @@ public abstract class ModNpc extends PathfinderMob {
         this.entityData.set(ACT, a);
     }
 
+    /** Клиент: какая поза была до этой и когда сменилась — чтобы ложиться и вставать плавно. */
+    private int actNow = Act.STAND;
+    private int actWas = Act.STAND;
+    private int actAt;
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (ACT.equals(key) && this.act() != this.actNow) {
+            this.actWas = this.actNow;
+            this.actNow = this.act();
+            this.actAt = this.tickCount;
+        }
+    }
+
+    public int actWas() {
+        return this.actWas;
+    }
+
+    /** 0 — только сменил позу, 1 — уже принял её. */
+    public float actEase(float partial) {
+        return net.minecraft.util.Mth.clamp((this.tickCount - this.actAt + partial) / 7.0F, 0.0F, 1.0F);
+    }
+
     public String speech() {
         return this.entityData.get(SPEECH);
     }

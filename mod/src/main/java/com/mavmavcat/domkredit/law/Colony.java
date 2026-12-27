@@ -7,6 +7,7 @@ import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.UtilityService;
 import com.mavmavcat.domkredit.bank.Wallet;
+import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.Guide;
 import com.mavmavcat.domkredit.entity.Menu;
@@ -45,33 +46,37 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class Colony {
     // отметки одного дня
-    private static final int ROLL1 = 1;
-    private static final int ROLL2 = 2;
-    private static final int MEAL1 = 4;
-    private static final int MEAL2 = 8;
-    private static final int MEAL3 = 16;
-    private static final int NORM = 32;
+    static final int ROLL1 = 1;
+    static final int ROLL2 = 2;
+    static final int MEAL1 = 4;
+    static final int MEAL2 = 8;
+    static final int MEAL3 = 16;
+    static final int NORM = 32;
     private static final int READ = 64;
-    private static final int GYM = 128;
+    static final int GYM = 128;
     private static final int CALL = 256;
     private static final int WARNED = 512;
-    private static final int DUTY = 1024;
-    private static final int HEAL = 2048;
+    static final int DUTY = 1024;
+    static final int HEAL = 2048;
+    /** Сегодня в цех можно не ходить. */
+    static final int EXCUSED = 4096;
+    /** Под защитой Серого до утра. */
+    static final int SAFE = 8192;
     // части дня
-    private static final int P_ROLL1 = 0;
-    private static final int P_FOOD1 = 1;
-    private static final int P_WORK1 = 2;
-    private static final int P_FOOD2 = 3;
-    private static final int P_WORK2 = 4;
-    private static final int P_ROLL2 = 5;
-    private static final int P_FOOD3 = 6;
-    private static final int P_FREE = 7;
-    private static final int P_NIGHT = 8;
-    private static final long[] ENDS = {1000, 2000, 6000, 7000, 10000, 11000, 12000, 16000, 24000};
-    private static final String[] NAMES = {"подъём и проверка", "завтрак", "работа", "обед", "работа", "вечерняя проверка", "ужин", "личное время", "отбой"};
-    private static final int QUOTA = 4;
+    static final int P_ROLL1 = 0;
+    static final int P_FOOD1 = 1;
+    static final int P_WORK1 = 2;
+    static final int P_FOOD2 = 3;
+    static final int P_WORK2 = 4;
+    static final int P_ROLL2 = 5;
+    static final int P_FOOD3 = 6;
+    static final int P_FREE = 7;
+    static final int P_NIGHT = 8;
+    static final long[] ENDS = {1000, 2000, 6000, 7000, 10000, 11000, 12000, 16000, 24000};
+    static final String[] NAMES = {"подъём и проверка", "завтрак", "работа", "обед", "работа", "вечерняя проверка", "ужин", "личное время", "отбой"};
+    static final int QUOTA = 4;
     private static final int MOST = 10;
-    private static final int PAY = 4;
+    static final int PAY = 4;
     private static final int SPOON = 15;
     private static final Map<UUID, Long> CLOCK = new HashMap<>();
     private static final Map<UUID, Integer> PERIOD = new HashMap<>();
@@ -79,7 +84,6 @@ public final class Colony {
     private static final Map<UUID, int[]> SEW = new HashMap<>();
     private static final Map<UUID, Integer> LATE = new HashMap<>();
     private static final Map<UUID, Long> TAP = new HashMap<>();
-    private static final Map<UUID, Integer> THUMB = new HashMap<>();
     private static final UUID[] STAFF = new UUID[15];
     private static int patrolStep;
     private static int patrolWait;
@@ -95,16 +99,16 @@ public final class Colony {
         {OfficerEntity.WATCH, 16, "Часовой", 40, 8, 14, Direction.SOUTH},
         {OfficerEntity.WATCH, 16, "Часовой", 95, 8, 60, Direction.NORTH},
         {OfficerEntity.WATCH, 16, "Инспектор Кабан", 61, 1, 30, Direction.SOUTH},
-        {OfficerEntity.INMATE, 10, "Дед Михалыч", 53, 1, 38, Direction.WEST},
-        {OfficerEntity.INMATE, 10, "Лёха Швырь", 66, 1, 52, Direction.SOUTH},
-        {OfficerEntity.INMATE, 10, "Профессор", 49, 1, 54, Direction.EAST},
-        {OfficerEntity.INMATE, 10, "Толик Кекс", 55, 1, 31, Direction.NORTH},
-        {OfficerEntity.INMATE, 10, "Серый", 72, 1, 52, Direction.SOUTH},
-        {OfficerEntity.INMATE, 10, "Бухгалтер Аркадий", 47, 1, 38, Direction.EAST}
+        {OfficerEntity.INMATE, 18, "Дед Михалыч", 53, 1, 38, Direction.WEST},
+        {OfficerEntity.INMATE, 19, "Лёха Швырь", 66, 1, 52, Direction.SOUTH},
+        {OfficerEntity.INMATE, 20, "Профессор", 49, 1, 54, Direction.EAST},
+        {OfficerEntity.INMATE, 21, "Толик Кекс", 55, 1, 31, Direction.NORTH},
+        {OfficerEntity.INMATE, 22, "Серый", 72, 1, 52, Direction.SOUTH},
+        {OfficerEntity.INMATE, 23, "Бухгалтер Аркадий", 47, 1, 38, Direction.EAST}
     };
     private static final int[][] ROUND_DAY = {{61, 1, 30}, {61, 1, 47}, {80, 1, 47}, {80, 1, 33}};
     /** Ночью инспектор заходит в барак. */
-    private static final int[][] ROUND_NIGHT = {{61, 1, 33}, {50, 1, 33}, {50, 1, 36}, {45, 1, 38}, {45, 1, 43}, {55, 1, 43}, {50, 1, 36}, {50, 1, 32}, {61, 1, 33}, {81, 1, 33}};
+    private static final int[][] ROUND_NIGHT = {{61, 1, 33}, {50, 1, 33}, {50, 1, 36}, {45, 1, 38}, {45, 1, 43}, {55, 1, 42}, {50, 1, 36}, {50, 1, 32}, {61, 1, 33}, {81, 1, 33}};
 
     private Colony() {
     }
@@ -115,26 +119,25 @@ public final class Colony {
         SEW.clear();
         LATE.clear();
         TAP.clear();
-        THUMB.clear();
         java.util.Arrays.fill(STAFF, null);
         patrolStep = 0;
         patrolWait = 0;
         empty = 0;
     }
 
-    private static Vec3 at(MinecraftServer server, double u, double y, double t) {
+    static Vec3 at(MinecraftServer server, double u, double y, double t) {
         return Campus.at(server, u, y, t);
     }
 
-    private static BlockPos post(MinecraftServer server, int u, int y, int t) {
+    static BlockPos post(MinecraftServer server, int u, int y, int t) {
         return BlockPos.containing(at(server, u + 0.5, y, t + 0.5));
     }
 
-    private static long clock(MinecraftServer server) {
+    static long clock(MinecraftServer server) {
         return Math.floorMod(BankService.now(server), 24000L);
     }
 
-    private static int period(MinecraftServer server) {
+    static int period(MinecraftServer server) {
         long t = clock(server);
         int i = 0;
         while (t >= ENDS[i]) {
@@ -144,33 +147,33 @@ public final class Colony {
         return i;
     }
 
-    private static String time(MinecraftServer server) {
+    static String time(MinecraftServer server) {
         long t = (clock(server) + 6000L) % 24000L;
         return String.format(Locale.ROOT, "%02d:%02d", t / 1000L, t % 1000L * 60L / 1000L / 5L * 5L);
     }
 
-    private static double[] local(ServerPlayer p) {
+    static double[] local(ServerPlayer p) {
         LawData d = LawData.get(p.level().getServer());
         return new double[]{p.getX() - d.cx, p.getY() - d.cy, p.getZ() - d.cz};
     }
 
-    private static boolean box(double[] q, int x1, int z1, int x2, int z2) {
+    static boolean box(double[] q, int x1, int z1, int x2, int z2) {
         return q[0] >= x1 && q[0] < x2 + 1 && q[2] >= z1 && q[2] < z2 + 1;
     }
 
-    private static boolean inBarrack(ServerPlayer p) {
+    static boolean inBarrack(ServerPlayer p) {
         return box(local(p), 42, 35, 58, 45);
     }
 
-    private static void sound(ServerPlayer p, SoundEvent s, float volume, float pitch) {
+    static void sound(ServerPlayer p, SoundEvent s, float volume, float pitch) {
         p.level().playSound(null, p.blockPosition(), s, SoundSource.PLAYERS, volume, pitch);
     }
 
-    private static void info(ServerPlayer p, String text, ChatFormatting color) {
+    static void info(ServerPlayer p, String text, ChatFormatting color) {
         p.displayClientMessage(Component.literal(text).withStyle(color), true);
     }
 
-    private static void tell(ServerPlayer p, String text) {
+    static void tell(ServerPlayer p, String text) {
         ModChat.send(p, Component.literal("[Колония № 7] ").withStyle(ChatFormatting.DARK_AQUA).append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
     }
 
@@ -195,6 +198,22 @@ public final class Colony {
             r.dug = 0;
             r.appealed = false;
             r.fugitive = false;
+            r.rope = 0;
+            r.snitch = 0;
+            r.heat = 0;
+            r.moved = false;
+            r.bag = 0;
+            if (r.charge.equals(Crime.ESCAPE)) {
+                // своих помнят: кличка и уважение остались
+                r.past &= Life.HELLO;
+                r.rep = Math.min(100, r.rep + 10);
+            } else {
+                r.past = 0;
+                r.rep = 0;
+                r.nick = "";
+            }
+
+            Life.dress(s.p, true);
             LawService.serve(s.p, r.charge);
             LawService.takePhones(s.p);
             Custody.dirty(s.p);
@@ -237,7 +256,7 @@ public final class Colony {
         }
 
         boolean cell = Custody.rec(p).shizo > 0L;
-        Vec3 v = cell ? at(server, CampusPlan.SHIZO[0][0] + 0.5, 1, CampusPlan.SHIZO[0][2] + 0.5) : at(server, 45.5, 1, 37.5);
+        Vec3 v = cell ? at(server, CampusPlan.SHIZO[0][0] + 0.5, 1, CampusPlan.SHIZO[0][2] + 0.5) : LifeWar.war(server) ? at(server, 45.5, CampusPlan.LOW, 39.5) : at(server, 45.5, 1, 37.5);
         p.teleportTo(server.overworld(), v.x, v.y, v.z, java.util.Set.of(), cell ? 90.0F : 0.0F, 0.0F, true);
     }
 
@@ -262,18 +281,31 @@ public final class Colony {
                 if (r.shizo <= 0L) {
                     r.shizo = 0L;
                     r.bads = 0;
-                    toBed(p);
-                    tell(p, "ШИЗО позади. Взыскания сняты, начните с чистого листа.");
+                    if (!Life.controls(p)) {
+                        toBed(p);
+                        tell(p, "«" + Lines.pick(p, "shizo.out") + "» Взыскания сняты, начните с чистого листа.");
+                    }
                 }
             }
 
             Custody.dirty(p);
         }
 
+        if (LifeWar.away(p, r)) {
+            // колонию чинят после прилёта: пока сидит в городе
+            return;
+        }
+
         staff(p.level(), server);
+        boolean led = Life.controls(p);
         double[] q = local(p);
-        if (p.level() != server.overworld() || !box(q, 39, 13, 96, 61) || q[1] < -2.0 || q[1] > 6.0) {
+        if (!led && !Breakout.going(p) && (p.level() != server.overworld() || !box(q, 39, 13, 96, 61) || q[1] < (box(q, 42, 35, 62, 46) ? -7.0 : -2.0) || q[1] > 6.0)) {
             toBed(p);
+            q = local(p);
+        }
+
+        if (r.termLeft <= 0L && Life.firm(p)) {
+            r.termLeft = 1L;
         }
 
         if (r.termLeft <= 0L) {
@@ -296,18 +328,33 @@ public final class Colony {
 
         String what;
         if (r.shizo > 0L) {
-            if (!box(q, 89, 35, 95, 38)) {
+            if (!led && !Life.firm(p) && !box(q, 89, 35, 95, 38)) {
                 toBed(p);
             }
 
             what = "ШИЗО ещё " + Crime.left(r.shizo);
+            if (server.getTickCount() / 20 % 31 == 7 && Life.debugIdle(p) && !Custody.busy(p)) {
+                sound(p, SoundEvents.STONE_HIT, 0.7F, 0.6F);
+                tell(p, "За стеной: " + Lines.pick(p, "shizo.knock"));
+            }
+
+            LifeWar.locked(p);
         } else {
             what = NAMES[part];
-            duty(p, r, part, q);
+            if (!led && !Life.firm(p) && !LifeWar.duty(p, r, part, q)) {
+                duty(p, r, part, q);
+            }
+
+            Life.second(p, r, part, q);
+        }
+
+        String goal = Life.goal(p);
+        if (goal != null) {
+            what = goal;
         }
 
         Custody.bar(
-            p, time(server) + " · " + what + " · до свободы " + Crime.left(r.termLeft), 1.0F - (float)Math.max(0L, r.termLeft) / Math.max(1L, r.termAll),
+            p, time(server) + " · " + what + (goal != null ? " · ещё " : " · до свободы ") + Crime.left(r.termLeft), 1.0F - (float)Math.max(0L, r.termLeft) / Math.max(1L, r.termAll),
             r.shizo > 0L ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.GREEN
         );
     }
@@ -333,22 +380,12 @@ public final class Colony {
             bad(p, r, "не пришёл на проверку");
         }
 
-        String say = switch (part) {
-            case P_ROLL1 -> "Подъём! Все на плац, на проверку.";
-            case P_FOOD1 -> "Завтрак. Столовая открыта.";
-            case P_WORK1 -> "Работа: швейный цех, норма — " + QUOTA + " пары рукавиц.";
-            case P_FOOD2 -> "Обед.";
-            case P_WORK2 -> "Работа продолжается.";
-            case P_ROLL2 -> "Вечерняя проверка. На плац!";
-            case P_FOOD3 -> "Ужин.";
-            case P_FREE -> "Личное время: библиотека, спортгородок, ларёк, таксофон.";
-            default -> "Отбой! Все в барак. На своей койке можно проспать до утра.";
-        };
-        tell(p, time(p.level().getServer()) + " — " + say);
+        String key = (LifeWar.war(p.level().getServer()) ? "war.day." : "day.") + part;
+        tell(p, time(p.level().getServer()) + " — " + Lines.pick(p, Lines.has(key) ? key : "day." + part, "n", QUOTA));
         sound(p, SoundEvents.BELL_BLOCK, 1.0F, part == P_NIGHT ? 0.7F : 1.2F);
     }
 
-    private static int meal(int part) {
+    static int meal(int part) {
         return part == P_FOOD1 ? MEAL1 : part == P_FOOD2 ? MEAL2 : part == P_FOOD3 ? MEAL3 : 0;
     }
 
@@ -359,14 +396,10 @@ public final class Colony {
             int bit = part == P_ROLL1 ? ROLL1 : ROLL2;
             if ((r.marks & bit) == 0) {
                 if (Math.hypot(q[0] - CampusPlan.LINE[0] - 0.5, q[2] - CampusPlan.LINE[2] - 0.5) < 3.0) {
-                    r.marks |= bit;
-                    Custody.dirty(p);
-                    OfficerEntity o = person(8, p.level());
-                    if (o != null) {
-                        o.sayTo(p, p.getName().getString() + "! — Здесь! Отметил.");
+                    Event e = LifeDay.roll(p, bit);
+                    if (e != null) {
+                        Life.start(p, e);
                     }
-
-                    sound(p, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6F, 1.2F);
                 } else {
                     guide(p, CampusPlan.LINE[0] + 0.5, CampusPlan.LINE[2] + 0.5, "Плац, проверка");
                 }
@@ -376,7 +409,7 @@ public final class Colony {
                 guide(p, 69.5, 41.5, "Столовая");
             }
         } else if (part == P_WORK1 || part == P_WORK2) {
-            if (r.sewn < QUOTA) {
+            if (r.sewn < QUOTA && (r.marks & EXCUSED) == 0) {
                 int[] w = SEW.getOrDefault(p.getUUID(), new int[3]);
                 if (w[0] == 0) {
                     guide(p, 94.4, 21.5, "Взять ткань (" + r.sewn + "/" + QUOTA + ")");
@@ -387,23 +420,29 @@ public final class Colony {
                 }
             }
         } else if (part == P_NIGHT) {
-            if (!inBarrack(p)) {
-                guide(p, 50.5, 36.5, "Барак, отбой");
-                int late = LATE.merge(p.getUUID(), 1, Integer::sum);
-                if (late == 16) {
-                    tell(p, "После отбоя по территории не гуляют. Живо в барак!");
-                } else if (late >= 40) {
-                    LATE.remove(p.getUUID());
-                    toBed(p);
-                    bad(p, r, "гулял после отбоя");
-                }
-            } else {
-                LATE.remove(p.getUUID());
-            }
+            night(p, r, inBarrack(p), () -> guide(p, 50.5, 36.5, "Барак, отбой"));
         }
     }
 
-    private static void guide(ServerPlayer p, double u, double t, String what) {
+    /** После отбоя надо быть на месте; кто-то идёт к стене с верёвкой — на его страх и риск. */
+    static void night(ServerPlayer p, LawData.Record r, boolean in, Runnable show) {
+        if (in || Breakout.allowed(p, local(p))) {
+            LATE.remove(p.getUUID());
+            return;
+        }
+
+        show.run();
+        int late = LATE.merge(p.getUUID(), 1, Integer::sum);
+        if (late == 16) {
+            tell(p, LifeWar.war(p.level().getServer()) ? "Отбой в подвале! Наверху ночевать нельзя." : "После отбоя по территории не гуляют. Живо в барак!");
+        } else if (late >= 40) {
+            LATE.remove(p.getUUID());
+            toBed(p);
+            bad(p, r, "гулял после отбоя");
+        }
+    }
+
+    static void guide(ServerPlayer p, double u, double t, String what) {
         Vec3 v = at(p.level().getServer(), u, 1, t);
         if (Math.hypot(v.x - p.getX(), v.z - p.getZ()) > 3.0) {
             Guide.point(p, v.x, v.y, v.z, what);
@@ -423,7 +462,7 @@ public final class Colony {
         bank.setDirty();
     }
 
-    private static void bad(ServerPlayer p, LawData.Record r, String why) {
+    static void bad(ServerPlayer p, LawData.Record r, String why) {
         r.bads++;
         Custody.dirty(p);
         tell(p, "Взыскание: " + why + " (" + r.bads + " из 3).");
@@ -433,30 +472,30 @@ public final class Colony {
         }
     }
 
-    private static void shizo(ServerPlayer p, LawData.Record r, int hours) {
-        r.shizo = hours * Crime.HOUR;
+    /** Карцер: двое подходят, кладут, застёгивают и ведут. */
+    static void shizo(ServerPlayer p, LawData.Record r, int hours) {
         SEW.remove(p.getUUID());
-        Custody.dirty(p);
-        toBed(p);
-        Scene.title(p, Component.literal("ШИЗО").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(Crime.hoursText(hours) + " в одиночке"), 50);
-        tell(p, "Штрафной изолятор на " + Crime.hoursText(hours) + ". Подумайте о жизни.");
+        if (!Life.start(p, Life.cell(p, hours, false))) {
+            r.shizo = hours * Crime.HOUR;
+            Custody.dirty(p);
+        }
     }
 
-    private static void good(ServerPlayer p, LawData.Record r, String why) {
+    static void good(ServerPlayer p, LawData.Record r, String why) {
         r.goods++;
         Custody.dirty(p);
         tell(p, "Поощрение: " + why + ". Всего поощрений: " + r.goods + ".");
         sound(p, SoundEvents.PLAYER_LEVELUP, 0.6F, 1.4F);
     }
 
-    private static void less(ServerPlayer p, LawData.Record r, int minutes) {
+    static void less(ServerPlayer p, LawData.Record r, int minutes) {
         r.termLeft = Math.max(1L, r.termLeft - minutes * Crime.HOUR / 60L);
         Custody.dirty(p);
     }
 
     // ------------------------------------------------------------------ свобода
 
-    private static void release(ServerPlayer p, LawData.Record r, String text, String note) {
+    static void release(ServerPlayer p, LawData.Record r, String text, String note) {
         Scene s = new Scene(p, "освобождение");
         r.termLeft = Math.max(1L, r.termLeft);
         s.run(() -> {
@@ -468,6 +507,10 @@ public final class Colony {
         s.run(() -> {
             s.end();
             forget(s.who);
+            Life.dress(s.p, false);
+            r.bag = 0;
+            r.rope = 0;
+            r.heat = 0;
             int money = r.account;
             r.account = 0;
             r.termLeft = 0L;
@@ -483,7 +526,7 @@ public final class Colony {
         Custody.start(p, s);
     }
 
-    private static void forget(UUID who) {
+    static void forget(UUID who) {
         CLOCK.remove(who);
         PERIOD.remove(who);
         SEW.remove(who);
@@ -511,10 +554,12 @@ public final class Colony {
         }
 
         TAP.put(p.getUUID(), now);
-        if (r.shizo > 0L) {
-            info(p, "В одиночке только стены и капающий кран.", ChatFormatting.GRAY);
-        } else if (st.getBlock() instanceof BedBlock) {
-            bed(p, r, part, t == CampusPlan.BED[2] && u <= CampusPlan.BED[0]);
+        if (Life.tap(p, r, pos, u, y, t, st)) {
+            return InteractionResult.FAIL;
+        }
+
+        if (st.getBlock() instanceof BedBlock) {
+            bed(p, r, part, y < 0 ? u == CampusPlan.LOW_BED[0] : t == CampusPlan.BED[2] && u <= CampusPlan.BED[0]);
         } else if (u == CampusPlan.DIG[0] && t == CampusPlan.DIG[2] && y <= 2) {
             dig(p, r, part);
         } else if (st.is(Blocks.WHITE_WOOL) && u == CampusPlan.CLOTH[0]) {
@@ -536,7 +581,7 @@ public final class Colony {
 
     private static void bed(ServerPlayer p, LawData.Record r, int part, boolean own) {
         if (!own) {
-            info(p, "Койка занята. Ваша — голубая, у входа слева.", ChatFormatting.YELLOW);
+            Breakout.sheet(p, r, part);
         } else if (part != P_NIGHT) {
             info(p, "Днём лежать не положено: отбой в 22:00.", ChatFormatting.YELLOW);
         } else {
@@ -627,11 +672,7 @@ public final class Colony {
         } else {
             r.marks |= READ;
             less(p, r, 40);
-            String[] books = {
-                "«Как взять кредит и не сесть» — глава вторая вырвана.", "«Преступление и рассрочка». Герой мучился 24 платежа.", "«Граф Монте-Кредо»: подкоп описан подозрительно подробно.",
-                "«Уголовный кодекс для чайников» — вовремя, ничего не скажешь.", "«Война и мэр», том третий, без конца."
-            };
-            tell(p, "Прочитано: " + books[p.getRandom().nextInt(books.length)] + " Срок −40 минут.");
+            tell(p, "Прочитано: " + Lines.pick(p, "book") + " Срок −40 минут.");
             sound(p, SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F);
         }
     }
@@ -662,30 +703,23 @@ public final class Colony {
             r.marks |= CALL;
             Custody.dirty(p);
             sound(p, SoundEvents.NOTE_BLOCK_BIT.value(), 0.7F, 1.4F);
-            switch (p.getRandom().nextInt(4)) {
-                case 0 -> {
-                    tell(p, "Мама: «Сынок, доченька, кто там — ты ел? Передала пирожки, половину съела проверка».");
-                    BankService.give(p, new ItemStack(Items.PUMPKIN_PIE, 2));
-                }
-                case 1 -> {
-                    tell(p, "Сосед: «Дом стоит, цветы полил. Кот теперь мой, он сам так решил». Прислал печенье.");
-                    BankService.give(p, new ItemStack(Items.COOKIE, 4));
-                }
+            int who = p.getRandom().nextInt(4);
+            tell(p, Lines.pick(p, new String[]{"call.mom", "call.neighbor", "call.bank", "call.lawyer"}[who]));
+            switch (who) {
+                case 0 -> BankService.give(p, new ItemStack(Items.PUMPKIN_PIE, 2));
+                case 1 -> BankService.give(p, new ItemStack(Items.COOKIE, 4));
                 case 2 -> {
-                    tell(p, "Банк: «Ваш кредит заморожен до освобождения. Мы очень скучаем. Очень». На счёт упало 6 ₭ — ошиблись, наверное.");
                     r.account += 6;
+                    info(p, "На счёт упало 6 ₭. Ошиблись, наверное", ChatFormatting.GREEN);
                 }
-                default -> {
-                    tell(p, "Адвокат: «Работайте, не хамите — и просите УДО, как пройдёт половина». Передал чай.");
-                    BankService.give(p, new ItemStack(Items.HONEY_BOTTLE));
-                }
+                default -> BankService.give(p, new ItemStack(Items.HONEY_BOTTLE));
             }
         }
     }
 
     // ------------------------------------------------------------------ подкоп
 
-    private static boolean guardInside(ServerLevel level) {
+    static boolean guardInside(ServerLevel level) {
         OfficerEntity o = person(8, level);
         if (o == null) {
             return false;
@@ -702,7 +736,7 @@ public final class Colony {
             if (part != P_NIGHT) {
                 info(p, "Днём в лаз не полезешь: увидят.", ChatFormatting.YELLOW);
             } else {
-                crawl(p, r);
+                Breakout.crawl(p, r);
             }
         } else if (!r.spoon) {
             info(p, "Кладка тут трухлявая… Поковырять бы чем-нибудь.", ChatFormatting.GRAY);
@@ -721,86 +755,13 @@ public final class Colony {
         }
     }
 
-    private static void crawl(ServerPlayer p, LawData.Record r) {
-        MinecraftServer server = p.level().getServer();
-        Scene s = new Scene(p, "побег");
-        s.run(() -> {
-            s.fade("Ползком, на ощупь, в темноте…");
-            s.sound(SoundEvents.GRAVEL_STEP, 1.0F, 0.7F);
-            Custody.bar(s.p, null, 0.0F, null);
-        }).pause(60);
-        s.run(() -> {
-            s.end();
-            forget(s.who);
-            r.jailed = false;
-            r.stage = LawData.Record.FREE;
-            r.fugitive = true;
-            r.dug = 0;
-            r.spoon = false;
-            r.account = 0;
-            r.note(Custody.day(server), "побег из колонии");
-            Vec3 v = at(server, 33.5, 1, 44.5);
-            s.p.teleportTo(server.overworld(), v.x, v.y, v.z, java.util.Set.of(), 180.0F, 0.0F, true);
-            LawService.hunted(s.p);
-            Custody.dirty(s.p);
-            s.show();
-            Scene.title(s.p, Component.literal("ПОБЕГ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.literal("Бегите к дороге и присядьте — поймаете попутку"), 80);
-            for (int i = 0; i < 3; i++) {
-                server.overworld().playSound(null, s.p.blockPosition(), SoundEvents.BELL_RESONATE, SoundSource.BLOCKS, 3.0F, 0.6F + i * 0.3F);
-            }
-        });
-        Custody.start(p, s);
-    }
-
-    /** Беглец у дороги голосует: присел на три секунды — попутка довезёт до города. */
-    static void runaway(ServerPlayer p, LawData.Record r) {
-        MinecraftServer server = p.level().getServer();
-        if (!Campus.ready(server) || p.level() != server.overworld()) {
-            return;
-        }
-
-        double[] q = local(p);
-        if (q[0] < -250 || q[0] > 350 || q[2] < -250 || q[2] > 320) {
-            return;
-        }
-
-        boolean road = box(q, 0, 0, CampusPlan.W, 11);
-        if (!road) {
-            guide(p, 34.5, 5.5, "Дорога: попутка до города");
-            THUMB.remove(p.getUUID());
-        } else if (!p.isCrouching()) {
-            info(p, "Присядьте у дороги и подождите — кто-нибудь подберёт.", ChatFormatting.GOLD);
-            THUMB.remove(p.getUUID());
-        } else if (THUMB.merge(p.getUUID(), 1, Integer::sum) >= 4) {
-            THUMB.remove(p.getUUID());
-            Scene s = new Scene(p, "попутка");
-            s.run(() -> s.fade("Попутный грузовик с картошкой…")).pause(46);
-            s.run(() -> {
-                s.end();
-                BlockPos back = LawService.home(s.p);
-                s.p.teleportTo(server.overworld(), back.getX() + 0.5, back.getY(), back.getZ() + 0.5, java.util.Set.of(), 0.0F, 0.0F, true);
-                if (r.phones > 0) {
-                    BankService.give(s.p, new ItemStack(ModItems.PHONE, r.phones));
-                    r.phones = 0;
-                }
-
-                Custody.dirty(s.p);
-                tell(s.p, "Водитель: «Я вас не видел. Телефон ваш, кстати, на складе прихватил, дружок просил». Вас всё ещё ищут!");
-                s.show();
-            });
-            Custody.start(p, s);
-        } else {
-            info(p, "Голосуете… фары вдалеке.", ChatFormatting.GOLD);
-        }
-    }
-
     // ------------------------------------------------------------------ люди
 
-    private static OfficerEntity person(int i, ServerLevel level) {
+    static OfficerEntity person(int i, ServerLevel level) {
         return STAFF[i] != null && level.getEntity(STAFF[i]) instanceof OfficerEntity o && o.isAlive() ? o : null;
     }
 
-    private static void staff(ServerLevel level, MinecraftServer server) {
+    static void staff(ServerLevel level, MinecraftServer server) {
         empty = 0;
         for (int i = 0; i < PEOPLE.length; i++) {
             if (person(i, level) != null) {
@@ -819,7 +780,28 @@ public final class Colony {
                 o.setup((Integer)w[0], (Integer)w[1], (String)w[2], at, ((Direction)w[6]).toYRot());
                 level.addFreshEntity(o);
                 STAFF[i] = o.getUUID();
+                home(o);
             }
+        }
+    }
+
+    /** Вернуть человека к своим делам: что держит, где стоит. */
+    static void home(OfficerEntity o) {
+        int i = o.slot - 200;
+        if (i < 0 || i >= PEOPLE.length || !(o.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        boolean watch = i >= 5 && i <= 7;
+        o.hold(watch ? Items.CROSSBOW : i == 8 ? Items.STICK : null, null);
+        if (i < 8) {
+            Object[] w = PEOPLE[i];
+            int act = watch ? Act.GUARD : i == 4 ? Act.CROSSED : i == 1 ? Act.WRITE : Act.STAND;
+            if (o.isPuppet()) {
+                o.free();
+            }
+
+            o.send(post(level.getServer(), (Integer)w[3], (Integer)w[4], (Integer)w[5]), ((Direction)w[6]).toYRot(), 1.0, act);
         }
     }
 
@@ -847,59 +829,114 @@ public final class Colony {
         int part = period(server);
         for (int k = 0; k < 6; k++) {
             OfficerEntity o = person(9 + k, level);
-            if (o != null) {
+            if (o != null && !o.borrowed && !LifeWar.inmate(server, o, k, part)) {
                 inmate(server, o, k, part);
             }
         }
 
-        patrol(server, level, part);
-    }
-
-    private static void inmate(MinecraftServer server, OfficerEntity o, int k, int part) {
-        int[] to;
-        Direction face;
-        if (part == P_ROLL1 || part == P_ROLL2) {
-            int[] xs = {65, 67, 72, 74, 76, 69};
-            to = new int[]{xs[k], 1, 26};
-            face = Direction.NORTH;
-        } else if (meal(part) != 0) {
-            to = k < 3 ? new int[]{64 + k * 2, 1, k % 2 == 0 ? 36 : 40} : new int[]{73 + (k - 3) * 2, 1, k % 2 == 0 ? 36 : 40};
-            face = k % 2 == 0 ? Direction.SOUTH : Direction.NORTH;
-        } else if (part == P_WORK1 || part == P_WORK2) {
-            // Дед Михалыч метёт плац, остальные шьют
-            to = k == 0 ? new int[]{66, 1, 29} : new int[]{85 + (k - 1) % 3 * 4, 1, k < 4 ? 21 : 27};
-            face = k == 0 ? Direction.WEST : k < 4 ? Direction.NORTH : Direction.SOUTH;
-        } else if (part == P_NIGHT) {
-            int z = 36 + (k < 4 ? k + 1 : k - 4) * 2;
-            boolean west = k < 4;
-            to = new int[]{west ? 44 : 56, 1, z};
-            face = west ? Direction.WEST : Direction.EAST;
-            BlockPos bed = post(server, west ? 42 : 58, 1, z);
-            if (o.there() && !o.isSleeping() && o.level().getBlockState(bed).getBlock() instanceof BedBlock) {
-                o.startSleeping(bed);
+        for (int i = 5; i < 8; i++) {
+            OfficerEntity o = person(i, level);
+            // целился с вышки — опустил
+            if (o != null && !o.borrowed && o.there() && o.act() != Act.GUARD && (o.act() != Act.AIM || server.getTickCount() % 80 == 15)) {
+                o.act(Act.GUARD);
             }
-        } else {
-            to = new int[]{(Integer)PEOPLE[9 + k][3], 1, (Integer)PEOPLE[9 + k][5]};
-            face = (Direction)PEOPLE[9 + k][6];
         }
 
+        OfficerEntity o = person(8, level);
+        if (o != null && !o.borrowed && !LifeWar.patrol(server, o, part)) {
+            patrol(server, level, o, part);
+        }
+    }
+
+    private static final int[][] SWEEP = {{66, 29}, {75, 28}, {75, 23}, {66, 23}, {61, 27}, {61, 40}};
+
+    private static void inmate(MinecraftServer server, OfficerEntity o, int k, int part) {
         if (part != P_NIGHT && o.isSleeping()) {
             o.stopSleeping();
         }
 
-        if (!o.isSleeping()) {
-            o.send(post(server, to[0], to[1], to[2]), face.toYRot(), 0.8);
+        // занятия сменяются каждые двадцать секунд, у каждого в своё время
+        int beat = server.getTickCount() / 400 + k;
+        if (part == P_ROLL1 || part == P_ROLL2) {
+            int[] xs = {65, 67, 72, 74, 76, 69};
+            o.hold(null);
+            o.send(post(server, xs[k], 1, 26), Direction.NORTH.toYRot(), 1.0, Act.BACK);
+        } else if (meal(part) != 0) {
+            int u = k < 3 ? 64 + k * 2 : 73 + (k - 3) * 2;
+            boolean north = k % 2 == 0;
+            o.hold(Items.WOODEN_SHOVEL);
+            o.settle(post(server, u, 1, north ? 36 : 40), at(server, u + 0.5, 1.0, north ? 37.62 : 39.38), north ? 0.0F : 180.0F, Act.EAT, 0.9);
+        } else if (part == P_WORK1 || part == P_WORK2) {
+            if (k == 0) {
+                // Дед Михалыч метёт территорию, остальные шьют
+                int[] w = SWEEP[Math.floorMod(beat, SWEEP.length)];
+                o.hold(Items.BRUSH);
+                o.send(post(server, w[0], 1, w[1]), beat % 2 * 90.0F, 0.75, Act.SWEEP);
+            } else {
+                o.hold(null);
+                o.send(post(server, 85 + (k - 1) % 3 * 4, 1, k < 4 ? 21 : 27), k < 4 ? 180.0F : 0.0F, 0.9, Act.SEW);
+            }
+        } else if (part == P_NIGHT) {
+            int z = 36 + (k < 4 ? k + 1 : k - 4) * 2;
+            boolean west = k < 4;
+            BlockPos bed = post(server, west ? 42 : 58, 1, z);
+            o.hold(null);
+            sleep(o, bed, post(server, west ? 44 : 56, 1, z), west ? 90.0F : -90.0F);
+        } else {
+            free(server, o, k, beat);
         }
     }
 
-    private static void patrol(MinecraftServer server, ServerLevel level, int part) {
-        OfficerEntity o = person(8, level);
-        if (o == null) {
+    /** Дойти до койки и лечь. */
+    static void sleep(OfficerEntity o, BlockPos bed, BlockPos by, float yaw) {
+        if (o.isSleeping()) {
             return;
         }
 
+        o.send(by, yaw, 0.9);
+        if (o.there() && o.level().getBlockState(bed).getBlock() instanceof BedBlock) {
+            o.act(Act.STAND);
+            o.startSleeping(bed);
+        }
+    }
+
+    /** Личное время: у каждого своё. */
+    private static void free(MinecraftServer server, OfficerEntity o, int k, int beat) {
+        switch (k) {
+            case 0 -> {
+                o.hold(null);
+                o.settle(post(server, 52, 1, 38), at(server, 52.5, 1.0, 39.62), 0.0F, Act.SIT, 0.8);
+            }
+            case 1 -> {
+                o.hold(null);
+                if (beat % 3 == 0) {
+                    o.settle(post(server, 66, 1, 53), at(server, 66.45, 1.0, 54.4), 0.0F, Act.PULLUP, 1.0);
+                } else {
+                    o.send(post(server, 65, 1, 52), 0.0F, 1.0, beat % 3 == 1 ? Act.PUSHUP : Act.CROSSED);
+                }
+            }
+            case 2 -> {
+                o.hold(Items.BOOK);
+                o.settle(post(server, 49, 1, 56), at(server, 48.5, 1.0, 56.38), 180.0F, Act.READ, 0.8);
+            }
+            case 3 -> {
+                o.hold(null);
+                o.send(post(server, beat % 4 < 2 ? 55 : 63, 1, beat % 4 < 2 ? 31 : 47), beat * 90.0F, 0.95, beat % 2 == 0 ? Act.SQUAT : Act.TALK);
+            }
+            case 4 -> {
+                o.hold(null);
+                o.send(post(server, 72, 1, 53), 0.0F, 1.0, beat % 3 == 2 ? Act.CROSSED : Act.BOX);
+            }
+            default -> {
+                o.hold(null);
+                o.settle(post(server, 48, 1, 42), at(server, 48.5, 1.0, 41.38), 180.0F, Act.SIT, 0.8);
+            }
+        }
+    }
+
+    private static void patrol(MinecraftServer server, ServerLevel level, OfficerEntity o, int part) {
         if (part == P_ROLL1 || part == P_ROLL2) {
-            o.send(post(server, 70, 1, 22), Direction.SOUTH.toYRot(), 1.0);
+            o.send(post(server, 70, 1, 22), Direction.SOUTH.toYRot(), 1.0, Act.BACK);
             patrolStep = 0;
             return;
         }
@@ -908,7 +945,7 @@ public final class Colony {
         int[][] round = night ? ROUND_NIGHT : ROUND_DAY;
         patrolStep %= round.length;
         int[] to = round[patrolStep];
-        o.send(post(server, to[0], to[1], to[2]), 0.0F, 0.85);
+        o.send(post(server, to[0], to[1], to[2]), 0.0F, 0.85, Act.BACK);
         if (o.there()) {
             // у дверей барака постоит подольше: есть время вернуться в койку
             int stay = night && patrolStep == 1 ? 5 : night && patrolStep == round.length - 1 ? 22 : 3;
@@ -982,21 +1019,36 @@ public final class Colony {
     }
 
     private static void talk(ServerPlayer p, LawData.Record r, Menu m, int i, int part) {
+        if (r.snitch > 1 && r.rep < 40) {
+            m.line(Lines.pick(p, "talk.snitch")).leave("Отойти");
+            return;
+        }
+
+        m.line(Lines.pick(p, i == 13 && r.rep >= 25 ? "talk.13.ok" : "talk." + i));
+        boolean free = part == P_FREE && Life.debugIdle(p);
         switch (i) {
             case 9 -> {
-                m.line(r.spoon ? "Стенка за твоей койкой — моей ещё молодости. Копай ночью, слушай шаги." : "Я тут с тех пор, как кредит ещё был под три процента…");
-                m.item(1, 0, r.spoon ? "Ложка уже у вас" : "Купить ложку — " + SPOON + " ₭", "«Кашу есть», — подмигивает дед.", !r.spoon && r.account >= SPOON);
+                m.item(1, 0, r.spoon ? "Ложка уже у вас" : "Купить ложку — " + SPOON + " ₭", r.spoon ? "Стенка слева от вашей койки, после отбоя. Слушайте шаги." : "«Кашу есть», — подмигивает дед.", !r.spoon && r.account >= SPOON);
+                int next = r.stash + 1;
+                m.item(1, 2, r.stash >= 3 ? "Тайник: лучше уже некуда" : "Тайник " + Life.STASH[next] + " — " + STASH_PRICE[next] + " ₭", "Сейчас прячете " + Life.STASH[Math.floorMod(r.stash, 4)] + ". На шмоне находят всё реже.", r.stash < 3 && r.account >= STASH_PRICE[next]);
             }
+            case 10 -> m.item(1, 0, "Пробить пенальти", "Пять ударов. Личное время, спортгородок.", free);
+            case 11 -> m.item(1, 0, "«Профессор, а как отсюда выходят?»", "Чисто теоретически.", true);
             case 12 -> {
-                m.line("Кости, орёл-решка, спор — выбирай. Я честный. Сижу за мошенничество.");
                 m.item(1, 1, "Сыграть в кости на 4 ₭", "Шанс — половина. Если Толик не мухлюет.", r.account >= 4 && part == P_FREE);
+                m.item(1, 3, (r.bag & Life.CARDS) != 0 ? "Карты уже у вас" : "Колода карт — 6 ₭", "С ней у вас играют другие: +2 ₭ каждый вечер.", (r.bag & Life.CARDS) == 0 && r.account >= 6);
+                m.item(1, 4, (r.bag & Life.PEPPER) != 0 ? "Перец уже у вас" : "Пакет перца — 5 ₭", "«Собачки чихают», — шепчет Толик.", (r.bag & Life.PEPPER) == 0 && r.account >= 5);
+                m.item(1, 5, (r.bag & Life.UNIFORM) != 0 ? "Форма уже у вас" : "Форма охранника — 45 ₭", "«Нашёл. В прачечной». К ней нужен пароль дня.", (r.bag & Life.UNIFORM) == 0 && r.account >= 45);
             }
-            case 10 -> m.line("Сто отжиманий — и никакой тоски. Ну, почти.").leave("Уважаю");
-            case 11 -> m.line("Молодой человек, прочтите «Графа Монте-Кредо». Там прекрасная глава о кладке. Западная стена барака, знаете ли, тоже старая.").leave("Интересно…");
-            case 13 -> m.line("Чего смотришь? …Ладно, смотри. Скучно.").leave("Отойти");
-            default -> m.line("Дебет с кредитом не сошёлся на одну тысячу кредо. Они почему-то нашлись у меня.").leave("Бывает");
+            case 13 -> {
+                m.item(1, 0, "«Выйдем?»", "Драка. Охрана прибежит минуты через полторы.", Life.debugIdle(p) && part != P_ROLL1 && part != P_ROLL2);
+                m.item(1, 1, "Взять под крыло — 10 ₭", "Сегодня никто не наедет.", r.account >= 10 && r.rep < 45);
+            }
+            default -> m.item(1, 0, "«Посчитай мой срок»", "Аркадий считает быстрее канцелярии.", true);
         }
     }
+
+    private static final int[] STASH_PRICE = {0, 4, 7, 12};
 
     public static String act(ServerPlayer p, OfficerEntity npc, int a, int b) {
         LawData.Record r = Custody.rec(p);
@@ -1108,23 +1160,79 @@ public final class Colony {
             return "Ладно, бледный вы какой-то. На проверки сегодня можно не ходить.";
         }
 
-        return "Симулянт. Приседания три раза в день после еды.";
+        return Lines.pick(p, "sick.fake");
     }
 
     private static String inmate(ServerPlayer p, LawData.Record r, int i, int b, int part) {
-        if (i == 9 && b == 0) {
-            if (r.spoon || r.account < SPOON) {
-                return "Нет денег — нет ложки.";
-            }
+        if (r.snitch > 1 && r.rep < 40) {
+            return null;
+        }
 
-            r.account -= SPOON;
-            r.spoon = true;
-            return "Держи. Стенка слева от твоей койки, ночью. Меня ты не знаешь.";
-        } else if (i == 12 && b == 1 && r.account >= 4 && part == P_FREE) {
-            boolean win = p.getRandom().nextInt(100) < 48;
-            r.account += win ? 4 : -4;
-            sound(p, SoundEvents.UI_BUTTON_CLICK.value(), 0.6F, 1.6F);
-            return win ? "Шесть-пять! Твоя взяла. +4 ₭. Ещё?" : "Два-один. Бывает. Мои 4 ₭. Отыграешься?";
+        switch (i) {
+            case 9 -> {
+                if (b == 0) {
+                    if (r.spoon || r.account < SPOON) {
+                        return "Нет денег — нет ложки.";
+                    }
+
+                    r.account -= SPOON;
+                    r.spoon = true;
+                    return "Держи. Стенка слева от твоей койки, ночью. Меня ты не знаешь.";
+                }
+
+                if (b == 2 && r.stash < 3 && r.account >= STASH_PRICE[r.stash + 1]) {
+                    r.stash++;
+                    r.account -= STASH_PRICE[r.stash];
+                    return "Готово. Теперь твоё добро " + Life.STASH[r.stash] + ". Я этого не говорил, ты не слышал.";
+                }
+            }
+            case 10 -> {
+                if (part == P_FREE) {
+                    Life.debugStart(p, "пенальти");
+                }
+
+                return null;
+            }
+            case 11 -> {
+                return new String[]{
+                    "Способ первый: ложка, терпение и западная стена барака. После отбоя, под шаги инспектора.", "Способ второй: четыре простыни с чужих коек, хороший узел — и западная стена за библиотекой, пока луч в стороне.",
+                    "Способ третий: хлебный фургон. По утрам. Мешки не проверяют — их тычут.", "Способ четвёртый: форма, пароль дня и наглость. Пароль охрана бормочет сама, прислушайтесь."
+                }[Math.floorMod(p.getRandom().nextInt(4) + (int)Custody.day(p.level().getServer()), 4)] + " Чисто теоретически, разумеется.";
+            }
+            case 12 -> {
+                if (b == 1 && r.account >= 4 && part == P_FREE) {
+                    boolean win = p.getRandom().nextInt(100) < 48;
+                    r.account += win ? 4 : -4;
+                    sound(p, SoundEvents.UI_BUTTON_CLICK.value(), 0.6F, 1.6F);
+                    return win ? "Шесть-пять! Твоя взяла. +4 ₭. Ещё?" : "Два-один. Бывает. Мои 4 ₭. Отыграешься?";
+                }
+
+                int[] price = {0, 0, 0, 6, 5, 45};
+                int[] what = {0, 0, 0, Life.CARDS, Life.PEPPER, Life.UNIFORM};
+                if (b >= 3 && b <= 5 && (r.bag & what[b]) == 0 && r.account >= price[b]) {
+                    r.account -= price[b];
+                    r.bag |= what[b];
+                    return b == 5 ? "Размер твой. Надевай у КПП, не раньше. Железная дверь на плацу — нажми на неё. Пароль слушай у охраны!" : b == 4 ? "Под нос собачке — и она забудет, куда бежала." : "Краплёная? Обижаешь. Чуть-чуть.";
+                }
+            }
+            case 13 -> {
+                if (b == 1 && r.account >= 10) {
+                    r.account -= 10;
+                    r.marks |= SAFE;
+                    return "По рукам. Кто сунется — скажешь, что под Серым ходишь.";
+                }
+
+                if (b == 0 && Life.debugIdle(p)) {
+                    Menu.close(p);
+                    Life.start(p, LifeFight.punch(p, 13));
+                    return null;
+                }
+            }
+            default -> {
+                long half = r.termAll / 2L - (r.termAll - r.termLeft);
+                return "Осталось " + Crime.left(r.termLeft) + ". Пара рукавиц — минус 20 минут, книга — 40, кухня — 30, зарядка — 20. "
+                    + (half > 0L ? "До права на УДО — " + Crime.left(half) + "." : r.goods < 3 ? "Половина прошла: не хватает поощрений, " + r.goods + " из 3." : r.bads > 0 ? "Мешают взыскания." : "Идите к Сурову: всё готово.");
+            }
         }
 
         return null;

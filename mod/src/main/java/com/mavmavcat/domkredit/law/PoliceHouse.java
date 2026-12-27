@@ -669,7 +669,7 @@ public final class PoliceHouse {
             if (!r.wanted.isEmpty()) {
                 m.line("Дело: " + r.wanted + ".");
                 boolean fine = r.wanted.equals("неуплата штрафа") && owed > 0;
-                m.item(2, 0, "Явка с повинной", "Срок вдвое меньше: " + Math.max(30, r.sentence / 2) + " сек. вместо " + Math.max(60, r.sentence) + (fine ? ". Или просто оплатите штраф ниже." : "."), true);
+                m.item(2, 0, "Явка с повинной", r.fugitive ? "Обратно в колонию: досидеть остаток, без прибавки и без суда." : "Срок вдвое меньше: " + Math.max(30, r.sentence / 2) + " сек. вместо " + Math.max(60, r.sentence) + (fine ? ". Или просто оплатите штраф ниже." : "."), true);
             }
 
             if (owed > 0) {
@@ -765,6 +765,11 @@ public final class PoliceHouse {
                 case 2:
                     if (r.wanted.isEmpty()) {
                         return "Вы не в розыске.";
+                    }
+
+                    if (r.fugitive && Campus.ready(server)) {
+                        Breakout.surrender(p, npc);
+                        return null;
                     }
 
                     r.sentence = Math.max(30, r.sentence / 2);

@@ -129,6 +129,7 @@ public final class TaxiService {
             }
         }
 
+        com.mavmavcat.domkredit.law.Breakout.taxi(p);
         RandomSource rnd = p.getRandom();
         TaxiService.Ride r = new TaxiService.Ride();
         r.id = nextId++;

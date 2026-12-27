@@ -52,6 +52,36 @@ public class EscortEntity extends Entity {
     /** Метёт, копает, перевязывает — работает руками. */
     public static final int WORK = 14;
 
+    /** Лицом вниз, руки на затылке: ещё без наручников. */
+    public static final int PRONE = 15;
+
+    /** Лежит: −1 — лицом вниз, 1 — на спине, 0 — нет. */
+    public static int lying(int m) {
+        return m == DOWN || m == PRONE || m == PUSHUP ? -1 : m == LIE ? 1 : 0;
+    }
+
+    private int modeNow;
+    private int modeWas;
+    private int modeAt;
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (MODE.equals(key) && this.mode() != this.modeNow) {
+            this.modeWas = this.modeNow;
+            this.modeNow = this.mode();
+            this.modeAt = this.tickCount;
+        }
+    }
+
+    public int modeWas() {
+        return this.modeWas;
+    }
+
+    public float modeEase(float partial) {
+        return Mth.clamp((this.tickCount - this.modeAt + partial) / 7.0F, 0.0F, 1.0F);
+    }
+
     /** Сидит: точка опоры ниже. */
     public static boolean seated(int m) {
         return m == SIT || m == REST || m == EAT;

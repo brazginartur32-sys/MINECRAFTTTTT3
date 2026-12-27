@@ -40,6 +40,8 @@ public final class Scar {
     public static final int RAIL = 12;
     /** Упали обломки сбитой цели. */
     public static final int DEBRIS = 13;
+    /** Колония № 7: барак, столовая, цех, стена, штаб, плац. */
+    public static final int COLONY = 14;
 
     public int id;
     public int kind;

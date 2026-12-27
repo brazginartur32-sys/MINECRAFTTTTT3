@@ -13,6 +13,8 @@ public record FadePayload(int mode, String text) implements CustomPacketPayload 
     /** Не затемнение: игрок (UUID в тексте) надел робу колонии или снял её. */
     public static final int DRESS = 3;
     public static final int UNDRESS = 4;
+    /** Чужая форма: побег через КПП. */
+    public static final int UNIFORM = 5;
     public static final Type<FadePayload> TYPE = new Type<>(DomKredit.id("fade"));
     public static final StreamCodec<RegistryFriendlyByteBuf, FadePayload> CODEC = StreamCodec.composite(
         ByteBufCodecs.VAR_INT, FadePayload::mode, ByteBufCodecs.stringUtf8(256), FadePayload::text, FadePayload::new

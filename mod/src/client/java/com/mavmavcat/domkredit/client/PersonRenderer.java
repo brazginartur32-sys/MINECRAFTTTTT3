@@ -44,6 +44,7 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
         super(context, new PersonModel(context.bakeLayer(PersonModel.LAYER)), 0.45F);
         this.fixed = skin == null ? -1 : java.util.Arrays.asList(NAMES).indexOf(skin);
         this.addLayer(new ItemInHandLayer<>(this));
+        this.addLayer(new Cuffs(this));
     }
 
     @Override
@@ -63,6 +64,12 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
         s.skin = this.fixed >= 0 ? this.fixed : e instanceof OfficerEntity o ? o.skin() : 0;
         s.robe = ROBES.contains(NAMES[Math.floorMod(s.skin, NAMES.length)]);
         s.act = e.act();
+        float k = e.actEase(partial);
+        int now = Act.lying(s.act);
+        int was = Act.lying(e.actWas());
+        s.side = now != 0 ? now : was;
+        s.lay = now != 0 ? was == now ? 1.0F : k : was != 0 ? 1.0F - k : 0.0F;
+        s.cuffed = Act.cuffed(s.act);
         s.seated = e.getVehicle() instanceof PatrolCarEntity;
         s.phase = e.getId() * 37 % 200;
         String text = s.distanceToCameraSq < 28.0 * 28.0 && !s.seated ? e.speech() : "";
@@ -95,6 +102,11 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
             return;
         }
 
+        if (s.lay > 0.0F) {
+            CustodyClient.lay(pose, s.lay, s.side);
+            return;
+        }
+
         float t = s.ageInTicks + s.phase;
         switch (s.act) {
             case Act.PUSHUP -> {
@@ -106,14 +118,8 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
             case Act.SIT, Act.EAT, Act.READ -> pose.translate(0.0F, -0.14F, 0.0F);
             case Act.SQUAT -> pose.translate(0.0F, -0.42F, 0.0F);
             case Act.COWER -> pose.translate(0.0F, -0.4F, 0.0F);
-            case Act.DOWN -> {
-                pose.translate(0.0F, 0.2F, 0.85F);
-                pose.mulPose(Axis.XP.rotationDegrees(-90.0F));
-            }
-            case Act.OUT, Act.LIE -> {
-                pose.translate(0.0F, 0.2F, -0.85F);
-                pose.mulPose(Axis.XP.rotationDegrees(90.0F));
-            }
+            case Act.PIN -> pose.translate(0.0F, -0.34F, 0.0F);
+            case Act.KNEEL -> pose.translate(0.0F, -0.36F, 0.0F);
             default -> {
             }
         }
@@ -128,7 +134,7 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
         }
 
         int n = Math.min(4, s.speech.size());
-        boolean lying = s.act == Act.DOWN || s.act == Act.OUT || s.act == Act.LIE || s.act == Act.PUSHUP;
+        boolean lying = Act.lying(s.act) != 0 || s.act == Act.PUSHUP;
         boolean low = Act.low(s.act) && s.act != Act.PULLUP;
         double y = lying ? 0.75 : low ? 1.65 : 2.15;
         pose.pushPose();
@@ -143,5 +149,30 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
         }
 
         pose.popPose();
+    }
+
+    /** Наручники на запястьях у тех, кого скрутили. */
+    @Environment(EnvType.CLIENT)
+    private static final class Cuffs extends net.minecraft.client.renderer.entity.layers.RenderLayer<PersonState, PersonModel> {
+        private static final Identifier STEEL = Identifier.withDefaultNamespace("textures/block/iron_block.png");
+        private final net.minecraft.client.model.geom.ModelPart ring = CuffModel.ring();
+
+        Cuffs(net.minecraft.client.renderer.entity.RenderLayerParent<PersonState, PersonModel> parent) {
+            super(parent);
+        }
+
+        @Override
+        public void submit(PoseStack pose, SubmitNodeCollector out, int light, PersonState s, float yaw, float pitch) {
+            if (!s.cuffed || s.isInvisible) {
+                return;
+            }
+
+            for (int i = 0; i < 2; i++) {
+                pose.pushPose();
+                this.getParentModel().wrist(i, pose);
+                out.submitModelPart(this.ring, pose, net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutNoCull(STEEL), light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
+                pose.popPose();
+            }
+        }
     }
 }

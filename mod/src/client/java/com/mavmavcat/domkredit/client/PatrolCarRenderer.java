@@ -16,13 +16,25 @@ public class PatrolCarRenderer extends MobRenderer<PatrolCarEntity, CarRenderer.
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(DomKredit.id("car_police"), "main");
     private static final Identifier TEXTURE = DomKredit.id("textures/entity/car_police.png");
 
+    private static final Identifier VAN = DomKredit.id("textures/entity/car_suv.png");
+    private final CarRenderer.Model police;
+    private final CarRenderer.Model van;
+
     public PatrolCarRenderer(Context context) {
         super(context, new Model(context.bakeLayer(LAYER)), 1.1F);
+        this.police = this.model;
+        this.van = new CarRenderer.Model(context.bakeLayer(CarRenderer.layer(com.mavmavcat.domkredit.car.CarType.SUV)));
+    }
+
+    @Override
+    public void submit(CarRenderer.State state, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector out, net.minecraft.client.renderer.state.CameraRenderState camera) {
+        this.model = state instanceof State s && s.look == 1 ? this.van : this.police;
+        super.submit(state, pose, out, camera);
     }
 
     @Override
     public Identifier getTextureLocation(CarRenderer.State state) {
-        return TEXTURE;
+        return state instanceof State s && s.look == 1 ? VAN : TEXTURE;
     }
 
     @Override
@@ -34,6 +46,7 @@ public class PatrolCarRenderer extends MobRenderer<PatrolCarEntity, CarRenderer.
     public void extractRenderState(PatrolCarEntity car, CarRenderer.State state, float partial) {
         super.extractRenderState(car, state, partial);
         if (state instanceof State s) {
+            s.look = car.look();
             int beat = car.tickCount % 10;
             s.red = car.siren() && beat < 5;
             s.blue = car.siren() && beat >= 5;
@@ -65,5 +78,6 @@ public class PatrolCarRenderer extends MobRenderer<PatrolCarEntity, CarRenderer.
     public static class State extends CarRenderer.State {
         boolean red;
         boolean blue;
+        int look;
     }
 }

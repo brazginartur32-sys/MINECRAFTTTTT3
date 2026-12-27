@@ -22,4 +22,12 @@ public abstract class AvatarRendererMixin {
     private void domkredit$custody(Avatar who, AvatarRenderState state, float partial, CallbackInfo ci) {
         CustodyClient.pose(who, state, partial);
     }
+
+    @Inject(
+        method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V",
+        at = @At("TAIL")
+    )
+    private void domkredit$lay(AvatarRenderState state, com.mojang.blaze3d.vertex.PoseStack pose, float bodyRot, float scale, CallbackInfo ci) {
+        CustodyClient.body(state, pose);
+    }
 }

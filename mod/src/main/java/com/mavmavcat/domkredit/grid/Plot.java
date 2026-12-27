@@ -150,7 +150,7 @@ public record Plot(Blueprint b, int w, int d, int h, int x, int y, int z, int tu
         for (int q = Math.max(top, this.y + this.h); q >= this.y + this.b.minY; q--) {
             BlockState want = this.b.get(c[0], q - this.y, c[1]);
             BlockState have = level.getBlockState(m.set(qx, q, qz));
-            if (want.isAir() && q <= this.y) {
+            if (want.isAir() && q <= this.y && !want.is(Blocks.CAVE_AIR)) {
                 want = have.isSolidRender() && RoadBuilder.natural(have) ? have : Blocks.DIRT.defaultBlockState();
             }
 
