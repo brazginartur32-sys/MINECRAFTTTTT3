@@ -334,7 +334,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         long from = System.currentTimeMillis();
         String last = "";
         while (System.currentTimeMillis() - from < 1200000L) {
-            this.ctx.waitTicks(100);
+            this.rest(100);
             String why = this.on(p -> WarService.missing(p.level().getServer()));
             if (why == null) {
                 break;
@@ -367,7 +367,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-WAR: {} — цель {}", name, java.util.Arrays.toString(at));
         this.cmd("time set 2500");
         this.look(at[0] - 26, at[1] + 16, at[2] - 22, at[0], at[1], at[2]);
-        this.ctx.waitTicks(220);
+        this.rest(220);
         double[] eye = this.stand(at, 24.0, 36.0);
         this.look(eye[0], eye[1], eye[2], at[0], at[1], at[2]);
         this.ctx.waitTicks(60);
@@ -394,9 +394,11 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(40);
         this.ctx.takeScreenshot("war_hole_" + name);
         this.cmd("time add 14000");
+        this.draw(false);
         for (int i = 0; i < 120 && this.scars() > 0; i++) {
             this.ctx.waitTicks(10);
         }
+        this.draw(true);
 
         this.ctx.waitTicks(20);
         int left = diff(was, this.snap(at, r), at, r, name + " после ремонта");
@@ -411,7 +413,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             return new int[]{n.hubX, n.hubY, n.hubZ};
         });
         this.look(hub[0], hub[1] + 14, hub[2], hub[0] + 40, hub[1], hub[2]);
-        this.ctx.waitTicks(200);
+        this.rest(200);
         // дом игрока
         this.cmd("gamemode creative @p");
         int id = this.on(p -> {
@@ -516,9 +518,11 @@ public class WarClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-WAR: обломков упало {}", fell);
         this.ctx.takeScreenshot("war_debris");
         this.cmd("time add 12000");
+        this.draw(false);
         for (int i = 0; i < 60 && this.scars() > 0; i++) {
             this.ctx.waitTicks(10);
         }
+        this.draw(true);
 
         this.check("обломки убрали", this.scars() == 0);
         this.hit("camp", Kind.JET, Scar.PLACE, this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.PLACE)), 40);
@@ -533,14 +537,14 @@ public class WarClientGameTest implements FabricClientGameTest {
                 return r.at(r.stops[0].s() + from);
             });
             this.look(q[0] - 14, q[1] + 26, q[2] - 14, q[0], q[1], q[2]);
-            this.ctx.waitTicks(200);
+            this.rest(200);
             rail = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.RAIL));
         }
 
         this.hit("rail", Kind.CRUISE, Scar.RAIL, rail, 60);
         if (tower != null) {
             this.look(tower[0] - 26, tower[1] + 6, tower[2] - 22, tower[0], tower[1], tower[2]);
-            this.ctx.waitTicks(200);
+            this.rest(200);
             int before = this.on(p -> com.mavmavcat.domkredit.power.Network.mobile(p.level(), p.blockPosition()).level());
             this.on(p -> {
                 WarService.debugStrike(p.level(), Kind.BALLISTIC, Scar.TOWER, tower[0], tower[1], tower[2], "вышка");
@@ -555,9 +559,11 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.check("вышку разбили — связь просела: " + before + " → " + after.level() + " (" + after.where() + ")", after.level() < before);
             this.ctx.takeScreenshot("war_tower_down");
             this.cmd("time add 14000");
+            this.draw(false);
             for (int i = 0; i < 100 && this.scars() > 0; i++) {
                 this.ctx.waitTicks(10);
             }
+            this.draw(true);
 
             int back = this.on(p -> com.mavmavcat.domkredit.power.Network.mobile(p.level(), p.blockPosition()).level());
             this.check("вышку подняли — связь вернулась: " + back, back >= before);
@@ -571,7 +577,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         int[] t = this.on(p -> WarService.debugTarget(p.level().getServer(), kind));
         if (t != null) {
             this.look(t[0] - 20, t[1] + 20, t[2] - 20, t[0], t[1], t[2]);
-            this.ctx.waitTicks(300);
+            this.rest(300);
             t = this.on(p -> WarService.debugTarget(p.level().getServer(), kind));
         }
 
@@ -670,7 +676,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             });
             double ey = top + 12.0;
             this.look(at[0], ey, at[2], at[0] + 40, top, at[2] + 20);
-            this.ctx.waitTicks(220);
+            this.rest(220);
             this.quiet();
             long posts = this.on(p -> com.mavmavcat.domkredit.rail.Messenger.get(p.level().getServer()).next);
             for (int i = 0; i < 6 && !this.on(p -> WarService.alert(r[0].equals("city"))); i++) {
@@ -707,7 +713,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-WAR: налёт {}: длился {} с, разом в небе {}, трассеров {}, разрушений {}", r[0], t / 20, most, guns, this.scars());
             this.check(r[0] + ": отбой прозвучал", !this.on(p -> WarService.alert(p)));
             this.check(r[0] + ": зенитки стреляли (" + guns + ")", guns > 0);
-            this.ctx.waitTicks(700);
+            this.rest(700);
             this.draw(true);
             this.ctx.waitTicks(5);
             for (String q : this.on(p -> {
@@ -736,6 +742,14 @@ public class WarClientGameTest implements FabricClientGameTest {
     /** Пока смотреть не на что, кадры не рисуем: программный рендер — самое медленное во всём тесте. */
     private void draw(boolean on) {
         this.ctx.runOnClient(mc -> mc.noRender = !on);
+    }
+
+    /** Долгое ожидание без кадров; в конце — немного с ними, чтобы дорисовались чанки. */
+    private void rest(int ticks) {
+        this.draw(false);
+        this.ctx.waitTicks(ticks - 12);
+        this.draw(true);
+        this.ctx.waitTicks(12);
     }
 
     /** Сами по себе волны пусть не начинаются. */
@@ -784,7 +798,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.on(p -> p.startSleepInBed(bed).left().isPresent());
         this.check("в тревогу можно лечь снова", this.on(p -> p.isSleeping()));
         long was = this.on(p -> BankService.now(p.level().getServer()));
-        this.ctx.waitTicks(130);
+        this.rest(130);
         this.check("пока тревога, ночь не проматывается", this.on(p -> BankService.now(p.level().getServer())) - was < 400L);
         this.on(p -> {
             p.stopSleepInBed(true, true);
@@ -899,10 +913,12 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.phone("talks", 120.0F, 260.0F, 420.0F);
         this.cmd("dkwar stop");
         this.ctx.waitTicks(5);
+        this.draw(false);
         for (int i = 0; i < 200 && this.scars() > 0; i++) {
             this.cmd("time add 3000");
             this.ctx.waitTicks(10);
         }
+        this.draw(true);
     }
 
     // ------------------------------------------------------------------ дома
@@ -914,7 +930,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         });
         this.cmd("gamemode spectator @p");
         this.look(hub[0], hub[1] + 14, hub[2], hub[0] + 40, hub[1], hub[2]);
-        this.ctx.waitTicks(300);
+        this.rest(300);
         int[] road = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.ROAD));
         LOG.info("DKM-WAR: дорога {}", java.util.Arrays.toString(road));
         // смотрим с высоты в стороне
@@ -923,7 +939,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         double ey = eye[1];
         double ez = eye[2];
         this.look(ex, ey, ez, road[0], road[1], road[2]);
-        this.ctx.waitTicks(200);
+        this.rest(200);
         BlockState[] was = this.snap(road, 25);
         Kind[] kinds = new Kind[]{Kind.SHAHED, Kind.JET, Kind.CRUISE, Kind.GLIDE, Kind.BALLISTIC, Kind.CLUSTER};
         for (Kind k : kinds) {
@@ -957,9 +973,11 @@ public class WarClientGameTest implements FabricClientGameTest {
             }
 
             this.cmd("time add 9000");
+            this.draw(false);
             for (int i = 0; i < 90 && this.scars() > 0; i++) {
                 this.ctx.waitTicks(10);
             }
+            this.draw(true);
 
             this.check(k.title + ": починили", this.scars() == 0);
             int left = diff(was, this.snap(road, 25), road, 25, k.title + " после ремонта");
@@ -973,13 +991,13 @@ public class WarClientGameTest implements FabricClientGameTest {
             return 0;
         });
         this.look(hub[0] - 26, hub[1] + 14, hub[2] - 26, hub[0], hub[1], hub[2]);
-        this.ctx.waitTicks(260);
+        this.rest(260);
         int[] lit = this.on(p -> GridService.debugLamps(p.level()));
         this.check("ночью фонари горят (" + lit[1] + " из " + lit[0] + ")", lit[1] > 0);
         int[] st = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.STATION));
         LOG.info("DKM-WAR: станция {}", java.util.Arrays.toString(st));
         this.look(st[0] - 34, st[1] + 16, st[2] - 30, st[0], st[1], st[2]);
-        this.ctx.waitTicks(260);
+        this.rest(260);
         BlockState[] sw = this.snap(st, 25);
         this.strike(Kind.BALLISTIC, Scar.STATION, st, st[0] - 34, st[1] + 16, st[2] - 30, "station");
         this.ctx.waitTicks(80);
@@ -987,9 +1005,11 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.check("после удара по станции темно (" + lit[1] + " из " + lit[0] + ")", lit[1] == 0);
         diff(sw, this.snap(st, 25), st, 25, "станция разбита");
         this.cmd("time add 17000");
+        this.draw(false);
         for (int i = 0; i < 160 && this.scars() > 0; i++) {
             this.ctx.waitTicks(10);
         }
+        this.draw(true);
 
         int left = diff(sw, this.snap(st, 25), st, 25, "станция после ремонта");
         this.check("станцию починили (" + left + ")", this.scars() == 0 && left <= 3);
@@ -1000,14 +1020,14 @@ public class WarClientGameTest implements FabricClientGameTest {
         if (m != null) {
             this.cmd("time set 2000");
             this.look(m[0] - 20, m[1] + 9, m[2] - 16, m[0], m[1], m[2]);
-            this.ctx.waitTicks(240);
+            this.rest(240);
             double[] me = this.stand(m, 16.0, 26.0);
             this.look(me[0], me[1], me[2], m[0], m[1], m[2]);
             this.ctx.waitTicks(40);
             BlockState[] mw = this.snap(m, 25);
             // водопад со скалы дотекает сам, когда сюда впервые приходят: ждём, пока вода встанет
             for (int i = 0; i < 12; i++) {
-                this.ctx.waitTicks(100);
+                this.rest(100);
                 BlockState[] next = this.snap(m, 25);
                 int flow = diff(mw, next, m, 25, "метро без ударов, прошло " + (i + 1) * 100 + " тиков");
                 mw = next;
@@ -1018,9 +1038,11 @@ public class WarClientGameTest implements FabricClientGameTest {
 
             this.strike(Kind.CRUISE, Scar.METRO, m, me[0], me[1], me[2], "metro");
             this.cmd("time add 9500");
+            this.draw(false);
             for (int i = 0; i < 80 && this.scars() > 0; i++) {
                 this.ctx.waitTicks(10);
             }
+            this.draw(true);
 
             left = diff(mw, this.snap(m, 25), m, 25, "метро после ремонта");
             this.check("вход в метро починили (" + left + ")", this.scars() == 0 && left <= 3);
@@ -1045,7 +1067,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         int[] g = new int[]{(int)gate[0], (int)gate[1], (int)gate[2]};
         this.cmd("gamemode spectator @p");
         this.look(gate[3], gate[4] + 13, gate[5], gate[0], gate[1], gate[2]);
-        this.ctx.waitTicks(260);
+        this.rest(260);
         this.ctx.takeScreenshot("war_border_peace");
         BlockState[] was = this.snap(g, 40);
         this.cmd("dkwar quarrel foreign");
@@ -1055,7 +1077,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             p.onUpdateAbilities();
             return 0;
         });
-        this.ctx.waitTicks(160);
+        this.rest(160);
         this.ctx.takeScreenshot("war_border_camp");
         this.check("напряжение: лагерь построен", this.on(p -> WarData.get(p.level().getServer()).scars.stream().anyMatch(s -> s.kind == Scar.CAMP)));
         int men = this.on(p -> p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(100.0), o -> o.role() == OfficerEntity.SOLDIER || o.role() == OfficerEntity.FILTER).size());
@@ -1121,7 +1143,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             return new int[]{n.hubX, n.hubY, n.hubZ};
         });
         this.look(hub[0], hub[1] + 14, hub[2], hub[0] + 40, hub[1], hub[2]);
-        this.ctx.waitTicks(200);
+        this.rest(200);
         this.on(p -> {
             for (int i = 0; i < 36; i++) {
                 if (p.getInventory().getItem(i).is(ModItems.IGLA)) {
@@ -1193,7 +1215,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.cmd("time set 2000");
         this.cmd("gamemode spectator @p");
         this.look(gate[3], gate[4] + 13, gate[5], gate[0], gate[1], gate[2]);
-        this.ctx.waitTicks(260);
+        this.rest(260);
         this.ctx.takeScreenshot("war_border_after");
         int left = diff(was, this.snap(g, 40), g, 40, "граница после войны");
         this.check("лагерь убрали без следа (" + left + ")", left <= 6);
@@ -1206,9 +1228,9 @@ public class WarClientGameTest implements FabricClientGameTest {
         int built = this.on(p -> RailService.debugBuildAround(p.level().getServer(), (int)mid.x, (int)mid.z, 17));
         LOG.info("DKM-WAR: город построен: {}", built);
         this.look(mid.x, mid.y + 24, mid.z, mid.x + 60, mid.y, mid.z);
-        this.ctx.waitTicks(300);
+        this.rest(300);
         this.cmd("time set 15000");
-        this.ctx.waitTicks(120);
+        this.rest(120);
         this.ctx.takeScreenshot("war_city_night");
         int[] lamps = this.on(p -> GridService.debugCityLamps(p.level()));
         this.check("фонари Штайнбурга горят (" + lamps[1] + " из " + lamps[0] + ")", lamps[0] > 5 && lamps[1] == lamps[0]);
@@ -1216,7 +1238,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             WarData.get(p.level().getServer()).cityDark = BankService.now(p.level().getServer()) + 2000L;
             return 0;
         });
-        this.ctx.waitTicks(120);
+        this.rest(120);
         lamps = this.on(p -> GridService.debugCityLamps(p.level()));
         this.check("Штадтверке разбито — темно (" + lamps[1] + " из " + lamps[0] + ")", lamps[0] > 5 && lamps[1] == 0);
         Vec3 office = this.on(p -> com.mavmavcat.domkredit.rail.Eldaria.debugOffice(com.mavmavcat.domkredit.rail.Eldaria.POST));
@@ -1249,7 +1271,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             double ez = eye[2];
             this.cmd("time set 3000");
             this.look(ex, ey, ez, t[0], t[1], t[2]);
-            this.ctx.waitTicks(200);
+            this.rest(200);
             BlockState[] was = this.snap(t, 25);
             this.strike(Kind.CRUISE, Scar.CITY, t, ex, ey, ez, "city");
             diff(was, this.snap(t, 25), t, 25, "в городе выбито");
