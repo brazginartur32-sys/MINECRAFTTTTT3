@@ -372,14 +372,14 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 return 0;
             });
             this.ctx.waitTicks(30);
-            this.live("прилёт: " + name[i], 6000, () -> this.on(p -> Life.debugIdle(p)));
+            this.live("прилёт: " + name[i], 6000, () -> this.on(p -> Life.debugIdle(p) && !Custody.debugBusy(p) && !this.rec(p).moved));
             this.after("прилёт: " + name[i]);
             this.on(p -> {
                 Life.debugWar(false, -1);
                 return 0;
             });
             this.ctx.waitTicks(60);
-            this.live("после: " + name[i], 1200, () -> this.on(p -> Life.debugIdle(p)));
+            this.live("после: " + name[i], 1200, () -> this.on(p -> Life.debugIdle(p) && !Custody.debugBusy(p) && !this.rec(p).moved));
         }
     }
 
