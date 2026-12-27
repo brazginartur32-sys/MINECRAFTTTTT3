@@ -80,7 +80,15 @@ public final class Network {
         };
     }
 
+    /** Мобильная связь в точке. Если поблизости разбомбили вышку, вся округа ловит на деление хуже, пока её не поднимут. */
     public static Network.Place mobile(ServerLevel level, BlockPos pos) {
+        Network.Place at = usual(level, pos);
+        boolean hit = at.level() > 1 && level.dimension() == Level.OVERWORLD && !com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX(), pos.getZ())
+            && com.mavmavcat.domkredit.war.WarService.towerDown(level.getServer(), pos.getX(), pos.getZ(), 220.0);
+        return hit ? new Network.Place(at.level() - 1, "Вышка неподалёку разбита — связь хуже обычного") : at;
+    }
+
+    private static Network.Place usual(ServerLevel level, BlockPos pos) {
         int x = pos.getX();
         int y = pos.getY();
         int z = pos.getZ();
