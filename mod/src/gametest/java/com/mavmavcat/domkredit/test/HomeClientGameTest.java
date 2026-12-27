@@ -19,6 +19,7 @@ import java.util.function.Function;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -71,9 +72,11 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.ctx = ctx;
         String seed = System.getProperty("dkm.seed", "777");
         ctx.runOnClient(mc -> {
-            mc.options.renderDistance().set(8);
+            mc.options.renderDistance().set(6);
             mc.options.simulationDistance().set(6);
         });
+        // рисовать каждый кадр в полный размер — самое медленное место теста: крупно только на снимках
+        ctx.getInput().resizeWindow(256, 144);
         try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(seed)).create()) {
             this.sp = world;
             ctx.waitTicks(60);
@@ -106,8 +109,21 @@ public class HomeClientGameTest implements FabricClientGameTest {
             BankService.sync(p, true, null, page);
             return 0;
         });
-        this.ctx.waitTicks(16);
-        this.ctx.takeScreenshot(shot);
+        this.ctx.waitTicks(page.equals("FOOD") ? 160 : 16);
+        if (page.equals("DIIA")) {
+            this.ctx.runOnClient(mc -> {
+                try {
+                    var f = com.mavmavcat.domkredit.client.PhoneScreen.class.getDeclaredField("diiaTab");
+                    f.setAccessible(true);
+                    f.setInt(mc.screen, 2);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            this.ctx.waitTicks(3);
+        }
+
+        this.ctx.takeScreenshot(TestScreenshotOptions.of(shot).withSize(854, 480));
         this.ctx.runOnClient(mc -> mc.setScreen(null));
         this.ctx.waitTicks(4);
     }
@@ -195,7 +211,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.cmd("gamemode survival @p");
         this.cmd("tp @p " + (hub[0] + top % 1000) + ".5 " + top / 1000 + " " + (hub[1] + 9) + ".5");
         this.ctx.waitTicks(100);
-        this.ctx.takeScreenshot("home_curfew");
+        this.ctx.takeScreenshot(TestScreenshotOptions.of("home_curfew").withSize(854, 480));
         for (int k = 0; k < 2; k++) {
             int was = this.on(p -> BankData.get(p.level().getServer()).fines(p.getUUID()));
             int n = this.on(p -> WarData.get(p.level().getServer()).curfew.getOrDefault(p.getUUID(), 0));
@@ -362,9 +378,9 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.check("кемпинг цел: " + way + ", изменено блоков " + cut + " " + what, cut == 0 && !way.contains("до кемпинга 0.0"));
         this.look((n[2] + hx) / 2.0 - dz / d * 34.0, y + 34.0, (n[3] + hz) / 2.0 + dx / d * 34.0, (n[2] + hx) / 2.0, y, (n[3] + hz) / 2.0);
         this.ctx.waitTicks(60);
-        this.ctx.takeScreenshot("home_road_" + k + "_a");
+        this.ctx.takeScreenshot(TestScreenshotOptions.of("home_road_" + k + "_a").withSize(854, 480));
         this.look((n[2] + hx) / 2.0, y + 60.0, (n[3] + hz) / 2.0 + 1.0, (n[2] + hx) / 2.0, y, (n[3] + hz) / 2.0);
         this.ctx.waitTicks(40);
-        this.ctx.takeScreenshot("home_road_" + k + "_top");
+        this.ctx.takeScreenshot(TestScreenshotOptions.of("home_road_" + k + "_top").withSize(854, 480));
     }
 }

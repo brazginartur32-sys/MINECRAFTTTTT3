@@ -315,9 +315,9 @@ public final class Campus {
 
     private static void signs(ServerLevel level, LawData d) {
         int dark = -15060854;
-        sign(level, d, "a", "ОКРУЖНОЙ СУД", 17.5, 8.3, 9.94, Direction.NORTH, 0, -13096418, 1.6F);
+        sign(level, d, "a", "ОКРУЖНОЙ СУД", 17.5, 8.05, 9.94, Direction.NORTH, 0, -13096418, 3.4F);
         sign(level, d, "b", "Зал заседаний", 17.5, 4.2, 18.94, Direction.NORTH, dark, -1, 0.8F);
-        sign(level, d, "c", "Исправительная колония № 7", 67.5, 5.3, 11.94, Direction.NORTH, dark, -1, 1.1F);
+        sign(level, d, "c", "Исправительная колония № 7", 67.5, 5.3, 11.94, Direction.NORTH, dark, -1, 1.5F);
         sign(level, d, "d", "КПП", 67.5, 3.3, 11.94, Direction.NORTH, dark, -1, 0.7F);
         sign(level, d, "e", "НАЧАЛЬНИК", 48.5, 3.4, 23.06, Direction.SOUTH, dark, -1, 0.7F);
         sign(level, d, "f", "МЕДЧАСТЬ", 56.5, 3.4, 23.06, Direction.SOUTH, -5570561 & -65536 | 0xB02A2A, -1, 0.7F);

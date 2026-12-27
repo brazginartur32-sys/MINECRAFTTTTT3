@@ -20,6 +20,7 @@ import java.util.function.Function;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,7 +60,7 @@ public class LawClientGameTest implements FabricClientGameTest {
 
     private void snap(String name) {
         String file = String.format(Locale.ROOT, "law_%03d_%s", this.shot++, name.replaceAll("[^0-9A-Za-z]+", ""));
-        this.ctx.takeScreenshot(file);
+        this.ctx.takeScreenshot(TestScreenshotOptions.of(file).withSize(854, 480));
         LOG.info("DKM-LAW снимок {} {}", file, name);
     }
 
@@ -166,9 +167,11 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.ctx = ctx;
         String seed = System.getProperty("dkm.seed", "777");
         ctx.runOnClient(mc -> {
-            mc.options.renderDistance().set(8);
+            mc.options.renderDistance().set(6);
             mc.options.simulationDistance().set(6);
         });
+        // рисовать каждый кадр в полный размер — самое медленное место теста: крупно только на снимках
+        ctx.getInput().resizeWindow(256, 144);
         List<String> plan = CampusPlan.check();
         this.check("чертёж суда и колонии: " + plan, plan.isEmpty());
         try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(seed)).create()) {
