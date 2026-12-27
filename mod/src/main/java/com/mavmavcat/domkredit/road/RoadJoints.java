@@ -64,7 +64,8 @@ public final class RoadJoints {
 
         heights(net, fixed, dirty);
         for (RoadNet.Node n : net.nodes) {
-            if (n.type == 8 || n.type == 9) {
+            // стоянка — тоже по концу дороги: если дорога после моста не успела спуститься до земли, поднимаем площадку
+            if (n.type == 8 || n.type == 9 || RoadPlaces.hasParking(n.type)) {
                 for (RoadNet.Edge e : net.edges) {
                     if (e.a == n.id || e.b == n.id) {
                         n.y = (int)Math.floor(e.top(e.a == n.id ? 0 : e.n() - 1));
@@ -726,6 +727,10 @@ public final class RoadJoints {
                 String name = nd == null ? "?" : RoadNet.typeName(nd.type) + " " + nd.name;
                 if (p != null && Math.hypot(p[0] - e.xs[i], p[1] - e.zs[i]) > 1.5) {
                     out.add(String.format(java.util.Locale.ROOT, "дорога %d не доходит %.1f бл до узла «%s» у %.0f,%.0f", e.id, Math.hypot(p[0] - e.xs[i], p[1] - e.zs[i]), name, p[0], p[1]));
+                }
+
+                if (nd != null && RoadPlaces.hasParking(nd.type) && Math.abs(nd.y * 2 - e.ys[i]) > 1) {
+                    out.add(String.format(java.util.Locale.ROOT, "стоянка «%s» на высоте %d, а дорога приходит на %.1f у %.0f,%.0f", name, nd.y, e.top(i), e.xs[i], e.zs[i]));
                 }
 
                 if (y != null && Math.abs(y - e.ys[i]) > 1) {
