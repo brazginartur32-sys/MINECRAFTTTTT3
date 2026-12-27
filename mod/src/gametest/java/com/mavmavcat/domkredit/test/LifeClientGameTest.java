@@ -322,7 +322,8 @@ public class LifeClientGameTest implements FabricClientGameTest {
         List<String> all = new ArrayList<>(List.of("привет", "прогул", "запретка", "шизо"));
         all.addAll(1, this.on(p -> Life.debugKinds()));
         for (String id : all) {
-            if (only != null && !only.contains(id)) {
+            // по названию или по номеру: русские буквы до игры доходят не всегда
+            if (only != null && !only.contains(id) && !only.contains("" + all.indexOf(id))) {
                 continue;
             }
 
