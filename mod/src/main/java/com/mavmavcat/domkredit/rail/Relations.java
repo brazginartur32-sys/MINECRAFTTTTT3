@@ -118,6 +118,20 @@ public final class Relations {
         "Шок: в %i отменили деньги, только бартер!"
     };
 
+    /** Пока соседи в ссоре, про «электрички отменят завтра» и визы не пугают: их уже отменили. */
+    private static final String[] PANIC_WAR = new String[]{
+        "Сосед сказал, что ему сказали, что ВСЁ!!! Что именно — не сказали!!!",
+        "Видели ТАНК!!! Оказалось, каток. Но ВДРУГ!!!",
+        "Из города уходят кошки!!! Две! Одна вернулась!",
+        "Соль, спички и мыло ЗАВТРА исчезнут!!! У меня уже 40 кило!!!",
+        "Талер обвалится в 10 раз — продавайте ВСЁ!!!",
+        "В %i запретили кур! Срочно вывозите своих!",
+        "Говорят, свет отключат НАВСЕГДА!!! Заряжайте всё, даже чайник!",
+        "Шок: в %i отменили деньги, только бартер!",
+        "Ночью над крышей летал НЛО!!! А, это был аист. Но ночью!!!",
+        "Кто-то купил ВЕСЬ скотч в магазине! Он что-то ЗНАЕТ!!!"
+    };
+
     private Relations() {
     }
 
@@ -148,10 +162,11 @@ public final class Relations {
             schedule(server, cold(server) ? pick(co, rng, true) : rng.nextInt(TYPES.size()), rng, true);
         }
 
-        int first = rng.nextInt(PANIC.length);
-        Messenger.post(server, 2, fill(PANIC[first], 0.0));
+        String[] l = cold(server) ? PANIC_WAR : PANIC;
+        int first = rng.nextInt(l.length);
+        Messenger.post(server, 2, fill(l[first], 0.0));
         if (rng.nextBoolean()) {
-            Messenger.post(server, 2, fill(PANIC[(first + 1 + rng.nextInt(PANIC.length - 1)) % PANIC.length], 0.0));
+            Messenger.post(server, 2, fill(l[(first + 1 + rng.nextInt(l.length - 1)) % l.length], 0.0));
         }
     }
 
