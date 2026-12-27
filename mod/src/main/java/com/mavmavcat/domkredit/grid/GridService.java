@@ -386,6 +386,23 @@ public final class GridService {
         return new int[]{all, lit};
     }
 
+    /** Автотест: фонари Штайнбурга в памяти — {всего, горят}. */
+    public static int[] debugCityLamps(ServerLevel level) {
+        int[] out = new int[2];
+        LAMPS.forEach((k, l) -> {
+            if (CITY.contains((long)k) && level.hasChunk(ChunkPos.getX(k), ChunkPos.getZ(k))) {
+                for (long q : l) {
+                    BlockState s = level.getBlockState(BlockPos.of(q));
+                    if (s.is(ModBlocks.STREET_LAMP)) {
+                        out[0]++;
+                        out[1] += s.getValue(StreetLampBlock.LIT) ? 1 : 0;
+                    }
+                }
+            }
+        });
+        return out;
+    }
+
     // ------------------------------------------------------------------ планирование
 
     private static void plan(MinecraftServer server, ServerLevel level, GridData d) {

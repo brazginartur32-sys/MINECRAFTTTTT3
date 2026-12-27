@@ -536,6 +536,7 @@ final class CityFolk {
         }
 
         long clock = clock(level);
+        boolean raid = com.mavmavcat.domkredit.war.WarService.alert(true);
         int alive = 0;
         for (UUID id : NPCS.values()) {
             alive += level.getEntity(id) != null ? 1 : 0;
@@ -555,13 +556,15 @@ final class CityFolk {
                 boolean lost = npc.position().distanceTo(at) > 44.0 && dist(near, npc.position()) > 16.0 || npc.position().distanceTo(at) > 110.0;
                 // край живых чанков: там никто не тикает, и житель застыл бы столбом
                 boolean frozen = !level.isPositionEntityTicking(npc.blockPosition());
-                if (d > HIDE || lost || frozen || asleep && k != null && k.stage == 3 && d > 9.0) {
+                // сирена: прохожие разбегаются по подвалам
+                boolean hides = raid && k != null && k.stage < 2 && d > 9.0 && level.getRandom().nextInt(6) == 0;
+                if (d > HIDE || lost || frozen || hides || asleep && k != null && k.stage == 3 && d > 9.0) {
                     npc.discard();
                     NPCS.remove(i);
                     WALK.remove(i);
                     alive--;
                 }
-            } else if (alive < NEAR_CAP && !asleep && dist(near, at) < SHOW) {
+            } else if (alive < NEAR_CAP && !asleep && !(raid && s < x.in0 + x.path.length()) && dist(near, at) < SHOW) {
                 NPCS.remove(i);
                 WALK.remove(i);
                 BlockPos bp = BlockPos.containing(at);

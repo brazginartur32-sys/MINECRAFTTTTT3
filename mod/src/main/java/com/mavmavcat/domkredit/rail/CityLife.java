@@ -651,6 +651,12 @@ public final class CityLife {
     }
 
     static void talk(ServerPlayer p, CityNpcEntity npc) {
+        String war = com.mavmavcat.domkredit.war.WarService.phrase(p, npc.slot);
+        if (war != null) {
+            npc.sayTo(p, war);
+            return;
+        }
+
         long day = p.level().getDayTime();
         long hour = (day / 1000L + 6L) % 24L;
         String hello = hour < 5L || hour >= 22L ? "Доброй ночи" : (hour < 11L ? "Доброе утро" : (hour < 18L ? "Добрый день" : "Добрый вечер"));

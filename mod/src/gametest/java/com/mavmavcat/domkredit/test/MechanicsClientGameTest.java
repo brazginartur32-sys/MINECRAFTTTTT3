@@ -288,6 +288,20 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
             });
             this.ctx.waitTicks(120);
             this.check("оплачено (" + paid + "), свет дали", this.on(p -> PowerGrid.at(p.level(), sock)) == PowerGrid.State.ON && this.on(p -> generator(p, id)));
+            // пауза: уехал — дом тёмный, счета не идут; вернулся — долг списан, счёт заново
+            this.time(24000L * 4L);
+            String pause = this.on(p -> UtilityService.pause(p, id));
+            this.ctx.waitTicks(80);
+            int kept = this.on(p -> BankData.get(p.level().getServer()).house(id).utilOwed);
+            this.check("пауза (" + pause + "): в доме темно, накопилось " + kept, kept > 0 && this.on(p -> PowerGrid.at(p.level(), sock)) == PowerGrid.State.PAUSED && !this.on(p -> generator(p, id)));
+            this.time(24000L * 20L);
+            this.ctx.waitTicks(80);
+            this.check("за 20 дней паузы новых счетов нет", this.on(p -> BankData.get(p.level().getServer()).house(id).utilOwed) == kept);
+            int purse = this.on(com.mavmavcat.domkredit.bank.Wallet::have);
+            String resume = this.on(p -> UtilityService.pause(p, id));
+            this.ctx.waitTicks(120);
+            int took = purse - this.on(com.mavmavcat.domkredit.bank.Wallet::have);
+            this.check("вернулся (" + resume + "): списано " + took, took == kept && this.on(p -> BankData.get(p.level().getServer()).house(id).utilOwed) == 0 && this.on(p -> PowerGrid.at(p.level(), sock)) == PowerGrid.State.ON && this.on(p -> generator(p, id)));
             this.houseId = id;
         }
 

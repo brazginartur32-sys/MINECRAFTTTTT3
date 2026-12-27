@@ -286,6 +286,12 @@ public final class WarBorder {
         npc.sayTo(p, l[p.getRandom().nextInt(l.length)]);
     }
 
+    /** Автотест: верный ответ на текущий вопрос. */
+    public static String debugAnswer(ServerPlayer p) {
+        Quiz q = QUIZ.get(p.getUUID());
+        return q == null || q.at >= q.list.size() ? null : q.list.get(q.at).answers.get(q.list.get(q.at).right);
+    }
+
     static void tick(MinecraftServer server, ServerLevel level, WarData d) {
         if (server.getTickCount() % 50 != 11) {
             return;

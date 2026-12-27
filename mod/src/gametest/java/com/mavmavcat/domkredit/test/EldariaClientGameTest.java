@@ -153,6 +153,24 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-ELD: электричество в доме: {}", power);
             this.check("дом подключён: " + power, power.startsWith("подключён"));
 
+            // коммуналка: в талерах, пауза и возвращение
+            int uid = sp.getServer().computeOnServer(s -> {
+                for (com.google.gson.JsonElement e : com.mavmavcat.domkredit.bank.UtilityService.json(player(s)).getAsJsonArray("homes")) {
+                    LOG.info("DKM-ELD: ЖКХ: {}", e);
+                    return e.getAsJsonObject().get("id").getAsInt();
+                }
+
+                return 0;
+            });
+            String pause = sp.getServer().computeOnServer(s -> com.mavmavcat.domkredit.bank.UtilityService.pause(player(s), uid));
+            ctx.waitTicks(80);
+            String off = sp.getServer().computeOnServer(s -> powerReport(s, door, house));
+            this.check("пауза в Штайнбурге (" + pause + "): " + off, pause.contains("приостановлена") && off.endsWith("с питанием 0"));
+            String resume = sp.getServer().computeOnServer(s -> com.mavmavcat.domkredit.bank.UtilityService.pause(player(s), uid));
+            ctx.waitTicks(120);
+            String on = sp.getServer().computeOnServer(s -> powerReport(s, door, house));
+            this.check("вернулся (" + resume + "): " + on, on.startsWith("подключён"));
+
             // ВНЖ: испытательный срок 3 смены → ещё день работы
             sp.getServer().runOnServer(s -> Travel.skipDays(s, 1));
             morning(sp);

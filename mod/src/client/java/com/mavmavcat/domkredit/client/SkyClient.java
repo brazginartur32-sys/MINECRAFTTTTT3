@@ -61,6 +61,7 @@ public final class SkyClient {
     private static final Map<Integer, Fly> FLYING = new LinkedHashMap<>();
     /** Дымные следы того, что уже взорвалось. */
     private static final List<Fly> GHOSTS = new ArrayList<>();
+    private static final List<Blast> BLASTS = new ArrayList<>();
     private static final List<Later> LATER = new ArrayList<>();
     private static final List<Junk> JUNK = new ArrayList<>();
     private static final RandomSource RNG = RandomSource.create();
@@ -101,6 +102,11 @@ public final class SkyClient {
     private record Later(double at, SoundEvent ev, Vec3 pos, float volume, float pitch, double shake) {
     }
 
+    /** Огненный шар: клубы разлетаются, остывают из белого в рыжий и дым. air — разрыв в небе. */
+    private record Blast(Vec3 at, double r, double t0, int seed, boolean air) {
+        static final double LIFE = 46.0;
+    }
+
     /** Горящий обломок сбитой цели. */
     private static final class Junk {
         double x;
@@ -133,6 +139,7 @@ public final class SkyClient {
         GHOSTS.clear();
         LATER.clear();
         JUNK.clear();
+        BLASTS.clear();
         if (siren != null) {
             siren.end();
             siren = null;
@@ -253,6 +260,7 @@ public final class SkyClient {
         }
 
         GHOSTS.removeIf(q -> t - q.ended > 50.0);
+        BLASTS.removeIf(q -> t - q.t0 > Blast.LIFE || t < q.t0 - 20.0);
         Iterator<Later> li = LATER.iterator();
         while (li.hasNext()) {
             Later l = li.next();
@@ -372,7 +380,7 @@ public final class SkyClient {
     private static void airburst(Minecraft mc, ClientLevel level, Flight f, Vec3 at, Vec3 me) {
         double d = at.distanceTo(me);
         LATER.add(new Later(now(mc) + d / SOUND, AIRBURST, at, vol(d, 420.0), 0.95F + RNG.nextFloat() * 0.1F, d < 60.0 ? 0.5 : 0.0));
-        level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, true, at.x, at.y, at.z, 0.0, 0.0, 0.0);
+        BLASTS.add(new Blast(at, 2.6, now(mc), f.id, true));
         for (int i = 0; i < (MOBILE ? 26 : 50); i++) {
             Vec3 v = new Vec3(RNG.nextGaussian(), RNG.nextGaussian(), RNG.nextGaussian()).scale(0.16);
             level.addParticle(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, true, true, at.x + v.x * 4.0, at.y + v.y * 4.0, at.z + v.z * 4.0, v.x, v.y, v.z);
@@ -418,12 +426,13 @@ public final class SkyClient {
         }
 
         flash(level, d, 3);
+        BLASTS.add(new Blast(at, r, now(mc), f.id, false));
         if (d > 260.0) {
             return;
         }
 
         int n = MOBILE ? 1 : 2;
-        for (int i = 0; i < (int)Math.ceil(r); i++) {
+        for (int i = 0; i < 2; i++) {
             level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, true, at.x + RNG.nextGaussian() * r * 0.35, at.y + RNG.nextDouble() * r * 0.5, at.z + RNG.nextGaussian() * r * 0.35, 0.0, 0.0, 0.0);
         }
 
@@ -496,7 +505,7 @@ public final class SkyClient {
 
     private static void render(WorldRenderContext ctx) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.level.dimension() != Level.OVERWORLD || FLYING.isEmpty() && GHOSTS.isEmpty()) {
+        if (mc.level == null || mc.level.dimension() != Level.OVERWORLD || FLYING.isEmpty() && GHOSTS.isEmpty() && BLASTS.isEmpty()) {
             return;
         }
 
@@ -551,7 +560,86 @@ public final class SkyClient {
             for (Fly q : GHOSTS) {
                 trail(b, q.f, end(q.f), Math.max(0.0, 1.0 - (t - q.ended) / 50.0), cam, far);
             }
+
+            for (Blast q : BLASTS) {
+                blast(b, q, t - q.t0, cam, far);
+            }
         });
+    }
+
+    private static int mix(int a, int b, double k) {
+        double q = Math.max(0.0, Math.min(1.0, k));
+        int r = (int)((a >> 16 & 255) * (1.0 - q) + (b >> 16 & 255) * q);
+        int g = (int)((a >> 8 & 255) * (1.0 - q) + (b >> 8 & 255) * q);
+        int c = (int)((a & 255) * (1.0 - q) + (b & 255) * q);
+        return r << 16 | g << 8 | c;
+    }
+
+    /** Клубы огня кубиками (по-майнкрафтовски): дальние рисуются первыми, чтобы прозрачность сложилась верно. */
+    private static void blast(MetroGeo.Brush b, Blast q, double age, Vec3 cam, double far) {
+        if (age < 0.0 || age > Blast.LIFE) {
+            return;
+        }
+
+        int n = MOBILE ? 26 : 44;
+        double[][] puff = new double[n][];
+        for (int i = 0; i < n; i++) {
+            RandomSource rng = RandomSource.create(q.seed * 7919L + i * 104729L);
+            double a = rng.nextDouble() * Math.PI * 2.0;
+            double up = q.air ? rng.nextDouble() * 2.0 - 1.0 : Math.pow(rng.nextDouble(), 0.7);
+            double flat = Math.sqrt(Math.max(0.0, 1.0 - up * up));
+            double reach = q.r * (0.35 + rng.nextDouble() * 0.85);
+            double born = rng.nextDouble() * 5.0;
+            double life = 20.0 + rng.nextDouble() * (Blast.LIFE - 26.0);
+            double u = (age - born) / life;
+            if (u <= 0.0 || u >= 1.0) {
+                continue;
+            }
+
+            // быстро вылетает и зависает, потом дым тянет вверх
+            double out = reach * (1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.2), 3.0));
+            double rise = q.air ? -u * u * 1.5 : u * u * q.r * 1.1;
+            Vec3 p = q.at.add(Math.cos(a) * flat * out, up * out * (q.air ? 1.0 : 1.25) + rise, Math.sin(a) * flat * out).subtract(cam);
+            double size = q.r * (0.16 + rng.nextDouble() * 0.16) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
+            puff[i] = new double[]{p.x, p.y, p.z, size, u, a};
+        }
+
+        java.util.Arrays.sort(puff, (x, y) -> x == null ? (y == null ? 0 : 1) : y == null ? -1 : Double.compare(y[0] * y[0] + y[1] * y[1] + y[2] * y[2], x[0] * x[0] + x[1] * x[1] + x[2] * x[2]));
+        for (double[] p : puff) {
+            if (p == null) {
+                break;
+            }
+
+            double u = p[4];
+            int rgb = u < 0.14 ? mix(0xFFFBE0, 0xFFC23C, u / 0.14) : u < 0.4 ? mix(0xFFC23C, 0xE2501A, (u - 0.14) / 0.26) : mix(0xE2501A, 0x35302E, (u - 0.4) / 0.25);
+            double alpha = u < 0.55 ? 0.95 : 0.95 * (1.0 - (u - 0.55) / 0.45);
+            b.light(u < 0.5 ? LightTexture.FULL_BRIGHT : LightTexture.pack(4, 15));
+            Vec3 at = new Vec3(p[0], p[1], p[2]);
+            double d = at.length();
+            double k = d > far ? far / d : 1.0;
+            cube(b, at.scale(k), p[3] * k, p[5] + u, rgb, (int)(alpha * 255.0));
+        }
+    }
+
+    private static void cube(MetroGeo.Brush b, Vec3 c, double s, double turn, int rgb, int alpha) {
+        double x = Math.cos(turn) * s;
+        double z = Math.sin(turn) * s;
+        double[][] q = new double[][]{{x, z}, {-z, x}, {-x, -z}, {z, -x}};
+        for (int i = 0; i < 4; i++) {
+            double[] m = q[i];
+            double[] n = q[(i + 1) % 4];
+            // только грани, повёрнутые к камере
+            if ((m[0] + n[0]) * (c.x + (m[0] + n[0]) / 2.0) + (m[1] + n[1]) * (c.z + (m[1] + n[1]) / 2.0) < 0.0) {
+                b.color(SkyShapes.shade(rgb, i % 2 == 0 ? 0.88 : 0.8)).alpha(alpha);
+                b.quad(c.x + m[0], c.y - s, c.z + m[1], c.x + n[0], c.y - s, c.z + n[1], c.x + n[0], c.y + s, c.z + n[1], c.x + m[0], c.y + s, c.z + m[1]);
+            }
+        }
+
+        double y = c.y + s < 0.0 ? s : c.y - s > 0.0 ? -s : 0.0;
+        if (y != 0.0) {
+            b.color(SkyShapes.shade(rgb, y > 0.0 ? 1.0 : 0.65)).alpha(alpha);
+            b.quad(c.x + q[0][0], c.y + y, c.z + q[0][1], c.x + q[1][0], c.y + y, c.z + q[1][1], c.x + q[2][0], c.y + y, c.z + q[2][1], c.x + q[3][0], c.y + y, c.z + q[3][1]);
+        }
     }
 
     private static Vec3 shrink(Vec3 p, double far) {
@@ -697,9 +785,9 @@ public final class SkyClient {
         int w = Math.max(font.width(head) + 26, Math.max((int)(font.width(line) * small), (int)(font.width(eta) * small)) + 12);
         w = Math.min(w, g.guiWidth() - 20);
         int h = alert ? 33 : 24;
-        int x = (g.guiWidth() - w) / 2;
+        // правый угол — для уведомлений телефона: плашка подвигается, чтобы они её не закрывали
+        int x = Math.max(4, Math.min((g.guiWidth() - w) / 2, g.guiWidth() - 166 - w));
         int y = 4;
-        // над полосами боссов места нет — опускаемся, если ночь и пульс
         double pulse = 0.5 + 0.5 * Math.sin((time + dt.getGameTimeDeltaPartialTick(false)) * 0.28);
         int bg = alert ? 0xD0000000 | (int)(110 + 70 * pulse) << 16 | 0x0A0A : 0xD0105A28;
         g.fill(x, y, x + w, y + h, bg);

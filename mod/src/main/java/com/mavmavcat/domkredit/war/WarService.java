@@ -207,13 +207,27 @@ public final class WarService {
             }
         }
 
+        // ещё не взлетевшие тоже в счёт: иначе в начале тревоги отсчёта нет
+        for (Launch q : QUEUE) {
+            if (q.target.foreign() == (s == 1)) {
+                long at = q.at + Flight.duration(q.kind, distance(q.kind));
+                eta = eta == 0L ? at : Math.min(eta, at);
+            }
+        }
+
         ServerPlayNetworking.send(p, new SkyPayload(ON[s] ? 1 : 0, TEXT[s], eta, l));
     }
 
     // ------------------------------------------------------------------ политика
 
+    /** Город в другом падеже: «против Кредитограда», «даёт Штайнбургу». */
+    private static String bent(int s, String tail) {
+        String n = side(s);
+        return n.isEmpty() || "аеёиоуыэюяьй".indexOf(Character.toLowerCase(n.charAt(n.length() - 1))) >= 0 ? n : n + tail;
+    }
+
     private static String fill(String t, WarData d) {
-        return t.replace("%a", side(d.aggressor)).replace("%b", side(1 - d.aggressor)).replace("%n", String.valueOf(1L + Math.max(0L, d.day - d.startedAt / 24000L)));
+        return t.replace("%ofb", bent(1 - d.aggressor, "а")).replace("%tob", bent(1 - d.aggressor, "у")).replace("%a", side(d.aggressor)).replace("%b", side(1 - d.aggressor)).replace("%n", String.valueOf(1L + Math.max(0L, d.day - d.startedAt / 24000L)));
     }
 
     private static void say(MinecraftServer server, WarData d, String text, boolean loud) {
@@ -353,7 +367,7 @@ public final class WarService {
         d.until = until;
         d.setDirty();
         say(server, d, "‼ %a выдвинул ультиматум: «" + CAUSES[Math.floorMod(d.cause, CAUSES.length)][1] + "» — или война. На ответ — несколько часов", true);
-        announce(server, "Ультиматум! " + side(d.aggressor) + " даёт " + side(1 - d.aggressor) + " несколько часов. Поезда через границу отменены.", ChatFormatting.GOLD);
+        announce(server, "Ультиматум! " + side(d.aggressor) + " даёт " + bent(1 - d.aggressor, "у") + " несколько часов. Поезда через границу отменены.", ChatFormatting.GOLD);
         RailService.wartime(true);
     }
 
@@ -377,7 +391,7 @@ public final class WarService {
         Country c = Country.get(server);
         c.relations = 8;
         c.setDirty();
-        say(server, d, "🔥 ВОЙНА. %a начал боевые действия против %b. Следите за каналом «" + Messenger.channelName(Messenger.SKY) + "»", true);
+        say(server, d, "🔥 ВОЙНА. %a начал боевые действия против %ofb. Следите за каналом «" + Messenger.channelName(Messenger.SKY) + "»", true);
         Messenger.post(server, Messenger.SKY, "Канал работает круглосуточно: пишем, что летит, куда и когда. При тревоге — в метро или в подвал.", true);
         announce(server, side(aggressor) + " начал войну. При сирене прячьтесь: метро и подвалы — лучшее укрытие. Подробности — приложение «Тревога».", ChatFormatting.RED);
         RailService.wartime(true);
@@ -642,7 +656,8 @@ public final class WarService {
                 FLIGHTS.remove(i--);
                 AIM.remove(f.id);
                 shot(server, d, f, t);
-            } else if (now >= f.t1) {
+            } else if (now >= f.t1 + 3L) {
+                // часы клиента чуть отстают: воронка не должна появиться раньше ракеты
                 FLIGHTS.remove(i--);
                 AIM.remove(f.id);
                 KILLER.remove(f.id);
@@ -844,6 +859,30 @@ public final class WarService {
 
         dirty = true;
         return null;
+    }
+
+    // ------------------------------------------------------------------ разговоры
+
+    private static final String[] SCARED = new String[]{
+        "Тревога! Что вы стоите? В подвал!", "Слышите? Это сирена. Бегом в укрытие!", "Потом поговорим, когда прозвучит отбой!", "Мама звонит, велит сидеть в коридоре. Правило двух стен!",
+        "Опять летят… Берегите себя!"
+    };
+    private static final String[] TIRED = new String[]{
+        "Спим по три часа. Зато все соседи теперь знакомы — в укрытии делать больше нечего.", "Дорогу вчера починили за ночь. Железные люди.", "Политики поссорились, а окна заклеиваем мы.",
+        "Говорят, скоро перемирие. Говорят это каждый день.", "Собрала тревожный чемоданчик: документы, вода и кот.", "У меня брат по ту сторону границы. Созваниваемся после каждого отбоя.",
+        "Подпишитесь на «Монитор неба»: пишут раньше, чем слышно.", "Свечи подорожали. Кофе тоже. Ничего, прорвёмся."
+    };
+
+    /** Что скажет житель о войне. null — обычный разговор. */
+    public static String phrase(ServerPlayer p, int seed) {
+        MinecraftServer server = p.level().getServer();
+        long now = server.overworld().getGameTime();
+        int r = Math.floorMod((int)(seed * 31L + now / 200L), 97);
+        if (alert(p)) {
+            return SCARED[r % SCARED.length];
+        }
+
+        return phase(server) == WarData.WAR && r % 5 < 3 ? TIRED[r % TIRED.length] : null;
     }
 
     // ------------------------------------------------------------------ телефон
@@ -1066,6 +1105,18 @@ public final class WarService {
         ALERT[q.target.foreign() ? 1 : 0] = level.getGameTime();
         TEXT[q.target.foreign() ? 1 : 0] = k.title + " · курс: " + where;
         launch(level.getServer(), level, WarData.get(level.getServer()), q, level.getGameTime());
+    }
+
+    /** Автотест: ближайшая к точке цель такого вида {x, y, z}. */
+    public static int[] debugTarget(MinecraftServer server, int kind) {
+        Random rng = new Random(5L);
+        Targets.Target t = switch (kind) {
+            case Scar.STATION -> Targets.station(server, rng);
+            case Scar.ROAD -> Targets.road(server, rng, Targets.watchers(server, false));
+            case Scar.METRO -> Targets.metro(rng, List.of());
+            default -> Targets.pick(server, WarData.get(server), rng, true);
+        };
+        return t == null ? null : new int[]{t.x(), t.y(), t.z()};
     }
 
     public static int debugFlying() {

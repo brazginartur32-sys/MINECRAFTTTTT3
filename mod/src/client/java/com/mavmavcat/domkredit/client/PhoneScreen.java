@@ -4275,7 +4275,7 @@ public class PhoneScreen extends Screen {
         int grey = -10525848;
         round(g, 14, y, 148, 34, alert ? -2937041 : phase == 3 ? -5138 : -1509911, 4);
         this.fit(g, alert ? "ВОЗДУШНАЯ ТРЕВОГА" : "Небо чистое", 20, y + 6, 136, alert ? -1 : phase == 3 ? -4684277 : green);
-        this.fit(g, alert ? str(w, "text") : phase == 3 ? "Идёт война: держите телефон включённым" : "Угрозы нет", 20, y + 19, 136, alert ? -1 : dark);
+        this.fit(g, alert ? str(w, "text") : phase == 3 ? "Идёт война, следите за небом" : "Угрозы нет", 20, y + 19, 136, alert ? -1 : dark);
         y += 38;
         JsonArray fly = w.has("fly") ? w.getAsJsonArray("fly") : new JsonArray();
         for (JsonElement e : fly) {
@@ -4291,10 +4291,15 @@ public class PhoneScreen extends Screen {
 
         if (alert || phase == 3) {
             boolean safe = flag(w, "safe");
-            round(g, 14, y, 148, 30, safe ? -1509911 : -1, 4);
+            boolean metro = !safe && w.has("shelter");
+            round(g, 14, y, 148, metro ? 41 : 30, safe ? -1509911 : -1, 4);
             this.fit(g, safe ? "Вы в укрытии" : "Вы не в укрытии", 20, y + 5, 136, safe ? green : red);
-            this.fit(g, safe ? "Ждите отбоя здесь" : w.has("shelter") ? str(w, "shelter") + ": " + str(w, "shelterAt") : "Идите в подвал или под толстую крышу", 20, y + 17, 136, grey);
-            y += 34;
+            if (metro) {
+                this.fit(g, str(w, "shelterAt"), 20, y + 28, 136, dark);
+            }
+
+            this.fit(g, safe ? "Ждите отбоя здесь" : metro ? str(w, "shelter") : "Рядом метро нет: идите в подвал", 20, y + 17, 136, grey);
+            y += metro ? 45 : 34;
             if (!safe && w.has("shelter")) {
                 y = this.bigButton(g, y, "Довести до укрытия", -13730510, () -> ClientState.send("war", 5, 0, 0, false));
             }
@@ -4357,10 +4362,11 @@ public class PhoneScreen extends Screen {
             for (JsonElement e : fix) {
                 JsonObject f = e.getAsJsonObject();
                 boolean on = flag(f, "on");
-                round(g, 14, y, 148, 28, -1, 4);
+                round(g, 14, y, 148, 38, -1, 4);
                 this.fit(g, str(f, "where"), 20, y + 5, 136, dark);
-                this.fit(g, (on ? "чинят, ещё " : "бригада через ") + duration(Math.max(0L, lng(f, "left") - gone)) + " · " + str(f, "at"), 20, y + 16, 136, on ? green : grey);
-                y += 31;
+                this.fit(g, (on ? "чинят, ещё " : "бригада через ") + duration(Math.max(0L, lng(f, "left") - gone)), 20, y + 16, 136, on ? green : grey);
+                this.fit(g, str(f, "at"), 20, y + 27, 136, grey);
+                y += 41;
             }
         }
 
