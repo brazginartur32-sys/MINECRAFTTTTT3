@@ -132,6 +132,16 @@ public final class RoadService {
             }
         }
 
+        int[] station = com.mavmavcat.domkredit.grid.GridService.box(server);
+        if (station != null) {
+            out.add(station);
+        }
+
+        int[] police = com.mavmavcat.domkredit.law.PoliceHouse.box(server);
+        if (police != null) {
+            out.add(police);
+        }
+
         return out;
     }
 
@@ -640,6 +650,7 @@ public final class RoadService {
                         }
 
                         net.built.add(k);
+                        com.mavmavcat.domkredit.grid.GridService.rebuilt(k);
                         net.setDirty();
                         builtChunks++;
                         done++;
@@ -671,6 +682,7 @@ public final class RoadService {
                             )
                         );
                         net.built.add(k);
+                        com.mavmavcat.domkredit.grid.GridService.rebuilt(k);
                         net.setDirty();
                         builtChunks++;
                     }
@@ -710,6 +722,15 @@ public final class RoadService {
     }
 
     /** В этом чанке дорога ещё только будет построена. */
+    public static boolean pending(MinecraftServer server, long k) {
+        return waiting(server, ChunkPos.getX(k), ChunkPos.getZ(k));
+    }
+
+    /** Здесь проходит дорога или стоит её площадка. */
+    public static boolean roadChunk(long k) {
+        return index != null && index.containsKey(k);
+    }
+
     static boolean waiting(MinecraftServer server, int cx, int cz) {
         long k = ChunkPos.asLong(cx, cz);
         return index != null && index.containsKey(k) && !RoadNet.get(server).built.contains(k);

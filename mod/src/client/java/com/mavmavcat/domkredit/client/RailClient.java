@@ -70,6 +70,9 @@ public final class RailClient {
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.6F, 0.5F));
             }
         );
+        ClientPlayNetworking.registerGlobalReceiver(
+            com.mavmavcat.domkredit.net.MenuPayload.TYPE, (payload, context) -> context.client().execute(() -> MenuScreen.receive(payload.json()))
+        );
         ClientPlayNetworking.registerGlobalReceiver(RailRunsPayload.TYPE, (payload, context) -> {
             if (line != null) {
                 try {

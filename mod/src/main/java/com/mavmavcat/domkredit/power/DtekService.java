@@ -6,6 +6,7 @@ import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.UtilityService;
+import com.mavmavcat.domkredit.grid.GridService;
 import com.mavmavcat.domkredit.house.BuildManager;
 import com.mavmavcat.domkredit.market.MarketService;
 import com.mavmavcat.domkredit.rail.Messenger;
@@ -70,12 +71,13 @@ public final class DtekService {
             }
         }
 
-        return false;
+        return GridService.broken(server);
     }
 
     public static long outageUntil(MinecraftServer server) {
         DtekService.Window w = current(data(server), BankService.now(server));
-        return w == null ? -1L : w.end;
+        long end = w == null ? -1L : w.end;
+        return GridService.broken(server) ? Math.max(end, GridService.brokenUntil(server)) : end;
     }
 
     private static DtekService.Window current(DtekService.Data d, long now) {
@@ -114,7 +116,11 @@ public final class DtekService {
             }
 
             if (d.windows.isEmpty()) {
-                restore(server, d);
+                if (!GridService.broken(server)) {
+                    restore(server, d);
+                } else if (server.getTickCount() % 100 == 13) {
+                    power(server, d, false);
+                }
             } else {
                 boolean changed = false;
 
@@ -272,6 +278,16 @@ public final class DtekService {
         }
     }
 
+    /** Свет моргнул по всему городу (попадание по станции). */
+    public static void flick(MinecraftServer server, boolean on) {
+        DtekService.Data d = data(server);
+        if (on) {
+            restore(server, d);
+        } else {
+            power(server, d, false);
+        }
+    }
+
     /** Дом надо снова подключить, как только он загрузится и по графику будет свет. */
     public static void reconnectLater(MinecraftServer server, String key) {
         DtekService.Data d = data(server);
@@ -317,8 +333,10 @@ public final class DtekService {
         long now = BankService.now(server);
         JsonObject o = new JsonObject();
         DtekService.Window cur = current(d, now);
-        o.addProperty("out", cur != null);
-        o.addProperty("until", cur == null ? -1L : cur.end - now);
+        boolean broken = GridService.broken(server);
+        o.addProperty("out", cur != null || broken);
+        o.addProperty("broken", broken);
+        o.addProperty("until", cur == null && !broken ? -1L : outageUntil(server) - now);
         DtekService.Window n = next(d, now);
         o.addProperty("next", n == null ? -1L : n.start - now);
         o.addProperty("queue", d.queue);

@@ -49,6 +49,9 @@ final class CityRenovation {
         return type && p.id() >= CityPlan.RIVER_ID && p.id() < 10000 && !co.renovated.contains(p.id());
     }
 
+    /** Когда последний раз просили выйти. */
+    private static long asked = Long.MIN_VALUE;
+
     /** Дом p сейчас можно переделать? Если внутри кто-то есть — просим выйти. true — реновация сделана или не нужна. */
     static boolean tick(MinecraftServer server, ServerLevel level, CityLife.Frame f, CityPlan.Parcel p, UUID owner) {
         Country co = Country.get(server);
@@ -60,7 +63,9 @@ final class CityRenovation {
         ServerPlayer op = server.getPlayerList().getPlayer(owner);
         for (ServerPlayer pl : level.players()) {
             if (box.inflate(1.5).contains(pl.position())) {
-                if (server.getTickCount() % 1200 < 100) {
+                long now = server.getTickCount();
+                if (asked == Long.MIN_VALUE || now < asked || now - asked >= 1200L) {
+                    asked = now;
                     say(pl, "Бригада приехала переделать дом: новые лестницы без дыр, мебель и проводка — бесплатно. Выйдите на улицу на минутку, "
                         + "вещи из шкафов и всё, что вы ставили сами, сложим в бочки у входа.");
                 }

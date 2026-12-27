@@ -621,7 +621,8 @@ public class RoadNet extends SavedData {
             RoadNet.Node n = new RoadNet.Node();
             n.id = t.getIntOr("id", 0);
             n.type = t.getIntOr("type", 8);
-            n.name = t.getStringOr("name", "");
+            // до 1.27 вокзал электричек назывался «Электростанция» — теперь в городе есть настоящая
+            n.name = t.getStringOr("name", "").replace("Электростанция", "Вокзал электричек");
             int[] p = t.getIntArray("p").orElse(new int[7]);
             if (p.length >= 7) {
                 n.x = p[0];
@@ -679,8 +680,8 @@ public class RoadNet extends SavedData {
             s.y = p[2];
             s.z = p[3];
             s.yaw = t.getFloatOr("yaw", 0.0F);
-            s.front = t.getStringOr("f", "");
-            s.back = t.getStringOr("b", "");
+            s.front = t.getStringOr("f", "").replace("Электростанция", "Вокзал электричек");
+            s.back = t.getStringOr("b", "").replace("Электростанция", "Вокзал электричек");
             return s;
         }
     }

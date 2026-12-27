@@ -28,6 +28,8 @@
   "item.domkredit.powerbank": "Power Bank",
   "item.domkredit.cable": "Power Bank Cable",
   "item.domkredit.charger": "Phone Charger",
+  "block.domkredit.street_lamp": "Street lamp",
+  "block.domkredit.pylon": "Power line insulator",
   "block.domkredit.socket": "Wall Socket",
   "block.domkredit.router": "Wi-Fi Router",
   "entity.domkredit.metro_car": "Metro car",

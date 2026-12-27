@@ -196,7 +196,7 @@ public final class RoadTerrain {
     }
 
     /** Независимые куски работы — в потоках рельефа (на телефоне их мало, чтобы не отнимать ядра у рендера). */
-    static void parallel(int n, java.util.function.IntConsumer work) {
+    public static void parallel(int n, java.util.function.IntConsumer work) {
         try {
             POOL.submit(() -> IntStream.range(0, n).parallel().forEach(work)).get();
         } catch (InterruptedException e) {

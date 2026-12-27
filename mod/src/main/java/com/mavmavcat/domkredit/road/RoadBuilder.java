@@ -32,7 +32,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CrossCollisionBlock;
-import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
@@ -251,6 +250,7 @@ public final class RoadBuilder {
             || s.is(Blocks.POLISHED_ANDESITE)
             || s.is(Blocks.POLISHED_ANDESITE_SLAB)
             || s.is(Blocks.IRON_BARS)
+            || s.is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP)
             || s.is(Blocks.REDSTONE_LAMP)
             || s.is(Blocks.DAYLIGHT_DETECTOR);
     }
@@ -1060,6 +1060,7 @@ public final class RoadBuilder {
         }
     }
 
+    /** Фонарь: зажигает и гасит его GridService — по темноте и току в сети. */
     static void lamp(RoadBuilder.Painter p, int x, int y, int z, int pole) {
         p.clearAbove(x, y, z, pole + 2, 6);
 
@@ -1067,8 +1068,7 @@ public final class RoadBuilder {
             p.set(x, y + h, z, Blocks.STONE_BRICK_WALL.defaultBlockState());
         }
 
-        p.set(x, y + pole, z, Blocks.REDSTONE_LAMP.defaultBlockState());
-        p.set(x, y + pole + 1, z, Blocks.DAYLIGHT_DETECTOR.defaultBlockState().setValue(DaylightDetectorBlock.INVERTED, true));
+        p.set(x, y + pole, z, com.mavmavcat.domkredit.ModBlocks.STREET_LAMP.defaultBlockState());
     }
 
     private static void clearOldSigns(ServerLevel level, int minX, int minZ, int maxX, int maxZ) {

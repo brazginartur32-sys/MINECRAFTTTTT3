@@ -74,6 +74,8 @@ public class DomKreditClient implements ClientModInitializer {
         EntityRenderers.register(ModEntities.MOVER, ctx -> new NpcRenderer<>(ctx, COURIER_LAYER, DomKredit.id("textures/entity/mover.png")));
         EntityRenderers.register(ModEntities.RESIDENT, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/resident.png")));
         EntityRenderers.register(ModEntities.POLICE, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/police.png")));
+        EntityRenderers.register(ModEntities.OFFICER, OfficerRenderer::new);
+        EntityRenderers.register(ModEntities.SUSPECT, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/suspect.png")));
         EntityRenderers.register(ModEntities.GUARD, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/guard.png")));
         EntityRenderers.register(ModEntities.SEAT, NoopRenderer::new);
         EntityRenderers.register(ModEntities.METRO_CAR, MetroCarRenderer::new);
@@ -90,6 +92,7 @@ public class DomKreditClient implements ClientModInitializer {
         CityNpcEntity.clientOpen = e -> Minecraft.getInstance().setScreen(new CityScreen(e));
         RailClient.init();
         BlockEntityRenderers.register(ModBlocks.ROUTER_BE, RouterCableRenderer::new);
+        BlockEntityRenderers.register(ModBlocks.PYLON_BE, PylonRenderer::new);
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null) {

@@ -1160,6 +1160,10 @@ public final class RoadPlaces {
     }
 
     private static void police(RoadBuilder.Painter p, RoadNet.Node n) {
+        if (com.mavmavcat.domkredit.law.PoliceHouse.replaced(p.level.getServer())) {
+            return;
+        }
+
         int y = n.fy;
         RoadPlaces.Frame f = frame(p, n, y);
         flatten(p, n.fx, n.fz, y, 5, false, (dx, dz) -> 0, new BlockState[]{Blocks.POLISHED_ANDESITE.defaultBlockState()});

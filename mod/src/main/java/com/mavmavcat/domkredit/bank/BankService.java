@@ -386,18 +386,30 @@ public final class BankService {
             c.token++;
             c.parked = false;
             data.setDirty();
-
-            for (ServerLevel level : p.level().getServer().getAllLevels()) {
-                for (CarEntity e : level.getEntities(EntityTypeTest.forClass(CarEntity.class), ex -> ex.carId() == carId)) {
-                    e.ejectPassengers();
-                    e.discard();
-                }
-            }
-
+            removeCar(p.level().getServer(), carId);
             give(p, CarKeysItem.create(c, CarType.byId(c.type)));
             return "Эвакуатор забрал машину в гараж. Ключи — в инвентаре.";
         } else {
             return "Машина не найдена.";
+        }
+    }
+
+    private static void removeCar(MinecraftServer server, int carId) {
+        for (ServerLevel level : server.getAllLevels()) {
+            for (CarEntity e : level.getEntities(EntityTypeTest.forClass(CarEntity.class), ex -> ex.carId() == carId)) {
+                e.ejectPassengers();
+                e.discard();
+            }
+        }
+    }
+
+    /** Машину забирают, где бы она ни была: и стоящую, и ту, что лежит ключами в инвентаре хозяина. */
+    public static void recallCar(ServerPlayer p, BankData.OwnedCar c) {
+        removeCar(p.level().getServer(), c.id);
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            if (CarKeysItem.carId(p.getInventory().getItem(i)) == c.id) {
+                p.getInventory().setItem(i, ItemStack.EMPTY);
+            }
         }
     }
 

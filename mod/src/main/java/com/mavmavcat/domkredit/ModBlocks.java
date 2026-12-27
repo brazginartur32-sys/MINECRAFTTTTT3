@@ -1,5 +1,8 @@
 package com.mavmavcat.domkredit;
 
+import com.mavmavcat.domkredit.grid.PylonBlock;
+import com.mavmavcat.domkredit.grid.PylonBlockEntity;
+import com.mavmavcat.domkredit.grid.StreetLampBlock;
 import com.mavmavcat.domkredit.power.RouterBlock;
 import com.mavmavcat.domkredit.power.RouterBlockEntity;
 import com.mavmavcat.domkredit.power.SocketBlock;
@@ -30,14 +33,32 @@ public final class ModBlocks {
         RouterBlock::new,
         Properties.of().mapColor(MapColor.COLOR_BLACK).strength(0.5F).sound(SoundType.STONE).noOcclusion().pushReaction(PushReaction.DESTROY)
     );
+    public static final Block STREET_LAMP = register(
+        "street_lamp",
+        StreetLampBlock::new,
+        Properties.of()
+            .mapColor(MapColor.COLOR_BLACK)
+            .strength(0.8F)
+            .sound(SoundType.LANTERN)
+            .noOcclusion()
+            .lightLevel(s -> s.getValue(StreetLampBlock.LIT) ? 15 : 0)
+    );
+    public static final Block PYLON = register(
+        "pylon", PylonBlock::new, Properties.of().mapColor(MapColor.TERRACOTTA_WHITE).strength(1.0F).sound(SoundType.CALCITE).noOcclusion()
+    );
     public static final BlockEntityType<SocketBlockEntity> SOCKET_BE = Registry.register(
         BuiltInRegistries.BLOCK_ENTITY_TYPE, DomKredit.id("socket"), FabricBlockEntityTypeBuilder.create(SocketBlockEntity::new, SOCKET).build()
     );
     public static final BlockEntityType<RouterBlockEntity> ROUTER_BE = Registry.register(
         BuiltInRegistries.BLOCK_ENTITY_TYPE, DomKredit.id("router"), FabricBlockEntityTypeBuilder.create(RouterBlockEntity::new, ROUTER).build()
     );
+    public static final BlockEntityType<PylonBlockEntity> PYLON_BE = Registry.register(
+        BuiltInRegistries.BLOCK_ENTITY_TYPE, DomKredit.id("pylon"), FabricBlockEntityTypeBuilder.create(PylonBlockEntity::new, PYLON).build()
+    );
     public static final Item SOCKET_ITEM = item(SOCKET, new net.minecraft.world.item.Item.Properties());
     public static final Item ROUTER_ITEM = item(ROUTER, new net.minecraft.world.item.Item.Properties().stacksTo(16));
+    public static final Item STREET_LAMP_ITEM = item(STREET_LAMP, new net.minecraft.world.item.Item.Properties());
+    public static final Item PYLON_ITEM = item(PYLON, new net.minecraft.world.item.Item.Properties());
 
     private ModBlocks() {
     }

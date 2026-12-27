@@ -1,0 +1,85 @@
+package com.mavmavcat.domkredit.entity;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.mavmavcat.domkredit.law.PoliceHouse;
+import com.mavmavcat.domkredit.net.MenuPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+
+/** Разговор с сотрудником: сервер собирает строки и кнопки, телефон или ПК просто рисует их (MenuScreen). */
+public final class Menu {
+    private final JsonObject o = new JsonObject();
+    private final JsonArray lines = new JsonArray();
+    private final JsonArray items = new JsonArray();
+
+    public Menu(OfficerEntity npc) {
+        this.o.addProperty("npc", npc.getId());
+        this.o.addProperty("title", npc.getCustomName() == null ? "" : npc.getCustomName().getString());
+    }
+
+    public Menu line(String text) {
+        this.lines.add(text);
+        return this;
+    }
+
+    public Menu item(int a, int b, String text, String note, boolean on) {
+        JsonObject i = new JsonObject();
+        i.addProperty("a", a);
+        i.addProperty("b", b);
+        i.addProperty("t", text);
+        i.addProperty("n", note);
+        i.addProperty("on", on);
+        this.items.add(i);
+        return this;
+    }
+
+    private void send(ServerPlayer p, String toast) {
+        this.o.add("lines", this.lines);
+        this.o.add("items", this.items);
+        if (toast != null) {
+            this.o.addProperty("toast", toast);
+        }
+
+        ServerPlayNetworking.send(p, new MenuPayload(this.o.toString()));
+    }
+
+    public static void open(ServerPlayer p, OfficerEntity npc, String toast) {
+        Menu m = build(p, npc);
+        if (m != null) {
+            m.send(p, toast);
+        } else if (toast != null) {
+            npc.sayTo(p, toast);
+        }
+    }
+
+    public static void close(ServerPlayer p) {
+        ServerPlayNetworking.send(p, new MenuPayload(""));
+    }
+
+    private static Menu build(ServerPlayer p, OfficerEntity npc) {
+        return switch (npc.role()) {
+            case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.menu(p, npc);
+            default -> null;
+        };
+    }
+
+    /** Нажали кнопку: действие и снова меню со свежими строками. */
+    public static void act(ServerPlayer p, int entity, int a, int b) {
+        Entity e = p.level().getEntity(entity);
+        if (e instanceof OfficerEntity npc && npc.isAlive() && p.distanceTo(npc) < 8.0F) {
+            String toast = switch (npc.role()) {
+                case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.act(p, npc, a, b);
+                default -> null;
+            };
+            if (p.isAlive() && p.distanceTo(npc) < 8.0F) {
+                open(p, npc, toast);
+            } else {
+                close(p);
+            }
+        } else {
+            close(p);
+        }
+    }
+}

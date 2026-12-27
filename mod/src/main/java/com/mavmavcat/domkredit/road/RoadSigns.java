@@ -515,6 +515,10 @@ final class RoadSigns {
     }
 
     static void text(ServerLevel level, String text, double x, double y, double z, float yaw, int bg, int fg, float scale) {
+        text(level, text, x, y, z, yaw, bg, fg, scale, "domkredit_sign");
+    }
+
+    static void text(ServerLevel level, String text, double x, double y, double z, float yaw, int bg, int fg, float scale, String tag) {
         TextDisplay d = EntityType.TEXT_DISPLAY.create(level, EntitySpawnReason.COMMAND);
         if (d != null) {
             d.setText(Component.literal(text).withStyle(st -> st.withColor(fg & 16777215)));
@@ -525,7 +529,7 @@ final class RoadSigns {
             d.setBrightnessOverride(new Brightness(12, 15));
             d.setViewRange(com.mavmavcat.domkredit.mobile.MobileConfig.get().signView());
             d.snapTo(x, y, z, yaw + 0.0F, 0.0F);
-            d.addTag("domkredit_sign");
+            d.addTag(tag);
             level.addFreshEntity(d);
         }
     }

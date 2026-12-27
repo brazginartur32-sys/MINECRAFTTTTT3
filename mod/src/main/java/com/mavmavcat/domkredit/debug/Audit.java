@@ -135,7 +135,186 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 9) {
+            grid(server);
+            return;
+        }
+
         physical(server);
+    }
+
+    private static int gridAt;
+    private static long gridSince;
+
+    /** Электростанция, опоры и фонари: где встали, все ли линии сошлись к станции. */
+    private static void grid(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        com.mavmavcat.domkredit.grid.GridData d = com.mavmavcat.domkredit.grid.GridData.get(server);
+        if (gridSince == 0L) {
+            gridSince = System.currentTimeMillis();
+        }
+
+        if (gridAt == Integer.MAX_VALUE) {
+            police(server);
+            return;
+        }
+
+        if (!d.planned || d.station && !com.mavmavcat.domkredit.grid.GridService.ready(server)) {
+            if (System.currentTimeMillis() - gridSince > 240000L) {
+                say("СЕТЬ НЕ ПОСТРОЕНА: %s %s, столбцов %d", d.planned, d.failure, d.cols);
+                done(server);
+            }
+
+            return;
+        }
+
+        if (gridAt == 0) {
+            RoadNet net = RoadNet.get(server);
+            say("станция: %s %s (%d,%d,%d) поворот %d, до посёлка %.0f, опор %d", d.station, d.failure, d.x, d.y, d.z, d.turn,
+                Math.hypot(d.x + d.sizeX() / 2.0 - net.hubX, d.z + d.sizeZ() / 2.0 - net.hubZ), d.poles.size());
+            int[] b = {d.x - 24, d.z - 24, d.x + d.sizeX() + 24, d.z + d.sizeZ() + 24};
+            for (int s = 0; s < 4; s++) {
+                look(level, b, d.y - 6, 52, s, "audit_grid" + s + ".png");
+            }
+        }
+
+        // опоры: загружаем их чанки понемногу, сервис строит сам
+        long until = System.nanoTime() + 1_000_000_000L;
+        while (gridAt < d.poles.size() && System.nanoTime() < until) {
+            com.mavmavcat.domkredit.grid.GridData.Pole p = d.poles.get(gridAt++);
+            RoadService.buildAround(server, p.x, p.z);
+            com.mavmavcat.domkredit.grid.GridService.debugPole(level, p);
+        }
+
+        if (gridAt >= d.poles.size()) {
+            int up = 0;
+            int gone = 0;
+            int wired = 0;
+            double worst = 0.0;
+            for (int i = 0; i < d.poles.size(); i++) {
+                com.mavmavcat.domkredit.grid.GridData.Pole p = d.poles.get(i);
+                up += p.built ? 1 : 0;
+                gone += p.gone ? 1 : 0;
+                BlockPos at = new BlockPos(p.x, p.y, p.z);
+                level.getChunk(at);
+                if (level.getBlockEntity(at) instanceof com.mavmavcat.domkredit.grid.PylonBlockEntity be && be.link() != null) {
+                    wired++;
+                    worst = Math.max(worst, Math.sqrt(be.link().distSqr(at)));
+                } else if (p.built && i > 0) {
+                    say("опора без провода: %d (%d,%d,%d) от %d", i, p.x, p.y, p.z, p.parent);
+                }
+            }
+
+            say("опоры: всего %d, стоят %d, места заняты %d, с проводом %d, самый длинный пролёт %.0f", d.poles.size(), up, gone, wired, worst);
+            int[] l = com.mavmavcat.domkredit.grid.GridService.debugLamps(level);
+            say("фонари: загружено %d, горят %d, ночь %s", l[0], l[1], level.getDayTime() % 24000L);
+            if (d.poles.size() > 3) {
+                com.mavmavcat.domkredit.grid.GridData.Pole p = d.poles.get(Math.min(d.poles.size() - 1, 6));
+                look(level, new int[]{p.x - 40, p.z - 40, p.x + 40, p.z + 40}, p.y - 16, 30, 0, "audit_poles.png");
+            }
+
+            gridAt = Integer.MAX_VALUE;
+            gridSince = System.currentTimeMillis();
+            RoadNet.Node n = RoadNet.get(server).nodes.stream().filter(q -> q.type == RoadNet.POLICE).findFirst().orElse(null);
+            if (n == null) {
+                say("ПОЛИЦИЯ: площадки нет");
+                done(server);
+                return;
+            }
+
+            for (int dx = -48; dx <= 48; dx += 16) {
+                for (int dz = -48; dz <= 48; dz += 16) {
+                    RoadService.buildAround(server, n.x + dx, n.z + dz);
+                }
+            }
+        }
+    }
+
+    /** Участок полиции: встал ли, по всем ли этажам можно пройти, дошла ли дорожка. */
+    private static void police(MinecraftServer server) {
+        com.mavmavcat.domkredit.law.LawData d = com.mavmavcat.domkredit.law.LawData.get(server);
+        if (d.house == 2 || com.mavmavcat.domkredit.law.PoliceHouse.ready(server)) {
+            for (String l : com.mavmavcat.domkredit.law.PoliceStation.check()) {
+                say("ПОЛИЦИЯ чертёж: %s", l);
+            }
+
+            RoadNet.Node n = RoadNet.get(server).nodes.stream().filter(q -> q.type == RoadNet.POLICE).findFirst().orElseThrow();
+            say("ПОЛИЦИЯ: %s; площадка (%d,%d,%d), будка (%d,%d,%d)", com.mavmavcat.domkredit.law.PoliceHouse.debugBuild(server), n.x, n.y, n.z, n.fx, n.fy, n.fz);
+            int[] b = {n.x - 38, n.z - 38, n.x + 38, n.z + 38};
+            for (int s = 0; s < 4; s++) {
+                look(server.overworld(), b, n.y - 8, 32, s, "audit_police" + s + ".png");
+            }
+
+            done(server);
+        } else if (System.currentTimeMillis() - gridSince > 120000L) {
+            say("ПОЛИЦИЯ НЕ ПОСТРОЕНА: %s", com.mavmavcat.domkredit.law.PoliceHouse.debugBuild(server));
+            done(server);
+        }
+    }
+
+    /** Вид на участок мира с одной из четырёх сторон, чуть сверху. */
+    private static void look(ServerLevel level, int[] b, int y0, int h, int side, String file) {
+        int k = 7;
+        int na = (side % 2 == 0 ? b[2] - b[0] : b[3] - b[1]) + 1;
+        int nw = (side % 2 == 0 ? b[3] - b[1] : b[2] - b[0]) + 1;
+        BufferedImage im = new BufferedImage(na * k, nw * 3 + h * k + 40, BufferedImage.TYPE_INT_RGB);
+        for (int i = 0; i < nw; i++) {
+            for (int j = 0; j < na; j++) {
+                int x;
+                int z;
+                if (side == 0) {
+                    x = b[2] - j;
+                    z = b[3] - i;
+                } else if (side == 2) {
+                    x = b[0] + j;
+                    z = b[1] + i;
+                } else if (side == 1) {
+                    x = b[0] + i;
+                    z = b[3] - j;
+                } else {
+                    x = b[2] - i;
+                    z = b[1] + j;
+                }
+
+                LevelChunk c = level.getChunk(x >> 4, z >> 4);
+                for (int y = 0; y < h; y++) {
+                    BlockPos p = new BlockPos(x, y0 + y, z);
+                    BlockState s = c.getBlockState(p);
+                    MapColor mc = s.getMapColor(level, p);
+                    boolean glass = s.getSoundType().equals(net.minecraft.world.level.block.SoundType.GLASS);
+                    if (s.isAir() || mc == MapColor.NONE && !glass && !s.is(Blocks.IRON_BARS) && !s.is(Blocks.IRON_CHAIN)) {
+                        continue;
+                    }
+
+                    int rgb = mc == MapColor.NONE ? (glass ? 0xA8D8F0 : 0x909090) : mc.col;
+                    boolean thin = !s.isCollisionShapeFullBlock(level, p);
+                    int py = 20 + i * 3 + (h - y) * k;
+                    for (int dx = 0; dx < k; dx++) {
+                        for (int dy = -3; dy < k; dy++) {
+                            if (s.is(Blocks.IRON_BARS) && (dx + dy & 1) != 0) {
+                                continue;
+                            }
+
+                            double f = dy < 0 ? 1.0 : (thin ? 0.86 : 0.72);
+                            if (dy == k - 1 || dx == 0 && dy >= 0) {
+                                f -= 0.1;
+                            }
+
+                            int col = (int)((rgb >> 16 & 255) * f) << 16 | (int)((rgb >> 8 & 255) * f) << 8 | (int)((rgb & 255) * f);
+                            if (py + dy >= 0 && py + dy < im.getHeight()) {
+                                im.setRGB(j * k + dx, py + dy, col);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            javax.imageio.ImageIO.write(im, "png", new File(file));
+        } catch (java.io.IOException e) {
+            say("вид не записан: %s", e);
+        }
     }
 
     private static int roadEdge;
@@ -463,7 +642,7 @@ public final class Audit {
 
     private static boolean firm(ServerLevel level, int x, int y, int z) {
         BlockState s = level.getBlockState(new BlockPos(x, y, z));
-        return s.blocksMotion() && !s.is(Blocks.STONE_BRICK_WALL) && !s.is(Blocks.REDSTONE_LAMP) && !s.is(Blocks.DAYLIGHT_DETECTOR) && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.is(net.minecraft.tags.BlockTags.LEAVES);
+        return s.blocksMotion() && !s.is(Blocks.STONE_BRICK_WALL) && !s.is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP) && !s.is(Blocks.REDSTONE_LAMP) && !s.is(Blocks.DAYLIGHT_DETECTOR) && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.is(net.minecraft.tags.BlockTags.LEAVES);
     }
 
     private static final List<double[]> WAY = new ArrayList<>();

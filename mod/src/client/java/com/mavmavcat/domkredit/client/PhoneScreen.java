@@ -4263,7 +4263,7 @@ public class PhoneScreen extends Screen {
         if (fines > 0) {
             long fineLeft = law.has("fineLeft") ? law.get("fineLeft").getAsLong() : -1L;
             round(g, 14, y, 148, 30, -1, 4);
-            this.fit(g, "Штраф: " + fines + " зол.", 20, y + 5, 136, -14671580);
+            this.fit(g, "Штраф: " + fines + " ₭", 20, y + 5, 136, -14671580);
             this.fit(
                 g,
                 fineLeft > 0L
@@ -4276,6 +4276,25 @@ public class PhoneScreen extends Screen {
             );
             y += 34;
             y = this.bigButton(g, y, "Оплатить штраф", -14931110, () -> ClientState.send("diia_fines", 0, 0, 0, false));
+        }
+
+        JsonObject house = law.has("house") ? law.getAsJsonObject("house") : new JsonObject();
+        if (house.has("where")) {
+            round(g, 14, y, 148, 42, -1, 4);
+            this.fit(g, "Участок: " + house.get("where").getAsString(), 20, y + 5, 136, -14671580);
+            this.fit(g, "Штраф у дежурного — скидка " + num(house, "discount") + "%", 20, y + 17, 136, -13730510);
+            boolean mine = house.has("volunteer") && house.get("volunteer").getAsBoolean();
+            this.fit(
+                g,
+                mine
+                    ? house.get("rank").getAsString() + " · обходов " + num(house, "patrols") + " · задержаний " + num(house, "catches")
+                    : "Начальник набирает дружину — за кредо",
+                20,
+                y + 29,
+                136,
+                -10525848
+            );
+            y += 46;
         }
 
         round(g, 14, y, 148, 20, -1, 4);

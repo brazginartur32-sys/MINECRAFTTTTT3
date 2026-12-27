@@ -335,8 +335,16 @@ public class EldariaClientGameTest implements FabricClientGameTest {
     private void allHouses(ClientGameTestContext ctx, TestSingleplayerContext sp) {
         int bad = 0;
         for (int id : CityBuilder.forSaleIds()) {
+            // один таунхаус — как купленный ещё до 1.27: бригада перестраивает его, когда хозяин отойдёт
+            boolean old = id == 9111;
             sp.getServer().runOnServer(s -> {
                 Country co = Country.get(s);
+                if (old) {
+                    co.renovated.remove(id);
+                } else {
+                    co.renovated.add(id);
+                }
+
                 co.owners.values().removeIf(u -> u.equals(player(s).getUUID()));
                 co.powered.remove(id);
                 co.powered.remove(-1 - id);
@@ -348,6 +356,12 @@ public class EldariaClientGameTest implements FabricClientGameTest {
                 LOG.info("DKM-ELD: дом {}: двери нет", id);
                 bad++;
                 continue;
+            }
+
+            if (old) {
+                tp(ctx, sp, door.add(30.0, 0.0, 30.0));
+                ctx.waitTicks(200);
+                this.check("старый дом переделан", sp.getServer().computeOnServer(s -> Country.get(s).renovated.contains(id)));
             }
 
             tp(ctx, sp, door);

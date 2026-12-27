@@ -28,6 +28,8 @@
   "item.domkredit.powerbank": "Павербанк",
   "item.domkredit.cable": "Кабель для павербанка",
   "item.domkredit.charger": "Зарядний пристрій",
+  "block.domkredit.street_lamp": "Вуличний ліхтар",
+  "block.domkredit.pylon": "Ізолятор ЛЕП",
   "block.domkredit.socket": "Розетка",
   "block.domkredit.router": "Wi-Fi роутер",
   "entity.domkredit.metro_car": "Вагон метро",

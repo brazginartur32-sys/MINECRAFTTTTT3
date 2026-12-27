@@ -1047,11 +1047,23 @@ public final class LawService {
     }
 
     public static void arrest(ServerPlayer p) {
+        arrest(p, false);
+    }
+
+    /** Камера: в участке, если он построен, иначе — старая тюрьма. */
+    private static BlockPos cell(ServerPlayer p) {
+        int i = Math.floorMod(p.getUUID().hashCode(), CELLS.length);
+        MinecraftServer server = p.level().getServer();
+        return PoliceHouse.ready(server) ? PoliceHouse.cell(server, i) : CELLS[i];
+    }
+
+    /** voluntary — пришёл сам: срок уже уменьшен, меньше минуты тоже бывает. */
+    public static void arrest(ServerPlayer p, boolean voluntary) {
         MinecraftServer server = p.level().getServer();
         LawData law = LawData.get(server);
         LawData.Record rec = law.record(p.getUUID());
         if (!rec.jailed) {
-            int sentence = Math.max(60, rec.sentence);
+            int sentence = voluntary ? Math.max(30, rec.sentence) : Math.max(60, rec.sentence);
             String reason = rec.wanted.isEmpty() ? "нарушение порядка" : rec.wanted;
             rec.jailed = true;
             rec.jailLeft = sentence;
@@ -1112,8 +1124,11 @@ public final class LawService {
             law.setDirty();
             INVITES.remove(p.getUUID());
             TRESPASS.remove(p.getUUID());
-            buildJail(server, law);
-            BlockPos cell = CELLS[Math.floorMod(p.getUUID().hashCode(), CELLS.length)];
+            if (!PoliceHouse.ready(server)) {
+                buildJail(server, law);
+            }
+
+            BlockPos cell = cell(p);
             p.teleportTo(server.overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), 90.0F, 0.0F, true);
             ModChat.send(
                 p,
@@ -1193,6 +1208,11 @@ public final class LawService {
     }
 
     private static boolean inCell(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        if (PoliceHouse.ready(server)) {
+            return PoliceHouse.cellBox(server, Math.floorMod(p.getUUID().hashCode(), CELLS.length)).contains(p.position());
+        }
+
         for (BlockPos c : CELLS) {
             if (Math.abs(p.getX() - (c.getX() + 0.5)) < 1.8 && Math.abs(p.getZ() - (c.getZ() + 0.5)) < 1.8 && Math.abs(p.getY() - c.getY()) < 2.0) {
                 return true;
@@ -1204,7 +1224,7 @@ public final class LawService {
 
     public static void onRespawn(ServerPlayer oldPlayer, ServerPlayer p, boolean alive) {
         if (jailed(p)) {
-            BlockPos cell = CELLS[Math.floorMod(p.getUUID().hashCode(), CELLS.length)];
+            BlockPos cell = cell(p);
             p.teleportTo(p.level().getServer().overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), 90.0F, 0.0F, true);
         }
     }
@@ -1394,8 +1414,11 @@ public final class LawService {
                 if (rec != null && rec.jailed) {
                     anyJailed = true;
                     if (!inCell(p)) {
-                        BlockPos cell = CELLS[Math.floorMod(p.getUUID().hashCode(), CELLS.length)];
-                        buildJail(server, law);
+                        BlockPos cell = cell(p);
+                        if (!PoliceHouse.ready(server)) {
+                            buildJail(server, law);
+                        }
+
                         p.teleportTo(server.overworld(), cell.getX() + 0.5, cell.getY(), cell.getZ() + 0.5, Set.of(), p.getYRot(), 0.0F, true);
                     }
 
@@ -1479,7 +1502,7 @@ public final class LawService {
             }
 
             if (server.getTickCount() % 100 == 7) {
-                guards(server, anyJailed);
+                guards(server, anyJailed && !PoliceHouse.ready(server));
             }
 
             INVITES.values().removeIf(i -> now > i.until + 1200L);
@@ -1598,6 +1621,7 @@ public final class LawService {
         MinecraftServer server = p.level().getServer();
         LawData.Record rec = LawData.get(server).records.get(p.getUUID());
         o.addProperty("fines", BankData.get(server).fines(p.getUUID()));
+        o.add("house", PoliceHouse.json(p));
         if (rec != null) {
             o.addProperty("wanted", rec.wanted);
             o.addProperty("jailed", rec.jailed);

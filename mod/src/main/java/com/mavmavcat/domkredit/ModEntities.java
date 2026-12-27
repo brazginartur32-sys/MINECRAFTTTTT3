@@ -57,6 +57,14 @@ public final class ModEntities {
     public static final EntityType<GuardEntity> GUARD = register(
         "guard", Builder.of(GuardEntity::new, MobCategory.MISC).sized(0.6F, 1.95F).eyeHeight(1.62F).clientTrackingRange(10)
     );
+    public static final EntityType<com.mavmavcat.domkredit.entity.OfficerEntity> OFFICER = register(
+        "officer",
+        Builder.of(com.mavmavcat.domkredit.entity.OfficerEntity::new, MobCategory.MISC).sized(0.6F, 1.95F).eyeHeight(1.62F).clientTrackingRange(10).noSummon()
+    );
+    public static final EntityType<com.mavmavcat.domkredit.entity.SuspectEntity> SUSPECT = register(
+        "suspect",
+        Builder.of(com.mavmavcat.domkredit.entity.SuspectEntity::new, MobCategory.MISC).sized(0.6F, 1.95F).eyeHeight(1.62F).clientTrackingRange(10).noSummon()
+    );
     public static final EntityType<SeatEntity> SEAT = register(
         "seat",
         Builder.of(SeatEntity::new, MobCategory.MISC).sized(0.2F, 0.2F).noSummon().clientTrackingRange(10).passengerAttachments(new Vec3(0.0, 0.05, 0.0))
@@ -120,6 +128,8 @@ public final class ModEntities {
         FabricDefaultAttributeRegistry.register(RESIDENT, ModNpc.createAttributes());
         FabricDefaultAttributeRegistry.register(POLICE, ModNpc.createAttributes());
         FabricDefaultAttributeRegistry.register(GUARD, ModNpc.createAttributes());
+        FabricDefaultAttributeRegistry.register(OFFICER, ModNpc.createAttributes());
+        FabricDefaultAttributeRegistry.register(SUSPECT, ModNpc.createAttributes());
         FabricDefaultAttributeRegistry.register(RAIL_INSPECTOR, ModNpc.createAttributes());
         FabricDefaultAttributeRegistry.register(RAIL_VENDOR, ModNpc.createAttributes());
         FabricDefaultAttributeRegistry.register(CITY_NPC, ModNpc.createAttributes());

@@ -84,6 +84,8 @@ public class DomKredit implements ModInitializer {
         ModBlocks.init();
         ModEntities.init();
         MetroService.init();
+        com.mavmavcat.domkredit.grid.GridService.init();
+        com.mavmavcat.domkredit.law.PoliceHouse.init();
         RailService.init();
         RailCommands.register();
         PayloadTypeRegistry.playS2C().register(SyncPayload.TYPE, SyncPayload.CODEC);
@@ -96,6 +98,7 @@ public class DomKredit implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(RailRoutePayload.TYPE, RailRoutePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RailRunsPayload.TYPE, RailRunsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PushPayload.TYPE, PushPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(com.mavmavcat.domkredit.net.MenuPayload.TYPE, com.mavmavcat.domkredit.net.MenuPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(ActionPayload.TYPE, ActionPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MetroWalkPayload.TYPE, MetroWalkPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(
@@ -127,6 +130,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("MarketService", () -> MarketService.tick(server));
             Safe.run("FurnitureService", () -> FurnitureService.tick(server));
             Safe.run("LawService", () -> LawService.tick(server));
+            Safe.run("PoliceHouse", () -> com.mavmavcat.domkredit.law.PoliceHouse.tick(server));
             Safe.run("UtilityService", () -> UtilityService.tick(server));
             Safe.run("LanternCleanup", () -> LanternCleanup.tick(server));
             Safe.run("TaxiService", () -> TaxiService.tick(server));
@@ -135,6 +139,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("RoadService", () -> RoadService.tick(server));
             Safe.run("MetroService", () -> MetroService.tick(server));
             Safe.run("RailService", () -> RailService.tick(server));
+            Safe.run("GridService", () -> com.mavmavcat.domkredit.grid.GridService.tick(server));
             com.mavmavcat.domkredit.debug.Audit.tick(server);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(BankService::resumeBuilds);
@@ -151,6 +156,8 @@ public class DomKredit implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> CityLife.reset());
         UseBlockCallback.EVENT.register(CityLife::onUseBlock);
         ServerChunkEvents.CHUNK_LOAD.register(MetroService::onChunkLoad);
+        ServerChunkEvents.CHUNK_LOAD.register(com.mavmavcat.domkredit.grid.GridService::onChunkLoad);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> com.mavmavcat.domkredit.grid.GridService.reset());
         ServerLifecycleEvents.SERVER_STOPPING.register(FoodService::refundAll);
         ServerLifecycleEvents.SERVER_STOPPING.register(TaxiService::refundAll);
         ServerLifecycleEvents.SERVER_STOPPING.register(FurnitureService::deliverAll);
@@ -158,6 +165,7 @@ public class DomKredit implements ModInitializer {
             BuildManager.reset();
             DiiaService.reset();
             LawService.reset();
+            com.mavmavcat.domkredit.law.PoliceHouse.reset();
             PhonePower.reset();
             Network.reset();
             PowerGrid.reset();
@@ -193,7 +201,12 @@ public class DomKredit implements ModInitializer {
         UseBlockCallback.EVENT.register(MetroService::onUseBlock);
         UseBlockCallback.EVENT.register(RailService::onUseBlock);
         UseBlockCallback.EVENT.register(Plumbing::onUse);
+        ServerEntityEvents.ENTITY_UNLOAD.register(com.mavmavcat.domkredit.law.LostFound::onUnload);
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer dead) {
+                com.mavmavcat.domkredit.law.LostFound.onDeath(dead);
+            }
+
             if (source.getEntity() instanceof ServerPlayer killer) {
                 JobService.onKill(killer, entity);
                 com.mavmavcat.domkredit.rail.Eldaria.onKill(killer, entity);
@@ -217,6 +230,8 @@ public class DomKredit implements ModInitializer {
             MarketService.handle(p, action, a.a(), a.b(), a.c(), a.d(), a.flag());
         } else if (action.equals("bath")) {
             SeatEntity.sitInBath(p, new BlockPos(a.a(), a.b(), a.c()));
+        } else if (action.equals("menu")) {
+            com.mavmavcat.domkredit.entity.Menu.act(p, a.a(), a.b(), a.c());
         } else if (action.equals("ph_screen")) {
             PhonePower.setScreen(p, a.flag());
         } else if (action.equals("ph_gps")) {

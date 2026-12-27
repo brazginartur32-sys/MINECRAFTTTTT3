@@ -290,7 +290,7 @@ public final class RailRoads {
         double s1 = RailRoad.to(r);
         RoadTerrain t = new RoadTerrain(server.overworld());
         double[] vp = at(r, s0, 38.0);
-        RoadNet.Node station = net.addNode(10, "Электростанция", (int)Math.floor(vp[0]), RailRoad.top(r, s0), (int)Math.floor(vp[2]));
+        RoadNet.Node station = net.addNode(10, "Вокзал электричек", (int)Math.floor(vp[0]), RailRoad.top(r, s0), (int)Math.floor(vp[2]));
         double[] sq = at(r, s0, 27.5);
         station.fx = (int)Math.floor(sq[0]);
         station.fz = (int)Math.floor(sq[2]);

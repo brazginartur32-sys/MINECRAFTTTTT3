@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "domkredit:block/street_lamp_off"
+    },
+    "lit=true": {
+      "model": "domkredit:block/street_lamp_on"
+    }
+  }
+}
