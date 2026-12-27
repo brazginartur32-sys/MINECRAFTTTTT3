@@ -1134,7 +1134,7 @@ final class CityArch {
                     b.set(c + 3, y, zb - 2, b.get(c + 3, y, zb - 2).setValue(BlockStateProperties.OPEN, true));
                 }
 
-                b.set(c + 3, 3, zb - 1, lamp());
+                b.set(c + 3, fh - 1, zb - 1, lamp());
                 for (int x = 2; x < c; x++) {
                     in.cabinet(x, 1, zb, S, (x & 1) == 0);
                 }

@@ -60,6 +60,24 @@ final class Targets {
         return d;
     }
 
+    /** Недавние места: чтобы за одну тревогу не летело восемь раз в одну и ту же природную зону. */
+    private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
+
+    private static boolean stale(String where) {
+        return RECENT.contains(where);
+    }
+
+    private static Target take(Target t) {
+        if (t != null) {
+            RECENT.add(t.where());
+            while (RECENT.size() > 6) {
+                RECENT.poll();
+            }
+        }
+
+        return t;
+    }
+
     /** crowd — бьют туда, где люди: ближе к игроку и по площади. */
     static Target pick(MinecraftServer server, WarData d, Random rng, boolean foreign, boolean crowd) {
         // не всё летит туда, где игрок: война идёт по всей стране, а он видит только свою часть
@@ -79,7 +97,7 @@ final class Targets {
                 CityFront.Spot s = crowd && i < 3 ? CityFront.crowd(server.overworld(), rng) : CityFront.pick(server.overworld(), rng, works, homes);
                 if (s != null && (civil || s.kind() != 0) && near(all, s.x(), s.z()) > 14.0) {
                     double q = near(w, s.x(), s.z());
-                    double c = w.isEmpty() ? 0.0 : Math.abs(q - like) + (q < 18.0 ? 500.0 : 0.0) - (s.kind() == 2 ? 60.0 : 0.0);
+                    double c = w.isEmpty() ? 0.0 : Math.abs(q - like) + (q < 18.0 ? 500.0 : 0.0) - (s.kind() == 2 ? 60.0 : 0.0) + (stale(s.where()) ? 90.0 : 0.0);
                     if (c < cost) {
                         cost = c;
                         best = new Target(Scar.CITY, s.x(), s.y(), s.z(), true, s.where(), s.kind() == 2);
@@ -87,7 +105,7 @@ final class Targets {
                 }
             }
 
-            return best;
+            return take(best);
         }
 
         for (int tries = 0; tries < 16; tries++) {
@@ -120,8 +138,8 @@ final class Targets {
             }
 
             // ждали людей — значит, цель должна быть рядом с ними
-            if (t != null && (t.kind() == Scar.HOME || near(all, t.x(), t.z()) > 14.0) && (!crowd || w.isEmpty() || tries > 10 || near(w, t.x(), t.z()) < 150.0)) {
-                return t;
+            if (t != null && (t.kind() == Scar.HOME || near(all, t.x(), t.z()) > 14.0) && (!crowd || w.isEmpty() || tries > 10 || near(w, t.x(), t.z()) < 150.0) && (tries > 8 || !stale(t.where()))) {
+                return take(t);
             }
         }
 
