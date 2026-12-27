@@ -1110,6 +1110,7 @@ final class LifeWar {
         Scene s = new Scene(p, "этап");
         LawData.Record r = Custody.rec(p);
         s.run(() -> {
+            Custody.bar(p, "Этап в город · пока чинят барак", 1.0F, BossEvent.BossBarColor.YELLOW);
             Vec3 at = Scene.ground(s.level, p);
             if (Colony.local(p)[1] < 0.0) {
                 at = Campus.at(s.server, 50.5, 1, 33.0);
@@ -1177,6 +1178,7 @@ final class LifeWar {
     private static Scene moveBack(ServerPlayer p, LawData.Record r) {
         Scene s = new Scene(p, "этап обратно");
         s.run(() -> {
+            Custody.bar(p, "Этап обратно · колонию отстроили", 1.0F, BossEvent.BossBarColor.YELLOW);
             s.hold(Scene.ground(s.level, p), p.getYRot(), EscortEntity.CUFFED);
             s.sound(SoundEvents.CHAIN_PLACE, 1.0F, 1.6F);
             s.fade("Этап обратно…");
