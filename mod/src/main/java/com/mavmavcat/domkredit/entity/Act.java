@@ -74,6 +74,8 @@ public final class Act {
     public static final int SWING = 36;
     /** На коленях, руки за голову. */
     public static final int KNEEL = 37;
+    /** Последняя поза: для витрины в проверке. */
+    public static final int LAST = KNEEL;
 
     private Act() {
     }

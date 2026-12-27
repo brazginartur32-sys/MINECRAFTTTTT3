@@ -1219,7 +1219,7 @@ public final class Breakout {
             return;
         }
 
-        boolean home = Math.sqrt(LawService.home(p).distSqr(p.blockPosition())) < 13.0;
+        boolean home = BankService.insideOwnHouse(p) || Math.sqrt(LawService.home(p).distSqr(p.blockPosition())) < 13.0;
         if (home) {
             if (++n[HOME] >= 3) {
                 n[HOME] = 0;
@@ -1392,7 +1392,7 @@ public final class Breakout {
     static boolean raid(ServerPlayer p, LawData.Record r) {
         ServerLevel level = p.level();
         BlockPos at = p.blockPosition();
-        if (!r.fugitive || level.canSeeSky(at.above()) || Math.sqrt(LawService.home(p).distSqr(at)) > 26.0 || p.getRandom().nextInt(100) >= 65 || Custody.scene(p)) {
+        if (!r.fugitive || level.canSeeSky(at.above()) || !BankService.insideOwnHouse(p) && Math.sqrt(LawService.home(p).distSqr(at)) > 26.0 || p.getRandom().nextInt(100) >= 65 || Custody.scene(p)) {
             return false;
         }
 

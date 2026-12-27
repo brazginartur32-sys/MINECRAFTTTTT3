@@ -54,6 +54,8 @@ public class EscortEntity extends Entity {
 
     /** Лицом вниз, руки на затылке: ещё без наручников. */
     public static final int PRONE = 15;
+    /** Последняя поза: для витрины в проверке. */
+    public static final int LAST = PRONE;
 
     /** Лежит: −1 — лицом вниз, 1 — на спине, 0 — нет. */
     public static int lying(int m) {

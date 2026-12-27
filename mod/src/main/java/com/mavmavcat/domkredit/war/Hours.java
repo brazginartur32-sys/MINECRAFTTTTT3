@@ -285,9 +285,15 @@ public final class Hours {
         int n = d.curfew.merge(p.getUUID(), 1, Integer::sum);
         d.setDirty();
         if (n == 1) {
-            ModChat.send(p, LawService.police("Патруль: «Комендантский час, гражданин. На первый раз — предупреждение: идите домой». Дальше — штраф " + Wallet.text(p, FINE) + ". Пропуск выдают в участке."));
+            if (!com.mavmavcat.domkredit.law.Stops.curfew(p, n, "Предупреждение за комендантский час. Дальше — штраф " + Wallet.text(p, FINE) + ". Пропуск выдают в участке.")) {
+                ModChat.send(p, LawService.police("Патруль: «Комендантский час, гражданин. На первый раз — предупреждение: идите домой». Дальше — штраф " + Wallet.text(p, FINE) + ". Пропуск выдают в участке."));
+            }
         } else {
             Fines.give(server, p.getUUID(), FINE, Fines.POLICE, "Порушення комендантської години (" + curfewText(foreign) + ").", p.blockPosition(), -1);
+            if (com.mavmavcat.domkredit.law.Stops.curfew(p, n, "Комендантский час: штраф " + Wallet.text(p, FINE) + " — в Дії. Пропуск на ночь выдаёт участок, дежурная часть.")) {
+                return;
+            }
+
             ModChat.send(p, LawService.police("Патруль: «Снова вы? Комендантский час». Штраф " + Wallet.text(p, FINE) + " — в Дії. Пропуск на ночь выдаёт участок, дежурная часть."));
         }
     }

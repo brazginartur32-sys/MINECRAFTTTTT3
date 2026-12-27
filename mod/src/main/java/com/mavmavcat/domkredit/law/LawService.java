@@ -1474,6 +1474,19 @@ public final class LawService {
     /** Куда вернуть человека: туда, где его задержали. */
     static BlockPos home(ServerPlayer p) {
         MinecraftServer server = p.level().getServer();
+        // свой дом, если он есть; иначе — где задержали; иначе — точка появления
+        com.mavmavcat.domkredit.bank.BankData.OwnedHouse own = null;
+        for (com.mavmavcat.domkredit.bank.BankData.OwnedHouse h : com.mavmavcat.domkredit.bank.BankData.get(server).housesOf(p.getUUID())) {
+            if (h.placed && !h.building && h.dimension.equals("minecraft:overworld") && !com.mavmavcat.domkredit.rail.Country.foreignAt(h.origin.getX(), h.origin.getZ())) {
+                own = h;
+            }
+        }
+
+        if (own != null) {
+            com.mavmavcat.domkredit.house.Blueprint b = com.mavmavcat.domkredit.house.HouseType.byId(own.type).blueprint(own.furnished);
+            return outside(server, com.mavmavcat.domkredit.house.BuildManager.toWorld(own.origin, own.rotation, b, b.width / 2, 1, b.depth / 2));
+        }
+
         LawData.Record rec = LawData.get(server).record(p.getUUID());
         return rec.returnPos != 0L ? outside(server, BlockPos.of(rec.returnPos)) : server.overworld().getRespawnData().pos();
     }
@@ -1520,7 +1533,7 @@ public final class LawService {
         p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.2F);
     }
 
-    private static BlockPos outside(MinecraftServer server, BlockPos pos) {
+    static BlockPos outside(MinecraftServer server, BlockPos pos) {
         ServerLevel level = server.overworld();
         List<LawService.Sold> all = sold(server);
 

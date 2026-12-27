@@ -331,6 +331,17 @@ class Scene {
         this.p.teleportTo(this.level, at.x, at.y, at.z, Set.of(), yaw, 0.0F, true);
     }
 
+    /** Поставить игрока в позу на месте. */
+    void pose(Vec3 at, float yaw, int mode) {
+        if (this.esc == null) {
+            this.hold(at, yaw, mode);
+        } else {
+            this.esc.stop();
+            this.esc.snapTo(at.x, at.y, at.z, yaw, 0.0F);
+            this.esc.mode(mode);
+        }
+    }
+
     Scene seat(Vec3 at, float yaw) {
         return this.run(() -> {
             if (this.esc == null) {

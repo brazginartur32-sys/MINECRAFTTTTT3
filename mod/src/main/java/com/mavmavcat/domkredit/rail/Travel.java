@@ -28,6 +28,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -275,20 +276,8 @@ public class Travel extends SavedData {
         RailConfig c = RailConfig.get();
         fine(pl, fineGold, "Затримання за кордоном: " + why + ".");
         deport(pl);
-        if (pl.isPassenger()) {
-            pl.stopRiding();
-        }
-
         RailLine l = RailService.line();
-        if (l != null) {
-            RailRoute.Stop home = l.route.stops[0];
-            double[] a = l.route.at(home.s());
-            double[] f = l.route.dir(home.s());
-            double v = 7.0;
-            pl.teleportTo(a[0] - f[1] * v, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * v);
-        }
-
-        ModChat.send(
+        Runnable told = () -> ModChat.send(
             pl,
             Country.tag(
                 "Полиция " + c.countryOf,
@@ -303,6 +292,31 @@ public class Travel extends SavedData {
                     + " дн."
             )
         );
+        expel(pl, told);
+    }
+
+    /** Отвезти на свой вокзал: под конвоем и в наручниках, а если сцену показать негде — сразу. */
+    private static void expel(ServerPlayer pl, Runnable told) {
+        RailLine l = RailService.line();
+        if (l == null) {
+            told.run();
+            return;
+        }
+
+        RailRoute.Stop home = l.route.stops[0];
+        double[] a = l.route.at(home.s());
+        double[] f = l.route.dir(home.s());
+        Vec3 to = new Vec3(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+        if (com.mavmavcat.domkredit.law.Stops.deport(pl, to, told)) {
+            return;
+        }
+
+        if (pl.isPassenger()) {
+            pl.stopRiding();
+        }
+
+        pl.teleportTo(to.x, to.y, to.z);
+        told.run();
     }
 
     public static void illegalWork(ServerPlayer pl) {
@@ -641,14 +655,11 @@ public class Travel extends SavedData {
                 stamp(pl, 1);
                 tell(pl, "Ви в " + RailConfig.get().city("у") + " — штамп про в'їзд поставлено автоматично.");
             } else {
-                RailRoute.Stop home = l.route.stops[0];
-                double[] a = l.route.at(home.s());
-                double[] f = l.route.dir(home.s());
-                pl.teleportTo(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
-                ModChat.send(
+                String why = canEnter(pl);
+                expel(pl, () -> ModChat.send(
                     pl,
-                    Country.tag("Полиция " + RailConfig.get().countryOf, "У вас нет штампа о въезде: " + canEnter(pl) + " Вас отвезли на вокзал «" + home.name() + "».")
-                );
+                    Country.tag("Полиция " + RailConfig.get().countryOf, "У вас нет штампа о въезде: " + why + " Вас отвезли на вокзал «" + l.route.stops[0].name() + "».")
+                ));
             }
         }
     }

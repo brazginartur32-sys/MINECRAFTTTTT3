@@ -254,17 +254,6 @@ class Event extends Scene {
         return this.p.getLastClientInput().jump();
     }
 
-    /** Поставить игрока в позу на месте. */
-    void pose(Vec3 at, float yaw, int mode) {
-        if (this.esc == null) {
-            this.hold(at, yaw, mode);
-        } else {
-            this.esc.stop();
-            this.esc.snapTo(at.x, at.y, at.z, yaw, 0.0F);
-            this.esc.mode(mode);
-        }
-    }
-
     /** Отпустить там, где стоит. */
     void letGo() {
         if (this.esc != null) {
