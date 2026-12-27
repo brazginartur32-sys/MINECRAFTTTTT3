@@ -330,6 +330,14 @@ public class HomeClientGameTest implements FabricClientGameTest {
         });
         int[] area = new int[]{n[2] - 11, n[3] - 11, n[2] + 11, n[3] + 11};
         int py = this.on(p -> p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, n[2], n[3]));
+        // место должно быть достроено: расчистка леса под кемпинг — не порча кемпинга
+        int left0 = -1;
+        for (int i = 0; i < 90 && (left0 = this.on(p -> com.mavmavcat.domkredit.road.RoadService.debugPending(p.level().getServer(), n[2], n[3], 3))) > 0; i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        LOG.info("DKM-HOME место {}: не достроено чанков {}", index, left0);
+        this.ctx.waitTicks(40);
         BlockState[] before = this.snap(area, py);
         int rich = this.on(Wallet::have);
         String r = this.on(p -> AccessRoads.apply(p, ref));
@@ -391,7 +399,8 @@ public class HomeClientGameTest implements FabricClientGameTest {
         StringBuilder what = new StringBuilder();
         for (int i = 0; i < before.length; i++) {
             if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
-                what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(' ');
+                int side = area[3] - area[1] + 1;
+                what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(" @").append(area[0] + i / 13 / side).append(' ').append(py - 3 + i % 13).append(' ').append(area[1] + i / 13 % side).append("; ");
             }
         }
 
