@@ -520,7 +520,20 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.hit("camp", Kind.JET, Scar.PLACE, this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.PLACE)), 40);
         this.hit("lake", Kind.GLIDE, Scar.LAKE, this.far(Scar.LAKE), 30);
         int[] tower = this.far(Scar.TOWER);
-        this.hit("rail", Kind.CRUISE, Scar.RAIL, this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.RAIL)), 60);
+        // пути далеко: сперва летим вдоль них, пока под рельсами не окажется земля
+        int[] rail = null;
+        for (int i = 0; i < 6 && rail == null; i++) {
+            double from = 260.0 + i * 170.0;
+            double[] q = this.on(p -> {
+                var r = RailService.line().route;
+                return r.at(r.stops[0].s() + from);
+            });
+            this.look(q[0] - 14, q[1] + 26, q[2] - 14, q[0], q[1], q[2]);
+            this.ctx.waitTicks(200);
+            rail = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.RAIL));
+        }
+
+        this.hit("rail", Kind.CRUISE, Scar.RAIL, rail, 60);
         if (tower != null) {
             this.look(tower[0] - 26, tower[1] + 6, tower[2] - 22, tower[0], tower[1], tower[2]);
             this.ctx.waitTicks(200);
