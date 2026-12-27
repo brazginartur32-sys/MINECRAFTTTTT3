@@ -259,6 +259,16 @@ public final class Audit {
                 }
             }
 
+            int tight = 0;
+            for (int i = 0; i < d.poles.size(); i++) {
+                for (int j = 0; j < i; j++) {
+                    if (Math.hypot(d.poles.get(i).x - d.poles.get(j).x, d.poles.get(i).z - d.poles.get(j).z) < 7.0) {
+                        say("опоры впритык: %d и %d (%d,%d)", j, i, d.poles.get(i).x, d.poles.get(i).z);
+                        tight++;
+                    }
+                }
+            }
+
             say("опоры: всего %d, стоят %d, места заняты %d, с проводом %d, самый длинный пролёт %.0f", d.poles.size(), up, gone, wired, worst);
             int[] l = com.mavmavcat.domkredit.grid.GridService.debugLamps(level);
             say("фонари: загружено %d, горят %d, ночь %s", l[0], l[1], level.getDayTime() % 24000L);

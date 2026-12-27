@@ -232,12 +232,12 @@ final class GridPlanner {
         int last = 0;
         for (int k = 1; k <= n; k++) {
             double f = (len - 14.0) * k / n / len;
-            for (int s : new int[]{0, 5, -5, 10, -10, 15, -15}) {
+            for (int s : new int[]{0, 5, -5, 10, -10, 15, -15, 21, -21, 27, -27, 33, -33}) {
                 double nx = -(tz - gz) / len;
                 double nz = (tx - gx) / len;
                 int x = (int)Math.floor(gx + (tx - gx) * f + nx * s);
                 int z = (int)Math.floor(gz + (tz - gz) * f + nz * s);
-                if (this.spot(x, z, d)) {
+                if (this.spot(x, z, d) && lone(d, x, z)) {
                     GridData.Pole p = this.pole(x, z, this.terrain.surface(x, z) + 16, Math.abs(tz - gz) > Math.abs(tx - gx), true, last);
                     d.poles.add(p);
                     last = d.poles.size() - 1;
@@ -251,8 +251,14 @@ final class GridPlanner {
         List<int[]> open = new ArrayList<>();
         int a = this.along(d, from, at, -1, last);
         int b = this.along(d, from, at, 1, last);
-        open.add(new int[]{from.a, a});
-        open.add(new int[]{from.b, b});
+        if (a >= 0) {
+            open.add(new int[]{from.a, a});
+        }
+
+        if (b >= 0) {
+            open.add(new int[]{from.b, b});
+        }
+
         while (!open.isEmpty() && d.poles.size() < 260) {
             int[] q = open.remove(0);
             for (RoadNet.Edge e : this.net.edges) {
@@ -284,7 +290,21 @@ final class GridPlanner {
         return far == 0;
     }
 
-    /** Опоры вдоль дороги от точки at в сторону step; возвращает последнюю опору. */
+    /** Рядом нет другой опоры: у дорог, идущих бок о бок, траверсы не сцепляются. */
+    private static boolean lone(GridData d, int x, int z) {
+        for (GridData.Pole p : d.poles) {
+            if (Math.hypot(p.x - x, p.z - z) < 12.0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Длиннее провод не тянут: GridService.wire дальше 150 блоков опоры не соединяет, а опора ещё может сдвинуться. */
+    private static final double SPAN = 135.0;
+
+    /** Опоры вдоль дороги от точки at в сторону step; возвращает последнюю опору, −1 — провод сюда не дотянуть. */
     private int along(GridData d, RoadNet.Edge e, int at, int step, int parent) {
         int last = parent;
         int side = 0;
@@ -292,20 +312,22 @@ final class GridPlanner {
         while (i >= 6 && i < e.n() - 6 && d.poles.size() < 260) {
             GridData.Pole prev = d.poles.get(last);
             boolean put = false;
-            if (e.kind[i] != 2) {
+            // мост, скалы или тоннель тянутся долго — ищем место шире, в том числе прямо на горе над тоннелем
+            boolean wide = Math.hypot(prev.x - e.xs[i], prev.z - e.zs[i]) > 55.0;
+            if (e.kind[i] != 2 || wide) {
                 float[] dir = e.dir(i);
-                for (int t = 0; t < 8 && !put; t++) {
+                for (int t = 0; t < (wide ? 28 : 8) && !put; t++) {
                     int sd = (t % 2 == 0 ? 1 : -1) * (side == 0 ? 1 : side);
                     double off = (e.width() / 2.0 + 8.0 + t / 2 * 2) * sd;
                     int x = (int)Math.floor(e.xs[i] - dir[1] * off);
                     int z = (int)Math.floor(e.zs[i] + dir[0] * off);
                     double gap = Math.hypot(prev.x - x, prev.z - z);
-                    if (gap < 18.0 || !this.spot(x, z, d)) {
+                    if (gap < 18.0 || gap > SPAN || !this.spot(x, z, d) || !lone(d, x, z)) {
                         continue;
                     }
 
                     int ground = this.terrain.surface(x, z);
-                    int y = Math.max(ground, (int)Math.floor(e.top(i))) + 9;
+                    int y = (e.kind[i] == 2 || t >= 8 ? ground : Math.max(ground, (int)Math.floor(e.top(i)))) + 9;
                     d.poles.add(this.pole(x, z, y, Math.abs(dir[1]) > Math.abs(dir[0]), false, last));
                     last = d.poles.size() - 1;
                     side = sd;
@@ -314,14 +336,15 @@ final class GridPlanner {
             }
 
             GridData.Pole q = d.poles.get(last);
-            if (!put && Math.hypot(q.x - e.xs[i], q.z - e.zs[i]) > 100.0 && last != parent) {
-                // дальше мост или скалы — линия кончается здесь
-                return last;
+            if (!put && Math.hypot(q.x - e.xs[i], q.z - e.zs[i]) > SPAN + 40.0) {
+                // море или пропасть — линия кончается здесь
+                return last == parent ? -1 : last;
             }
 
             i += step * (put ? 30 : 5);
         }
 
-        return last;
+        // дорога кончилась раньше, чем до неё дотянулись: от её конца вести дальше нечего
+        return last == parent && Math.hypot(d.poles.get(last).x - e.xs[step > 0 ? e.n() - 1 : 0], d.poles.get(last).z - e.zs[step > 0 ? e.n() - 1 : 0]) > SPAN ? -1 : last;
     }
 }
