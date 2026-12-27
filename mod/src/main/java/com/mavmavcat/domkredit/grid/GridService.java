@@ -61,6 +61,8 @@ public final class GridService {
     /** Загруженные фонари по чанкам. */
     private static final Long2ObjectOpenHashMap<LongArrayList> LAMPS = new Long2ObjectOpenHashMap<>();
     private static final LongArrayList ORDER = new LongArrayList();
+    /** Только что найденные фонари: их включают вне очереди. */
+    private static final LongArrayList JUST = new LongArrayList();
     private static boolean orderDirty;
     private static int cursor;
     /** Чанки, которые надо осмотреть: найти фонари и поставить опоры. */
@@ -84,6 +86,7 @@ public final class GridService {
         siteAt = 0;
         LAMPS.clear();
         ORDER.clear();
+        JUST.clear();
         orderDirty = false;
         cursor = 0;
         FRESH.clear();
@@ -257,6 +260,7 @@ public final class GridService {
             });
             if (!l.contains(pos.asLong())) {
                 l.add(pos.asLong());
+                JUST.add(pos.asLong());
                 orderDirty = true;
             }
         }
@@ -328,6 +332,7 @@ public final class GridService {
         if (!found.isEmpty()) {
             abroad(k);
             LAMPS.put(k, found);
+            JUST.addAll(found);
             orderDirty = true;
         } else {
             forget(k);
@@ -343,30 +348,34 @@ public final class GridService {
                 ORDER.addAll(l);
             }
 
-            cursor = 0;
         }
 
+        for (int i = 0; i < 48 && !JUST.isEmpty(); i++) {
+            light(level, JUST.removeLong(JUST.size() - 1), home, city);
+        }
+
+        // место в круге не сбрасываем: на ходу чанки меняются каждый такт, и хвост списка не дождался бы очереди никогда
         int n = ORDER.size();
-        if (n == 0) {
+        int step = n == 0 ? 0 : fast ? n : Math.max(1, n / 40);
+        for (int i = 0; i < step; i++) {
+            cursor = (cursor + 1) % n;
+            light(level, ORDER.getLong(cursor), home, city);
+        }
+    }
+
+    private static void light(ServerLevel level, long at, boolean home, boolean city) {
+        BlockPos m = BlockPos.of(at);
+        long k = ChunkPos.asLong(m.getX() >> 4, m.getZ() >> 4);
+        LevelChunk c = level.getChunkSource().getChunkNow(m.getX() >> 4, m.getZ() >> 4);
+        if (c == null) {
+            forget(k);
             return;
         }
 
-        int step = fast ? n : Math.max(1, n / 40);
-        MutableBlockPos m = new MutableBlockPos();
-        for (int i = 0; i < step; i++) {
-            cursor = (cursor + 1) % n;
-            m.set(ORDER.getLong(cursor));
-            LevelChunk c = level.getChunkSource().getChunkNow(m.getX() >> 4, m.getZ() >> 4);
-            if (c == null) {
-                forget(ChunkPos.asLong(m.getX() >> 4, m.getZ() >> 4));
-                continue;
-            }
-
-            BlockState s = c.getBlockState(m);
-            boolean lit = CITY.contains(ChunkPos.asLong(m.getX() >> 4, m.getZ() >> 4)) ? city : home;
-            if (s.is(ModBlocks.STREET_LAMP) && s.getValue(StreetLampBlock.LIT) != lit) {
-                level.setBlock(m, s.setValue(StreetLampBlock.LIT, lit), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            }
+        BlockState s = c.getBlockState(m);
+        boolean lit = CITY.contains(k) ? city : home;
+        if (s.is(ModBlocks.STREET_LAMP) && s.getValue(StreetLampBlock.LIT) != lit) {
+            level.setBlock(m, s.setValue(StreetLampBlock.LIT, lit), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
     }
 
