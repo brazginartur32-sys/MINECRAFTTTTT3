@@ -52,8 +52,9 @@ public class Messenger extends SavedData {
         return p.notify == null ? c == 0 || c == 4 || c == 6 : p.notify.contains(c);
     }
 
+    /** Под стражей телефон изъят: каналы дойдут, когда вернут. */
     static boolean online(ServerPlayer p) {
-        return PhonePower.signalLevel(p) > 0;
+        return !com.mavmavcat.domkredit.law.LawService.jailed(p) && (PhonePower.signalLevel(p) > 0);
     }
 
     public static Messenger.Post post(MinecraftServer server, int channel, String text) {
