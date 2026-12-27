@@ -436,6 +436,24 @@ public final class SkyClient {
         }
     }
 
+    /** Удар пришёлся в воду? Воронку сервер мог уже вырыть, поэтому смотрим и по краям. */
+    private static boolean wet(ClientLevel level, Flight f, double r) {
+        int hit = 0;
+        for (int i = 0; i < 9; i++) {
+            double a = i * Math.PI / 4.0;
+            double q = i == 8 ? 0.0 : r + 1.5;
+            for (int y = 1; y >= -2; y--) {
+                BlockState s = level.getBlockState(BlockPos.containing(f.x1 + Math.cos(a) * q, f.y1 + y, f.z1 + Math.sin(a) * q));
+                if (!s.isAir()) {
+                    hit += s.getFluidState().is(net.minecraft.tags.FluidTags.WATER) ? 1 : 0;
+                    break;
+                }
+            }
+        }
+
+        return hit >= 6;
+    }
+
     private static void boom(Minecraft mc, ClientLevel level, Flight f, Vec3 me) {
         Vec3 at = new Vec3(f.x1, f.y1 + 0.5, f.z1);
         double r = f.kind.crater;
@@ -452,7 +470,7 @@ public final class SkyClient {
         }
 
         // упало в воду: вместо огня — столб воды и брызги
-        boolean water = level.getFluidState(BlockPos.containing(f.x1, f.y1, f.z1)).is(net.minecraft.tags.FluidTags.WATER);
+        boolean water = wet(level, f, r);
         flash(level, d, water ? 1 : 3);
         BLASTS.add(new Blast(at, r, now(mc), f.id, false, water));
         if (d > 260.0) {
