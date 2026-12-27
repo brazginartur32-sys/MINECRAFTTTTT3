@@ -86,12 +86,14 @@ public final class Scars {
         s.fixAt = now + t[0];
         s.fixEnd = s.fixAt + t[1];
         while (d.scars.size() >= MAX) {
-            Scar old = d.scars.stream().filter(q -> q.kind != Scar.CAMP).findFirst().orElse(null);
+            // самое старое из того, до чего сейчас можно дотянуться: далёкие открытые воронки ждут, пока к ним придут
+            Scar old = d.scars.stream().filter(q -> q.kind != Scar.CAMP && (!q.open || loaded(level, q.x, q.z, q.reach()))).findFirst().orElse(null);
             if (old == null || !finish(level, old)) {
                 break;
             }
 
             d.scars.remove(old);
+            UtilityService.repaired(level.getServer(), old::over);
         }
 
         d.scars.add(s);
