@@ -156,26 +156,55 @@ public class PoliceClientGameTest implements FabricClientGameTest {
             this.check("справка выдана", this.press("Справка") && this.on(PoliceHouse::certified) && this.on(q -> q.getInventory().countItem(Items.PAPER)) == 1);
             ctx.runOnClient(mc -> mc.setScreen(null));
 
-            // явка с повинной: камера в участке, срок короче
-            this.on(q -> {
-                LawData.Record r = LawData.get(q.level().getServer()).record(q.getUUID());
-                r.wanted = "порча чужого дома";
-                r.sentence = 90;
-                r.nextPatrol = BankService.now(q.level().getServer()) + 99999L;
-                return 0;
-            });
-            this.talk(OfficerEntity.DUTY);
-            ctx.takeScreenshot("police_menu_wanted");
-            this.check("кнопка «Явка с повинной» нажата", this.press("Явка с повинной"));
-            this.check("посадили в камеру участка на 45 с", this.on(q -> LawService.jailed(q) && LawData.get(q.level().getServer()).record(q.getUUID()).sentence == 45));
-            ctx.waitTicks(40);
-            BlockPos cell = this.on(Entity::blockPosition);
-            double off = Math.sqrt(cell.distSqr(p.at(3, 1, 6)));
-            this.check("камера — в здании участка (" + cell.toShortString() + ")", off < 9.0);
-            ctx.takeScreenshot("police_jail");
-            this.on(q -> LawData.get(q.level().getServer()).record(q.getUUID()).jailLeft = 2);
-            ctx.waitTicks(80);
-            this.check("отпустили", !this.on(LawService::jailed));
+            // явка с повинной: серьёзное дело — скрутка у стойки, изолятор, явка записана как признание; мелочь — сразу полсрока
+            for (boolean petty : new boolean[]{false, true}) {
+                String name = petty ? "мелочь" : "серьёзное";
+                this.on(q -> {
+                    LawData.Record r = LawData.get(q.level().getServer()).record(q.getUUID());
+                    r.wanted = petty ? "незаконное проникновение в чужой дом" : "порча чужого дома";
+                    r.sentence = 90;
+                    r.nextPatrol = q.level().getServer().overworld().getGameTime() + 99999L;
+                    return 0;
+                });
+                this.talk(OfficerEntity.DUTY);
+                ctx.takeScreenshot("police_menu_wanted_" + (petty ? 1 : 0));
+                this.check(name + ": кнопка «Явка с повинной» нажата", this.press("Явка с повинной"));
+                ctx.runOnClient(mc -> mc.setScreen(null));
+                int shots = 0;
+                boolean down = false;
+                for (int i = 0; i < 90 && this.on(com.mavmavcat.domkredit.law.Custody::debugBusy); i++) {
+                    ctx.waitTicks(10);
+                    int mode = this.on(q -> q.getVehicle() instanceof com.mavmavcat.domkredit.entity.EscortEntity e ? e.mode() : -1);
+                    down |= mode == com.mavmavcat.domkredit.entity.EscortEntity.DOWN;
+                    if (i % 6 == 2 && shots < 9) {
+                        ctx.takeScreenshot("police_come_" + (petty ? 1 : 0) + "_" + shots++);
+                    }
+                }
+
+                this.check(name + ": положили и надели наручники", down);
+                if (petty) {
+                    this.check("посадили в камеру участка на 45 с", this.on(q -> LawService.jailed(q) && LawData.get(q.level().getServer()).record(q.getUUID()).sentence == 45));
+                } else {
+                    this.check("серьёзное: ждёт следователя, признание записано", this.on(q -> {
+                        LawData.Record r = LawData.get(q.level().getServer()).record(q.getUUID());
+                        return r.jailed && r.stage == LawData.Record.HELD && r.confessed && r.sorry;
+                    }));
+                }
+
+                ctx.waitTicks(20);
+                BlockPos cell = this.on(Entity::blockPosition);
+                double off = Math.sqrt(cell.distSqr(p.at(3, 1, 6)));
+                this.check(name + ": камера — в здании участка (" + cell.toShortString() + ")", off < 9.0);
+                ctx.takeScreenshot("police_jail_" + (petty ? 1 : 0));
+                this.on(q -> {
+                    LawData.Record r = LawData.get(q.level().getServer()).record(q.getUUID());
+                    r.stage = LawData.Record.JAIL;
+                    r.jailLeft = 2;
+                    return 0;
+                });
+                ctx.waitTicks(80);
+                this.check(name + ": отпустили", !this.on(LawService::jailed));
+            }
 
             // дружина: обход
             this.eye(this.view(p, 4, 6, 3, 4, 6.6, 6), "police_chief_talk", 40);

@@ -438,6 +438,45 @@ public final class Custody {
     }
 
     /** Высадить у борта: задержанный в наручниках, конвой рядом. */
+    /**
+     * Пришёл в участок сам: конвой, скрутка у стойки, оформление. Мелочь — сразу камера на полсрока; серьёзное дело всё равно идёт
+     * через допрос и суд, но явка записана как признание и раскаяние.
+     */
+    static void surrender(ServerPlayer p, OfficerEntity desk) {
+        LawData.Record r = rec(p);
+        Plot h = station(p.level().getServer());
+        int half = Math.max(30, r.sentence / 2);
+        boolean petty = Crime.petty(r.wanted);
+        Scene s = new Scene(p, "явка с повинной");
+        s.run(() -> {
+            LawService.detain(p);
+            r.confessed = true;
+            r.sorry = true;
+            r.resisted = 0;
+            dirty(p);
+            s.speak(desk, Lines.pick(p, "desk.come"));
+            s.hold(pt(h, 8.5, 1, 4.2), face(h, Direction.SOUTH), EscortEntity.HANDS);
+            s.sound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0F, 0.8F);
+            s.front = s.actor(OfficerEntity.CONVOY, 0, "Конвоир Бойко", pt(h, 8.5, 1, 1.2), face(h, Direction.SOUTH));
+            s.rear = s.actor(OfficerEntity.CONVOY, 9, "Конвоир Лысенко", pt(h, 9.6, 1, 1.2), face(h, Direction.SOUTH));
+        }).pause(40);
+        Grab.player(s, () -> s.front, () -> s.rear, true, Lines.pick(p, "desk.lie"), Lines.pick(p, "cop.frisk"));
+        s.run(() -> {
+            if (LawService.takePhones(p) > 0) {
+                ModChat.send(p, LawService.police("При осмотре изъят телефон. Вернут, когда отпустят."));
+            }
+        });
+        s.say(desk, "Дело: " + r.wanted + ". Явку записал: признание и раскаяние.", 40);
+        s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(12);
+        s.say(desk, petty ? "Мелочь. " + LawService.time(half) + " в камере вместо " + LawService.time(Math.max(60, r.sentence)) + " — и домой." : Lines.pick(p, "desk.court"), 40);
+        lock(s, h, r, false, petty);
+        if (petty) {
+            s.run(() -> LawService.jail(p, half, r.charge));
+        }
+
+        start(p, s);
+    }
+
     static void alight(Scene s) {
         s.run(() -> {
             if (s.car == null) {
@@ -527,11 +566,11 @@ public final class Custody {
         s.then("слова", 40, () -> s.speak(duty[0], (r.phones > 0 ? "Телефон, " : "") + "ремень и шнурки — на стол. Распишитесь."), () -> false);
         s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(14);
         s.then("слова", 24, () -> s.speak(duty[0], r.arrests > 1 ? "Опять к нам. Камера ваша, матрас помнит." : "В камеру. Следователь скоро подойдёт."), () -> false);
-        lock(s, h, r, false);
+        lock(s, h, r, false, false);
     }
 
-    /** Из приёмной (или сверху) — в камеру, дверь закрывается, сцена кончается. */
-    private static void lock(Scene s, Plot h, LawData.Record r, boolean above) {
+    /** Из приёмной (или сверху) — в камеру, дверь закрывается, сцена кончается. arrest — срок уже назначен, допроса не будет. */
+    private static void lock(Scene s, Plot h, LawData.Record r, boolean above, boolean arrest) {
         int i = LawService.cellNumber(s.p);
         s.walk(() -> pts(h, above ? join(DOWN, TO_CELL[i]) : TO_CELL[i]), 0.2);
         s.run(() -> {
@@ -548,7 +587,7 @@ public final class Custody {
         });
         s.run(() -> s.sound(SoundEvents.IRON_DOOR_CLOSE, 1.0F, 0.8F));
         s.run(() -> {
-            if (!r.heard) {
+            if (!r.heard && !arrest) {
                 ModChat.send(s.p, LawService.police("Вы в изоляторе временного содержания. Скоро допрос: признание, адвокат и возмещение ущерба смягчают приговор, ложь — наоборот."));
             }
         });
@@ -813,7 +852,7 @@ public final class Custody {
             case 4 -> {
                 s.say(t.by, "Арест на " + LawService.time(Math.max(60, r.sentence)) + ". Судья подтвердил по телефону.", 30);
                 if (h != null) {
-                    lock(s, h, r, true);
+                    lock(s, h, r, true, true);
                 }
 
                 s.run(() -> LawService.jail(s.p, Math.max(60, r.sentence), r.charge));
@@ -834,7 +873,7 @@ public final class Custody {
                     Court.depart(s);
                 } else {
                     s.front = t.by;
-                    lock(s, h, r, true);
+                    lock(s, h, r, true, false);
                     s.run(() -> ModChat.send(s.p, LawService.police("Суд заседает далеко за городом. Конвой уже выехал — подождите в камере.")));
                 }
             }

@@ -1295,16 +1295,6 @@ public final class LawService {
         return PoliceHouse.ready(server) ? PoliceHouse.cell(server, i) : CELLS[i];
     }
 
-    /** voluntary — пришёл сам: срок уже уменьшен, меньше минуты тоже бывает, допроса и суда нет. */
-    public static void arrest(ServerPlayer p, boolean voluntary) {
-        LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
-        if (!rec.jailed) {
-            int sentence = voluntary ? Math.max(30, rec.sentence) : Math.max(60, rec.sentence);
-            detain(p);
-            jail(p, sentence, rec.charge);
-        }
-    }
-
     /** Взят под стражу: дела собраны в одно, розыск снят. Дальше — Custody. */
     static void detain(ServerPlayer p) {
         MinecraftServer server = p.level().getServer();
