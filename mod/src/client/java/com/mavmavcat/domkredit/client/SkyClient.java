@@ -811,10 +811,17 @@ public final class SkyClient {
         String eta = !alert ? "" : left > 0.0 ? "ближайшая цель через " + (int)Math.ceil(left) + " с" : "оставайтесь в укрытии";
         float small = 0.75F;
         int w = Math.max(font.width(head) + 26, Math.max((int)(font.width(line) * small), (int)(font.width(eta) * small)) + 12);
-        w = Math.min(w, g.guiWidth() - 20);
-        int h = alert ? 33 : 24;
-        // правый угол — для уведомлений телефона: плашка подвигается, чтобы они её не закрывали
-        int x = Math.max(4, Math.min((g.guiWidth() - w) / 2, g.guiWidth() - 166 - w));
+        // правый угол — для уведомлений телефона (они шириной 230): плашка подвигается и сужается, чтобы они её не закрывали
+        w = Math.min(w, Math.max(font.width(head) + 12, g.guiWidth() - 238));
+        int cut = alert && font.width(line) * small > w - 12 ? line.indexOf(" · ") : -1;
+        String where = cut > 0 ? line.substring(cut + 3) : null;
+        if (cut > 0) {
+            line = line.substring(0, cut);
+        }
+
+        int more = where == null ? 0 : 9;
+        int h = (alert ? 33 : 24) + more;
+        int x = Math.max(4, Math.min((g.guiWidth() - w) / 2, g.guiWidth() - 234 - w));
         int y = 4;
         double pulse = 0.5 + 0.5 * Math.sin((time + dt.getGameTimeDeltaPartialTick(false)) * 0.28);
         int bg = alert ? 0xD0000000 | (int)(110 + 70 * pulse) << 16 | 0x0A0A : 0xD0105A28;
@@ -823,8 +830,12 @@ public final class SkyClient {
         g.fill(x + w - 2, y, x + w, y + h, alert ? 0xFFFF4B3E : 0xFF52D273);
         g.drawString(font, head, x + (w - font.width(head)) / 2, y + 4, 0xFFFFFFFF, true);
         fit(g, font, line, x + 6, y + 14, w - 12, small, 0xFFFFE9E0);
+        if (where != null) {
+            fit(g, font, where, x + 6, y + 23, w - 12, small, 0xFFFFE9E0);
+        }
+
         if (alert) {
-            fit(g, font, eta, x + 6, y + 23, w - 12, small, left > 0.0 && left < 8.0 ? 0xFFFFD84A : 0xFFFFFFFF);
+            fit(g, font, eta, x + 6, y + 23 + more, w - 12, small, left > 0.0 && left < 8.0 ? 0xFFFFD84A : 0xFFFFFFFF);
         }
     }
 

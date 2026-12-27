@@ -976,10 +976,10 @@ public final class WarService {
                 d.lastHome = now;
                 tell(server, who, "⚠ Прилетело в ваш дом в " + Politics.bent(1, "е") + "! Вещи целы, городская бригада всё восстановит бесплатно.");
             }
-        } else if (t.kind() == Scar.YARD && t.where().startsWith("двор")) {
+        } else if (t.where().contains("у жилого дома")) {
             UUID who = Targets.neighbour(server, t.x(), t.z());
             if (who != null) {
-                tell(server, who, "⚠ Взрыв совсем рядом с вашим домом. Стёкла вставят, воронку засыплют.");
+                tell(server, who, t.kind() == Scar.LAKE ? "⚠ Упало в воду совсем рядом с вашим домом. Если выбило стёкла — вставят." : "⚠ Взрыв совсем рядом с вашим домом. Стёкла вставят, воронку засыплют.");
             }
         }
     }

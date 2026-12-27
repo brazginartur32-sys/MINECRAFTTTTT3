@@ -246,6 +246,12 @@ final class Targets {
                 if (level.getFluidState(new BlockPos(x, y, z)).isEmpty()) {
                     return new Target(Scar.YARD, x, y, z, false, "двор у жилого дома, " + place(server, x, z), false);
                 }
+
+                // дом у воды: может упасть и в воду
+                int top = level.getHeight(Types.WORLD_SURFACE, x, z) - 1;
+                if (i > 14 && level.getFluidState(new BlockPos(x, top, z)).is(FluidTags.WATER)) {
+                    return new Target(Scar.LAKE, x, top, z, false, "вода у жилого дома, " + place(server, x, z), false);
+                }
             }
         }
 

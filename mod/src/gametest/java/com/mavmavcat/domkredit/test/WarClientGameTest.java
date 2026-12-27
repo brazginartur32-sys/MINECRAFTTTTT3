@@ -417,9 +417,24 @@ public class WarClientGameTest implements FabricClientGameTest {
             return l.isEmpty() ? -1 : l.get(l.size() - 1).id;
         });
         boolean placed = false;
-        for (int i = 0; i < 24 && !placed; i++) {
+        for (int i = 0; i < 40 && !placed; i++) {
             int x = hub[0] + (int)(Math.cos(i * 0.9) * (70 + i * 9));
             int z = hub[2] + (int)(Math.sin(i * 0.9) * (70 + i * 9));
+            boolean dry = this.on(p -> {
+                for (int[] q : new int[][]{{0, 0}, {26, 0}, {-26, 0}, {0, 26}, {0, -26}}) {
+                    p.level().getChunk(x + q[0] >> 4, z + q[1] >> 4);
+                    int y = p.level().getHeight(Types.WORLD_SURFACE, x + q[0], z + q[1]) - 1;
+                    if (!p.level().getFluidState(new BlockPos(x + q[0], y, z + q[1])).isEmpty()) {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+            if (!dry) {
+                continue;
+            }
+
             placed = this.on(p -> {
                 p.level().getChunk(x >> 4, z >> 4);
                 BlockPos g = new BlockPos(x, p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
