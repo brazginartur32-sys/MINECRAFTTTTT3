@@ -183,7 +183,7 @@ public final class MarketService {
         Messenger.post(
             server,
             5,
-            (n.coin().isEmpty() ? "РЫНОК" : n.coin()) + ": " + n.text() + String.format(Locale.ROOT, " (%s%.1f%%)", n.effect() >= 0.0 ? "+" : "", n.effect())
+            (n.coin().isEmpty() ? "РЫНОК" : n.coin()) + ": " + n.text() + (Math.abs(n.effect()) < 0.05 ? "" : String.format(Locale.ROOT, " (%s%.1f%%)", n.effect() >= 0.0 ? "+" : "", n.effect()))
         );
         if (!(Math.abs(n.effect()) < 3.0)) {
             for (Entry<UUID, MarketData.Account> e : d.accounts.entrySet()) {

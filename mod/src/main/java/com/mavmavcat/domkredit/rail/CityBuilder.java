@@ -177,6 +177,21 @@ public final class CityBuilder {
     }
 
     /** Столбик купленного дома для реновации: от пола (0) вверх, null-ов нет. */
+    private static List<String> names(List<String> out) {
+        java.util.Set<String> all = new java.util.TreeSet<>(List.of("Сосновка", "Заречье", "Подгорное", "Родники", "Озеро Светлое", "Смотровая «Орлиная»", "Кемпинг «Три берёзы»", "Карьер «Каменный»", "Природная зона", "Полиция", "Кредитоград",
+            "район «Центр»", "дорога у Сосновки", "вход в метро «Парк»", "электростанция", "граница, КПП", "окраина Кредитограда", "пути электрички у Родников", "Рыночная площадь", "участок полиции"));
+        for (CityPlan.Parcel p : PLAN.parcels) {
+            all.add(p.name().isEmpty() ? PLAN.address(p).replaceAll("\\d+", "7") : p.name());
+        }
+
+        for (String s : all) {
+            String l = com.mavmavcat.domkredit.war.Cases.low(s);
+            out.add("падежи: " + l + " | у " + com.mavmavcat.domkredit.war.Cases.of(l, 'р') + " | над " + com.mavmavcat.domkredit.war.Cases.of(l, 'т') + " | в/на " + com.mavmavcat.domkredit.war.Cases.of(l, 'в'));
+        }
+
+        return out;
+    }
+
     static BlockState[] house(ServerLevel level, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, List<Runnable> later) {
         BlockState[] col = new BlockState[LOW + HIGH + 1];
         java.util.Arrays.fill(col, AIR);
@@ -587,7 +602,7 @@ public final class CityBuilder {
 
     /** Придирчивый осмотр каждого дома по чертежу (аудит). */
     public static List<String> check() {
-        return CityCheck.all();
+        return names(CityCheck.all());
     }
 
     /** Планы этажей зданий буквами (аудит): по одному зданию каждого вида, дома на продажу — все. */

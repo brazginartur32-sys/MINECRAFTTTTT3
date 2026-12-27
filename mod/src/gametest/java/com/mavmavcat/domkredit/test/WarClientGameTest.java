@@ -646,7 +646,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         });
         this.cmd("dkwar start foreign");
         this.quiet();
-        String[][] rounds = {{"night", "18000", "salvo"}, {"day", "3000", "wave cruise"}, {"dusk", "13200", "wave shahed"}, {"city", "18500", "salvo"}};
+        String[][] rounds = {{"night", "18000", "wave salvo"}, {"day", "3000", "wave cruise"}, {"dusk", "13200", "wave shahed"}, {"city", "18500", "wave salvo"}};
         for (String[] r : rounds) {
             int[] at = r[0].equals("city") ? city : hub;
             if (at == null) {

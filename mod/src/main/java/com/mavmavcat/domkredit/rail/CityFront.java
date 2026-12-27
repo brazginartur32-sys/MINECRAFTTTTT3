@@ -48,7 +48,7 @@ public final class CityFront {
         double u = p.width() * (0.3 + rng.nextDouble() * 0.4);
         double[] aw = p.aw(u, street ? -3.0 : p.depth() * (0.35 + rng.nextDouble() * 0.3));
         String name = !p.name().isEmpty() ? p.name() : CityBuilder.PLAN.address(p);
-        return spot(level, f, aw[0], aw[1], depot ? 2 : street ? 1 : 0, street || open, (street ? "улица у «" : "") + name + (street ? "»" : ""));
+        return spot(level, f, aw[0], aw[1], depot ? 2 : street ? 1 : 0, street || open, street ? "улица у " + com.mavmavcat.domkredit.war.Cases.of(com.mavmavcat.domkredit.war.Cases.low(name), 'р') : name);
     }
 
     /** Площадь и рынок: туда бьют, когда ждали людей. */

@@ -452,7 +452,7 @@ final class Politics {
         // имя с маленькой буквы («фон Талер») в начале фразы
         StringBuilder u = new StringBuilder(out);
         for (int i = 0; i < u.length(); i++) {
-            if (i == 0 || i > 1 && u.charAt(i - 1) == ' ' && ".!?".indexOf(u.charAt(i - 2)) >= 0 && u.indexOf("фон ", i) == i) {
+            if (i == 0 || i > 1 && u.charAt(i - 1) == ' ' && !Character.isLetterOrDigit(u.charAt(i - 2)) && ",;:—–-«»()„“".indexOf(u.charAt(i - 2)) < 0 && u.indexOf("фон ", i) == i) {
                 u.setCharAt(i, Character.toUpperCase(u.charAt(i)));
             }
         }

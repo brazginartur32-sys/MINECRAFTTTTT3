@@ -216,7 +216,7 @@ final class Targets {
             y = Math.max(h.base + 1, Math.min(h.base + 30, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 2));
         }
 
-        return new Target(Scar.HOME, x, y, z, false, "жилой дом, " + place(server, x, z), false);
+        return new Target(Scar.HOME, x, y, z, false, "жилой дом" + at(place(server, x, z)), false);
     }
 
     private static House nearest(List<House> l, List<ServerPlayer> w, Random rng) {
@@ -247,18 +247,23 @@ final class Targets {
             if (level.hasChunk(x >> 4, z >> 4) && clear(homes, x, z, 9) && near(w, x, z) > 16.0 && !RailService.near(x, z)) {
                 int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
                 if (level.getFluidState(new BlockPos(x, y, z)).isEmpty()) {
-                    return new Target(Scar.YARD, x, y, z, false, "двор у жилого дома, " + place(server, x, z), false);
+                    return new Target(Scar.YARD, x, y, z, false, "двор жилого дома" + at(place(server, x, z)), false);
                 }
 
                 // дом у воды: может упасть и в воду
                 int top = level.getHeight(Types.WORLD_SURFACE, x, z) - 1;
                 if (i > 14 && level.getFluidState(new BlockPos(x, top, z)).is(FluidTags.WATER)) {
-                    return new Target(Scar.LAKE, x, top, z, false, "вода у жилого дома, " + place(server, x, z), false);
+                    return new Target(Scar.LAKE, x, top, z, false, "вода у жилого дома, " + Cases.low(place(server, x, z)), false);
                 }
             }
         }
 
         return null;
+    }
+
+    /** « у Сосновки», « у кемпинга «Три берёзы»», а у района — через запятую. */
+    private static String at(String place) {
+        return place.startsWith("район ") ? ", " + place : " у " + Cases.of(Cases.low(place), 'р');
     }
 
     /** Места на карте: кемпинг, карьер, посёлок, озеро, смотровая вышка. */
@@ -290,13 +295,13 @@ final class Targets {
             return null;
         }
 
-        String name = best.name == null || best.name.isBlank() ? "" : " «" + best.name + "»";
+        String name = best.name == null || best.name.isBlank() ? "" : best.name;
         ServerLevel level = server.overworld();
         int x = best.fx;
         int z = best.fz;
         switch (best.type) {
             case RoadNet.VIEW:
-                return new Target(Scar.TOWER, x, best.fy + 5, z, false, "вышка связи" + name, false);
+                return new Target(Scar.TOWER, x, best.fy + 5, z, false, "вышка связи" + (name.isEmpty() ? "" : at(name)), false);
             case RoadNet.LAKE: {
                 // у берега: там видно и столб воды, и выбитый берег
                 Target shore = null;
@@ -310,13 +315,13 @@ final class Targets {
                             int off = Math.abs(wy + 1 - level.getHeight(Types.OCEAN_FLOOR, wx, wz) - 3);
                             if (off < worst) {
                                 worst = off;
-                                shore = new Target(Scar.LAKE, wx, wy, wz, false, "озеро" + name, false);
+                                shore = new Target(Scar.LAKE, wx, wy, wz, false, name.isEmpty() ? "озеро" : name, false);
                             }
                         }
                     }
                 }
 
-                return shore != null ? shore : new Target(Scar.LAKE, x, best.fy - 1, z, false, "озеро" + name, false);
+                return shore != null ? shore : new Target(Scar.LAKE, x, best.fy - 1, z, false, name.isEmpty() ? "озеро" : name, false);
             }
             case RoadNet.VILLAGE: {
                 x += rng.nextInt(61) - 30;
@@ -326,10 +331,10 @@ final class Targets {
                 }
 
                 int y = level.hasChunk(x >> 4, z >> 4) ? level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1 : best.fy;
-                return new Target(Scar.PLACE, x, y, z, false, "посёлок" + name, false);
+                return new Target(Scar.PLACE, x, y, z, false, name.isEmpty() ? "посёлок" : name, false);
             }
             default:
-                return new Target(Scar.PLACE, x, best.fy - 1, z, false, (best.type == RoadNet.CAMP ? "кемпинг" : best.type == RoadNet.QUARRY ? "карьер" : "природная зона") + name, false);
+                return new Target(Scar.PLACE, x, best.fy - 1, z, false, name.isEmpty() ? best.type == RoadNet.CAMP ? "кемпинг" : best.type == RoadNet.QUARRY ? "карьер" : "природная зона" : Cases.low(name), false);
         }
     }
 
@@ -365,7 +370,7 @@ final class Targets {
             double c = q < 20.0 ? 5000.0 : Math.abs(q - 80.0);
             if (c < cost) {
                 cost = c;
-                best = new Target(Scar.RAIL, x, y, z, false, "пути электрички, " + place(server, x, z), false);
+                best = new Target(Scar.RAIL, x, y, z, false, "пути электрички" + at(place(server, x, z)), false);
             }
         }
 
@@ -419,7 +424,7 @@ final class Targets {
             double c = w.isEmpty() ? rng.nextDouble() : q < 26.0 ? 5000.0 : Math.abs(q - 80.0) + rng.nextDouble() * 40.0;
             if (c < cost && clear(homes, x, z, 14) && !Country.foreignAt(x, z)) {
                 cost = c;
-                best = new Target(Scar.ROAD, x, (int)Math.ceil(e.top(k)) - 1, z, false, "дорога, " + place(server, x, z), false);
+                best = new Target(Scar.ROAD, x, (int)Math.ceil(e.top(k)) - 1, z, false, "дорога" + at(place(server, x, z)), false);
             }
         }
 
@@ -493,7 +498,7 @@ final class Targets {
 
             int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
             if (level.getFluidState(new BlockPos(x, y, z)).isEmpty()) {
-                return new Target(Scar.YARD, x, y, z, false, "пустырь, " + place(server, x, z), false);
+                return new Target(Scar.YARD, x, y, z, false, "пустырь" + at(place(server, x, z)), false);
             }
         }
 
@@ -527,7 +532,7 @@ final class Targets {
                     double d = Math.pow(n.x - x, 2) + Math.pow(n.z - z, 2);
                     if (d < bd) {
                         bd = d;
-                        best = "«" + n.name + "»";
+                        best = n.name;
                     }
                 }
             }
