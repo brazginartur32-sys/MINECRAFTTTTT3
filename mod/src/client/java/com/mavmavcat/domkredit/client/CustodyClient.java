@@ -27,9 +27,12 @@ import net.minecraft.world.entity.Entity;
 /** Задержание глазами клиента: поза игрока, наручники и камера от третьего лица, пока его кладут и ведут. */
 @Environment(EnvType.CLIENT)
 public final class CustodyClient {
-    /** Что делают руки: режим EscortEntity, −1 — обычные, 10 — в машине, руки в наручниках спереди. */
+    /** Что делают руки: режим EscortEntity, −1 — обычные, 30 — в машине, руки в наручниках спереди. */
     public static final RenderStateDataKey<Integer> HANDS = RenderStateDataKey.create(() -> "domkredit:custody");
-    public static final int CAR = 10;
+    public static final int CAR = 30;
+    /** Кто сейчас в робе колонии. */
+    public static final RenderStateDataKey<Boolean> ROBE = RenderStateDataKey.create(() -> "domkredit:robe");
+    private static final java.util.Set<java.util.UUID> DRESSED = new java.util.HashSet<>();
     private static CameraType before;
     private static boolean forced;
     private static Entity seat;
@@ -41,11 +44,26 @@ public final class CustodyClient {
 
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(CustodyClient::tick);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> DRESSED.clear());
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof AvatarRenderer<?> avatar) {
                 helper.register(new Cuffs(avatar));
+                helper.register(new Robe(avatar));
             }
         });
+    }
+
+    static void dress(boolean on, String who) {
+        try {
+            java.util.UUID id = java.util.UUID.fromString(who);
+            if (on) {
+                DRESSED.add(id);
+            } else {
+                DRESSED.remove(id);
+            }
+        } catch (IllegalArgumentException e) {
+            // чужой пакет — пропускаем
+        }
     }
 
     private static void tick(Minecraft mc) {
@@ -59,7 +77,7 @@ public final class CustodyClient {
         }
 
         steer(mc, v);
-        boolean want = v instanceof EscortEntity e && e.mode() != EscortEntity.SIT;
+        boolean want = v instanceof EscortEntity e && !first(e.mode());
         if (want && !forced) {
             forced = true;
             before = mc.options.getCameraType();
@@ -70,6 +88,11 @@ public final class CustodyClient {
                 mc.options.setCameraType(before);
             }
         }
+    }
+
+    /** Сидя видно и из глаз; остальное — от третьего лица, чтобы видеть себя. */
+    private static boolean first(int mode) {
+        return mode == EscortEntity.SIT || mode == EscortEntity.REST || mode == EscortEntity.LINE;
     }
 
     /** Взгляд сам поворачивается туда, куда ведут или усадили; чуть осмотреться по сторонам это не мешает. */
@@ -110,6 +133,7 @@ public final class CustodyClient {
 
     /** Поза: вызывается из AvatarRendererMixin, когда состояние для отрисовки уже собрано. */
     public static void pose(Entity who, AvatarRenderState state, float partial) {
+        state.setData(ROBE, DRESSED.contains(who.getUUID()));
         Entity v = who.getVehicle();
         if (v instanceof PatrolCarEntity) {
             state.setData(HANDS, CAR);
@@ -124,15 +148,25 @@ public final class CustodyClient {
         int mode = e.mode();
         float yaw = Mth.rotLerp(partial, e.yRotO, e.getYRot());
         state.setData(HANDS, mode);
-        state.isPassenger = mode == EscortEntity.SIT;
+        state.isPassenger = EscortEntity.seated(mode);
+        state.setData(BEAT, (e.tickCount + partial) * 0.17F);
         state.isCrouching = false;
         state.bodyRot = yaw;
         state.yRot = Mth.clamp(Mth.wrapDegrees(state.yRot), -35.0F, 35.0F);
-        if (mode == EscortEntity.DOWN) {
+        if (mode == EscortEntity.DOWN || mode == EscortEntity.PUSHUP) {
             state.swimAmount = 1.0F;
             state.isVisuallySwimming = true;
-            state.yRot = 50.0F;
-            state.xRot = -20.0F;
+            state.yRot = mode == EscortEntity.DOWN ? 50.0F : 0.0F;
+            state.xRot = mode == EscortEntity.DOWN ? -20.0F : -35.0F;
+            state.walkAnimationSpeed = 0.0F;
+        } else if (mode == EscortEntity.LIE) {
+            state.swimAmount = 0.0F;
+            state.isVisuallySwimming = false;
+            state.pose = net.minecraft.world.entity.Pose.SLEEPING;
+            state.bedOrientation = null;
+            state.bodyRot = yaw + 180.0F;
+            state.yRot = 0.0F;
+            state.xRot = 0.0F;
             state.walkAnimationSpeed = 0.0F;
         } else {
             state.swimAmount = 0.0F;
@@ -142,10 +176,64 @@ public final class CustodyClient {
         }
     }
 
+    /** Такт упражнения: растёт, пока игрок отжимается или ест. */
+    private static final RenderStateDataKey<Float> BEAT = RenderStateDataKey.create(() -> "domkredit:beat");
+
+    private static void arms(PlayerModel m, float x, float y, float z) {
+        m.rightArm.xRot = x;
+        m.leftArm.xRot = x;
+        m.rightArm.yRot = -y;
+        m.leftArm.yRot = y;
+        m.rightArm.zRot = z;
+        m.leftArm.zRot = -z;
+    }
+
     /** Руки и ноги поверх обычной анимации. */
     public static void limbs(PlayerModel m, AvatarRenderState state) {
         int mode = state.getDataOrDefault(HANDS, -1);
+        float beat = state.getDataOrDefault(BEAT, 0.0F);
+        float wave = 0.5F - 0.5F * Mth.cos(beat);
         switch (mode) {
+            case EscortEntity.REST -> arms(m, -0.6F, 0.1F, 0.0F);
+            case EscortEntity.EAT -> {
+                arms(m, -0.75F, 0.25F, 0.0F);
+                m.rightArm.xRot = -0.8F - 0.75F * wave;
+                m.rightArm.yRot = -0.45F;
+                m.head.xRot = 0.35F - 0.25F * wave;
+            }
+            case EscortEntity.PUSHUP -> {
+                arms(m, -1.75F + 0.25F * wave, -0.1F, 0.15F + 0.75F * wave);
+                m.rightLeg.xRot = 0.0F;
+                m.leftLeg.xRot = 0.0F;
+                m.rightLeg.zRot = 0.04F;
+                m.leftLeg.zRot = -0.04F;
+            }
+            case EscortEntity.PULLUP -> {
+                arms(m, -3.0F, 0.0F, 0.1F + 0.25F * wave);
+                m.rightLeg.xRot = 0.35F;
+                m.leftLeg.xRot = 0.35F;
+            }
+            case EscortEntity.LIE -> {
+                arms(m, -0.1F, 0.0F, 0.12F);
+                m.rightLeg.xRot = 0.0F;
+                m.leftLeg.xRot = 0.0F;
+            }
+            case EscortEntity.SPREAD -> arms(m, 0.0F, 0.0F, 1.5F);
+            case EscortEntity.LINE -> arms(m, 0.62F, 0.0F, -0.42F);
+            case EscortEntity.COWER -> {
+                arms(m, -2.7F, 0.35F, 0.45F);
+                m.rightLeg.xRot = -1.3F;
+                m.leftLeg.xRot = -1.3F;
+                m.rightLeg.yRot = 0.2F;
+                m.leftLeg.yRot = -0.2F;
+                m.head.xRot = 0.7F;
+            }
+            case EscortEntity.WORK -> {
+                arms(m, -0.9F, 0.45F, 0.0F);
+                m.rightArm.yRot -= 0.35F * Mth.sin(beat * 1.6F);
+                m.leftArm.yRot -= 0.35F * Mth.sin(beat * 1.6F);
+                m.head.xRot = 0.35F;
+            }
             case EscortEntity.HANDS, EscortEntity.KNEEL -> {
                 m.rightArm.xRot = -2.75F;
                 m.leftArm.xRot = -2.75F;
@@ -211,6 +299,27 @@ public final class CustodyClient {
                 out.submitModelPart(this.ring, pose, RenderTypes.entityCutoutNoCull(STEEL), light, OverlayTexture.NO_OVERLAY, null);
                 pose.popPose();
             }
+        }
+    }
+
+    /** Роба: одежда колонии поверх обычного скина. */
+    @Environment(EnvType.CLIENT)
+    private static final class Robe extends RenderLayer<AvatarRenderState, PlayerModel> {
+        private static final Identifier CLOTH = com.mavmavcat.domkredit.DomKredit.id("textures/entity/person/robe.png");
+        private final PlayerModel model;
+
+        Robe(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
+            super(parent);
+            this.model = new PlayerModel(net.minecraft.client.model.geom.builders.LayerDefinition.create(PlayerModel.createMesh(new net.minecraft.client.model.geom.builders.CubeDeformation(0.3F), false), 64, 64).bakeRoot(), false);
+        }
+
+        @Override
+        public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, float yaw, float pitch) {
+            if (state.isInvisible || !state.getDataOrDefault(ROBE, false)) {
+                return;
+            }
+
+            out.submitModel(this.model, state, pose, RenderTypes.entityCutoutNoCull(CLOTH), light, OverlayTexture.NO_OVERLAY, state.outlineColor, null);
         }
     }
 }

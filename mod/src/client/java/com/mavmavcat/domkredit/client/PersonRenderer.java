@@ -1,0 +1,147 @@
+package com.mavmavcat.domkredit.client;
+
+import com.mavmavcat.domkredit.DomKredit;
+import com.mavmavcat.domkredit.entity.Act;
+import com.mavmavcat.domkredit.entity.ModNpc;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import com.mavmavcat.domkredit.entity.PatrolCarEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRendererProvider.Context;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
+
+/** Полиция, конвой, суд, колония: люди с руками, движениями и репликами над головой. */
+@Environment(EnvType.CLIENT)
+public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState, PersonModel> {
+    private static final String[] NAMES = {
+        "police", "soldier_0", "soldier_1", "worker", "judge", "prosecutor", "lawyer", "investigator", "clerk", "convoy", "inmate", "cook", "medic", "city_3", "city_7", "resident", "guard", "suspect", "inmate_0",
+        "inmate_1", "inmate_2", "inmate_3", "inmate_4", "inmate_5", "general", "riot"
+    };
+    /** Кому к лицу длинное: мантия судьи, халат врача, пальто. */
+    private static final java.util.Set<String> ROBES = java.util.Set.of("judge", "medic", "clerk", "resident", "city_3", "city_7");
+    private static final Identifier[] SKINS = new Identifier[NAMES.length];
+
+    static {
+        for (int i = 0; i < NAMES.length; i++) {
+            SKINS[i] = DomKredit.id("textures/entity/person/" + NAMES[i] + ".png");
+        }
+    }
+
+    private final int fixed;
+
+    public PersonRenderer(Context context, String skin) {
+        super(context, new PersonModel(context.bakeLayer(PersonModel.LAYER)), 0.45F);
+        this.fixed = skin == null ? -1 : java.util.Arrays.asList(NAMES).indexOf(skin);
+        this.addLayer(new ItemInHandLayer<>(this));
+    }
+
+    @Override
+    public Identifier getTextureLocation(PersonState s) {
+        return SKINS[Math.floorMod(s.skin, SKINS.length)];
+    }
+
+    @Override
+    public PersonState createRenderState() {
+        return new PersonState();
+    }
+
+    @Override
+    public void extractRenderState(T e, PersonState s, float partial) {
+        super.extractRenderState(e, s, partial);
+        ArmedEntityRenderState.extractArmedEntityRenderState(e, s, this.itemModelResolver, partial);
+        s.skin = this.fixed >= 0 ? this.fixed : e instanceof OfficerEntity o ? o.skin() : 0;
+        s.robe = ROBES.contains(NAMES[Math.floorMod(s.skin, NAMES.length)]);
+        s.act = e.act();
+        s.seated = e.getVehicle() instanceof PatrolCarEntity;
+        s.phase = e.getId() * 37 % 200;
+        String text = s.distanceToCameraSq < 28.0 * 28.0 && !s.seated ? e.speech() : "";
+        s.speech = text.isEmpty() ? java.util.List.of() : this.getFont().split(FormattedText.of(text), 118);
+        if (s.bedOrientation != null) {
+            s.act = Act.LIE;
+        }
+    }
+
+    @Override
+    public boolean shouldRender(T entity, Frustum frustum, double x, double y, double z) {
+        return !CustodyClient.blocks(entity, x, y, z) && super.shouldRender(entity, frustum, x, y, z);
+    }
+
+    @Override
+    protected boolean shouldShowName(T entity, double distance) {
+        return !(entity.getVehicle() instanceof PatrolCarEntity) && distance < 24.0 * 24.0 && super.shouldShowName(entity, distance);
+    }
+
+    @Override
+    protected void scale(PersonState s, PoseStack pose) {
+        pose.scale(0.9375F, 0.9375F, 0.9375F);
+    }
+
+    /** Кладёт, сажает и подвешивает всё тело целиком. */
+    @Override
+    protected void setupRotations(PersonState s, PoseStack pose, float bodyRot, float scale) {
+        super.setupRotations(s, pose, bodyRot, scale);
+        if (s.bedOrientation != null) {
+            return;
+        }
+
+        float t = s.ageInTicks + s.phase;
+        switch (s.act) {
+            case Act.PUSHUP -> {
+                float k = PersonModel.wave(t);
+                pose.translate(0.0F, 0.1F, 0.75F);
+                pose.mulPose(Axis.XP.rotationDegrees(-66.0F - 15.0F * k));
+            }
+            case Act.PULLUP -> pose.translate(0.0F, 0.12F + 0.52F * (1.0F - PersonModel.wave(t)), 0.0F);
+            case Act.SIT, Act.EAT, Act.READ -> pose.translate(0.0F, -0.14F, 0.0F);
+            case Act.SQUAT -> pose.translate(0.0F, -0.42F, 0.0F);
+            case Act.COWER -> pose.translate(0.0F, -0.4F, 0.0F);
+            case Act.DOWN -> {
+                pose.translate(0.0F, 0.2F, 0.85F);
+                pose.mulPose(Axis.XP.rotationDegrees(-90.0F));
+            }
+            case Act.OUT, Act.LIE -> {
+                pose.translate(0.0F, 0.2F, -0.85F);
+                pose.mulPose(Axis.XP.rotationDegrees(90.0F));
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Реплика над именем: до четырёх коротких строк. */
+    @Override
+    public void submit(PersonState s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
+        super.submit(s, pose, out, camera);
+        if (s.speech.isEmpty()) {
+            return;
+        }
+
+        int n = Math.min(4, s.speech.size());
+        boolean lying = s.act == Act.DOWN || s.act == Act.OUT || s.act == Act.LIE || s.act == Act.PUSHUP;
+        boolean low = Act.low(s.act) && s.act != Act.PULLUP;
+        double y = lying ? 0.75 : low ? 1.65 : 2.15;
+        pose.pushPose();
+        pose.translate(0.0, y + (s.nameTag == null ? 0.1 : 0.42), 0.0);
+        pose.mulPose(camera.orientation);
+        pose.scale(0.0225F, -0.0225F, 0.0225F);
+        Font font = this.getFont();
+        for (int i = 0; i < n; i++) {
+            FormattedCharSequence line = s.speech.get(i);
+            float w = font.width(line);
+            out.submitText(pose, -w / 2.0F, (i - n) * 10.0F, line, false, Font.DisplayMode.NORMAL, s.lightCoords, 0xFFFFF3C4, 0xB0101418, 0);
+        }
+
+        pose.popPose();
+    }
+}

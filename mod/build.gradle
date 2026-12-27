@@ -79,6 +79,9 @@ loom {
                     vmArg '-Xmx4G'
                     vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '777'}"
                 }
+                if (System.getenv('DKM_PERSON_TEST')) {
+                    vmArg "-Ddkm.personTest=1"
+                }
                 if (System.getenv('DKM_VIA_TEST')) {
                     vmArg '-Ddkm.viaTest=1'
                     vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '31337'}"

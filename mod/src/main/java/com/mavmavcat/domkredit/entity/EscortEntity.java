@@ -35,6 +35,27 @@ public class EscortEntity extends Entity {
     public static final int SIT = 4;
     /** На коленях, руки за голову. */
     public static final int KNEEL = 5;
+    /** Сидит свободно: на стуле, на лавке, на койке. */
+    public static final int REST = 6;
+    /** Сидит и ест. */
+    public static final int EAT = 7;
+    public static final int PUSHUP = 8;
+    /** Лежит на спине: койка медчасти, носилки, нокаут. */
+    public static final int LIE = 9;
+    /** Стоит, руки в стороны: обыск. */
+    public static final int SPREAD = 10;
+    public static final int PULLUP = 11;
+    /** Стоит в строю, руки за спиной, без наручников. */
+    public static final int LINE = 12;
+    /** Присел, закрыл голову руками. */
+    public static final int COWER = 13;
+    /** Метёт, копает, перевязывает — работает руками. */
+    public static final int WORK = 14;
+
+    /** Сидит: точка опоры ниже. */
+    public static boolean seated(int m) {
+        return m == SIT || m == REST || m == EAT;
+    }
     private static final EntityDataAccessor<Integer> MODE = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> MOVING = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.BOOLEAN);
     private final InterpolationHandler smooth = new InterpolationHandler(this, 3);
@@ -165,7 +186,7 @@ public class EscortEntity extends Entity {
     @Override
     protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) {
         // у игрока точка «сиденья» на 0,6 выше ног
-        return new Vec3(0.0, this.mode() == SIT ? 0.5 : this.mode() == KNEEL ? 0.3 : 0.6, 0.0);
+        return new Vec3(0.0, seated(this.mode()) ? 0.5 : this.mode() == KNEEL ? 0.3 : this.mode() == COWER ? 0.35 : 0.6, 0.0);
     }
 
     @Override

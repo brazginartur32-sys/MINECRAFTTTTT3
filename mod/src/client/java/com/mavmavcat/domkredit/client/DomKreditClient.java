@@ -66,6 +66,7 @@ public class DomKreditClient implements ClientModInitializer {
         EntityModelLayerRegistry.registerModelLayer(CarRenderer.layer(CarType.SUV), CarModels::suv);
         EntityModelLayerRegistry.registerModelLayer(CarRenderer.layer(CarType.SPORT), CarModels::sport);
         EntityModelLayerRegistry.registerModelLayer(TaxiRenderer.LAYER, CarModels::taxi);
+        EntityModelLayerRegistry.registerModelLayer(PersonModel.LAYER, PersonModel::layer);
         EntityModelLayerRegistry.registerModelLayer(PatrolCarRenderer.LAYER, CarModels::police);
         EntityRenderers.register(ModEntities.PATROL_CAR, PatrolCarRenderer::new);
         EntityRenderers.register(ModEntities.ESCORT, NoopRenderer::new);
@@ -77,10 +78,10 @@ public class DomKreditClient implements ClientModInitializer {
         EntityRenderers.register(ModEntities.APPRAISER, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/appraiser.png")));
         EntityRenderers.register(ModEntities.MOVER, ctx -> new NpcRenderer<>(ctx, COURIER_LAYER, DomKredit.id("textures/entity/mover.png")));
         EntityRenderers.register(ModEntities.RESIDENT, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/resident.png")));
-        EntityRenderers.register(ModEntities.POLICE, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/police.png")));
-        EntityRenderers.register(ModEntities.OFFICER, OfficerRenderer::new);
-        EntityRenderers.register(ModEntities.SUSPECT, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/suspect.png")));
-        EntityRenderers.register(ModEntities.GUARD, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/guard.png")));
+        EntityRenderers.register(ModEntities.POLICE, ctx -> new PersonRenderer<>(ctx, "police"));
+        EntityRenderers.register(ModEntities.OFFICER, ctx -> new PersonRenderer<>(ctx, null));
+        EntityRenderers.register(ModEntities.SUSPECT, ctx -> new PersonRenderer<>(ctx, "suspect"));
+        EntityRenderers.register(ModEntities.GUARD, ctx -> new PersonRenderer<>(ctx, "guard"));
         EntityRenderers.register(ModEntities.SEAT, NoopRenderer::new);
         EntityRenderers.register(ModEntities.METRO_CAR, MetroCarRenderer::new);
         EntityRenderers.register(ModEntities.METRO_STAND, NoopRenderer::new);
@@ -141,6 +142,11 @@ public class DomKreditClient implements ClientModInitializer {
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(FadePayload.TYPE, (payload, context) -> {
+            if (payload.mode() >= FadePayload.DRESS) {
+                CustodyClient.dress(payload.mode() == FadePayload.DRESS, payload.text());
+                return;
+            }
+
             if (payload.mode() == 1) {
                 context.client().setScreen(new FadeScreen(payload.text()));
             } else if (context.client().screen instanceof FadeScreen fade) {

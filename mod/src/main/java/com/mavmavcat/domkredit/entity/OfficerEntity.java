@@ -16,6 +16,9 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 
 /** Сотрудник на посту: полиция в участке, военные на границе. Стоит на месте, по касанию открывает меню. */
@@ -106,6 +109,15 @@ public class OfficerEntity extends ModNpc {
     private boolean roams;
     private int sentAt;
     private double pace = 0.9;
+    /** Место, где он сидит, лежит или висит: сойти туда ногами нельзя, поэтому от поста он садится сам. */
+    private Vec3 spot;
+    private float spotYaw;
+    private int spotAct;
+    private boolean settled;
+    /** Чем занят, пока стоит на посту. */
+    private int postAct;
+    /** Занят событием: распорядок его не трогает. */
+    public boolean borrowed;
 
     /** Послать на новое место: идёт сам, а если застрял — окажется там через полминуты. */
     public void send(BlockPos post, float yaw, double speed) {
@@ -113,10 +125,104 @@ public class OfficerEntity extends ModNpc {
             this.sentAt = this.tickCount;
         }
 
+        if (this.settled && (this.spot == null || !post.equals(this.post))) {
+            this.rise();
+        }
+
+        this.spot = null;
         this.post = post.immutable();
         this.yaw = yaw;
         this.pace = speed;
         this.roams = true;
+    }
+
+    /** То же и заняться делом: act — что делает, стоя на посту. */
+    public void send(BlockPos post, float yaw, double speed, int act) {
+        this.send(post, yaw, speed);
+        this.postAct = act;
+    }
+
+    /** Дойти до поста, а с него — на стул, под турник, на пол. */
+    public void settle(BlockPos post, Vec3 spot, float yaw, int act, double speed) {
+        if (this.settled && spot.equals(this.spot)) {
+            if (this.spotAct != act) {
+                this.spotAct = act;
+                this.act(act);
+            }
+
+            return;
+        }
+
+        this.send(post, yaw, speed);
+        this.spot = spot;
+        this.spotYaw = yaw;
+        this.spotAct = act;
+    }
+
+    public boolean settled() {
+        return this.settled;
+    }
+
+    private void sit() {
+        this.getNavigation().stop();
+        this.settled = true;
+        this.noPhysics = true;
+        this.setNoAi(true);
+        this.setNoGravity(true);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.snapTo(this.spot.x, this.spot.y, this.spot.z, this.spotYaw, 0.0F);
+        this.setYBodyRot(this.spotYaw);
+        this.setYHeadRot(this.spotYaw);
+        this.act(this.spotAct);
+    }
+
+    /** Встать со стула туда, откуда садился. */
+    public void rise() {
+        if (this.settled) {
+            this.settled = false;
+            this.noPhysics = false;
+            this.setNoAi(false);
+            this.setNoGravity(false);
+            if (this.post != null) {
+                this.snapTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.getYRot(), 0.0F);
+            }
+        }
+
+        this.act(Act.STAND);
+    }
+
+    /** Что в руках: дубинка, метла, книга. */
+    public OfficerEntity hold(net.minecraft.world.item.Item item) {
+        ItemStack it = item == null ? ItemStack.EMPTY : new ItemStack(item);
+        if (!ItemStack.isSameItem(this.getMainHandItem(), it)) {
+            this.setItemSlot(EquipmentSlot.MAINHAND, it);
+        }
+
+        return this;
+    }
+
+    public OfficerEntity hold(net.minecraft.world.item.Item item, net.minecraft.world.item.Item second) {
+        this.hold(item);
+        ItemStack it = second == null ? ItemStack.EMPTY : new ItemStack(second);
+        if (!ItemStack.isSameItem(this.getOffhandItem(), it)) {
+            this.setItemSlot(EquipmentSlot.OFFHAND, it);
+        }
+
+        return this;
+    }
+
+    /** Имя над головой без смены остального (кличка, звание). */
+    public String title() {
+        return this.personName;
+    }
+
+    /** Голова сидящего поворачивается к тому, кто подошёл; тело остаётся на месте. */
+    private void glance() {
+        net.minecraft.world.entity.player.Player p = this.tickCount % 4 == 0 && this.spotAct != Act.EAT && this.spotAct != Act.PUSHUP && this.spotAct != Act.PULLUP ? this.level().getNearestPlayer(this, 5.0) : null;
+        if (p != null) {
+            float want = (float)Math.toDegrees(Math.atan2(this.getX() - p.getX(), p.getZ() - this.getZ()));
+            this.setYHeadRot(this.spotYaw + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(want - this.spotYaw), -65.0F, 65.0F));
+        }
     }
 
     public BlockPos post() {
@@ -129,6 +235,11 @@ public class OfficerEntity extends ModNpc {
 
     @Override
     protected void idleTick() {
+        if (this.settled) {
+            this.glance();
+            return;
+        }
+
         if (this.roams && this.post != null) {
             if (this.tickCount % 20 != 0) {
                 return;
@@ -144,10 +255,27 @@ public class OfficerEntity extends ModNpc {
                 }
             } else {
                 this.sentAt = this.tickCount;
-                if (this.level().getNearestPlayer(this, 4.0) == null) {
+                if (this.spot != null && !this.isSleeping()) {
+                    this.sit();
+                    return;
+                }
+
+                if (this.act() != this.postAct) {
+                    this.act(this.postAct);
+                }
+
+                if (this.postAct != Act.STAND || this.level().getNearestPlayer(this, 4.0) == null) {
                     this.setYBodyRot(this.yaw);
                     this.setYHeadRot(this.yaw);
                 }
+
+                return;
+            }
+
+            // в дороге руки свободны; под конвоем — за спиной
+            int go = this.postAct == Act.CUFFED || this.postAct == Act.CARRY || this.postAct == Act.HANDS ? this.postAct : this.postAct == Act.BACK ? Act.BACK : Act.STAND;
+            if (this.act() != go) {
+                this.act(go);
             }
 
             return;

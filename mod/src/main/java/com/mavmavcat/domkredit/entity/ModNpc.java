@@ -9,6 +9,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,6 +43,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult.Type;
 
 public abstract class ModNpc extends PathfinderMob {
+    /** Чем занят (Act) и что сейчас говорит: реплика висит над головой. */
+    private static final EntityDataAccessor<Integer> ACT = SynchedEntityData.defineId(ModNpc.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> SPEECH = SynchedEntityData.defineId(ModNpc.class, EntityDataSerializers.STRING);
+    private int speechLeft;
     protected UUID target;
     protected int leaveTimer = -1;
     protected String personName = "";
@@ -49,6 +56,39 @@ public abstract class ModNpc extends PathfinderMob {
     protected ModNpc(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
         this.getNavigation().setCanOpenDoors(true);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(ACT, Act.STAND);
+        b.define(SPEECH, "");
+    }
+
+    public int act() {
+        return this.entityData.get(ACT);
+    }
+
+    public void act(int a) {
+        this.entityData.set(ACT, a);
+    }
+
+    public String speech() {
+        return this.entityData.get(SPEECH);
+    }
+
+    /** Сказать вслух: реплика над головой, без строки в чате. */
+    public void bubble(String line) {
+        this.bubble(line, 44 + line.length() * 3 / 2);
+    }
+
+    public void bubble(String line, int ticks) {
+        this.entityData.set(SPEECH, line.length() > 160 ? line.substring(0, 157) + "…" : line);
+        this.speechLeft = ticks;
+    }
+
+    public boolean speaking() {
+        return this.speechLeft > 0;
     }
 
     public static Builder createAttributes() {
@@ -98,6 +138,7 @@ public abstract class ModNpc extends PathfinderMob {
     }
 
     protected void say(ServerPlayer p, String line) {
+        this.bubble(line);
         ModChat.send(p, Component.literal("<").append(this.speakerName()).append("> ").append(Component.literal(line).withStyle(ChatFormatting.GRAY)));
         this.level().playSound(null, this.blockPosition(), SoundEvents.VILLAGER_AMBIENT, SoundSource.NEUTRAL, 1.0F, 0.9F);
     }
@@ -134,6 +175,15 @@ public abstract class ModNpc extends PathfinderMob {
 
     public boolean isPuppet() {
         return this.puppet;
+    }
+
+    /** Снова живёт сам: ходит, поворачивается, держится на земле. */
+    public void free() {
+        this.puppet = false;
+        this.aim = Float.NaN;
+        this.noPhysics = false;
+        this.setNoAi(false);
+        this.setNoGravity(false);
     }
 
     public void stand(Vec3 p, float yaw) {
@@ -175,6 +225,10 @@ public abstract class ModNpc extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
+        if (this.speechLeft > 0 && --this.speechLeft == 0) {
+            this.entityData.set(SPEECH, "");
+        }
+
         if (this.puppet && !this.level().isClientSide() && !Float.isNaN(this.aim) && !this.isPassenger() && Math.abs(net.minecraft.util.Mth.wrapDegrees(this.aim - this.getYRot())) > 0.5F) {
             this.turn(this.aim, this.getXRot());
         }
