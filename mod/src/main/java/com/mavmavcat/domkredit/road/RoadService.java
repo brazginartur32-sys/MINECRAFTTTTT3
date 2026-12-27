@@ -642,7 +642,7 @@ public final class RoadService {
             }
         }
 
-        if (progress(server) >= 100 || server.getPlayerList().getPlayers().isEmpty()) {
+        if (progress(server) >= 100 || server.getPlayerList().getPlayers().isEmpty() && !com.mavmavcat.domkredit.debug.Audit.alone()) {
             return;
         }
 
@@ -679,6 +679,19 @@ public final class RoadService {
         if (LOADING.isEmpty()) {
             orderOf = null;
         }
+    }
+
+    /** Ревизия: какие куски дорог не построены и почему (загружен ли чанк, готов ли, в очереди ли). */
+    public static List<String> debugLeft(MinecraftServer server) {
+        List<String> out = new ArrayList<>();
+        LongOpenHashSet built = RoadNet.get(server).built;
+        for (long k : index.keySet()) {
+            if (!built.contains(k) && out.size() < 20) {
+                out.add((ChunkPos.getX(k) << 4) + "," + (ChunkPos.getZ(k) << 4) + " готов " + ChunkReady.ready(server.overworld(), k) + ", в очереди " + QUEUED.contains(k) + ", грузится " + LOADING.contains(k));
+            }
+        }
+
+        return out;
     }
 
     private static long far(long k, int hx, int hz) {

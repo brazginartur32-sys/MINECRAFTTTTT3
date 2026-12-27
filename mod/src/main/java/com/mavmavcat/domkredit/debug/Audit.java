@@ -140,7 +140,45 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 10) {
+            itself(server);
+            return;
+        }
+
         physical(server);
+    }
+
+    /** Режим 10: стройка идёт сама, как при игроке, который стоит на месте. */
+    public static boolean alone() {
+        return MODE == 10;
+    }
+
+    private static String stage = "";
+    private static long stageAt;
+
+    /** Достроится ли страна сама до ста процентов (от этого зависит, бывает ли война) и за сколько. */
+    private static void itself(MinecraftServer server) {
+        if (server.getTickCount() % 400 != 0) {
+            return;
+        }
+
+        String left = com.mavmavcat.domkredit.war.WarService.missing(server);
+        long now = System.currentTimeMillis();
+        if (left == null) {
+            say("ГОТОВО НА СТО: %d с, тактов %d", (now - since) / 1000L, server.getTickCount());
+            done(server);
+        } else if (!left.equals(stage)) {
+            stage = left;
+            stageAt = now;
+            say("готовность: %s", left);
+        } else if (now - stageAt > 180000L) {
+            say("ЗАСТРЯЛО: %s", left);
+            for (String l : RoadService.debugLeft(server)) {
+                say("  не построено: %s", l);
+            }
+
+            done(server);
+        }
     }
 
     private static int gridAt;
