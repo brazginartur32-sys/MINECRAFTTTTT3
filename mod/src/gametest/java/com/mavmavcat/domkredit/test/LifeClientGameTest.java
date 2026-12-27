@@ -222,6 +222,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 b.append("в стене; ");
             }
 
+            if (!p.isPassenger() && !p.isSleeping() && !p.level().noCollision(p, p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(p.position()).deflate(0.06))) {
+                b.append("не может встать; ");
+            }
+
             if (this.rec(p).stage == LawData.Record.COLONY && (u < 38 || u > 98 || t < 12 || t > 63 || p.getY() < a.y - 6 || p.getY() > a.y + 7)) {
                 b.append("вне колонии; ");
             }

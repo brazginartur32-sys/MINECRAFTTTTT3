@@ -552,6 +552,11 @@ class Scene {
 
     /** Твёрдый пол под ногами: чтобы не класть человека в воздухе. */
     static Vec3 ground(ServerLevel level, Entity e) {
+        if (e.getVehicle() instanceof EscortEntity v) {
+            // на коленях и лёжа ноги игрока ниже пола — смотрим по тому, кто его держит
+            e = v;
+        }
+
         BlockPos q = e.blockPosition();
         for (int i = 0; i < 24; i++) {
             BlockPos b = q.below(i);
