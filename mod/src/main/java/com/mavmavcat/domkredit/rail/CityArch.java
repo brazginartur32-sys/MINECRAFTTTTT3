@@ -39,6 +39,9 @@ final class CityArch {
         final List<double[]> staff = new ArrayList<>();
         /** Места посетителей. */
         final List<double[]> guests = new ArrayList<>();
+        /** Этажи с лестницей и высота этажа — для проверки, что на каждый можно подняться и ниоткуда не упасть (0 — не проверять). */
+        int floors;
+        int fh;
 
         Built(int w, int h, int d) {
             this.b = new Blueprint(w, h, d);
@@ -49,7 +52,7 @@ final class CityArch {
     private static final Direction S = Direction.SOUTH;
     private static final Direction E = Direction.EAST;
     private static final Direction W = Direction.WEST;
-    private static final BlockState PANE = Blocks.GLASS_PANE.defaultBlockState();
+    static final BlockState PANE = Blocks.GLASS_PANE.defaultBlockState();
     private static final BlockState GRASS = Blocks.GRASS_BLOCK.defaultBlockState();
     private static final String[] COLOR = new String[]{"light_gray", "gray", "brown", "green", "blue", "red", "white", "black"};
     private static final Block[] BED = new Block[]{
@@ -61,7 +64,7 @@ final class CityArch {
         Block floor, String wood) {
     }
 
-    private static final Style[] TOWN = new Style[]{
+    static final Style[] TOWN = new Style[]{
         new Style(Blocks.WHITE_TERRACOTTA, Blocks.STRIPPED_DARK_OAK_LOG, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_SLAB, Blocks.STONE_BRICKS, Blocks.DARK_OAK_LOG,
             Blocks.BRICK_STAIRS, Blocks.BRICK_SLAB, Blocks.DARK_OAK_DOOR, Blocks.SPRUCE_TRAPDOOR, Blocks.SPRUCE_PLANKS, "dark_oak"),
         new Style(Blocks.YELLOW_TERRACOTTA, Blocks.SMOOTH_QUARTZ, Blocks.SMOOTH_QUARTZ_STAIRS, Blocks.SMOOTH_QUARTZ_SLAB, Blocks.STONE_BRICKS, null,
@@ -125,10 +128,13 @@ final class CityArch {
         boolean openR = plan.at(Mth.floor(r[0]), Mth.floor(r[1])) == null;
         Built x = switch (p.type()) {
             case MANSION -> mansion(w, d);
-            case VILLA -> villa(w, d, seed);
+            case VILLA -> villa(p, w, d, seed);
             case APARTMENTS -> apartments(w, d, seed);
             case WORKERS -> workers(w, d, seed);
-            case HOTEL, LABOUR, POST, GUARD, SCHOOL, CLINIC, MUSEUM, CAFE -> civic(p.type(), w, d);
+            case HOTEL, LABOUR, POST, GUARD, SCHOOL, CLINIC, MUSEUM -> civic(p.type(), w, d);
+            case CAFE, RESTAURANT -> CityPlaces.eatery(p, w, d, seed);
+            case CINEMA -> CityPlaces.cinema(w, d);
+            case POOL -> CityPlaces.pool(w, d);
             case DEPOT, GOODS -> hall(p.type(), w, d, seed);
             case BUILDERS -> builders(w, d);
             case ARTEL -> artel(w, d);
@@ -139,7 +145,7 @@ final class CityArch {
             case ALLOTMENT -> allotment(w, d, seed);
             case CEMETERY -> cemetery(w, d, seed);
             case PARKING -> parking(w, d);
-            default -> townhouse(p.type(), w, d, seed, openL, openR);
+            default -> townhouse(p, w, d, seed, openL, openR);
         };
 
         if (CityPlan.building(p) && p.type() != CityPlan.Type.MANSION) {
@@ -185,16 +191,16 @@ final class CityArch {
 
     // ===================== общие части =====================
 
-    private static BlockState st(Block b) {
+    static BlockState st(Block b) {
         return b.defaultBlockState();
     }
 
-    private static BlockState lamp() {
+    static BlockState lamp() {
         return Blueprint.lantern(true);
     }
 
     /** Колонны окон на фасаде от x0 до x1 включительно, симметрично. */
-    private static boolean window(int x, int x0, int x1) {
+    static boolean window(int x, int x0, int x1) {
         int n = x1 - x0 + 1;
         int i = Math.min(x - x0, x1 - x);
         if (i < 1) {
@@ -217,7 +223,7 @@ final class CityArch {
      * Коробка здания: цоколь, стены этажами по fh блоков, межэтажные пояса, окна, перекрытия, карниз.
      * Окна — на передней и задней стене всегда, на боковых — если они видны.
      */
-    private static void shell(Blueprint b, Style s, int x0, int x1, int z0, int z1, int floors, int fh, boolean left, boolean right) {
+    static void shell(Blueprint b, Style s, int x0, int x1, int z0, int z1, int floors, int fh, boolean left, boolean right) {
         int top = floors * fh;
         b.fill(x0, 0, z0, x1, 0, z1, s.floor());
         b.walls(x0, 1, z0, x1, top, z1, s.wall());
@@ -309,32 +315,7 @@ final class CityArch {
         }
     }
 
-    /** Маршевая лестница вдоль стены: этаж за этажом на одном месте; проём в перекрытии и перила на последнем этаже. */
-    private static void stairs(Blueprint b, Style s, int x, int zs, int floors, int fh, int railX) {
-        Block step = stairBlock(s.wood());
-        Block fence = fence(s.wood());
-        for (int k = 0; k + 1 < floors; k++) {
-            int y0 = k * fh;
-            for (int i = 0; i < fh; i++) {
-                b.set(x, y0 + 1 + i, zs + i, Blueprint.stairs(step, S));
-                b.air(x, y0 + fh, zs + i);
-                if (i > 0 && k == 0) {
-                    b.fill(x, 1, zs + i, x, i, zs + i, s.floor());
-                }
-            }
-        }
-
-        if (floors > 1) {
-            int y = (floors - 1) * fh + 1;
-            for (int i = 0; i < fh - 1; i++) {
-                b.set(railX, y, zs + i, fence);
-            }
-
-            b.set(x, y, zs - 1, fence);
-        }
-    }
-
-    private static Block stairBlock(String wood) {
+    static Block stairBlock(String wood) {
         return switch (wood) {
             case "dark_oak" -> Blocks.DARK_OAK_STAIRS;
             case "spruce" -> Blocks.SPRUCE_STAIRS;
@@ -343,7 +324,7 @@ final class CityArch {
         };
     }
 
-    private static Block fence(String wood) {
+    static Block fence(String wood) {
         return switch (wood) {
             case "dark_oak" -> Blocks.DARK_OAK_FENCE;
             case "spruce" -> Blocks.SPRUCE_FENCE;
@@ -362,34 +343,38 @@ final class CityArch {
         b.set(x, 0, z, Blocks.DIRT);
     }
 
-    private static void bench(Blueprint b, int x, int z, Direction back, int len) {
+    static void bench(Blueprint b, int x, int z, Direction back, int len) {
         Direction along = back.getAxis() == Axis.Z ? E : S;
         for (int i = 0; i < len; i++) {
             b.set(x + along.getStepX() * i, 1, z + along.getStepZ() * i, Blueprint.stairs(Blocks.SPRUCE_STAIRS, back));
         }
     }
 
-    private static void lampPost(Blueprint b, int x, int z) {
+    static void lampPost(Blueprint b, int x, int z) {
         b.fill(x, 1, z, x, 3, z, Blocks.DARK_OAK_FENCE);
         b.set(x, 4, z, Blueprint.lantern(false));
     }
 
-    private static Block flower(int h) {
+    static Block flower(int h) {
         Block[] f = new Block[]{Blocks.POPPY, Blocks.OXEYE_DAISY, Blocks.CORNFLOWER, Blocks.ALLIUM, Blocks.PINK_TULIP, Blocks.DANDELION, Blocks.AZURE_BLUET};
         return f[Math.floorMod(h, f.length)];
     }
 
     // ===================== городской дом и магазин =====================
 
-    private static Built townhouse(CityPlan.Type type, int w, int d, int seed, boolean left, boolean right) {
+    private static Built townhouse(CityPlan.Parcel p, int w, int d, int seed, boolean left, boolean right) {
+        CityPlan.Type type = p.type();
+        boolean live = p.kind() == CityPlan.SALE || p.kind() == CityPlan.RIVER_HOUSE;
         boolean shop = type != CityPlan.Type.TOWNHOUSE && type != CityPlan.Type.RIVER;
-        int depth = Math.min(10, d - 2);
+        int depth = d >= 16 ? 12 : Math.min(10, d - 2);
         int z1 = 1;
         int z2 = depth;
-        int floors = type == CityPlan.Type.RIVER ? 3 : 2 + Math.floorMod(seed >> 3, 2);
+        int floors = type == CityPlan.Type.RIVER || live ? 3 : 2 + Math.floorMod(seed >> 3, 2);
         Style s = TOWN[Math.floorMod(seed >> 6, TOWN.length)];
         Built out = new Built(w, floors * 4 + 14, d);
         Blueprint b = out.b;
+        out.floors = floors;
+        out.fh = 4;
         int c = w / 2;
         int top = floors * 4;
         b.fill(0, 0, 0, w - 1, 0, 0, Blocks.SMOOTH_STONE);
@@ -467,6 +452,13 @@ final class CityArch {
                     b.set(x, y0 + 2, 1, Blueprint.slab(s.roofSlab(), false));
                 }
             }
+
+            // карниз под свесом крыши
+            for (int x = 0; x < w; x++) {
+                if (!b.has(x, top, 0)) {
+                    b.set(x, top, 0, Blueprint.stairsTop(s.trimStairs(), S));
+                }
+            }
         }
 
         // труба
@@ -475,107 +467,96 @@ final class CityArch {
         b.fill(1, y0, cz, 1, ch, cz, Blocks.BRICKS);
         b.set(1, ch + 1, cz, Blocks.BRICK_WALL);
 
-        // --- внутри ---
-        Interior in = new Interior(b, s.wood(), Math.floorMod(seed >> 18, 2) == 0 ? "white" : s.wood(), Math.floorMod(seed >> 19, 2) == 0 ? "light" : "dark");
-        int zs = depth >= 10 ? 4 : 3;
-        if (depth >= 8) {
-            stairs(b, s, w - 2, zs, floors, 4, w - 3);
+        // --- фасад: эркер, цветочные ящики под окнами ---
+        boolean bay = !shop && w >= 9 && Math.floorMod(seed >> 17, 3) != 1;
+        int ec = Math.max(2, (w - 4) / 2);
+        if (bay) {
+            erker(b, s, ec, floors, z1, toStreet);
         }
 
-        if (shop) {
-            shopFloor(out, in, type, w, z2 - 1, seed);
-        } else {
-            living(b, in, w, z2 - 1, zs, seed);
-        }
-
-        for (int k = 1; k < floors; k++) {
-            bedroom(b, in, s, w, z2 - 1, k, seed);
-        }
-
-        for (int k = 0; k <= floors; k++) {
-            int ly = k == floors ? top + (toStreet ? w / 2 - 1 : (z2 + 2) / 2 - 1) : k * 4 + 3;
-            if (k == floors) {
-                b.set(c, top + 1, z2 / 2 + 1, Blueprint.lantern(false));
-            } else {
-                b.set(c, ly, 4, lamp());
-                b.set(c, ly, z2 - 2, lamp());
+        if (Math.floorMod(seed >> 13, 3) != 0) {
+            Block pot = POTS[Math.floorMod(seed >> 14, POTS.length)];
+            for (int k = 1; k < floors; k++) {
+                for (int x = 1; x < w - 1; x++) {
+                    if (window(x, 0, w - 1) && !b.has(x, k * 4 + 1, 0) && !b.has(x, k * 4 + 2, 0)) {
+                        b.set(x, k * 4 + 1, 0, Blueprint.trapdoor(s.shutter(), N, true, false));
+                        b.set(x, k * 4 + 2, 0, pot);
+                    }
+                }
             }
         }
 
-        // --- двор за домом ---
-        if (z2 + 3 < d) {
+        // --- внутри ---
+        Interior in = new Interior(b, s.wood(), Math.floorMod(seed >> 18, 2) == 0 ? "white" : s.wood(), Math.floorMod(seed >> 19, 2) == 0 ? "light" : "dark");
+        boolean yard = z2 + 3 < d;
+        if (shop) {
+            shopFloor(out, in, type, w, z2 - 1, seed);
+            b.set(c, 3, 4, lamp());
+            b.set(c, 3, z2 - 2, lamp());
+        }
+
+        if (yard) {
             garden(out, in, s, w, z2 + 1, d - 1, seed, shop);
         } else if (z2 + 1 < d) {
             b.fill(0, 0, z2 + 1, w - 1, 0, d - 1, Blocks.SMOOTH_STONE);
         }
 
+        CityHomes.furnish(b, in, s, 1, w - 2, z1 + 1, z2 - 1, floors, c, seed, live, !shop, yard);
+        b.set(c, top + 1, z2 / 2 + 1, Blueprint.lantern(false));
         if (!shop) {
             in.generator(w - 2, 1, Math.min(d - 1, z2 + 1), N);
+        }
+
+        if (live) {
+            sockets(b, z2);
         }
 
         return out;
     }
 
-    private static void living(Blueprint b, Interior in, int w, int zb, int zs, int seed) {
-        int c = w / 2;
-        String color = COLOR[Math.floorMod(seed >> 21, COLOR.length)];
-        in.fridge(1, 1, zb, S);
-        in.stove(2, 1, zb, S);
-        in.sink(3, 1, zb, S);
-        for (int x = 4; x < c; x++) {
-            in.counter(x, 1, zb, S);
-        }
+    /** Розетки, как в домах Кредитограда: на кухне и у кроватей; во дворе они ни к чему. */
+    private static void sockets(Blueprint b, int z2) {
+        com.mavmavcat.domkredit.house.HouseSockets.add(b, b);
+        List<int[]> out = new ArrayList<>();
+        b.forEach((x, y, z, s) -> {
+            if (z > z2 && s.is(com.mavmavcat.domkredit.ModBlocks.SOCKET)) {
+                out.add(new int[]{x, y, z});
+            }
+        });
+        out.forEach(q -> b.air(q[0], q[1], q[2]));
+    }
 
-        in.upper(1, 3, zb, S, false);
-        in.upper(3, 3, zb, S, true);
-        int tz = zb - 3;
-        if (tz >= 5) {
-            for (int x = 1; x <= 2; x++) {
-                in.table(x, 1, tz);
-                in.chair(x, 1, tz - 1, N);
-                in.chair(x, 1, tz + 1, S);
+    private static final Block[] POTS = new Block[]{
+        Blocks.POTTED_RED_TULIP, Blocks.POTTED_PINK_TULIP, Blocks.POTTED_CORNFLOWER, Blocks.POTTED_POPPY, Blocks.POTTED_AZURE_BLUET, Blocks.POTTED_ALLIUM
+    };
+
+    /** Эркер: застеклённый выступ на верхних этажах; изнутри это светлая ниша (в ванной — глухая стена). */
+    private static void erker(Blueprint b, Style s, int ec, int floors, int z1, boolean toStreet) {
+        int top = floors * 4;
+        for (int y = 4; y <= top; y++) {
+            for (int x = ec - 1; x <= ec + 1; x++) {
+                b.set(x, y, 0, y % 4 >= 2 ? PANE : st(s.trim()));
+            }
+
+            for (int x : new int[]{ec - 2, ec + 2}) {
+                if (y % 4 >= 2 && b.get(x, y, 0).getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock) {
+                    b.air(x, y, 0);
+                }
             }
         }
 
-        in.sofa(1, 1, 2, S, 2, W, color);
-        if (zs > 3) {
-            in.drawer(w - 2, 1, 2, E);
-            in.tv(w - 2, 2, 2, E);
+        for (int x = ec - 1; x <= ec + 1; x++) {
+            b.set(x, 3, 0, b.has(x, 3, 0) ? b.get(x, 3, 0) : Blueprint.stairsTop(s.trimStairs(), S));
+            if (toStreet) {
+                b.set(x, top + 1, 0, Blueprint.slab(s.roofSlab(), false));
+            }
         }
 
-        in.doorMat(c, 1, 2, N);
-    }
-
-    private static void bedroom(Blueprint b, Interior in, Style s, int w, int zb, int k, int seed) {
-        int y = k * 4 + 1;
-        String color = COLOR[Math.floorMod(seed >> 21, COLOR.length)];
-        Block bed = BED[Math.floorMod(seed + k * 5, BED.length)];
-        b.bed(1, y, 3, bed, N);
-        if (k == 1) {
-            b.bed(2, y, 3, bed, N);
+        for (int k = 2; k < floors; k++) {
+            b.fill(ec - 1, k * 4 + 1, z1, ec + 1, k * 4 + 3, z1, (BlockState)null);
         }
 
-        in.drawer(3, y, 2, N);
-        in.lamp(3, y + 1, 2, color);
-        in.cabinet(1, y, 5, W, false);
-        in.cabinet(1, y + 1, 5, W, false);
-        if (k == 1 && zb >= 8) {
-            // ванная за перегородкой
-            b.fill(1, y, zb - 2, 4, y + 2, zb - 2, s.wall());
-            b.fill(4, y, zb - 1, 4, y + 2, zb, s.wall());
-            b.door(4, y, zb - 1, s.door(), W, false);
-            b.fill(1, y - 1, zb - 1, 3, y - 1, zb, Blocks.SMOOTH_QUARTZ);
-            in.bath(1, y, zb, E);
-            in.toilet(3, y, zb, S);
-            in.basin(1, y, zb - 1, W);
-            b.set(2, y + 2, zb - 1, lamp());
-        } else {
-            b.fill(1, y, zb, 1, y + 1, zb, Blocks.BOOKSHELF);
-            in.desk(2, y, zb, S);
-            in.computer(2, y + 1, zb, S);
-            in.chair(2, y, zb - 1, N);
-            in.armchair(1, y, zb - 2, W, color);
-        }
+        b.fill(ec - 1, 5, z1, ec + 1, 7, z1, s.wall());
     }
 
     private static void garden(Built out, Interior in, Style s, int w, int z0, int z1, int seed, boolean shop) {
@@ -714,9 +695,10 @@ final class CityArch {
         return out;
     }
 
-    private static Built villa(int w, int d, int seed) {
+    private static Built villa(CityPlan.Parcel p, int w, int d, int seed) {
         Built out = new Built(w, 24, d);
         Blueprint b = out.b;
+        boolean live = p.kind() == CityPlan.SALE;
         Style s = Math.floorMod(seed, 2) == 0 ? TOWN[7] : TOWN[5];
         Interior in = new Interior(b, s.wood(), "white", "dark");
         int c = w / 2;
@@ -740,7 +722,7 @@ final class CityArch {
         }
 
         int z1 = 5;
-        int z2 = 14;
+        int z2 = 16;
         int x1 = 1;
         int x2 = w - 2;
         shell(b, s, x1, x2, z1, z2, 2, 4, true, true);
@@ -764,46 +746,20 @@ final class CityArch {
         b.set(c, 3, z1 - 1, lamp());
         b.hipRoof(x1 - 1, x2 + 1, z1 - 1, z2 + 1, 9, s.roof(), Blueprint.slab(s.roofSlab(), false), null);
         b.fill(3, 9, z2 - 2, 3, 15, z2 - 2, Blocks.BRICKS);
-        stairs(b, s, x2 - 1, z1 + 3, 2, 4, x2 - 2);
-
-        // первый этаж: гостиная, кухня, столовая
-        int zb = z2 - 1;
-        in.fridge(2, 1, zb, S);
-        in.stove(3, 1, zb, S);
-        in.sink(4, 1, zb, S);
-        in.counter(5, 1, zb, S);
-        in.table(3, 1, zb - 3);
-        in.table(4, 1, zb - 3);
-        in.chair(3, 1, zb - 4, N);
-        in.chair(4, 1, zb - 4, N);
-        in.chair(3, 1, zb - 2, S);
-        in.chair(4, 1, zb - 2, S);
-        in.sofa(2, 1, z1 + 1, E, 3, N, "white");
-        in.lamp(2, 1, z1 + 2, "white");
-        in.drawer(x2 - 1, 1, z1 + 1, E);
-        in.tv(x2 - 1, 2, z1 + 1, E);
-        in.doorMat(c, 1, z1 + 1, N);
-        // второй: спальня, ванная, кабинет
-        b.bed(2, 5, z1 + 2, Blocks.WHITE_BED, N);
-        b.bed(3, 5, z1 + 2, Blocks.WHITE_BED, N);
-        in.drawer(4, 5, z1 + 1, N);
-        in.lamp(4, 6, z1 + 1, "white");
-        in.cabinet(2, 5, z1 + 4, W, false);
-        in.cabinet(2, 6, z1 + 4, W, false);
-        b.fill(2, 5, zb - 2, 5, 7, zb - 2, s.wall());
-        b.fill(5, 5, zb - 1, 5, 7, zb, s.wall());
-        b.door(5, 5, zb - 1, s.door(), W, false);
-        b.fill(2, 4, zb - 1, 4, 4, zb, Blocks.SMOOTH_QUARTZ);
-        in.bath(2, 5, zb, E);
-        in.toilet(4, 5, zb, S);
-        in.basin(2, 5, zb - 1, W);
-        in.desk(c + 1, 5, zb, S);
-        in.computer(c + 1, 6, zb, S);
-        in.chair(c + 1, 5, zb - 1, N);
-        for (int k = 0; k < 2; k++) {
-            b.set(c, k * 4 + 3, z1 + 3, lamp());
-            b.set(4, k * 4 + 3, z1 + 3, lamp());
-            b.set(c, k * 4 + 3, zb - 1, lamp());
+        out.floors = 2;
+        out.fh = 4;
+        CityHomes.furnish(b, in, s, x1 + 1, x2 - 1, z1 + 1, z2 - 1, 2, c, seed, live, true, true);
+        // задняя дверь на террасу
+        b.fill(c, 1, z2, c, 3, z2, (BlockState)null);
+        b.set(c, 3, z2, s.trim());
+        b.door(c, 1, z2, s.door(), S, false);
+        b.fill(c - 2, 0, z2 + 1, c + 2, 0, z2 + 1, Blocks.POLISHED_ANDESITE);
+        in.table(c - 3, 1, z2 + 2);
+        in.chair(c - 4, 1, z2 + 2, W);
+        in.chair(c - 2, 1, z2 + 2, E);
+        in.grill(c + 2, 1, z2 + 1, N, "red");
+        if (live) {
+            sockets(b, z2);
         }
 
         in.generator(x2, 1, z2 + 2, N);
@@ -954,7 +910,9 @@ final class CityArch {
             }
         }
 
-        stairs(b, s, c + 1, z1 + 4, floors, 4, c);
+        CityHomes.flight(b, stairBlock(s.wood()), s.shutter(), st(s.floor()), c + 2, c + 1, z1 + 4, 1, floors, 4, st(fence(s.wood())));
+        out.floors = floors;
+        out.fh = 4;
         // двор
         for (int x = 2; x < w - 2; x += 6) {
             if (z2 + 3 < d) {
@@ -968,15 +926,14 @@ final class CityArch {
     // ===================== общественные здания =====================
 
     private static Built civic(CityPlan.Type type, int w, int d) {
-        int floors = type == CityPlan.Type.HOTEL ? 4 : (type == CityPlan.Type.CAFE ? 1 : 2);
-        int fh = type == CityPlan.Type.CAFE || type == CityPlan.Type.HOTEL ? 4 : 5;
+        int floors = type == CityPlan.Type.HOTEL ? 4 : 2;
+        int fh = type == CityPlan.Type.HOTEL ? 4 : 5;
         Style s = switch (type) {
             case POST -> CIVIC_SAND;
             case LABOUR -> CIVIC_WHITE;
             case GUARD, SCHOOL -> CIVIC_BRICK;
             case HOTEL -> TOWN[6];
             case CLINIC -> CIVIC_WHITE;
-            case CAFE -> TOWN[0];
             default -> CIVIC_STONE;
         };
         Built out = new Built(w, floors * fh + 14, d);
@@ -1009,11 +966,7 @@ final class CityArch {
         }
 
         // крыша
-        if (type == CityPlan.Type.CAFE) {
-            b.gableRoofX(0, w - 1, z1 - 1, z2 + 1, top + 1, s.roof(), Blueprint.slab(s.roofSlab(), false), st(s.wall()), 0, w - 1, z1, z2);
-        } else {
-            b.hipRoof(0, w - 1, z1 - 1, z2 + 1, top + 1, s.roof(), Blueprint.slab(s.roofSlab(), false), null);
-        }
+        b.hipRoof(0, w - 1, z1 - 1, z2 + 1, top + 1, s.roof(), Blueprint.slab(s.roofSlab(), false), null);
 
         for (int k = 0; k < floors; k++) {
             for (int x = 3; x < w - 2; x += 5) {
@@ -1023,7 +976,9 @@ final class CityArch {
         }
 
         if (floors > 1) {
-            stairs(b, s, w - 2, z1 + 3, floors, fh, w - 3);
+            CityHomes.flight(b, stairBlock(s.wood()), s.shutter(), st(s.floor()), w - 2, w - 3, z1 + 2 + (fh + 1) / 2, -1, floors, fh, st(fence(s.wood())));
+            out.floors = floors;
+            out.fh = fh;
         }
 
         int zb = z2 - 1;
@@ -1105,33 +1060,6 @@ final class CityArch {
                     b.set(1, y, zb, Blocks.POTTED_BAMBOO);
                 }
             }
-            case CAFE -> {
-                counter(b, cz, 1, c - 2, Blocks.SPRUCE_PLANKS);
-                in.stove(1, 1, zb, S);
-                in.sink(2, 1, zb, S);
-                in.fridge(3, 1, zb, S);
-                b.set(2, 2, cz, Blocks.CAKE);
-                staff(out, new double[]{2, cz + 1, 0}, new double[]{4, cz + 1, 0});
-                for (int x = c + 2; x <= w - 3; x += 3) {
-                    for (int z = z1 + 2; z <= zb - 1; z += 4) {
-                        in.table(x, 1, z);
-                        in.chair(x, 1, z - 1, N);
-                        in.chair(x, 1, z + 1, S);
-                        guests(out, new double[]{x + 1, z, 2});
-                    }
-                }
-
-                in.table(2, 1, z1 + 2);
-                in.chair(1, 1, z1 + 2, W);
-                in.chair(3, 1, z1 + 2, E);
-                guests(out, new double[]{2, cz - 1, 1});
-                // столики на улице
-                for (int x : new int[]{1, w - 2}) {
-                    if (Math.abs(x - c) > 3) {
-                        in.table(x, 1, 0);
-                    }
-                }
-            }
             case SCHOOL -> {
                 for (int k = 0; k < floors; k++) {
                     int y = k * fh + 1;
@@ -1204,17 +1132,17 @@ final class CityArch {
     }
 
     /** Прилавок поперёк зала (проход — справа от него). */
-    private static void counter(Blueprint b, int z, int x0, int x1, Block block) {
+    static void counter(Blueprint b, int z, int x0, int x1, Block block) {
         for (int x = x0; x <= x1; x++) {
             b.set(x, 1, z, block);
         }
     }
 
-    private static void staff(Built out, double[]... at) {
+    static void staff(Built out, double[]... at) {
         out.staff.addAll(List.of(at));
     }
 
-    private static void guests(Built out, double[]... at) {
+    static void guests(Built out, double[]... at) {
         out.guests.addAll(List.of(at));
     }
 
@@ -1548,7 +1476,9 @@ final class CityArch {
             in.sofa(x, 1, z1 + 1, E, 4, N, "red");
         }
 
-        stairs(b, s, w - 2, 6, 2, fh, w - 3);
+        CityHomes.flight(b, stairBlock(s.wood()), s.shutter(), st(s.floor()), w - 2, w - 3, z1 + 5, -1, 2, fh, st(fence(s.wood())));
+        out.floors = 2;
+        out.fh = fh;
         // зал совета
         int y = fh + 1;
         for (int z = 9; z <= 14; z++) {

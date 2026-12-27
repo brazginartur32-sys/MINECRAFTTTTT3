@@ -29,6 +29,8 @@ public class CityNpcEntity extends ModNpc {
     public static final int PASSENGER = 7;
     /** Начальник на работе (или Биржа труда): нанимает и выдаёт задания. */
     public static final int BOSS = 8;
+    /** Продавец, официант, билетёр, врач: меню — CityService. */
+    public static final int SERVICE = 9;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> SKIN = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> NAME = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.STRING);

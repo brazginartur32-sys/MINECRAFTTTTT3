@@ -328,12 +328,14 @@ public final class SaleService {
             home.bank.soldTo = buyer;
             home.bank.utilOwed = 0;
             home.bank.utilOff = false;
+            home.bank.utilPaused = false;
         } else {
             home.own.owner = newOwner;
             home.own.repairState = 0;
             home.own.soldTo = buyer;
             home.own.utilOwed = 0;
             home.own.utilOff = false;
+            home.own.utilPaused = false;
         }
 
         data.sales.remove(sale);

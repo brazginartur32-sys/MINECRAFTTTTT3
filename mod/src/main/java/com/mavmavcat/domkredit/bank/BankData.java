@@ -464,6 +464,14 @@ public class BankData extends SavedData {
         public int utilOwed;
         public long utilBilledAt;
         public boolean utilOff;
+        /** Хозяин сам приостановил коммуналку: счета не идут, дом обесточен. */
+        public boolean utilPaused;
+
+        /** В доме нет света, воды и газа — за неуплату или по просьбе хозяина. */
+        public boolean cut() {
+            return this.utilOff || this.utilPaused;
+        }
+
         public int lanternVersion;
 
         CompoundTag save() {
@@ -491,6 +499,7 @@ public class BankData extends SavedData {
             c.putInt("utilOwed", this.utilOwed);
             c.putLong("utilBilled", this.utilBilledAt);
             c.putBoolean("utilOff", this.utilOff);
+            c.putBoolean("utilPaused", this.utilPaused);
             c.putInt("lanternVer", this.lanternVersion);
             return c;
         }
@@ -518,6 +527,7 @@ public class BankData extends SavedData {
             h.utilOwed = c.getIntOr("utilOwed", 0);
             h.utilBilledAt = c.getLongOr("utilBilled", 0L);
             h.utilOff = c.getBooleanOr("utilOff", false);
+            h.utilPaused = c.getBooleanOr("utilPaused", false);
             return h;
         }
     }
@@ -606,6 +616,14 @@ public class BankData extends SavedData {
         public int utilOwed;
         public long utilBilledAt;
         public boolean utilOff;
+        /** Хозяин сам приостановил коммуналку: счета не идут, дом обесточен. */
+        public boolean utilPaused;
+
+        /** В доме нет света, воды и газа — за неуплату или по просьбе хозяина. */
+        public boolean cut() {
+            return this.utilOff || this.utilPaused;
+        }
+
 
         public boolean contains(BlockPos p) {
             return p.getX() >= this.min.getX()
@@ -644,6 +662,7 @@ public class BankData extends SavedData {
             c.putInt("utilOwed", this.utilOwed);
             c.putLong("utilBilled", this.utilBilledAt);
             c.putBoolean("utilOff", this.utilOff);
+            c.putBoolean("utilPaused", this.utilPaused);
             return c;
         }
 
@@ -672,6 +691,7 @@ public class BankData extends SavedData {
             s.utilOwed = c.getIntOr("utilOwed", 0);
             s.utilBilledAt = c.getLongOr("utilBilled", 0L);
             s.utilOff = c.getBooleanOr("utilOff", false);
+            s.utilPaused = c.getBooleanOr("utilPaused", false);
             return s;
         }
     }

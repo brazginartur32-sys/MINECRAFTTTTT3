@@ -39,6 +39,10 @@ public class Country extends SavedData {
     public final Map<Integer, String> ownerNames = new HashMap<>();
     /** Купленные дома, где генератор уже заправлен и подключён к свету и технике. */
     public final java.util.Set<Integer> powered = new java.util.HashSet<>();
+    /** Дома, купленные до 1.27 и уже перестроенные (или купленные новыми). */
+    public final java.util.Set<Integer> renovated = new java.util.HashSet<>();
+    /** Коммуналка домов, купленных в Штайнбурге: номер участка → счёт (в талерах). */
+    public final Map<Integer, Country.Util> utils = new HashMap<>();
     /** Индекс зарплат Эльдарии: растёт почти каждый день (экономика сильнее, чем дома), им умножаются ставки работы. */
     public double wageIndex = 1.0;
 
@@ -225,8 +229,21 @@ public class Country extends SavedData {
         }
 
         c.wageIndex = tag.getDoubleOr("wageIndex", 1.0);
+        CompoundTag ut = tag.getCompoundOrEmpty("utils");
+        for (String k : ut.keySet()) {
+            try {
+                c.utils.put(Integer.parseInt(k), Country.Util.load(ut.getCompoundOrEmpty(k)));
+            } catch (NumberFormatException e) {
+                // чужая запись — пропускаем
+            }
+        }
+
         for (int id : tag.getIntArray("powered").orElse(new int[0])) {
             c.powered.add(id);
+        }
+
+        for (int id : tag.getIntArray("renovated").orElse(new int[0])) {
+            c.renovated.add(id);
         }
 
         return c;
@@ -263,7 +280,44 @@ public class Country extends SavedData {
 
         tag.put("houses", houses);
         tag.putIntArray("powered", this.powered.stream().mapToInt(Integer::intValue).toArray());
+        tag.putIntArray("renovated", this.renovated.stream().mapToInt(Integer::intValue).toArray());
         tag.putDouble("wageIndex", this.wageIndex);
+        CompoundTag ut = new CompoundTag();
+        this.utils.forEach((k, v) -> ut.put(String.valueOf(k), v.save()));
+        tag.put("utils", ut);
         return tag;
+    }
+
+    /** Счёт за коммуналку одного дома в Штайнбурге. */
+    public static final class Util {
+        public long next;
+        public int owed;
+        public long billedAt;
+        public boolean off;
+        public boolean paused;
+        /** Генератор в доме мы выключили — включить обратно, когда свет вернут. */
+        public boolean dark;
+
+        static Util load(CompoundTag c) {
+            Util u = new Util();
+            u.next = c.getLongOr("next", 0L);
+            u.owed = c.getIntOr("owed", 0);
+            u.billedAt = c.getLongOr("billedAt", 0L);
+            u.off = c.getBooleanOr("off", false);
+            u.paused = c.getBooleanOr("paused", false);
+            u.dark = c.getBooleanOr("dark", false);
+            return u;
+        }
+
+        CompoundTag save() {
+            CompoundTag c = new CompoundTag();
+            c.putLong("next", this.next);
+            c.putInt("owed", this.owed);
+            c.putLong("billedAt", this.billedAt);
+            c.putBoolean("off", this.off);
+            c.putBoolean("paused", this.paused);
+            c.putBoolean("dark", this.dark);
+            return c;
+        }
     }
 }

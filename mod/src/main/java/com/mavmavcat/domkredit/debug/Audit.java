@@ -58,6 +58,19 @@ public final class Audit {
             since = System.currentTimeMillis();
         }
 
+        if (MODE == 8) {
+            for (String l : com.mavmavcat.domkredit.rail.CityBuilder.walk()) {
+                say("%s", l);
+            }
+
+            for (String l : com.mavmavcat.domkredit.rail.CityBuilder.debugFloors(System.getProperty("dkm.types", "TOWNHOUSE,VILLA,RIVER"))) {
+                say("%s", l);
+            }
+
+            done(server);
+            return;
+        }
+
         if (!planned) {
             RoadNet net = RoadNet.get(server);
             MetroNet m = MetroNet.get(server);
@@ -80,6 +93,10 @@ public final class Audit {
             int left = RailService.debugBuildCity(server, 4000L);
             if (left == 0) {
                 for (String l : com.mavmavcat.domkredit.rail.CityBuilder.audit(server.overworld())) {
+                    say("ГОРОД %s", l);
+                }
+
+                for (String l : com.mavmavcat.domkredit.rail.CityBuilder.renovationTest(server)) {
                     say("ГОРОД %s", l);
                 }
 

@@ -34,7 +34,7 @@ public final class PowerGrid {
                 ServerLevel level = BuildManager.levelOf(server, h);
                 if (level != null) {
                     out.add(
-                        new PowerGrid.Area(h.dimension, BuildManager.bounds(BuildManager.blueprintOf(level, h), h.origin, h.rotation).inflatedBy(1), h, null)
+                        new PowerGrid.Area(h.dimension, BuildManager.bounds(BuildManager.blueprintOf(level, h), h.origin, h.rotation).inflatedBy(1), h, null, null)
                     );
                 }
             }
@@ -42,12 +42,12 @@ public final class PowerGrid {
 
         for (BankData.SelfBuilt s : data.selfBuilt) {
             if (s.state == 9 && s.min != null && s.max != null) {
-                out.add(new PowerGrid.Area(s.dimension, BoundingBox.fromCorners(s.min, s.max).inflatedBy(1), null, s));
+                out.add(new PowerGrid.Area(s.dimension, BoundingBox.fromCorners(s.min, s.max).inflatedBy(1), null, s, null));
             }
         }
 
-        for (BoundingBox b : com.mavmavcat.domkredit.rail.CityLife.homes(server)) {
-            out.add(new PowerGrid.Area(Level.OVERWORLD.identifier().toString(), b.inflatedBy(1), null, null));
+        for (com.mavmavcat.domkredit.rail.CityLife.CityHome b : com.mavmavcat.domkredit.rail.CityLife.cityHomes(server)) {
+            out.add(new PowerGrid.Area(Level.OVERWORLD.identifier().toString(), b.box().inflatedBy(1), null, null, b.util()));
         }
 
         areas = out;
@@ -80,6 +80,8 @@ public final class PowerGrid {
             return PowerGrid.State.NO_HOUSE;
         } else if (a.gazebo()) {
             return PowerGrid.State.GAZEBO;
+        } else if (a.paused()) {
+            return PowerGrid.State.PAUSED;
         } else if (a.unpaid()) {
             return PowerGrid.State.UNPAID;
         } else if (a.abroad()) {
@@ -107,6 +109,7 @@ public final class PowerGrid {
             case NO_HOUSE -> "Розетка не подключена к электросети: она работает только в доме — купленном в банке или своём, зарегистрированном в Дії.";
             case GAZEBO -> "Беседка не подключена к электросети.";
             case UNPAID -> "Свет отключили за неуплату коммуналки — оплатите в приложении «ЖКХ».";
+            case PAUSED -> "Коммуналка этого дома приостановлена — возобновите её в приложении «ЖКХ».";
             case OUTAGE -> {
                 long until = DtekService.outageUntil(server);
                 yield "Отключение света по графику ДТЕК" + (until >= 0L ? " до " + DtekService.clock(until) : "") + ".";
@@ -131,14 +134,26 @@ public final class PowerGrid {
         return best;
     }
 
-    private record Area(String dim, BoundingBox box, BankData.OwnedHouse house, BankData.SelfBuilt self) {
+    private record Area(String dim, BoundingBox box, BankData.OwnedHouse house, BankData.SelfBuilt self, com.mavmavcat.domkredit.rail.Country.Util city) {
         /** Дом в Штайнбурге: своя энергосеть. */
         boolean abroad() {
             return this.house == null && this.self == null;
         }
 
         boolean unpaid() {
-            return !this.abroad() && ( this.house != null ? this.house.utilOff && this.house.soldTo.isEmpty() : this.self.utilOff && this.self.soldTo.isEmpty());
+            if (this.abroad()) {
+                return this.city != null && this.city.off;
+            }
+
+            return this.house != null ? this.house.utilOff && this.house.soldTo.isEmpty() : this.self.utilOff && this.self.soldTo.isEmpty();
+        }
+
+        boolean paused() {
+            if (this.abroad()) {
+                return this.city != null && this.city.paused;
+            }
+
+            return this.house != null ? this.house.utilPaused && this.house.soldTo.isEmpty() : this.self.utilPaused && this.self.soldTo.isEmpty();
         }
 
         boolean gazebo() {
@@ -151,6 +166,7 @@ public final class PowerGrid {
         NO_HOUSE,
         GAZEBO,
         UNPAID,
+        PAUSED,
         OUTAGE;
     }
 }

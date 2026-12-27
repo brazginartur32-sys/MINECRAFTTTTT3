@@ -4186,7 +4186,7 @@ public class PhoneScreen extends Screen {
         int y = this.beginPage(g, "ЖКХ", -920588);
         y = this.para(
                 g,
-                "Свет, вода, газ и домашний интернет. Счёт — раз в 8–10 дней, на оплату сутки. Не оплатили — отключат генератор, розетки, Wi-Fi роутер, воду в кранах и плиту. Мобильная связь от коммуналки не зависит.",
+                "Свет, вода, газ и домашний интернет. Счёт — раз в 8–10 дней, на оплату сутки. Не оплатили — отключат генератор, розетки, Wi-Fi роутер, воду в кранах и плиту. Уезжаете надолго — нажмите «Приостановить»: счетов не будет, но и света в доме тоже.",
                 16,
                 y,
                 144,
@@ -4204,29 +4204,36 @@ public class PhoneScreen extends Screen {
             JsonObject h = e.getAsJsonObject();
             int owed = num(h, "owed");
             boolean off = h.get("off").getAsBoolean();
+            boolean city = h.has("city") && h.get("city").getAsBoolean();
+            boolean paused = h.has("paused") && h.get("paused").getAsBoolean();
             int rowH = 42;
             round(g, 14, y, 148, rowH, -1, 4);
-            String state = off ? "ОТКЛЮЧЕНО" : (owed > 0 ? "К оплате" : "Подключено");
+            String state = paused ? "ПАУЗА" : off ? "ОТКЛЮЧЕНО" : (owed > 0 ? "К оплате" : "Подключено");
             int sw = Math.min(60, this.font.width(state));
             this.fit(g, h.get("title").getAsString(), 20, y + 5, 130 - sw, -14671580);
-            this.fit(g, state, 156 - sw, y + 5, 60, off ? -2937041 : (owed > 0 ? -1086464 : -13730510));
-            this.fit(g, "Тариф: " + Cash.txt(num(h, "tariff")) + " за период", 20, y + 17, 136, -10525848);
+            this.fit(g, state, 156 - sw, y + 5, 60, paused ? -10525848 : off ? -2937041 : (owed > 0 ? -1086464 : -13730510));
+            this.fit(g, "Тариф: " + (city ? num(h, "tariff") + " ₮" : Cash.txt(num(h, "tariff"))) + " за период", 20, y + 17, 136, -10525848);
             long next = h.get("next").getAsLong();
             long cut = h.get("cutIn").getAsLong();
             String line;
-            if (owed > 0) {
-                line = "Долг " + Cash.txt(owed) + (cut >= 0L ? " · отключат через " + duration(Math.max(0L, cut - ClientState.elapsed())) : "");
+            if (paused) {
+                line = owed > 0 ? "Накопилось " + (city ? owed + " ₮" : Cash.txt(owed)) + " — спишем при включении" : "Счета не идут, дом обесточен";
+            } else if (owed > 0) {
+                line = "Долг " + (city ? owed + " ₮" : Cash.txt(owed)) + (cut >= 0L ? " · отключат через " + duration(Math.max(0L, cut - ClientState.elapsed())) : "");
             } else {
                 line = next >= 0L ? "Следующий счёт через " + duration(Math.max(0L, next - ClientState.elapsed())) : "Счёт ещё не выставлен";
             }
 
             this.fit(g, line, 20, y + 29, 136, owed > 0 ? -2937041 : -10525848);
-            y += rowH + 4;
+            y += rowH + 2;
+            int id = h.get("id").getAsInt();
+            y = this.bigButton(g, y, paused ? "Возобновить коммуналку" : "Приостановить (дом погаснет)", paused ? -13730510 : -8875876, () -> ClientState.send("util_pause", id, 0, 0, false)) + 2;
         }
 
         int total = util.has("total") ? util.get("total").getAsInt() : 0;
-        if (total > 0) {
-            y = this.bigButton(g, y, "Оплатить всё: " + Cash.txt(total), -1086464, () -> ClientState.send("util_pay", -1, 0, 0, false));
+        int talers = util.has("talers") ? util.get("talers").getAsInt() : 0;
+        if (total > 0 || talers > 0) {
+            y = this.bigButton(g, y, "Оплатить всё: " + (total > 0 ? Cash.txt(total) : "") + (total > 0 && talers > 0 ? " + " : "") + (talers > 0 ? talers + " ₮" : ""), -1086464, () -> ClientState.send("util_pay", -1, 0, 0, false));
         }
 
         y = this.bigButton(g, y, "Обновить", -10525848, this::refresh);
@@ -6241,7 +6248,8 @@ public class PhoneScreen extends Screen {
         }
 
         for (JsonElement e : util.getAsJsonArray("homes")) {
-            if (e.getAsJsonObject().get("owed").getAsInt() > 0) {
+            JsonObject h = e.getAsJsonObject();
+            if (h.get("owed").getAsInt() > 0 && !(h.has("paused") && h.get("paused").getAsBoolean())) {
                 return true;
             }
         }

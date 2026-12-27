@@ -177,6 +177,10 @@ public final class CityLife {
         }
 
         CityFolk.tick(level, f, near);
+        if (server.getTickCount() % 20 == 10) {
+            CityService.tick(server);
+        }
+
         if (server.getTickCount() % 20 == 0) {
             staff(server, level, f, near);
         }
@@ -197,6 +201,10 @@ public final class CityLife {
         }
 
         ensure(level, f, near, LABOUR_SLOT, CityNpcEntity.BOSS, 7, LABOUR);
+        for (int k = 0; k < CityService.MENU.length; k++) {
+            ensure(level, f, near, CityService.SLOT + k, CityNpcEntity.SERVICE, (k * 3 + 1) % 11, CityService.MENU[k].staff());
+        }
+
         Country co = Country.get(server);
         CityLife.CityGoods.factor = co.marketFactor;
         String rate = String.format(Locale.ROOT, "%.3f|%.3f|%.3f", co.rate, co.yesterday, c.exchangeSpread);
@@ -210,6 +218,7 @@ public final class CityLife {
                         + "|" + String.format(Locale.ROOT, "%.3f", co.marketFactor));
                     case CityNpcEntity.CLERK -> npc.setInfo(houses);
                     case CityNpcEntity.TAXI -> npc.setInfo(c.taxiFare + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
+                    case CityNpcEntity.SERVICE -> npc.setInfo(e.getKey() - CityService.SLOT + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
                     case CityNpcEntity.BOSS -> npc.setInfo(e.getKey() == LABOUR_SLOT ? "-1" : String.valueOf(e.getKey() - BOSS_SLOT));
                     default -> {
                     }
@@ -235,7 +244,7 @@ public final class CityLife {
             UUID owner = co.owners.get(p.id());
             boolean wired = co.powered.contains(p.id());
             boolean socketed = co.powered.contains(-1 - p.id());
-            if (owner == null || wired && socketed) {
+            if (owner == null || wired && socketed && !CityRenovation.needs(co, p)) {
                 continue;
             }
 
@@ -250,6 +259,12 @@ public final class CityLife {
                 continue;
             }
 
+            if (!CityRenovation.tick(server, level, f, p, owner)) {
+                continue;
+            }
+
+            wired = co.powered.contains(p.id());
+            socketed = co.powered.contains(-1 - p.id());
             int sockets = socketed ? 0 : sockets(level, f, p);
             co.powered.add(-1 - p.id());
             co.setDirty();
@@ -288,31 +303,63 @@ public final class CityLife {
         }
     }
 
-    /** Дома, купленные в городе: там есть ток для розеток (своя энергосеть, графики ДТЕК её не касаются). */
-    public static List<net.minecraft.world.level.levelgen.structure.BoundingBox> homes(MinecraftServer server) {
-        List<net.minecraft.world.level.levelgen.structure.BoundingBox> out = new ArrayList<>();
+    /** Купленный в городе дом: участок, хозяин, коробка в мире, коммуналка. */
+    public record CityHome(int id, UUID owner, String title, int area, net.minecraft.world.level.levelgen.structure.BoundingBox box, Country.Util util) {
+    }
+
+    /** Дома, купленные в городе: своя энергосеть (графики ДТЕК её не касаются) и своя коммуналка в талерах. */
+    public static List<CityHome> cityHomes(MinecraftServer server) {
+        List<CityHome> out = new ArrayList<>();
         CityLife.Frame f = frame();
         if (f == null) {
             return out;
         }
 
         Country co = Country.get(server);
-        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
-            if (co.owners.get(p.id()) != null) {
+        for (Map.Entry<Integer, UUID> e : co.owners.entrySet()) {
+            CityPlan.Parcel p = CityBuilder.PLAN.byId(e.getKey());
+            if (p != null) {
                 out.add(
-                    net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
-                        BlockPos.containing(f.world(p.a0() + 0.5, p.w0() + 0.5, -4.0)), BlockPos.containing(f.world(p.a1() + 0.5, p.w1() + 0.5, 30.0))
+                    new CityHome(
+                        p.id(),
+                        e.getValue(),
+                        CityPlan.title(p),
+                        p.width() * p.depth(),
+                        net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                            BlockPos.containing(f.world(p.a0() + 0.5, p.w0() + 0.5, -4.0)), BlockPos.containing(f.world(p.a1() + 0.5, p.w1() + 0.5, 30.0))
+                        ),
+                        co.utils.computeIfAbsent(p.id(), k -> new Country.Util())
                     )
                 );
             }
         }
 
+        out.sort(java.util.Comparator.comparingInt(CityHome::id));
         return out;
+    }
+
+    public static List<net.minecraft.world.level.levelgen.structure.BoundingBox> homes(MinecraftServer server) {
+        return cityHomes(server).stream().map(CityHome::box).toList();
     }
 
     /** Две розетки у пола в разных углах дома: ближе к мебели, не у двери и не у воды. */
     private static int sockets(ServerLevel level, CityLife.Frame f, CityPlan.Parcel p) {
         List<BlockPos> put = new ArrayList<>();
+        int have = 0;
+        for (int a = p.a0(); a <= p.a1(); a++) {
+            for (int w = p.w0(); w <= p.w1(); w++) {
+                Vec3 v = f.world(a + 0.5, w + 0.5, 0.0);
+                for (int y = 0; y < 16; y++) {
+                    have += level.getBlockState(BlockPos.containing(v.x, f.g() + y, v.z)).is(com.mavmavcat.domkredit.ModBlocks.SOCKET) ? 1 : 0;
+                }
+            }
+        }
+
+        if (have >= 2) {
+            // в новых домах розетки уже на чертеже
+            return have;
+        }
+
         for (int n = 0; n < 2; n++) {
             BlockPos best = null;
             Direction face = null;
@@ -478,6 +525,7 @@ public final class CityLife {
     public static void reset() {
         NPCS.clear();
         POSTS.clear();
+        CityService.reset();
         CityFolk.reset();
         frame = null;
         frameOf = null;
@@ -553,6 +601,9 @@ public final class CityLife {
             at = desk(CityPlan.Type.TOWNHALL, 0);
         } else if (slot == BOSS_SLOT + Eldaria.CLERK) {
             at = desk(CityPlan.Type.TOWNHALL, 1);
+        } else if (slot >= CityService.SLOT) {
+            CityPlan.Parcel p = CityService.byMenu(slot - CityService.SLOT);
+            at = p == null ? null : desk(p, 0);
         } else if (slot == LABOUR_SLOT) {
             at = desk(CityPlan.Type.LABOUR, 0);
         } else {
@@ -579,7 +630,10 @@ public final class CityLife {
     }
 
     private static double[] desk(CityPlan.Type type, int k) {
-        CityPlan.Parcel p = CityBuilder.PLAN.byType(type);
+        return desk(CityBuilder.PLAN.byType(type), k);
+    }
+
+    private static double[] desk(CityPlan.Parcel p, int k) {
         if (p == null) {
             return null;
         }
@@ -617,13 +671,14 @@ public final class CityLife {
     }
 
     private static CityNpcEntity nearRole(ServerPlayer p, int role) {
+        CityNpcEntity best = null;
         for (CityNpcEntity n : p.level().getEntitiesOfClass(CityNpcEntity.class, p.getBoundingBox().inflate(6.0))) {
-            if (n.role() == role) {
-                return n;
+            if (n.role() == role && (best == null || n.distanceToSqr(p) < best.distanceToSqr(p))) {
+                best = n;
             }
         }
 
-        return null;
+        return best;
     }
 
     public static String exchange(ServerPlayer p, int amount, boolean sell) {
@@ -659,6 +714,11 @@ public final class CityLife {
         } else {
             return "Нет такого товара.";
         }
+    }
+
+    public static String service(ServerPlayer p, int item) {
+        CityNpcEntity n = nearRole(p, CityNpcEntity.SERVICE);
+        return n == null ? "За стойкой никого — подойдите ближе." : CityService.buy(p, n, item);
     }
 
     public static String clerk(ServerPlayer p, int op, int arg) {
@@ -710,6 +770,7 @@ public final class CityLife {
             co.owners.put(house.id(), p.getUUID());
             co.ownerNames.put(house.id(), p.getGameProfile().name());
             co.powered.remove(house.id());
+            co.renovated.add(house.id());
             co.setDirty();
             soldSign(p.level(), house, p.getGameProfile().name());
             Messenger.post(

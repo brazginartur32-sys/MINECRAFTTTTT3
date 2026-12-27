@@ -104,6 +104,11 @@ public class CityScreen extends TouchScrollScreen {
         return this.npc.info().split("\\|", -1);
     }
 
+    private com.mavmavcat.domkredit.rail.CityService.Menu menu() {
+        int k = (int)num(this.info(), 0, -1.0);
+        return k >= 0 && k < com.mavmavcat.domkredit.rail.CityService.MENU.length ? com.mavmavcat.domkredit.rail.CityService.MENU[k] : null;
+    }
+
     private static double num(String[] a, int i, double def) {
         try {
             return i < a.length ? Double.parseDouble(a[i]) : def;
@@ -226,6 +231,21 @@ public class CityScreen extends TouchScrollScreen {
 
                 y += CityLife.TAXI_NAMES.length * 22 - 14;
                 break;
+            case CityNpcEntity.SERVICE: {
+                com.mavmavcat.domkredit.rail.CityService.Menu m = this.menu();
+                if (m != null) {
+                    y -= 10;
+                    for (int i = 0; i < m.offers().length; i++) {
+                        com.mavmavcat.domkredit.rail.CityService.Offer o = m.offers()[i];
+                        int item = i;
+                        String n = o.name() + (o.count() > 1 && o.kind() == 0 ? " ×" + o.count() : "") + " — " + o.price() + " ₮";
+                        this.button(n, x + 22, y + i * 22, w - 22, () -> ClientState.send("city_service", item, 0, 0, false));
+                    }
+
+                    y += m.offers().length * 22 - 6;
+                }
+                break;
+            }
             case CityNpcEntity.BOSS:
                 y = this.boss(x, y, w);
         }
@@ -293,6 +313,18 @@ public class CityScreen extends TouchScrollScreen {
                     -5592406
                 );
                 g.drawCenteredString(this.font, wallet, cx, this.height - 44, -5592406);
+                break;
+            }
+            case CityNpcEntity.SERVICE: {
+                com.mavmavcat.domkredit.rail.CityService.Menu m = this.menu();
+                if (m != null) {
+                    g.drawCenteredString(this.font, m.title(), cx, top - 48, -1);
+                    g.drawCenteredString(this.font, "«" + m.hello() + "»", cx, top - 36, -5592406);
+                    g.drawCenteredString(this.font, wallet, cx, top - 24, -5592406);
+                    for (int i = 0; i < m.offers().length; i++) {
+                        g.renderItem(com.mavmavcat.domkredit.rail.CityService.icon(m.offers()[i]), (this.width - 240) / 2, top - 8 + i * 22);
+                    }
+                }
                 break;
             }
             case 3:

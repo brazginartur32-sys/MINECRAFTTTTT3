@@ -228,6 +228,7 @@ public final class Seizure {
             h.soldTo = "Изумрудный банк";
             h.utilOwed = 0;
             h.utilOff = false;
+            h.utilPaused = false;
             data.sales.removeIf(s -> !s.self && s.houseId == h.id);
             LawService.forget(h.id);
             LawService.grace(p, h.id, 90);

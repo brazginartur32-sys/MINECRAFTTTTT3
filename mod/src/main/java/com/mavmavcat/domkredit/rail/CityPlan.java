@@ -25,6 +25,7 @@ public final class CityPlan {
         TOWNHOUSE, VILLA, MANSION, RIVER, APARTMENTS, WORKERS,
         SHOP_BOOKS, SHOP_PHARMACY, SHOP_GROCERY, SHOP_FLOWERS, SHOP_TOOLS, CAFE, BAKERY, FISH,
         LABOUR, POST, HOTEL, GUARD, DEPOT, GOODS, BUILDERS, SCHOOL, CLINIC, MUSEUM, ARTEL,
+        RESTAURANT, CINEMA, POOL,
         TOWNHALL, CHURCH, PARK, YARD, ALLOTMENT, CEMETERY, PARKING
     }
 
@@ -130,16 +131,15 @@ public final class CityPlan {
 
         // --- вокруг рынка ---
         this.add(28, 157, 42, 166, 0, SHOP, Type.BAKERY, "Пекарня «Брецель»");
-        this.add(28, 167, 42, 175, 0, HOUSE, Type.TOWNHOUSE, "");
+        this.add(28, 167, 42, 175, 0, CIVIC, Type.CAFE, "Айс-кафе «Пломбир»");
         this.add(28, 176, 42, 184, 0, HOUSE, Type.TOWNHOUSE, "");
-        this.add(-42, 157, -28, 165, 1, HOUSE, Type.TOWNHOUSE, "");
+        this.add(-42, 157, -28, 165, 1, CIVIC, Type.CAFE, "Кондитерская «Захер»");
         this.add(-42, 166, -28, 175, 1, SHOP, Type.FISH, "Мясо и рыба Отто");
         this.add(-42, 176, -28, 184, 1, HOUSE, Type.TOWNHOUSE, "");
         this.add(-86, 157, -50, 184, 2, GREEN, Type.PARK, "Городской парк");
-        this.row(50, 157, 86, 170, 2, -1, null, "", -1, 0);
-        this.row(50, 171, 86, 184, 3, -1, null, "", -1, 0);
+        this.add(50, 157, 86, 184, 2, CIVIC, Type.POOL, "Штадтбад");
         this.add(-121, 157, -94, 184, 2, CIVIC, Type.BUILDERS, "Штайнбау");
-        this.row(94, 157, 121, 170, 2, -1, null, "", -1, 0);
+        this.add(94, 157, 121, 170, 2, CIVIC, Type.CINEMA, "Кинотеатр «Люмьер»");
         this.row(94, 171, 121, 184, 3, -1, null, "", -1, 0);
 
         // --- ратуша, церковь, больница, музей ---
@@ -147,7 +147,7 @@ public final class CityPlan {
         this.add(16, 192, 42, 206, 2, CIVIC, Type.MUSEUM, "Музей Штайнбурга");
         this.add(16, 207, 42, 215, 2, GREEN, Type.YARD, "");
         this.row(16, 216, 42, 232, 3, -1, null, "", -1, 0);
-        this.row(-42, 192, -16, 206, 2, -1, null, "", -1, 0);
+        this.add(-42, 192, -16, 206, 2, CIVIC, Type.RESTAURANT, "Ресторан «Ратскеллер»");
         this.add(-42, 207, -16, 215, 2, GREEN, Type.YARD, "");
         this.row(-42, 216, -16, 232, 3, -1, null, "", -1, 0);
         this.add(58, 192, 82, 218, 2, CIVIC, Type.CHURCH, "Церковь Святого Мартина");

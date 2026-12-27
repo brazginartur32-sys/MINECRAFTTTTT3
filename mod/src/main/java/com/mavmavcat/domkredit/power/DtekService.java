@@ -288,7 +288,7 @@ public final class DtekService {
                 if (k.startsWith("h")) {
                     BankData.OwnedHouse h = data.house(Integer.parseInt(k.substring(1)));
                     ServerLevel level = h == null ? null : BuildManager.levelOf(server, h);
-                    if (h != null && level != null && !h.utilOff) {
+                    if (h != null && level != null && !h.cut()) {
                         BoundingBox box = BuildManager.bounds(BuildManager.blueprintOf(level, h), h.origin, h.rotation);
                         BlockPos min = new BlockPos(box.minX(), box.minY(), box.minZ());
                         BlockPos max = new BlockPos(box.maxX(), box.maxY(), box.maxZ());
@@ -298,7 +298,7 @@ public final class DtekService {
                 } else {
                     BankData.SelfBuilt s = data.selfBuilt(Integer.parseInt(k.substring(1)));
                     ServerLevel level = s == null ? null : server.getLevel(BuildManager.dimensionKey(s.dimension));
-                    if (s != null && level != null && !s.utilOff && s.min != null) {
+                    if (s != null && level != null && !s.cut() && s.min != null) {
                         done = level.isLoaded(s.min) && level.isLoaded(s.max);
                         UtilityService.power(level, s.min, s.max, true);
                     }

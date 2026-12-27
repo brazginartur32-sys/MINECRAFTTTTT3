@@ -248,6 +248,7 @@ public class DomKredit implements ModInitializer {
                     case "diia_certificate" -> DiiaService.takeCertificate(p, a.a());
                     case "diia_fines" -> DiiaService.payFines(p);
                     case "util_pay" -> UtilityService.pay(p, a.a());
+                    case "util_pause" -> UtilityService.pause(p, a.a());
                     case "job_take" -> JobService.take(p, JobType.byIndex(a.a()));
                     case "job_hand" -> JobService.handIn(p, JobType.byIndex(a.a()));
                     case "job_quit" -> JobService.quit(p, JobType.byIndex(a.a()));
@@ -267,6 +268,7 @@ public class DomKredit implements ModInitializer {
                     case "rail_taler_sell" -> com.mavmavcat.domkredit.rail.Country.sellAtStation(p);
                     case "city_exchange" -> CityLife.exchange(p, a.a(), a.flag());
                     case "city_buy" -> CityLife.marketBuy(p, a.a(), a.b());
+                    case "city_service" -> CityLife.service(p, a.a());
                     case "city_clerk" -> CityLife.clerk(p, a.a(), a.b());
                     case "city_taxi" -> CityLife.taxi(p, a.a());
                     case "eld_open" -> {

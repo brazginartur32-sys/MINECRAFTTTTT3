@@ -7,6 +7,8 @@ import com.mavmavcat.domkredit.house.Blueprint;
 import com.mavmavcat.domkredit.house.BuildManager;
 import com.mavmavcat.domkredit.house.Furniture;
 import com.mavmavcat.domkredit.house.HouseType;
+import com.mavmavcat.domkredit.rail.CityLife;
+import com.mavmavcat.domkredit.rail.Country;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -41,25 +43,39 @@ public final class UtilityService {
             .append(Component.literal(text).withStyle(s -> s.withBold(false).withColor(ChatFormatting.WHITE)));
     }
 
-    private static List<UtilityService.Home> homes(BankData data, UUID owner) {
+    /** Дом в Штайнбурге: номер в списках — после всех банковских. */
+    private static final int CITY = 1000000;
+
+    private static List<UtilityService.Home> homes(MinecraftServer server, BankData data, UUID owner) {
         List<UtilityService.Home> out = new ArrayList<>();
 
         for (BankData.OwnedHouse h : data.houses) {
             if (h.owner.equals(owner) && h.placed && h.soldTo.isEmpty() && !HouseType.byId(h.type).isGazebo()) {
-                out.add(new UtilityService.Home(h.id, HouseType.byId(h.type).title, h, null));
+                out.add(new UtilityService.Home(h.id, HouseType.byId(h.type).title, h, null, null));
             }
         }
 
         for (BankData.SelfBuilt s : data.selfBuilt) {
             if (s.owner.equals(owner) && s.state == 9 && s.soldTo.isEmpty()) {
-                out.add(new UtilityService.Home(s.id, "Дом №" + s.number, null, s));
+                out.add(new UtilityService.Home(s.id, "Дом №" + s.number, null, s, null));
+            }
+        }
+
+        for (CityLife.CityHome c : CityLife.cityHomes(server)) {
+            if (c.owner().equals(owner)) {
+                out.add(new UtilityService.Home(CITY + c.id(), c.title(), null, null, c));
             }
         }
 
         return out;
     }
 
+    /** Тариф: в кредо, а в Штайнбурге — в талерах (жить там дешевле). */
     public static int tariff(UtilityService.Home h) {
+        if (h.city != null) {
+            return Math.max(3, Math.min(9, 2 + h.city.area() / 70));
+        }
+
         int area;
         if (h.house != null) {
             Blueprint b = HouseType.byId(h.house.type).blueprint(h.house.furnished);
@@ -82,7 +98,11 @@ public final class UtilityService {
             boolean changed = false;
 
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                for (UtilityService.Home h : homes(data, p.getUUID())) {
+                for (UtilityService.Home h : homes(server, data, p.getUUID())) {
+                    if (h.paused()) {
+                        continue;
+                    }
+
                     if (h.next() == 0L) {
                         h.set(now + period(p), h.owed(), h.billedAt(), h.off());
                         changed = true;
@@ -96,8 +116,8 @@ public final class UtilityService {
                                 "«"
                                     + h.title
                                     + "»: счёт за свет, воду, газ и интернет — "
-                                    + Wallet.text(p, bill)
-                                    + (h.owed() > bill ? " (всего долг " + Wallet.text(p, h.owed()) + ")" : "")
+                                    + h.money(p, bill)
+                                    + (h.owed() > bill ? " (всего долг " + h.money(p, h.owed()) + ")" : "")
                                     + ". Оплатите в течение суток в приложении «ЖКХ», иначе отключат."
                             )
                         );
@@ -111,7 +131,7 @@ public final class UtilityService {
                                 "«"
                                     + h.title
                                     + "»: за неуплату отключили свет, воду, газ, розетки и домашний Wi-Fi. Долг "
-                                    + Wallet.text(p, h.owed())
+                                    + h.money(p, h.owed())
                                     + " — оплатите в «ЖКХ», и всё включат. Мобильная связь работает."
                             )
                         );
@@ -123,7 +143,7 @@ public final class UtilityService {
                                 "Напоминание: не оплачена коммуналка за «"
                                     + h.title
                                     + "» — "
-                                    + Wallet.text(p, h.owed())
+                                    + h.money(p, h.owed())
                                     + ". Осталось полдня до отключения."
                             )
                         );
@@ -133,7 +153,7 @@ public final class UtilityService {
 
             if (server.getTickCount() % 100 == 11) {
                 for (BankData.OwnedHouse h : data.houses) {
-                    if (h.utilOff && h.soldTo.isEmpty()) {
+                    if (h.cut() && h.soldTo.isEmpty()) {
                         ServerLevel level = BuildManager.levelOf(server, h);
                         if (level != null) {
                             Blueprint b = BuildManager.blueprintOf(level, h);
@@ -144,10 +164,24 @@ public final class UtilityService {
                 }
 
                 for (BankData.SelfBuilt s : data.selfBuilt) {
-                    if (s.utilOff && s.soldTo.isEmpty()) {
+                    if (s.cut() && s.soldTo.isEmpty()) {
                         ServerLevel level = server.getLevel(BuildManager.dimensionKey(s.dimension));
                         if (level != null) {
                             generators(level, s.min, s.max, false);
+                        }
+                    }
+                }
+
+                ServerLevel over = server.overworld();
+                for (CityLife.CityHome c : CityLife.cityHomes(server)) {
+                    boolean cut = c.util().off || c.util().paused;
+                    if (cut || c.util().dark) {
+                        BlockPos min = new BlockPos(c.box().minX(), c.box().minY(), c.box().minZ());
+                        BlockPos max = new BlockPos(c.box().maxX(), c.box().maxY(), c.box().maxZ());
+                        if (over.isLoaded(min) && over.isLoaded(max)) {
+                            generators(over, min, max, !cut);
+                            c.util().dark = cut;
+                            Country.get(server).setDirty();
                         }
                     }
                 }
@@ -155,6 +189,7 @@ public final class UtilityService {
 
             if (changed) {
                 data.setDirty();
+                Country.get(server).setDirty();
             }
         }
     }
@@ -186,11 +221,13 @@ public final class UtilityService {
         BankData data = BankData.get(server);
         List<UtilityService.Home> due = new ArrayList<>();
         int total = 0;
+        int talers = 0;
 
-        for (UtilityService.Home h : homes(data, p.getUUID())) {
+        for (UtilityService.Home h : homes(server, data, p.getUUID())) {
             if (h.owed() > 0 && (id < 0 || h.id == id)) {
                 due.add(h);
-                total += h.owed();
+                total += h.city == null ? h.owed() : 0;
+                talers += h.city != null ? h.owed() : 0;
             }
         }
 
@@ -198,32 +235,126 @@ public final class UtilityService {
             return "Долгов по коммуналке нет.";
         }
 
-        String lack = Wallet.pay(p, total, "коммуналка");
+        String lack = total > 0 ? Wallet.pay(p, total, "коммуналка") : null;
         if (lack != null) {
             return lack;
+        }
+
+        String lackT = talers > 0 ? Country.pay(p, talers, "коммуналка в Штайнбурге") : null;
+        if (lackT != null && total == 0) {
+            return lackT;
         }
 
         boolean restored = false;
 
         for (UtilityService.Home h : due) {
-            if (h.off()) {
+            if (h.city != null && lackT != null) {
+                continue;
+            }
+
+            if (h.off() && !h.paused()) {
                 restored = true;
                 reconnect(server, h);
-                // платят и с телефона, когда дом далеко и не загружен: свет дадут, как только он окажется рядом
-                com.mavmavcat.domkredit.power.DtekService.reconnectLater(server, (h.house != null ? "h" : "s") + h.id);
             }
 
             h.set(h.next(), 0, 0L, false);
         }
 
         data.setDirty();
+        Country.get(server).setDirty();
         p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.2F);
-        String msg = "Коммуналка оплачена: " + Wallet.text(p, total) + "." + (restored ? " Свет, вода, газ, розетки и Wi-Fi снова подключены." : "");
+        String msg = "Коммуналка оплачена: "
+            + (total > 0 ? Wallet.text(p, total) : "")
+            + (talers > 0 && lackT == null ? (total > 0 ? " и " : "") + talers + " ₮" : "")
+            + "."
+            + (restored ? " Свет, вода, газ, розетки и Wi-Fi снова подключены." : "")
+            + (lackT != null ? " За дом в Штайнбурге не хватило талеров: " + lackT : "");
         ModChat.send(p, tag(msg));
         return msg;
     }
 
+    /**
+     * Уехал надолго — коммуналку дома можно приостановить: счета не идут, но и дом стоит без света, воды и газа.
+     * Возобновить — сначала закрыть всё, что накопилось (включая часть периода до паузы), и счёт пойдёт заново.
+     */
+    public static String pause(ServerPlayer p, int id) {
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
+        for (UtilityService.Home h : homes(server, data, p.getUUID())) {
+            if (h.id != id) {
+                continue;
+            }
+
+            long now = BankService.now(server);
+            String msg;
+            if (!h.paused()) {
+                // за прожитую часть периода набежало — это и есть долг, который ждёт возвращения
+                double left = h.next() <= 0L ? 1.0 : Math.max(0.0, Math.min(1.0, (h.next() - now) / (9.0 * 24000.0)));
+                int part = (int)Math.floor(tariff(h) * (1.0 - left) + 0.25);
+                h.set(h.next(), h.owed() + part, h.owed() > 0 ? h.billedAt() : now, h.off());
+                h.pause(true);
+                dark(server, h);
+                msg = "«" + h.title + "»: коммуналка приостановлена. Свет, вода, газ, розетки и Wi-Fi выключены, новых счетов не будет."
+                    + (h.owed() > 0 ? " Накопилось " + h.money(p, h.owed()) + " — спишем, когда возобновите." : "");
+                p.level().playSound(null, p.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.8F, 1.0F);
+            } else {
+                int owed = h.owed();
+                String lack = owed <= 0 ? null : (h.city != null ? Country.pay(p, owed, "коммуналка в Штайнбурге") : Wallet.pay(p, owed, "коммуналка"));
+                if (lack != null) {
+                    return "Сначала долг " + h.money(p, owed) + ": " + lack;
+                }
+
+                h.set(now + period(p), 0, 0L, false);
+                h.pause(false);
+                reconnect(server, h);
+                msg = "«" + h.title + "»: с возвращением! " + (owed > 0 ? "Долг " + h.money(p, owed) + " оплачен, с" : "С") + "вет, вода, газ и Wi-Fi снова есть, счёт пошёл заново.";
+                p.level().playSound(null, p.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8F, 1.2F);
+            }
+
+            data.setDirty();
+            Country.get(server).setDirty();
+            com.mavmavcat.domkredit.power.PowerGrid.reset();
+            ModChat.send(p, tag(msg));
+            return msg;
+        }
+
+        return "Такого дома у вас нет.";
+    }
+
+    private static void dark(MinecraftServer server, UtilityService.Home h) {
+        if (h.city != null) {
+            h.city.util().dark = true;
+            generators(server.overworld(), corner(h.city.box(), false), corner(h.city.box(), true), false);
+        } else if (h.house != null) {
+            ServerLevel level = BuildManager.levelOf(server, h.house);
+            if (level != null) {
+                BoundingBox box = BuildManager.bounds(BuildManager.blueprintOf(level, h.house), h.house.origin, h.house.rotation);
+                generators(level, corner(box, false), corner(box, true), false);
+            }
+        } else {
+            ServerLevel level = server.getLevel(BuildManager.dimensionKey(h.self.dimension));
+            if (level != null) {
+                generators(level, h.self.min, h.self.max, false);
+            }
+        }
+    }
+
+    private static BlockPos corner(BoundingBox b, boolean max) {
+        return max ? new BlockPos(b.maxX(), b.maxY(), b.maxZ()) : new BlockPos(b.minX(), b.minY(), b.minZ());
+    }
+
+    /** Свет снова есть. Дом далеко или отключение по графику — включат, как только будет можно. */
     private static void reconnect(MinecraftServer server, UtilityService.Home h) {
+        if (h.city != null) {
+            h.city.util().dark = true;
+            return;
+        }
+
+        com.mavmavcat.domkredit.power.DtekService.reconnectLater(server, (h.house != null ? "h" : "s") + h.id);
+        if (com.mavmavcat.domkredit.power.DtekService.outageNow(server)) {
+            return;
+        }
+
         if (h.house != null) {
             ServerLevel level = BuildManager.levelOf(server, h.house);
             if (level != null) {
@@ -241,51 +372,34 @@ public final class UtilityService {
 
     private static String cutOff(String path) {
         if (path.endsWith("electricity_generator")) {
-            return "Генератор опломбирован за неуплату коммуналки.";
+            return "Генератор опломбирован";
         } else if (path.endsWith("_kitchen_sink") || path.endsWith("_bath") || path.endsWith("_basin") || path.endsWith("_toilet")) {
-            return "Воду отключили за неуплату коммуналки.";
+            return "Вода отключена";
         } else {
-            return !path.endsWith("_stove") && !path.endsWith("_range_hood") ? null : "Газ отключили за неуплату коммуналки.";
+            return !path.endsWith("_stove") && !path.endsWith("_range_hood") ? null : "Газ отключён";
         }
     }
 
-    private static boolean disconnectedAt(MinecraftServer server, Level level, BlockPos pos) {
-        BankData data = BankData.get(server);
-        String dim = level.dimension().identifier().toString();
-
-        for (BankData.OwnedHouse h : data.houses) {
-            if (h.utilOff && h.soldTo.isEmpty() && h.dimension.equals(dim)) {
-                ServerLevel sl = (ServerLevel)level;
-                BoundingBox box = BuildManager.bounds(BuildManager.blueprintOf(sl, h), h.origin, h.rotation);
-                if (box.inflatedBy(1).isInside(pos)) {
-                    return true;
+    public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        if (player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
+            BlockPos pos = hit.getBlockPos();
+            String path = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).getPath();
+            String why = cutOff(path);
+            if (why != null) {
+                com.mavmavcat.domkredit.power.PowerGrid.State st = com.mavmavcat.domkredit.power.PowerGrid.at(sl, pos);
+                boolean paused = st == com.mavmavcat.domkredit.power.PowerGrid.State.PAUSED;
+                if (paused || st == com.mavmavcat.domkredit.power.PowerGrid.State.UNPAID) {
+                    sp.displayClientMessage(
+                        Component.literal(why + (paused ? ": коммуналка приостановлена. Возобновите её в «ЖКХ»." : " за неуплату коммуналки. Оплатите в «ЖКХ»."))
+                            .withStyle(ChatFormatting.RED),
+                        true
+                    );
+                    return InteractionResult.FAIL;
                 }
             }
         }
 
-        for (BankData.SelfBuilt s : data.selfBuilt) {
-            if (s.utilOff && s.soldTo.isEmpty() && s.dimension.equals(dim) && s.contains(pos)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
-        if (player instanceof ServerPlayer sp && !level.isClientSide()) {
-            BlockPos pos = hit.getBlockPos();
-            String path = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).getPath();
-            String why = cutOff(path);
-            if (why != null && disconnectedAt(sp.level().getServer(), level, pos)) {
-                sp.displayClientMessage(Component.literal(why + " Оплатите в «ЖКХ».").withStyle(ChatFormatting.RED), true);
-                return InteractionResult.FAIL;
-            } else {
-                return InteractionResult.PASS;
-            }
-        } else {
-            return InteractionResult.PASS;
-        }
+        return InteractionResult.PASS;
     }
 
     public static JsonObject json(ServerPlayer p) {
@@ -295,44 +409,73 @@ public final class UtilityService {
         JsonObject o = new JsonObject();
         JsonArray arr = new JsonArray();
         int total = 0;
+        int talers = 0;
 
-        for (UtilityService.Home h : homes(data, p.getUUID())) {
+        for (UtilityService.Home h : homes(server, data, p.getUUID())) {
             JsonObject j = new JsonObject();
             j.addProperty("id", h.id);
             j.addProperty("title", h.title);
             j.addProperty("tariff", tariff(h));
+            j.addProperty("city", h.city != null);
+            j.addProperty("paused", h.paused());
             j.addProperty("owed", h.owed());
             j.addProperty("off", h.off());
             j.addProperty("next", h.next() > 0L ? Math.max(0L, h.next() - now) : -1L);
-            j.addProperty("cutIn", h.owed() > 0 && !h.off() ? Math.max(0L, h.billedAt() + 24000L - now) : -1L);
-            total += h.owed();
+            j.addProperty("cutIn", h.owed() > 0 && !h.off() && !h.paused() ? Math.max(0L, h.billedAt() + 24000L - now) : -1L);
+            total += h.city == null && !h.paused() ? h.owed() : 0;
+            talers += h.city != null && !h.paused() ? h.owed() : 0;
             arr.add(j);
         }
 
         o.add("homes", arr);
         o.addProperty("total", total);
+        o.addProperty("talers", talers);
         return o;
     }
 
-    private record Home(int id, String title, BankData.OwnedHouse house, BankData.SelfBuilt self) {
+    private record Home(int id, String title, BankData.OwnedHouse house, BankData.SelfBuilt self, CityLife.CityHome city) {
+        String money(ServerPlayer p, int n) {
+            return this.city != null ? n + " ₮" : Wallet.text(p, n);
+        }
+
         long next() {
-            return this.house != null ? this.house.utilNext : this.self.utilNext;
+            return this.city != null ? this.city.util().next : (this.house != null ? this.house.utilNext : this.self.utilNext);
         }
 
         int owed() {
-            return this.house != null ? this.house.utilOwed : this.self.utilOwed;
+            return this.city != null ? this.city.util().owed : (this.house != null ? this.house.utilOwed : this.self.utilOwed);
         }
 
         long billedAt() {
-            return this.house != null ? this.house.utilBilledAt : this.self.utilBilledAt;
+            return this.city != null ? this.city.util().billedAt : (this.house != null ? this.house.utilBilledAt : this.self.utilBilledAt);
         }
 
         boolean off() {
-            return this.house != null ? this.house.utilOff : this.self.utilOff;
+            return this.city != null ? this.city.util().off : (this.house != null ? this.house.utilOff : this.self.utilOff);
+        }
+
+        boolean paused() {
+            return this.city != null ? this.city.util().paused : (this.house != null ? this.house.utilPaused : this.self.utilPaused);
+        }
+
+        void pause(boolean on) {
+            if (this.city != null) {
+                this.city.util().paused = on;
+            } else if (this.house != null) {
+                this.house.utilPaused = on;
+            } else {
+                this.self.utilPaused = on;
+            }
         }
 
         void set(long next, int owed, long billedAt, boolean off) {
-            if (this.house != null) {
+            if (this.city != null) {
+                Country.Util u = this.city.util();
+                u.next = next;
+                u.owed = owed;
+                u.billedAt = billedAt;
+                u.off = off;
+            } else if (this.house != null) {
                 this.house.utilNext = next;
                 this.house.utilOwed = owed;
                 this.house.utilBilledAt = billedAt;

@@ -256,7 +256,7 @@ final class CityFolk {
         return switch (type) {
             case POST, DEPOT, BAKERY, ARTEL, BUILDERS, GUARD, LABOUR -> 1;
             case TOWNHALL -> 2;
-            default -> 0;
+            default -> CityService.has(type) ? 1 : 0;
         };
     }
 
@@ -266,7 +266,10 @@ final class CityFolk {
             case LABOUR -> "работаю на Бирже труда";
             case GUARD -> "служу в городской страже";
             case HOTEL -> "служу в гостинице «Адлер»";
-            case CAFE -> "работаю в «" + (p.name().contains("реки") ? "Кафе у реки" : "Штруделе") + "»";
+            case CAFE -> "ношу заказы: " + p.name();
+            case RESTAURANT -> "официант в «Ратскеллере»";
+            case CINEMA -> "работаю в кинотеатре «Люмьер»";
+            case POOL -> "спасатель в Штадтбаде";
             case SCHOOL -> "учу детей в школе";
             case CLINIC -> "лечу людей в городской больнице";
             case MUSEUM -> "смотритель в музее";
@@ -292,6 +295,9 @@ final class CityFolk {
             case PARK, YARD -> "гуляю в парке";
             case ALLOTMENT -> "копаюсь в своём огороде";
             case CAFE -> "сижу в кафе";
+            case RESTAURANT -> "ужинаю в «Ратскеллере»";
+            case CINEMA -> "пришёл в кино";
+            case POOL -> "загораю у бассейна";
             case MUSEUM -> "смотрю экспонаты в музее";
             case CHURCH -> "зашёл в церковь — тихо и спокойно";
             case HOTEL -> "жду знакомых в гостинице";

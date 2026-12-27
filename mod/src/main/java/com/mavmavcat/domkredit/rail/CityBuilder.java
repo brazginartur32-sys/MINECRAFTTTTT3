@@ -38,10 +38,12 @@ public final class CityBuilder {
     static CityPlan PLAN = new CityPlan();
     private static Set<Integer> plannedOwned = Set.of();
     private static CityDecor decor;
+    /** Проверка реновации: чем подменить чертёж дома. */
+    static Blueprint testDrawing;
     /** Версия города: выросла — старый город в мире перестраивается (купленные дома остаются). */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
     /** С этой версии сам город прежний, исправлен только берег вокруг: перестраивается одна окраина. */
-    static final int SHORE = 3;
+    static final int SHORE = 5;
     public static final int EDGE = 24;
     private static final int LOW = 8;
     private static final int HIGH = 52;
@@ -174,6 +176,19 @@ public final class CityBuilder {
         place(level, col, x, z, ground, nat, pos, later);
     }
 
+    /** Столбик купленного дома для реновации: от пола (0) вверх, null-ов нет. */
+    static BlockState[] house(ServerLevel level, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, List<Runnable> later) {
+        BlockState[] col = new BlockState[LOW + HIGH + 1];
+        java.util.Arrays.fill(col, AIR);
+        col[LOW] = CityDecor.surface(a, w);
+        parcel(level, col, x, z, a, w, g, p, along, right, later);
+        return java.util.Arrays.copyOfRange(col, LOW, col.length);
+    }
+
+    public static List<String> renovationTest(net.minecraft.server.MinecraftServer server) {
+        return CityRenovation.test(server);
+    }
+
     private static Rotation rotation(Direction along) {
         return switch (along) {
             case SOUTH -> Rotation.CLOCKWISE_90;
@@ -187,7 +202,7 @@ public final class CityBuilder {
         ServerLevel level, BlockState[] col, int x, int z, int a, int w, int g, CityPlan.Parcel p, Direction along, Direction right, List<Runnable> later
     ) {
         CityArch.Built built = CityArch.of(PLAN, p);
-        Blueprint b = built.b;
+        Blueprint b = testDrawing != null ? testDrawing : built.b;
         int u = p.u(a, w);
         int t = p.t(a, w);
         Direction out = switch (p.front()) {
@@ -216,7 +231,7 @@ public final class CityBuilder {
             }
         }
 
-        if ((p.kind() == CityPlan.SALE || p.kind() == CityPlan.RIVER_HOUSE) && t == 0 && u == p.width() / 2 + 2) {
+        if ((p.kind() == CityPlan.SALE || p.kind() == CityPlan.RIVER_HOUSE) && t == 0 && u == p.width() / 2 + 2 && !Country.get(level.getServer()).owners.containsKey(p.id())) {
             col[LOW + 1] = AIR;
             BlockPos sp = new BlockPos(x, g, z);
             String[] title = CityArch.wrap(CityPlan.title(p));
@@ -302,7 +317,7 @@ public final class CityBuilder {
     }
 
     /** Мебель сама решает, как соединиться с соседней (диван, стол, кухня). */
-    private static void connect(ServerLevel level, BlockPos pos) {
+    static void connect(ServerLevel level, BlockPos pos) {
         BlockState s = level.getBlockState(pos);
         BlockState u = Block.updateFromNeighbourShapes(s, level, pos);
         if (!u.equals(s) && !u.isAir()) {
@@ -543,11 +558,88 @@ public final class CityBuilder {
 
         out.add(String.format("клеток %d, дыр в земле %d %s, дверей %d, кроватей %d, мебели %d, участков %d", cells, holes, hole, doors / 2, beds / 2, furniture, PLAN.parcels.size()));
         loose.forEach((k, n) -> out.add("не держится: " + k + " ×" + n + ", например " + where.get(k)));
+        out.addAll(walk());
         out.addAll(outskirts(level, f));
         out.addAll(ways(level, f));
         out.addAll(CityFolk.report());
         out.addAll(CityFolk.spots(level, f));
         return out;
+    }
+
+    /** Проходит ногами каждое здание по чертежу: лестницы, этажи, обрывы. */
+    public static List<String> walk() {
+        List<String> out = new ArrayList<>();
+        int ok = 0;
+        for (CityPlan.Parcel p : PLAN.parcels) {
+            CityArch.Built x = CityArch.of(PLAN, p);
+            if (x.floors > 0) {
+                List<String> bad = CityHomes.walk(x.b, p.width() / 2, CityArch.doorZ(x.b, p.width() / 2), x.floors, x.fh);
+                ok += bad.isEmpty() ? 1 : 0;
+                for (String s : bad) {
+                    out.add("лестница: " + p.type() + " " + p.width() + "×" + p.depth() + " " + CityPlan.title(p) + ": " + s);
+                }
+            }
+        }
+
+        out.add("лестницы: домов без замечаний " + ok);
+        return out;
+    }
+
+    /** Планы этажей зданий буквами (аудит): по одному зданию каждого вида, дома на продажу — все. */
+    public static List<String> debugFloors(String types) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (CityPlan.Parcel p : PLAN.parcels) {
+            boolean sale = p.kind() == CityPlan.SALE || p.kind() == CityPlan.RIVER_HOUSE;
+            if (!(types.equals("ALL") || List.of(types.split(",")).contains(p.type().name())) || !seen.add(p.type() + (sale ? "" + p.id() : "/" + p.width()))) {
+                continue;
+            }
+
+            CityArch.Built x = CityArch.of(PLAN, p);
+            out.add("=== " + p.type() + " " + p.id() + " " + p.width() + "×" + p.depth() + " " + CityPlan.title(p));
+            int fh = Math.max(4, x.fh);
+            for (int y = 1; y <= Math.max(1, x.floors) * fh; y++) {
+                out.add("y=" + y);
+                for (int z = 0; z < p.depth(); z++) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int u = 0; u < p.width(); u++) {
+                        sb.append(letter(x.b.get(u, y, z)));
+                    }
+
+                    out.add(String.format("%2d %s", z, sb));
+                }
+            }
+        }
+
+        return out;
+    }
+
+    private static char letter(BlockState s) {
+        if (s.isAir()) {
+            return '.';
+        }
+
+        String n = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
+        if (s.getBlock() instanceof StairBlock) {
+            return switch (s.getValue(StairBlock.FACING)) {
+                case NORTH -> '^';
+                case SOUTH -> 'v';
+                case EAST -> '>';
+                default -> '<';
+            };
+        }
+
+        String[][] key = {{"trapdoor", "|"}, {"door", "D"}, {"socket", "*"}, {"lightswitch", "!"}, {"_bed", "B"}, {"pane", "o"}, {"glass", "o"}, {"fence", "="}, {"carpet", "~"}, {"ceiling", "L"},
+            {"lantern", "L"}, {"sofa", "S"}, {"chair", "h"}, {"table", "T"}, {"desk", "K"}, {"computer", "c"}, {"television", "V"}, {"fridge", "F"}, {"freezer", "F"}, {"stove", "P"}, {"sink", "M"},
+            {"cabinetry", "k"}, {"storage_cabinet", "s"}, {"drawer", "d"}, {"bath", "b"}, {"toilet", "t"}, {"basin", "u"}, {"lamp", "l"}, {"generator", "G"}, {"bookshelf", "H"}, {"hedge", "\""}, {"slab", "-"}, {"mat", "m"},
+            {"potted", "f"}, {"leaves", "\""}, {"log", "O"}, {"microwave", "w"}, {"hood", "n"}, {"bars", "="}};
+        for (String[] k : key) {
+            if (n.contains(k[0])) {
+                return k[1].charAt(0);
+            }
+        }
+
+        return s.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO) ? '#' : ',';
     }
 
     /** Окраина: полоса вокруг города без ям, обрывов и стен воды. */

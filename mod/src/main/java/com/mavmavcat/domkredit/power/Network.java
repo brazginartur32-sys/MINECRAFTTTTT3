@@ -128,12 +128,18 @@ public final class Network {
             return new Network.Place(4, "Смотровая вышка — отличная связь");
         }
 
-        if (y >= 140) {
-            return new Network.Place(4, "Высоко в горах — отличная связь");
+        if (com.mavmavcat.domkredit.rail.CityLife.inCity(level, pos)) {
+            return PowerGrid.nearHouse(level, pos, 0)
+                ? new Network.Place(4, "Ваш дом в Штайнбурге — 5G ловит и тут")
+                : new Network.Place(4, "Штайнбург — 5G на каждом углу");
         }
 
-        if (com.mavmavcat.domkredit.rail.CityLife.inCity(level, pos)) {
-            return new Network.Place(4, "Штайнбург — отличная связь (роуминг)");
+        if (level.dimension() == Level.OVERWORLD && com.mavmavcat.domkredit.rail.Country.foreignAt(x, z)) {
+            return new Network.Place(4, "Эльдария — 5G вышки по всему краю");
+        }
+
+        if (y >= 140) {
+            return new Network.Place(4, "Высоко в горах — отличная связь");
         }
 
         if (PowerGrid.nearHouse(level, pos, 6)) {
