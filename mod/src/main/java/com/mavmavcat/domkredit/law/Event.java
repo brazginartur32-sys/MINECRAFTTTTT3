@@ -198,7 +198,7 @@ class Event extends Scene {
 
         for (int i = 0; i < this.options.size(); i++) {
             Option o = this.options.get(i);
-            if (i == this.silent && o.text.matches("Промолчать|\\(?Молчать\\)?")) {
+            if (i == this.silent && o.text.matches("\\(?(Промолчать|Молчать)\\)?")) {
                 // та же кнопка, что внизу
                 continue;
             }

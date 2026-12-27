@@ -156,8 +156,14 @@ public class LawClientGameTest implements FabricClientGameTest {
 
     private void talk(int role, String name) {
         this.on(p -> {
-            List<OfficerEntity> l = p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(9.0), o -> o.role() == role && (name == null || o.getName().getString().contains(name)));
+            List<OfficerEntity> l = p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(name == null ? 9.0 : 60.0), o -> o.role() == role && (name == null || o.getName().getString().contains(name)));
             if (!l.isEmpty()) {
+                if (name != null) {
+                    // сосед ходит по делам — подойти к нему
+                    Vec3 v = l.get(0).position();
+                    p.teleportTo(v.x, v.y, v.z);
+                }
+
                 l.get(0).interact(p, InteractionHand.MAIN_HAND);
             }
 
@@ -497,10 +503,12 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.ctx.runOnClient(mc -> mc.setScreen(null));
         this.time(10200);
         this.go(70.5, 26.5, 180, 0);
-        this.ctx.waitTicks(240);
+        this.until("вызвали на проверке", 900, this::menu);
         this.snap("roll");
         this.info("проверка");
-        this.check("на проверке отметили", this.on(p -> (this.rec(p).marks & 2) != 0));
+        this.press("«Я!»");
+        this.until("на проверке отметили", 600, () -> this.on(p -> (this.rec(p).marks & 2) != 0));
+        this.until("проверка окончена", 900, () -> this.on(com.mavmavcat.domkredit.law.Life::debugIdle));
         this.time(12500);
         this.go(61.6, 20.5, 90, 10);
         this.use(60, 2, 20);
