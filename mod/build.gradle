@@ -69,6 +69,11 @@ loom {
                         vmArg "-Ddkm.${t}Test=${System.getenv("DKM_${t.toUpperCase()}_TEST")}"
                     }
                 }
+                if (System.getenv('DKM_HOME_TEST')) {
+                    vmArg "-Ddkm.homeTest=${System.getenv('DKM_HOME_TEST')}"
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '777'}"
+                }
                 if (System.getenv('DKM_LAW_TEST')) {
                     vmArg "-Ddkm.lawTest=${System.getenv('DKM_LAW_TEST')}"
                     vmArg '-Xmx4G'

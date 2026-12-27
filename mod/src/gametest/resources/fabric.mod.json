@@ -22,6 +22,7 @@
 			"com.mavmavcat.domkredit.test.GridClientGameTest",
 			"com.mavmavcat.domkredit.test.PoliceClientGameTest",
 			"com.mavmavcat.domkredit.test.LawClientGameTest",
+			"com.mavmavcat.domkredit.test.HomeClientGameTest",
 			"com.mavmavcat.domkredit.test.WarClientGameTest",
 			"com.mavmavcat.domkredit.test.KredoClientGameTest",
 			"com.mavmavcat.domkredit.test.MechanicsClientGameTest"

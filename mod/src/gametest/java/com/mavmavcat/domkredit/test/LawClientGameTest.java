@@ -58,7 +58,9 @@ public class LawClientGameTest implements FabricClientGameTest {
     }
 
     private void snap(String name) {
-        this.ctx.takeScreenshot(String.format(Locale.ROOT, "law_%02d_%s", this.shot++, name));
+        String file = String.format(Locale.ROOT, "law_%03d_%s", this.shot++, name.replaceAll("[^0-9A-Za-z]+", ""));
+        this.ctx.takeScreenshot(file);
+        LOG.info("DKM-LAW снимок {} {}", file, name);
     }
 
     private boolean press(String text) {
