@@ -137,7 +137,7 @@ public final class Stops {
             leave(s, c);
         } else {
             s.run(() -> s.speak(c[0], Lines.pick(p, "stop.third"))).pause(30);
-            Grab.player(s, () -> c[1], () -> c[0], true, Lines.pick(p, "cop.order"), Lines.pick(p, "cop.frisk"));
+            Grab.player(s, () -> c[1], () -> c[0], true, Lines.pick(p, "stop.down"), Lines.pick(p, "stop.frisk"));
             s.run(() -> ModChat.send(p, LawService.police(text)));
             if (ride) {
                 s.run(() -> s.fade("Патрульная машина. Наручники. Лекция о режиме…")).pause(50);
@@ -175,7 +175,7 @@ public final class Stops {
         }
 
         approach(s, c, () -> Lines.pick(p, "stop.border"), "ПОЛИЦИЯ");
-        Grab.player(s, () -> c[1], () -> c[0], true, Lines.pick(p, "cop.order"), Lines.pick(p, "cop.frisk"));
+        Grab.player(s, () -> c[1], () -> c[0], true, Lines.pick(p, "stop.down"), Lines.pick(p, "stop.frisk"));
         s.run(() -> s.speak(c[0], Lines.pick(p, "stop.train"))).pause(40);
         s.run(() -> s.fade("Электричка. Наручники. Вид на поля, которые вам больше не рады…")).pause(56);
         s.run(() -> {
