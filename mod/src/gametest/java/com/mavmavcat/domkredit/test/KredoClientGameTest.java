@@ -104,6 +104,15 @@ public class KredoClientGameTest implements FabricClientGameTest {
         });
         this.check("не хватает — ничего не взяли: " + r, r != null && this.on(p -> Wallet.of(p).kredo == 5 && copper(p) == 4));
         r = this.on(p -> {
+            set(p, 0, 0);
+            give(p, Items.COPPER_INGOT, 64);
+            give(p, Items.IRON_INGOT, 64);
+            give(p, Items.GOLD_INGOT, 64);
+            return Wallet.pay(p, 9, "еда");
+        });
+        this.check("медью, железом и золотом не платят: " + r, r != null
+            && this.on(p -> Wallet.of(p).kredo == 0 && copper(p) == 64 && BankService.count(p, Items.IRON_INGOT) == 64 && BankService.count(p, Items.GOLD_INGOT) == 64));
+        r = this.on(p -> {
             set(p, 5, 0);
             give(p, Items.EMERALD, 1);
             Wallet.autoOre(p);

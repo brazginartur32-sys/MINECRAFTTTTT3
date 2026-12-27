@@ -200,7 +200,8 @@ public final class SaleService {
             int[] c = condition(server, home);
             int dmg = Math.max(0, c[0]);
             double cond = Math.max(0.3, 1.0 - 2.0 * dmg / Math.max(1, c[1]));
-            double market = 0.85 + p.getRandom().nextDouble() * 0.3;
+            double war = com.mavmavcat.domkredit.war.WarEconomy.homes(server);
+            double market = (0.85 + p.getRandom().nextDouble() * 0.3) * war;
             sale.value = Math.max(1, (int)Math.round(basePrice(home) * 0.85 * cond * market));
             sale.currency = home.currency;
             sale.damage = dmg;
@@ -210,7 +211,7 @@ public final class SaleService {
             String money = BankService.money(sale.value, sale.currency);
             ModChat.send(p, tag("Оценка «" + home.title + "» сохранена в приложении «Продажа» и действует 5 дней."));
             p.level().playSound(null, p.blockPosition(), SoundEvents.VILLAGER_YES, SoundSource.NEUTRAL, 1.0F, 1.0F);
-            String mood = market > 1.05 ? "Рынок сейчас на подъёме — вам повезло!" : (market < 0.95 ? "Рынок сейчас просел, увы." : "Рынок спокойный.");
+            String mood = war < 0.93 ? "Во время войны дома стоят дешевле: после мира дали бы больше." : market > 1.05 ? "Рынок сейчас на подъёме — вам повезло!" : (market < 0.95 ? "Рынок сейчас просел, увы." : "Рынок спокойный.");
             return (dmg > 0 ? "Есть повреждения — это снижает цену. " : "Дом в отличном состоянии. ") + mood + " Моя оценка: " + money + ".";
         } else {
             return "Хм, а дом-то уже не ваш. До свидания!";

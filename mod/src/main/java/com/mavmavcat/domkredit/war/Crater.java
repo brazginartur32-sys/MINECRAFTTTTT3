@@ -69,6 +69,9 @@ final class Crater {
     private final int[] station;
     private final int[] police;
     private final int R;
+    private final Kind kind;
+    /** Центры дыр: x, y, z, радиус. У кассетной их много, у остальных одна. */
+    private final List<double[]> cores = new ArrayList<>();
     private final MutableBlockPos n = new MutableBlockPos();
 
     private Crater(ServerLevel level, WarData d, Scar s) {
@@ -76,7 +79,26 @@ final class Crater {
         this.s = s;
         this.rng = RandomSource.create(s.id * 341873128712L + s.x * 31L + s.z);
         this.taken = taken(d, s);
-        this.R = (int)Math.ceil(s.r * 1.13);
+        this.kind = s.kindOf();
+        if (this.kind == Kind.CLUSTER && s.r > 1.5) {
+            int n = 7 + this.rng.nextInt(4);
+            for (int i = 0; i < n; i++) {
+                double a = i * 2.4 + this.rng.nextDouble();
+                double q = i == 0 ? 0.0 : 3.0 + 11.0 * Math.sqrt(this.rng.nextDouble());
+                int x = (int)Math.floor(s.x + Math.cos(a) * q);
+                int z = (int)Math.floor(s.z + Math.sin(a) * q);
+                int y = level.hasChunk(x >> 4, z >> 4) ? level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1 : s.y;
+                if (Math.abs(y - s.y) < 16) {
+                    this.cores.add(new double[]{x, y, z, s.r * (0.7 + this.rng.nextDouble() * 0.45)});
+                }
+            }
+
+            this.R = 16;
+        } else {
+            this.cores.add(new double[]{s.x, s.y, s.z, s.r});
+            this.R = (int)Math.ceil(s.r * 1.13);
+        }
+
         // в чужом городе и при прямом попадании в дом стены не щадим
         this.homes = s.foreign || s.kind == Scar.HOME ? List.of() : RoadService.houseBoxes(level.getServer());
         this.station = com.mavmavcat.domkredit.grid.GridService.box(level.getServer());
@@ -88,10 +110,17 @@ final class Crater {
         s.open = true;
         c.hold();
         BuildCleanup.run(() -> {
-            c.hole();
+            for (double[] q : c.cores) {
+                c.hole((int)q[0], (int)q[1], (int)q[2], q[3]);
+            }
+
             c.collapse();
             c.loose();
-            c.around();
+            for (double[] q : c.cores) {
+                c.around((int)q[0], (int)q[1], (int)q[2], q[3]);
+            }
+
+            c.shards();
             c.glass();
             c.hanging();
         });
@@ -110,7 +139,7 @@ final class Crater {
     private static LongOpenHashSet taken(WarData d, Scar me) {
         LongOpenHashSet out = new LongOpenHashSet();
         for (Scar s : d.scars) {
-            if (s != me && s.open && Math.abs(s.x - me.x) < 64 && Math.abs(s.z - me.z) < 64) {
+            if (s != me && s.open && Math.abs(s.x - me.x) < 128 && Math.abs(s.z - me.z) < 128) {
                 for (int i = s.next; i < s.size(); i++) {
                     out.add(s.cells.getLong(i));
                 }
@@ -183,8 +212,9 @@ final class Crater {
 
     /** Опоры под тем, что остаётся: за стену держатся картины, на полу стоят сундуки, опора ЛЭП — на своём столбе. */
     private void hold() {
-        AABB box = new AABB(new BlockPos(this.s.x, this.s.y, this.s.z)).inflate(this.s.r * 2.4 + 2.0);
-        for (HangingEntity h : this.level.getEntitiesOfClass(HangingEntity.class, box)) {
+        double wide = Math.max(this.s.r * 2.4, this.R) + 2.0;
+        AABB box = new AABB(new BlockPos(this.s.x, this.s.y, this.s.z)).inflate(wide);
+        for (HangingEntity h : this.level.getEntitiesOfClass(HangingEntity.class, box.inflate(Math.max(0.0, this.kind.glass * 0.7 - wide), 12.0, Math.max(0.0, this.kind.glass * 0.7 - wide)))) {
             BlockPos.betweenClosedStream(h.getBoundingBox().inflate(0.6)).forEach(q -> this.keep.add(q.asLong()));
         }
 
@@ -261,36 +291,39 @@ final class Crater {
         return 0.5 + 0.25 * Math.sin(x * 0.9 + id) + 0.15 * Math.sin(z * 1.3 + id * 2.1 + y * 0.7) + 0.1 * Math.sin((x + z) * 2.3 + id * 0.7);
     }
 
-    private void hole() {
+    private void hole(int cx, int cy, int cz, double r) {
         List<BlockPos> dry = new ArrayList<>();
         List<BlockPos> flood = new ArrayList<>();
         LongOpenHashSet pool = new LongOpenHashSet();
         MutableBlockPos m = new MutableBlockPos();
         boolean lake = this.s.kind == Scar.LAKE;
-        int top = this.s.y;
+        int top = cy;
+        int wide = (int)Math.ceil(r * 1.13);
+        // насколько выше дыры рушатся этажи: тяжёлое складывает дом, лёгкое срывает крышу
+        int high = (int)Math.ceil(r * 1.13 / Math.sqrt(this.kind.up));
         // на глубоком месте взрывается у дна: иначе воронки не будет вовсе
         int sink = 0;
         if (lake) {
-            int floor = this.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, this.s.x, this.s.z) - 1;
-            sink = Math.max(0, Math.min(24, (int)Math.round(top - floor - this.s.r * 0.3)));
+            int floor = this.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, cx, cz) - 1;
+            sink = Math.max(0, Math.min(24, (int)Math.round(top - floor - r * 0.3)));
         }
 
-        for (int dx = -this.R; dx <= this.R; dx++) {
-            for (int dz = -this.R; dz <= this.R; dz++) {
-                int x = this.s.x + dx;
-                int z = this.s.z + dz;
+        for (int dx = -wide; dx <= wide; dx++) {
+            for (int dz = -wide; dz <= wide; dz++) {
+                int x = cx + dx;
+                int z = cz + dz;
                 if (this.own(x, z)) {
                     continue;
                 }
 
-                for (int dy = -this.R - sink; dy <= this.R + 2; dy++) {
+                for (int dy = -wide - sink; dy <= high; dy++) {
                     int up = dy <= 0 ? dy + sink : dy;
-                    double e = Math.sqrt(dx * dx + dz * dz + (up < 0 ? up * up * (lake ? 1.6 : 2.6) : up * up * 0.75));
-                    if (e > this.s.r * (0.72 + 0.4 * noise(this.s.id, x, this.s.y + dy, z))) {
+                    double e = Math.sqrt(dx * dx + dz * dz + (up < 0 ? up * up * (lake ? 1.6 : this.kind.deep) : up * up * this.kind.up));
+                    if (e > r * (0.72 + 0.4 * noise(this.s.id, x, cy + dy, z))) {
                         continue;
                     }
 
-                    m.set(x, this.s.y + dy, z);
+                    m.set(x, cy + dy, z);
                     BlockState b = this.level.getBlockState(m);
                     if (!this.solid(m, b)) {
                         continue;
@@ -486,8 +519,9 @@ final class Crater {
 
     // ------------------------------------------------------------------ вокруг дыры
 
-    private void around() {
-        double wide = this.s.r * 1.65;
+    private void around(int cx, int cy, int cz, double r) {
+        int R = (int)Math.ceil(r * 1.13);
+        double wide = r * 1.65;
         int q = (int)Math.ceil(wide);
         MutableBlockPos m = new MutableBlockPos();
         // опалённые стенки воронки
@@ -512,15 +546,15 @@ final class Crater {
 
         for (int dx = -q; dx <= q; dx++) {
             for (int dz = -q; dz <= q; dz++) {
-                double d = Math.sqrt(dx * dx + dz * dz) / this.s.r;
-                int x = this.s.x + dx;
-                int z = this.s.z + dz;
+                double d = Math.sqrt(dx * dx + dz * dz) / r;
+                int x = cx + dx;
+                int z = cz + dz;
                 if (d > 1.65 || this.own(x, z)) {
                     continue;
                 }
 
                 // листва и трава в волне огня
-                for (int y = this.s.y - 4; y <= this.s.y + this.R + 8; y++) {
+                for (int y = cy - 4; y <= cy + R + 8; y++) {
                     BlockState b = this.level.getBlockState(m.set(x, y, z));
                     if (b.getBlock() instanceof LeavesBlock && this.free(m, b) && this.rng.nextDouble() < 1.45 - d * 0.8) {
                         this.clear(m.immutable());
@@ -528,8 +562,8 @@ final class Crater {
                 }
 
                 // верхняя плоскость: пол, земля или крыша рядом
-                int y = this.s.y + this.R + 2;
-                while (y > this.s.y - this.R - 2 && !solid(this.level.getBlockState(m.set(x, y, z)))) {
+                int y = cy + R + 2;
+                while (y > cy - R - 2 && !solid(this.level.getBlockState(m.set(x, y, z)))) {
                     y--;
                 }
 
@@ -547,7 +581,7 @@ final class Crater {
                 }
 
                 boolean soil = floor.is(BlockTags.DIRT) || floor.is(BlockTags.SAND) || floor.is(Blocks.SNOW_BLOCK) || floor.is(BlockTags.BASE_STONE_OVERWORLD);
-                boolean black = soil && this.rng.nextDouble() < 1.5 - d * 0.85;
+                boolean black = soil && this.rng.nextDouble() < 1.3 + this.kind.fire * 0.1 - d * 0.85;
                 if (this.junk.isEmpty() && this.s.kind == Scar.LAKE || !this.heap(under, d)) {
                     if (black) {
                         this.set(under, SCORCH[this.rng.nextInt(SCORCH.length)]);
@@ -587,27 +621,130 @@ final class Crater {
         return !this.junk.isEmpty() && this.rng.nextInt(5) < 3 ? this.junk.get(this.rng.nextInt(this.junk.size())) : RUBBLE[this.rng.nextInt(RUBBLE.length)];
     }
 
-    /** Окна вылетают дальше всего — и в доме игрока тоже. */
-    private void glass() {
-        double wide = Math.min(24.0, this.s.r * 2.3);
-        int q = (int)wide;
+    /** Осколки секут стены далеко от воронки: выбоины, трещины, дыры в тонких перегородках и крышах. Дома игроков они не дырявят. */
+    private void shards() {
+        double power = this.s.r / Math.max(0.5, this.kind.crater);
+        int n = (int)(this.kind.shards * Math.min(1.3, power));
+        double far = this.kind.glass * 0.62 * Math.min(1.2, power);
         MutableBlockPos m = new MutableBlockPos();
-        for (int dx = -q; dx <= q; dx++) {
-            for (int dz = -q; dz <= q; dz++) {
-                for (int dy = -8; dy <= 16; dy++) {
-                    double d = Math.sqrt(dx * dx + dz * dz + dy * dy) / wide;
-                    if (d >= 1.0) {
+        for (int i = 0; i < n; i++) {
+            double[] c = this.cores.get(i % this.cores.size());
+            double a = this.rng.nextDouble() * Math.PI * 2.0;
+            double up = this.rng.nextDouble() * 0.75 - 0.06;
+            double flat = Math.sqrt(1.0 - up * up);
+            double x = c[0] + 0.5;
+            double y = c[1] + 1.8;
+            double z = c[2] + 0.5;
+            for (double t = 0.0; t < far; t += 0.8) {
+                m.set((int)Math.floor(x + Math.cos(a) * flat * t), (int)Math.floor(y + up * t - t * t * 0.004), (int)Math.floor(z + Math.sin(a) * flat * t));
+                if (t < c[3] * 0.9) {
+                    continue;
+                }
+
+                if (!this.level.hasChunk(m.getX() >> 4, m.getZ() >> 4)) {
+                    break;
+                }
+
+                BlockState b = this.level.getBlockState(m);
+                if (!solid(b) || b.getBlock() instanceof LeavesBlock) {
+                    continue;
+                }
+
+                if (this.free(m, b) && !this.was.containsKey(m.asLong()) && !this.own(m.getX(), m.getZ()) && b.isCollisionShapeFullBlock(this.level, m)) {
+                    BlockState hurt = cracked(b);
+                    if (hurt != null) {
+                        this.set(m.immutable(), hurt);
+                    } else if (this.rng.nextInt(5) < 2 && this.lonely(m)) {
+                        this.clear(m.immutable());
+                    }
+                }
+
+                break;
+            }
+        }
+    }
+
+    /** Рядом нет ничего с содержимым или осыпающегося: вынуть блок можно, никого не обидев. */
+    private boolean lonely(BlockPos p) {
+        for (Direction dir : Direction.values()) {
+            BlockState b = this.level.getBlockState(this.n.setWithOffset(p, dir));
+            if (b.hasBlockEntity() || b.getBlock() instanceof FallingBlock) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static BlockState cracked(BlockState b) {
+        Block k = b.getBlock();
+        return k == Blocks.STONE_BRICKS ? Blocks.CRACKED_STONE_BRICKS.defaultBlockState() : k == Blocks.DEEPSLATE_BRICKS ? Blocks.CRACKED_DEEPSLATE_BRICKS.defaultBlockState()
+            : k == Blocks.DEEPSLATE_TILES ? Blocks.CRACKED_DEEPSLATE_TILES.defaultBlockState() : k == Blocks.POLISHED_BLACKSTONE_BRICKS ? Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
+            : k == Blocks.NETHER_BRICKS ? Blocks.CRACKED_NETHER_BRICKS.defaultBlockState() : k == Blocks.GRASS_BLOCK || k == Blocks.DIRT ? Blocks.COARSE_DIRT.defaultBlockState()
+            : k == Blocks.STONE || k == Blocks.SMOOTH_STONE ? Blocks.COBBLESTONE.defaultBlockState() : null;
+    }
+
+    /** Окна вылетают дальше всего — и в доме игрока тоже. Смотрим только те куски чанков, где стекло вообще есть. */
+    private void glass() {
+        double wide = this.s.weapon < 0 ? Math.min(24.0, this.s.r * 2.3) : this.kind.glass * Math.min(1.25, Math.max(0.25, this.s.r / Math.max(0.5, this.kind.crater)));
+        int q = (int)Math.ceil(wide);
+        int n = 0;
+        MutableBlockPos m = new MutableBlockPos();
+        List<BlockPos> out = new ArrayList<>();
+        for (int cx = this.s.x - q >> 4; cx <= this.s.x + q >> 4; cx++) {
+            for (int cz = this.s.z - q >> 4; cz <= this.s.z + q >> 4; cz++) {
+                LevelChunk c = this.level.getChunkSource().getChunkNow(cx, cz);
+                if (c == null) {
+                    continue;
+                }
+
+                for (int sy = this.s.y - 12 >> 4; sy <= this.s.y + 28 >> 4; sy++) {
+                    int i = c.getSectionIndexFromSectionY(sy);
+                    if (i < 0 || i >= c.getSectionsCount() || !c.getSection(i).maybeHas(Crater::pane)) {
                         continue;
                     }
 
-                    BlockState b = this.level.getBlockState(m.set(this.s.x + dx, this.s.y + dy, this.s.z + dz));
-                    if (!b.isAir() && (b.is(ConventionalBlockTags.GLASS_BLOCKS) || b.is(ConventionalBlockTags.GLASS_PANES)) && this.free(m, b) && this.rng.nextDouble() < 1.05 - d * d) {
-                        this.set(m.immutable(), AIR);
-                        this.gone.add(m.asLong());
+                    for (int k = 0; k < 4096; k++) {
+                        BlockState b = c.getSection(i).getBlockState(k & 15, k >> 8, k >> 4 & 15);
+                        if (!pane(b)) {
+                            continue;
+                        }
+
+                        m.set((cx << 4) + (k & 15), (sy << 4) + (k >> 8), (cz << 4) + (k >> 4 & 15));
+                        double d = Math.sqrt(m.distToCenterSqr(this.s.x + 0.5, this.s.y + 1.0, this.s.z + 0.5)) / wide;
+                        // вблизи — всё подчистую, дальше — через одно
+                        if (d < 1.0 && this.free(m, b) && this.rng.nextDouble() < 1.12 - d * d) {
+                            out.add(m.immutable());
+                        }
                     }
                 }
             }
         }
+
+        for (BlockPos p : out) {
+            BlockState b = this.level.getBlockState(p);
+            if (this.was.size() >= MANY + 2500) {
+                break;
+            }
+
+            this.set(p, AIR);
+            this.gone.add(p.asLong());
+            n++;
+            // звон и осколки стекла — там, где это услышат
+            if (n <= 40 || n % 6 == 0) {
+                this.level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, b), p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 7, 0.3, 0.3, 0.3, 0.12);
+            }
+
+            if (n % 9 == 1 && n < 120) {
+                this.level.playSound(null, p, net.minecraft.sounds.SoundEvents.GLASS_BREAK, net.minecraft.sounds.SoundSource.BLOCKS, 1.6F, 0.75F + this.rng.nextFloat() * 0.4F);
+            }
+        }
+
+        this.s.panes = n;
+    }
+
+    private static boolean pane(BlockState b) {
+        return b.is(ConventionalBlockTags.GLASS_BLOCKS) || b.is(ConventionalBlockTags.GLASS_PANES);
     }
 
     /** Что повисло в воздухе: двери, факелы, трава, рельсы, ковры. */

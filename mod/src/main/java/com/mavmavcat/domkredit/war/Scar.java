@@ -49,6 +49,12 @@ public final class Scar {
     public double r;
     public boolean foreign;
     public String where = "";
+    /** Чем ударили (Kind); −1 — неизвестно (старые миры) или не удар. */
+    public int weapon = -1;
+    /** Как далеко от центра лежит самая дальняя тронутая клетка. */
+    public int wide;
+    /** Сколько окон выбило. */
+    public int panes;
     /** Игровые часы (BankService.now): попадание, начало и конец ремонта. */
     public long hitAt;
     public long fixAt;
@@ -79,7 +85,12 @@ public final class Scar {
         return i;
     }
 
+    Kind kindOf() {
+        return this.weapon < 0 ? this.r > 9.0 ? Kind.BALLISTIC : this.r > 7.0 ? Kind.CRUISE : this.r > 3.0 ? Kind.SHAHED : Kind.DEBRIS : Kind.of(this.weapon);
+    }
+
     void add(long cell, BlockState old, BlockState now) {
+        this.wide = Math.max(this.wide, Math.max(Math.abs(BlockPos.getX(cell) - this.x), Math.abs(BlockPos.getZ(cell) - this.z)));
         this.cells.add(cell);
         this.was.add(this.state(old));
         this.put.add(this.state(now));
@@ -99,7 +110,7 @@ public final class Scar {
 
     /** Насколько далеко от центра могли разлететься перемены. */
     double reach() {
-        return this.kind == CAMP ? this.r : Math.min(24.0, this.r * 2.3) + 1.0;
+        return this.kind == CAMP ? this.r : Math.max(this.wide, Math.min(24.0, this.r * 2.3)) + 1.0;
     }
 
     /** Есть ли здесь ещё не восстановленное внутри прямоугольника. */
@@ -163,7 +174,7 @@ public final class Scar {
 
     CompoundTag save() {
         CompoundTag t = new CompoundTag();
-        t.putIntArray("p", new int[]{this.id, this.kind, this.x, this.y, this.z, this.foreign ? 1 : 0, this.open ? 1 : 0, this.next, this.helped});
+        t.putIntArray("p", new int[]{this.id, this.kind, this.x, this.y, this.z, this.foreign ? 1 : 0, this.open ? 1 : 0, this.next, this.helped, this.weapon + 1, this.wide, this.panes});
         t.putDouble("r", this.r);
         t.putString("where", this.where);
         t.putLong("hit", this.hitAt);
@@ -198,6 +209,9 @@ public final class Scar {
         s.open = p[6] != 0;
         s.next = p[7];
         s.helped = p.length > 8 ? p[8] : 0;
+        s.weapon = p.length > 9 ? p[9] - 1 : -1;
+        s.wide = p.length > 10 ? p[10] : 0;
+        s.panes = p.length > 11 ? p[11] : 0;
         s.r = t.getDoubleOr("r", 4.0);
         s.where = t.getStringOr("where", "");
         s.hitAt = t.getLongOr("hit", 0L);

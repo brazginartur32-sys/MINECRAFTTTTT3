@@ -57,6 +57,14 @@ public final class SkyClient {
     private static final SoundEvent LAUNCH = sound("war.launch");
     private static final SoundEvent AIRBURST = sound("war.airburst");
     private static final SoundEvent GUNS = sound("war.guns");
+    private static final SoundEvent MG = sound("war.mg");
+    private static final SoundEvent FLAK = sound("war.flak");
+    private static final SoundEvent GLASS = sound("war.glass");
+    private static final SoundEvent RUBBLE = sound("war.rubble");
+    private static final SoundEvent ALARM = sound("war.alarm");
+    private static final SoundEvent RUMBLE = sound("war.rumble");
+    private static final SoundEvent RING = sound("war.ring");
+    private static final SoundEvent FIGHTER = sound("war.fighter");
     /** Скорость звука в блоках за такт: гром приходит после вспышки. */
     private static final double SOUND = 17.0;
     private static final Map<Integer, Fly> FLYING = new LinkedHashMap<>();
@@ -74,6 +82,10 @@ public final class SkyClient {
     private static long clearAt = -1000L;
     private static Voice siren;
     private static double shake;
+    /** Оглушило: 1 — только что, 0 — прошло. */
+    private static double stun;
+    /** Сирена снова в голос: началась повторная волна. */
+    private static long again = -1000L;
     private static float shakeX;
     private static float shakeY;
 
@@ -139,6 +151,8 @@ public final class SkyClient {
         FLYING.clear();
         GHOSTS.clear();
         LATER.clear();
+        SkyGuns.reset();
+        stun = 0.0;
         JUNK.clear();
         BLASTS.clear();
         if (siren != null) {
@@ -187,6 +201,10 @@ public final class SkyClient {
             }
         }
 
+        if (alert && text.startsWith("Небо") && !p.text().startsWith("Небо")) {
+            again = mc.level.getGameTime();
+        }
+
         text = p.text();
         until = p.until();
         java.util.Set<Integer> alive = new java.util.HashSet<>();
@@ -213,6 +231,12 @@ public final class SkyClient {
 
             return false;
         });
+    }
+
+    static java.util.Collection<Flight> flights() {
+        List<Flight> l = new ArrayList<>(FLYING.size());
+        FLYING.values().forEach(q -> l.add(q.f));
+        return l;
     }
 
     private static double end(Flight f) {
@@ -242,11 +266,15 @@ public final class SkyClient {
                 it.remove();
                 q.hush();
                 q.ended = t;
-                if (f.kind == Kind.BALLISTIC || f.kind == Kind.SAM || f.kind == Kind.CRUISE || f.kind == Kind.DEBRIS) {
+                if (f.kind.steep() || f.kind == Kind.SAM || f.kind == Kind.CRUISE || f.kind == Kind.DEBRIS) {
                     GHOSTS.add(q);
                 }
 
-                if (f.kind == Kind.SAM) {
+                if (f.kind.ours()) {
+                    if (f.kind == Kind.SAM && f.down == 0L) {
+                        missed(level, f, t, me);
+                    }
+
                     continue;
                 }
 
@@ -277,6 +305,17 @@ public final class SkyClient {
         }
 
         junk(level);
+        SkyGuns.tick(mc, level, t, me);
+        // где-то далеко работает ПВО: тревога — это не тишина до первого взрыва
+        if (alert && RNG.nextInt(190) == 0) {
+            double a = RNG.nextDouble() * Math.PI * 2.0;
+            mc.getSoundManager().play(new SimpleSoundInstance(
+                RUMBLE.location(), SoundSource.AMBIENT, (0.12F + RNG.nextFloat() * 0.22F) * (under(mc) ? 0.4F : 1.0F), 0.85F + RNG.nextFloat() * 0.3F, RNG, false, 0, Attenuation.LINEAR, me.x + Math.cos(a) * 20.0, me.y + 4.0,
+                me.z + Math.sin(a) * 20.0, false
+            ));
+        }
+
+        stun = Math.max(0.0, stun - 0.012);
         shake(mc);
     }
 
@@ -298,7 +337,7 @@ public final class SkyClient {
             } else {
                 long age = mc.level.getGameTime() - alertAt;
                 // первые полминуты в голос, потом фоном; под землёй почти не слышно
-                double v = age < 480L ? 0.42 : 0.13;
+                double v = age < 480L || mc.level.getGameTime() - again < 200L ? 0.42 : 0.13;
                 siren.target(under(mc) ? v * 0.22 : v, 1.0);
             }
         }
@@ -319,7 +358,14 @@ public final class SkyClient {
                 q.launched = true;
                 Vec3 from = f.at(f.t0);
                 double d = from.distanceTo(me);
-                LATER.add(new Later(t + d / SOUND, LAUNCH, from, vol(d, 260.0), 1.0F, 0.0));
+                LATER.add(new Later(t + d / SOUND, LAUNCH, from, vol(d, 300.0), 0.92F + RNG.nextFloat() * 0.16F, d < 60.0 ? 0.7 : 0.0));
+                if (d < 220.0 && from.y < me.y + 60.0) {
+                    // пуск с земли: вспышка и клуб дыма вокруг установки
+                    for (int i = 0; i < (MOBILE ? 14 : 28); i++) {
+                        double a = RNG.nextDouble() * Math.PI * 2.0;
+                        mc.level.addParticle(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.CAMPFIRE_COSY_SMOKE, true, true, from.x + Math.cos(a), from.y + 0.4, from.z + Math.sin(a), Math.cos(a) * 0.16, 0.03, Math.sin(a) * 0.16);
+                    }
+                }
             }
 
             return;
@@ -346,20 +392,25 @@ public final class SkyClient {
             case JET -> 210.0;
             case CRUISE -> 190.0;
             case GLIDE -> 90.0;
+            case FIGHTER -> 330.0;
             default -> 260.0;
         };
         if (dist < reach * 1.1) {
             if (q.engine == null || q.engine.isStopped()) {
-                q.engine = new Voice(f.kind == Kind.SHAHED ? SHAHED : JET, me);
+                q.engine = new Voice(f.kind == Kind.SHAHED ? SHAHED : f.kind == Kind.FIGHTER ? FIGHTER : JET, me);
                 mc.getSoundManager().play(q.engine);
             }
 
             double near = Math.max(0.0, 1.0 - dist / reach);
             q.engine.place(me, pos);
-            q.engine.target(near * near * (f.kind == Kind.SHAHED ? 1.0 : 0.85) * (under(mc) ? 0.25 : 1.0), doppler * (f.kind == Kind.BALLISTIC ? 0.7 : 1.0));
+            q.engine.target(near * near * (f.kind == Kind.SHAHED ? 1.0 : 0.85) * (under(mc) ? 0.25 : 1.0), doppler * (f.kind.steep() ? 0.7 : 1.0));
         } else if (q.engine != null) {
             q.engine.end();
             q.engine = null;
+        }
+
+        if (f.kind == Kind.FIGHTER) {
+            return;
         }
 
         // свист: последние секунды перед ударом рядом (шахед вместо свиста воет, срываясь в пике)
@@ -388,25 +439,41 @@ public final class SkyClient {
             q.engine.target(q.engine.want(), 1.05 + (1.0 - left / 50.0) * 0.55);
         }
 
-        // зенитки бьют по шахедам
-        if (f.kind == Kind.SHAHED && dist < 170.0 && gun(f, t, 0) != null && (int)t % 24 == 0) {
-            Vec3 g = gunAt(f, 0);
-            double d = g.distanceTo(me);
-            LATER.add(new Later(t + d / SOUND, GUNS, g, vol(d, 170.0) * 0.55F, 0.95F + RNG.nextFloat() * 0.1F, 0.0));
-        }
     }
 
-    private static float vol(double d, double reach) {
+    static float vol(double d, double reach) {
         double k = Math.max(0.0, 1.0 - d / reach);
         return (float)Math.min(1.0, 0.06 + 0.94 * k * k);
     }
 
     // ------------------------------------------------------------------ взрывы
 
+    /** Звук из точки: дойдёт, когда положено. */
+    static void hear(SoundEvent ev, Vec3 at, double t, Vec3 me, double reach, float loud, float pitch) {
+        double d = at.distanceTo(me);
+        if (d < reach) {
+            LATER.add(new Later(t + d / SOUND, ev, at, vol(d, reach) * loud, pitch, 0.0));
+        }
+    }
+
+    static SoundEvent gunSound(int type) {
+        return type == 0 ? GUNS : type == 1 ? MG : FLAK;
+    }
+
+    /** Ракета ПВО прошла мимо цели и подорвалась сама. */
+    private static void missed(ClientLevel level, Flight f, double t, Vec3 me) {
+        Vec3 at = new Vec3(f.x1, f.y1, f.z1);
+        hear(AIRBURST, at, t, me, 340.0, 0.6F, 1.2F);
+        BLASTS.add(new Blast(at, 1.3, t, f.id, true, false));
+        for (int i = 0; i < 14; i++) {
+            level.addParticle(ParticleTypes.LARGE_SMOKE, true, true, at.x + RNG.nextGaussian(), at.y + RNG.nextGaussian(), at.z + RNG.nextGaussian(), 0.0, 0.0, 0.0);
+        }
+    }
+
     private static void airburst(Minecraft mc, ClientLevel level, Flight f, Vec3 at, Vec3 me) {
         double d = at.distanceTo(me);
-        LATER.add(new Later(now(mc) + d / SOUND, AIRBURST, at, vol(d, 420.0), 0.95F + RNG.nextFloat() * 0.1F, d < 60.0 ? 0.5 : 0.0));
-        BLASTS.add(new Blast(at, 2.6, now(mc), f.id, true, false));
+        LATER.add(new Later(now(mc) + d / SOUND, AIRBURST, at, vol(d, 420.0), 0.95F + RNG.nextFloat() * 0.1F, d < 110.0 ? 1.4 * (1.0 - d / 110.0) : 0.0));
+        BLASTS.add(new Blast(at, 2.0 + f.kind.crater * 0.22, now(mc), f.id, true, false));
         for (int i = 0; i < (MOBILE ? 26 : 50); i++) {
             Vec3 v = new Vec3(RNG.nextGaussian(), RNG.nextGaussian(), RNG.nextGaussian()).scale(0.16);
             level.addParticle(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, true, true, at.x + v.x * 4.0, at.y + v.y * 4.0, at.z + v.z * 4.0, v.x, v.y, v.z);
@@ -414,14 +481,14 @@ public final class SkyClient {
 
         if (d < 300.0) {
             Vec3 v = f.at(f.down).subtract(f.at(f.down - 1.0));
-            for (int i = 0; i < (MOBILE ? 4 : 7); i++) {
+            for (int i = 0; i < (MOBILE ? 7 : 14); i++) {
                 Junk j = new Junk();
                 j.x = at.x;
                 j.y = at.y;
                 j.z = at.z;
-                j.vx = v.x * 0.5 + RNG.nextGaussian() * 0.22;
+                j.vx = v.x * 0.5 + RNG.nextGaussian() * 0.3;
                 j.vy = v.y * 0.3 + RNG.nextDouble() * 0.35;
-                j.vz = v.z * 0.5 + RNG.nextGaussian() * 0.22;
+                j.vz = v.z * 0.5 + RNG.nextGaussian() * 0.3;
                 JUNK.add(j);
             }
         }
@@ -456,11 +523,28 @@ public final class SkyClient {
 
     private static void boom(Minecraft mc, ClientLevel level, Flight f, Vec3 me) {
         Vec3 at = new Vec3(f.x1, f.y1 + 0.5, f.z1);
-        double r = f.kind.crater;
+        double r = f.crater();
         double d = at.distanceTo(me);
-        double power = r / 5.0;
         double t = now(mc) + d / SOUND;
-        double hit = d < 160.0 ? Math.min(3.2, power * 60.0 / Math.max(12.0, d)) : 0.0;
+        if (f.dud()) {
+            // не взорвалось: глухой удар и пыль
+            hear(NEAR, at, now(mc), me, 110.0, 0.5F, 1.75F);
+            for (int i = 0; i < 24 && d < 200.0; i++) {
+                double a = i * Math.PI / 12.0;
+                level.addParticle(ParticleTypes.POOF, true, true, at.x, at.y + 0.4, at.z, Math.cos(a) * 0.25, 0.05, Math.sin(a) * 0.25);
+            }
+
+            return;
+        }
+
+        if (f.kind == Kind.CLUSTER) {
+            cluster(level, f, at, d, me, now(mc));
+            return;
+        }
+
+        double power = r / 5.0;
+        double hit = d < 200.0 ? Math.min(4.4, power * 80.0 / Math.max(16.0, d)) * (under(mc) ? 0.6 : 1.0) : 0.0;
+        around(mc, level, f, at, d, t, power);
         if (d < 110.0) {
             LATER.add(new Later(t, NEAR, at, vol(d, 190.0) * (f.kind == Kind.DEBRIS ? 0.55F : 1.0F), (float)(1.1 - power * 0.18), hit));
         }
@@ -525,6 +609,76 @@ public final class SkyClient {
         }
     }
 
+    /** Всё, что слышно и видно после взрыва рядом: стекло, обвал, сигнализации машин, летящие осколки, звон в ушах. */
+    private static void around(Minecraft mc, ClientLevel level, Flight f, Vec3 at, double d, double t, double power) {
+        double glass = f.kind.glass * f.power;
+        float deaf = under(mc) ? 0.35F : 1.0F;
+        if (d < glass * 1.7) {
+            LATER.add(new Later(t + 2.0, GLASS, at, vol(d, glass * 2.2) * deaf, 0.9F + RNG.nextFloat() * 0.25F, 0.0));
+        }
+
+        if (d < 110.0 && f.kind != Kind.DEBRIS) {
+            LATER.add(new Later(t + 13.0, RUBBLE, at, vol(d, 130.0) * deaf, 0.85F + RNG.nextFloat() * 0.3F, 0.0));
+        }
+
+        if (d < 150.0 && f.kind.raid() && RNG.nextInt(3) > 0) {
+            LATER.add(new Later(t + 26.0 + RNG.nextInt(20), ALARM, at, vol(d, 170.0) * 0.55F * deaf, 0.94F + RNG.nextFloat() * 0.12F, 0.0));
+        }
+
+        if (d < 14.0 + power * 9.0 && f.kind != Kind.DEBRIS && !under(mc)) {
+            stun = Math.max(stun, 1.0 - d / (18.0 + power * 11.0));
+            mc.getSoundManager().play(new SimpleSoundInstance(RING.location(), SoundSource.AMBIENT, (float)(0.3 * stun), 1.0F, RNG, false, 0, Attenuation.NONE, 0.0, 0.0, 0.0, true));
+        }
+
+        if (d < 220.0) {
+            int n = (int)((MOBILE ? 7 : 14) * Math.min(1.6, power));
+            for (int i = 0; i < n; i++) {
+                double a = RNG.nextDouble() * Math.PI * 2.0;
+                double v = 0.35 + RNG.nextDouble() * 0.75;
+                Junk j = new Junk();
+                j.x = at.x + Math.cos(a);
+                j.y = at.y + 1.5;
+                j.z = at.z + Math.sin(a);
+                j.vx = Math.cos(a) * v;
+                j.vy = 0.45 + RNG.nextDouble() * 0.7;
+                j.vz = Math.sin(a) * v;
+                JUNK.add(j);
+            }
+        }
+    }
+
+    /** Кассетная: раскрывается над крышами, и вниз сыплется дробь мелких взрывов. */
+    private static void cluster(ClientLevel level, Flight f, Vec3 at, double d, Vec3 me, double now) {
+        hear(AIRBURST, at.add(0.0, 26.0, 0.0), now, me, 420.0, 0.9F, 1.1F);
+        BLASTS.add(new Blast(at.add(0.0, 26.0, 0.0), 1.8, now, f.id, true, false));
+        for (int i = 0; i < 11; i++) {
+            double a = i * 2.4 + RNG.nextDouble();
+            double q = 15.0 * Math.sqrt(RNG.nextDouble());
+            double x = at.x + Math.cos(a) * q;
+            double z = at.z + Math.sin(a) * q;
+            double y = Math.min(at.y + 12.0, Math.max(at.y - 12.0, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int)Math.floor(x), (int)Math.floor(z))));
+            double when = now + 1.0 + RNG.nextInt(17);
+            BLASTS.add(new Blast(new Vec3(x, y + 0.6, z), 1.9, when, f.id * 31 + i, false, false));
+            LATER.add(new Later(when + d / SOUND, i % 3 == 0 ? NEAR : FLAK, new Vec3(x, y, z), vol(d, 210.0) * (i % 3 == 0 ? 0.6F : 0.9F), i % 3 == 0 ? 1.45F : 0.75F, d < 90.0 ? 1.0 * (1.0 - d / 110.0) : 0.0));
+            if (d < 180.0) {
+                Junk j = new Junk();
+                j.x = x;
+                j.y = y + 1.5;
+                j.z = z;
+                j.vx = Math.cos(a) * 0.5;
+                j.vy = 0.5 + RNG.nextDouble() * 0.4;
+                j.vz = Math.sin(a) * 0.5;
+                JUNK.add(j);
+            }
+        }
+
+        if (d < 80.0) {
+            LATER.add(new Later(now + d / SOUND + 6.0, GLASS, at, vol(d, 100.0), 1.0F, 0.0));
+        }
+
+        flash(level, d, 3);
+    }
+
     private static void junk(ClientLevel level) {
         JUNK.removeIf(j -> {
             j.vy -= 0.035;
@@ -538,7 +692,15 @@ public final class SkyClient {
                 level.addParticle(ParticleTypes.LARGE_SMOKE, true, true, j.x, j.y, j.z, 0.0, 0.02, 0.0);
             }
 
-            return ++j.age > 140 || !level.getBlockState(BlockPos.containing(j.x, j.y, j.z)).isAir();
+            boolean land = !level.getBlockState(BlockPos.containing(j.x, j.y, j.z)).isAir();
+            if (land && j.age > 4) {
+                // осколок упал и дымится
+                for (int i = 0; i < 3; i++) {
+                    level.addParticle(i == 0 ? ParticleTypes.LAVA : ParticleTypes.SMOKE, j.x, j.y + 0.6, j.z, 0.0, 0.04, 0.0);
+                }
+            }
+
+            return ++j.age > 140 || land;
         });
     }
 
@@ -550,7 +712,7 @@ public final class SkyClient {
             mc.player.setYRot(mc.player.getYRot() - shakeY + ny);
             shakeX = nx;
             shakeY = ny;
-            shake *= 0.82;
+            shake *= 0.88;
         }
     }
 
@@ -558,7 +720,7 @@ public final class SkyClient {
 
     private static void render(WorldRenderContext ctx) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.level.dimension() != Level.OVERWORLD || FLYING.isEmpty() && GHOSTS.isEmpty() && BLASTS.isEmpty()) {
+        if (mc.level == null || mc.level.dimension() != Level.OVERWORLD || FLYING.isEmpty() && GHOSTS.isEmpty() && BLASTS.isEmpty() && SkyGuns.idle()) {
             return;
         }
 
@@ -592,12 +754,9 @@ public final class SkyClient {
                 s.body(f.kind, t);
                 b.light(LightTexture.FULL_BRIGHT);
                 s.flame(f.kind, t);
-                if (f.kind == Kind.SHAHED) {
-                    for (int g = 0; g < 2; g++) {
-                        tracers(b, f, t, g, cam, far);
-                    }
-                }
             }
+
+            SkyGuns.solid(b, mc, cam, far, partial);
         });
         ctx.commandQueue().submitCustomGeometry(ctx.matrices(), RenderTypes.entityTranslucent(MetroClient.TEX), (pose, vc) -> {
             MetroGeo.Brush b = new MetroGeo.Brush();
@@ -614,6 +773,7 @@ public final class SkyClient {
                 trail(b, q.f, end(q.f), Math.max(0.0, 1.0 - (t - q.ended) / 50.0), cam, far);
             }
 
+            SkyGuns.beams(b, mc, t, cam, far);
             for (Blast q : BLASTS) {
                 blast(b, q, t - q.t0, cam, far);
             }
@@ -708,7 +868,7 @@ public final class SkyClient {
         }
     }
 
-    private static Vec3 shrink(Vec3 p, double far) {
+    static Vec3 shrink(Vec3 p, double far) {
         double d = p.length();
         return d > far ? p.scale(far / d) : p;
     }
@@ -720,6 +880,7 @@ public final class SkyClient {
         double w0;
         switch (f.kind) {
             case BALLISTIC:
+            case CLUSTER:
                 n = 26;
                 step = 1.6;
                 w0 = 0.7;
@@ -785,60 +946,18 @@ public final class SkyClient {
         }
     }
 
-    /** Зенитная установка неподалёку от цели (условная: место считается от номера полёта). */
-    private static Vec3 gunAt(Flight f, int g) {
-        double a = f.id * 1.7 + g * 2.6;
-        return new Vec3(f.x1 + Math.cos(a) * 58.0, f.y1 + 2.0, f.z1 + Math.sin(a) * 58.0);
-    }
-
-    /** Стреляет ли сейчас: очередями, пока цель в досягаемости. */
-    private static Vec3 gun(Flight f, double t, int g) {
-        Vec3 at = gunAt(f, g);
-        double d = f.at(t).distanceTo(at);
-        boolean burst = Math.floorMod((long)(t + g * 17), 48L) < 26L;
-        return burst && d < 190.0 && d > 20.0 ? at : null;
-    }
-
-    private static void tracers(MetroGeo.Brush b, Flight f, double t, int g, Vec3 cam, double far) {
-        Vec3 at = gunAt(f, g);
-        if (f.at(t).distanceTo(at) > 230.0) {
-            return;
-        }
-
-        b.color(g == 0 ? 0xFF5533 : 0xFFC94A);
-        for (int i = 0; i < 14; i++) {
-            double shot = Math.floor(t / 3.0) * 3.0 - i * 3.0;
-            double age = t - shot;
-            if (age > 40.0 || shot < f.t0 || gun(f, shot, g) == null) {
-                continue;
-            }
-
-            // упреждение и разброс: рядом, но мимо
-            Vec3 aim = f.at(Math.min(f.t1, shot + f.at(shot).distanceTo(at) / 7.0));
-            double s1 = Math.sin(shot * 12.9898 + g * 7.0 + f.id) * 6.0;
-            double s2 = Math.sin(shot * 78.233 + g * 3.0 + f.id) * 6.0;
-            Vec3 dir = aim.add(s1, s2 * 0.6, -s1 * 0.5 + s2 * 0.5).subtract(at).normalize();
-            Vec3 p0 = at.add(dir.scale(age * 7.0)).subtract(cam);
-            Vec3 p1 = p0.add(dir.scale(3.6));
-            Vec3 side = dir.cross(p0);
-            if (side.lengthSqr() < 1.0E-9) {
-                continue;
-            }
-
-            double w = 0.05 + p0.length() * 0.0012;
-            side = side.normalize().scale(w);
-            Vec3 q0 = shrink(p0, far);
-            Vec3 q1 = shrink(p1, far);
-            b.quad(q0.x - side.x, q0.y - side.y, q0.z - side.z, q0.x + side.x, q0.y + side.y, q0.z + side.z, q1.x + side.x, q1.y + side.y, q1.z + side.z, q1.x - side.x, q1.y - side.y, q1.z - side.z);
-        }
-    }
-
     // ------------------------------------------------------------------ плашка
 
     private static void hud(GuiGraphics g, DeltaTracker dt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.options.hideGui || mc.level.dimension() != Level.OVERWORLD) {
             return;
+        }
+
+        if (stun > 0.02) {
+            // оглушило: мир на секунду тускнеет
+            int a = (int)(150.0 * Math.pow(stun, 1.4));
+            g.fill(0, 0, g.guiWidth(), g.guiHeight(), a << 24 | 0x2A2622);
         }
 
         long time = mc.level.getGameTime();

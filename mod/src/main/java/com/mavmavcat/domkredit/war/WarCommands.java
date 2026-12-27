@@ -11,8 +11,8 @@ import net.minecraft.server.permissions.Permissions;
 
 /** /война (она же /war): начать, помирить, поднять налёт. Работает у хозяина мира без читов и у операторов сервера. */
 public final class WarCommands {
-    private static final String[] KINDS = {"шахеды", "осы", "крылатые", "бомбы", "баллистика"};
-    private static final String[] KINDS_EN = {"shahed", "jet", "cruise", "glide", "ballistic"};
+    private static final String[] KINDS = {"шахеды", "осы", "крылатые", "бомбы", "баллистика", "кассетные"};
+    private static final String[] KINDS_EN = {"shahed", "jet", "cruise", "glide", "ballistic", "cluster"};
 
     private WarCommands() {
     }

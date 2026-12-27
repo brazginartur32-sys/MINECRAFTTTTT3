@@ -373,7 +373,8 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
         BankData.SelfBuilt s = list.get(list.size() - 1);
         this.check("площадь " + s.area + " и объём " + s.volume, s.area == 49 || s.area >= 45 && s.volume > 150);
         String fee = this.on(p -> {
-            money(p, Items.GOLD_INGOT, 10);
+            p.getInventory().clearContent();
+            Wallet.of(p).kredo = 600;
             return DiiaService.payFee(p, s.id);
         });
         String copies = this.on(p -> {
@@ -581,9 +582,8 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
         this.on(p -> {
             BlockPos g = ground(p, -60, 200);
             go(p, g.getX() + 0.5, g.getY() + 1, g.getZ() + 0.5);
-            money(p, Items.COPPER_INGOT, 640);
-            BankService.give(p, new ItemStack(Items.IRON_INGOT, 640));
-            BankService.give(p, new ItemStack(Items.GOLD_INGOT, 640));
+            p.getInventory().clearContent();
+            Wallet.of(p).kredo = 6000;
             return null;
         });
         String food = this.on(p -> FoodService.place(p, "2,0,1", true));

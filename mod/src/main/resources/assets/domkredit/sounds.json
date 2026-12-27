@@ -973,5 +973,77 @@
     "attenuation_distance": 96
    }
   ]
+ },
+ "war.mg": {
+  "sounds": [
+   {
+    "name": "domkredit:war/mg",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.flak": {
+  "sounds": [
+   {
+    "name": "domkredit:war/flak",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.glass": {
+  "sounds": [
+   {
+    "name": "domkredit:war/glass",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.rubble": {
+  "sounds": [
+   {
+    "name": "domkredit:war/rubble",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.alarm": {
+  "sounds": [
+   {
+    "name": "domkredit:war/alarm",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.rumble": {
+  "sounds": [
+   {
+    "name": "domkredit:war/rumble",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.ring": {
+  "sounds": [
+   {
+    "name": "domkredit:war/ring",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.fighter": {
+  "sounds": [
+   {
+    "name": "domkredit:war/fighter",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
  }
 }

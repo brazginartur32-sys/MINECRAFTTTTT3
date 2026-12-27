@@ -1588,7 +1588,8 @@ public class Eldaria extends SavedData {
         long allowed = Math.max(1L, p.deadline - p.started);
         int bonus = job != WATCH && job != CLERK && used * 2L < allowed ? (int)Math.round(base * 0.15) : 0;
         int penalty = job == CLERK ? (int)Math.round(base * Math.min(0.6, 0.15 * p.mistakes)) : 0;
-        int gross = base + bonus - penalty;
+        int war = (int)Math.round(base * (com.mavmavcat.domkredit.war.WarEconomy.wage(s, true) - 1.0));
+        int gross = base + bonus + war - penalty;
         double rate = taxRate(pl);
         int tax = (int)Math.round(gross * rate);
         int net = gross - tax;
@@ -1610,6 +1611,10 @@ public class Eldaria extends SavedData {
         slip.append("День ").append(today(s) + 1L).append(" · ").append(j.title).append(" (").append(GRADE[g]).append("): ставка ").append(base).append(" т");
         if (bonus > 0) {
             slip.append(", премия за скорость +").append(bonus);
+        }
+
+        if (war > 0) {
+            slip.append(", военная надбавка +").append(war);
         }
 
         if (penalty > 0) {

@@ -38,7 +38,7 @@ import net.minecraft.world.phys.AABB;
 /** Воронки: рвёт землю и стены, помнит каждый блок, потом ремонтная бригада всё возвращает. */
 public final class Scars {
     static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
-    private static final int MAX = 40;
+    private static final int MAX = 64;
 
     private Scars() {
     }
@@ -58,7 +58,7 @@ public final class Scars {
     }
 
     /** Попадание: заводит воронку (вырывает сразу или когда сюда кто-то придёт). */
-    static Scar hit(ServerLevel level, WarData d, int kind, int x, int y, int z, double r, boolean foreign, String where) {
+    static Scar hit(ServerLevel level, WarData d, int kind, int x, int y, int z, double r, boolean foreign, String where, Kind weapon) {
         long now = BankService.now(level.getServer());
         Scar s = new Scar();
         s.id = d.nextScar++;
@@ -69,6 +69,7 @@ public final class Scars {
         s.r = r;
         s.foreign = foreign;
         s.where = where;
+        s.weapon = weapon.ordinal();
         s.hitAt = now;
         // сколько ждать бригаду и сколько она работает (такты)
         long[] t = switch (kind) {
@@ -83,6 +84,10 @@ public final class Scars {
             case Scar.LAKE, Scar.DEBRIS -> new long[]{2400L, 3000L};
             default -> new long[]{5400L, 5400L};
         };
+        if (weapon == Kind.DEBRIS || r < 2.0) {
+            t = new long[]{1600L, 1800L};
+        }
+
         s.fixAt = now + t[0];
         s.fixEnd = s.fixAt + t[1];
         while (d.scars.size() >= MAX) {
@@ -314,11 +319,12 @@ public final class Scars {
         }
 
         // огоньки на выжженных клетках: настоящий огонь пожёг бы то, что потом не восстановить
-        for (int k = 0; k < 7; k++) {
+        int fire = s.kindOf().fire;
+        for (int k = 0; k < 4 + fire * 4; k++) {
             int i = level.random.nextInt(s.size());
             BlockPos p = BlockPos.of(s.cells.getLong(i));
             if (!s.put(i).isAir() && level.getBlockState(p.above()).isAir()) {
-                level.sendParticles(s.put(i).is(Blocks.MAGMA_BLOCK) || k < 3 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, p.getX() + 0.5, p.getY() + 1.05, p.getZ() + 0.5, 3, 0.25, 0.1, 0.25, 0.012);
+                level.sendParticles(s.put(i).is(Blocks.MAGMA_BLOCK) || k < fire * 3 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, p.getX() + 0.5, p.getY() + 1.05, p.getZ() + 0.5, 3, 0.25, 0.1, 0.25, 0.012);
             }
         }
     }

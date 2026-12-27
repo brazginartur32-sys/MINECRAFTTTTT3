@@ -76,7 +76,7 @@ public final class TaxiService {
         for (TaxiService.Ride r : RIDES.values()) {
             ServerPlayer p = server.getPlayerList().getPlayer(r.player);
             if (p != null && r.paid && r.state < 5) {
-                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, r.fare, "возврат за такси");
             }
         }
 
@@ -93,7 +93,7 @@ public final class TaxiService {
             }
 
             if (r.paid && r.state < 5) {
-                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, r.fare, "возврат за такси");
             }
         }
     }
@@ -120,8 +120,9 @@ public final class TaxiService {
             return "Воздушная тревога: водители в укрытии. Вызовите после отбоя.";
         }
 
+        int fare = com.mavmavcat.domkredit.war.WarEconomy.price(p, FARE);
         if (prepaid) {
-            String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "такси");
+            String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, fare, "такси");
             if (lack != null) {
                 return lack;
             }
@@ -131,6 +132,7 @@ public final class TaxiService {
         TaxiService.Ride r = new TaxiService.Ride();
         r.id = nextId++;
         r.player = p.getUUID();
+        r.fare = fare;
         r.prepaid = prepaid;
         r.paid = prepaid;
         r.driver = DRIVERS[rnd.nextInt(DRIVERS.length)];
@@ -149,7 +151,7 @@ public final class TaxiService {
                     + " будет примерно через "
                     + sec
                     + " сек."
-                    + (prepaid ? " Оплачено на сайте." : " Оплата водителю: " + FARE + " ₭, когда сядете.")
+                    + (prepaid ? " Оплачено на сайте." : " Оплата водителю: " + fare + " ₭, когда сядете.")
             )
         );
         return "Такси вызвано! Водитель " + r.driver + " будет через " + sec + " сек.";
@@ -179,7 +181,7 @@ public final class TaxiService {
                     p,
                     r,
                     "Здравствуйте! Куда едем? Выберите в телефоне: в горы, на природу, домой, в деревню или в любое место на карте."
-                        + (r.paid ? "" : " С вас " + FARE + " ₭ — спишу, как выберете.")
+                        + (r.paid ? "" : " С вас " + r.fare + " ₭ — спишу, как выберете.")
                 );
                 BankService.sync(p, true, null, "TAXI");
             }
@@ -216,9 +218,9 @@ public final class TaxiService {
             }
 
             if (!r.paid) {
-                String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "такси");
+                String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, r.fare, "такси");
                 if (lack != null) {
-                    say(p, r, "Не хватает денег: поездка стоит " + com.mavmavcat.domkredit.bank.Wallet.text(p, FARE) + ".");
+                    say(p, r, "Не хватает денег: поездка стоит " + com.mavmavcat.domkredit.bank.Wallet.text(p, r.fare) + ".");
                     return lack;
                 }
 
@@ -384,7 +386,7 @@ public final class TaxiService {
 
             if (r.search.result == null) {
                 if (r.paidNow) {
-                    com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
+                    com.mavmavcat.domkredit.bank.Wallet.refund(p, r.fare, "возврат за такси");
                     r.paid = false;
                     r.paidNow = false;
                 }
@@ -437,7 +439,7 @@ public final class TaxiService {
 
         if (p != null) {
             if (refund && r.paid) {
-                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, r.fare, "возврат за такси");
             }
 
             if (driverWords != null) {
@@ -604,7 +606,7 @@ public final class TaxiService {
 
     public static JsonObject json(ServerPlayer p) {
         JsonObject o = new JsonObject();
-        o.addProperty("fare", FARE);
+        o.addProperty("fare", RIDES.containsKey(p.getUUID()) ? RIDES.get(p.getUUID()).fare : com.mavmavcat.domkredit.war.WarEconomy.price(p, FARE));
         RoadNet net = RoadService.ready(p.level().getServer());
         if (net != null) {
             JsonArray places = new JsonArray();
@@ -673,6 +675,7 @@ public final class TaxiService {
 
     private static final class Ride {
         int id;
+        int fare = FARE;
         UUID player;
         boolean prepaid;
         boolean paid;

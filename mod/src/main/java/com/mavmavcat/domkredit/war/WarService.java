@@ -69,14 +69,34 @@ public final class WarService {
     private static final int[] WAVE_SHOT = new int[2];
     private static final int[] WAVE_HIT = new int[2];
     private static final Map<UUID, long[]> GUIDES = new HashMap<>();
+    /** Тревога держится хотя бы до этого времени, даже если в небе пусто (взлёт ракетоносца). */
+    private static final long[] HOLD = new long[2];
+    /** Небо пока чистое, а отбоя нет: следующая волна ещё в пути. */
+    private static final boolean[] PAUSE = new boolean[2];
+    private static final List<Note> NOTES = new ArrayList<>();
+    private static final List<Reply> REPLIES = new ArrayList<>();
     private static int nextId = 1;
     private static boolean dirty;
+    /** Игровые часы секунду назад: прыгнули — значит, ночь проспали. */
+    private static long clock = -1L;
     /** Автотест: наблюдатели считаются игроками, ПВО не вмешивается. */
     public static boolean testing;
     public static boolean noDefence;
 
     /** over — дом, над которым пройдёт путь (или null). */
-    private record Launch(long at, Kind kind, Targets.Target target, double angle, double[] over) {
+    private record Launch(long at, Kind kind, Targets.Target target, double angle, double[] over, float power) {
+    }
+
+    /** Сменить надпись тревоги и написать в канал, когда начнётся очередная волна. */
+    private record Note(long at, int side, String head, String post) {
+    }
+
+    /** Ответный удар: когда, по кому и насколько сильно (0 — обычный налёт, 1 — поднять спящих). */
+    private record Reply(long at, int side, int mode) {
+    }
+
+    /** Одна волна налёта: что летит и через сколько тактов после предыдущей. */
+    private record Echelon(long pause, List<Kind> kinds) {
     }
 
     private WarService() {
@@ -87,9 +107,15 @@ public final class WarService {
         AIM.clear();
         KILLER.clear();
         QUEUE.clear();
+        NOTES.clear();
+        REPLIES.clear();
         GUIDES.clear();
+        Reports.reset();
+        clock = -1L;
         for (int i = 0; i < 2; i++) {
             ALERT[i] = 0L;
+            HOLD[i] = 0L;
+            PAUSE[i] = false;
             ON[i] = false;
             TEXT[i] = "";
             WAVE_SHOT[i] = 0;
@@ -209,7 +235,9 @@ public final class WarService {
         }
 
         launches(server, level, d, now);
+        replies(server, d, now);
         flights(server, level, d, now);
+        Reports.tick(server, now);
         alerts(server, d, now);
         Scars.tick(server, level, d);
         WarBorder.tick(server, level, d);
@@ -250,15 +278,84 @@ public final class WarService {
             }
         }
 
-        // ещё не взлетевшие тоже в счёт: иначе в начале тревоги отсчёта нет
+        // ещё не взлетевшие тоже в счёт: иначе в начале тревоги отсчёта нет. Но следующую волну никто заранее не объявляет
         for (Launch q : QUEUE) {
-            if (q.target.foreign() == (s == 1)) {
+            if (q.target.foreign() == (s == 1) && q.at - now < 170L) {
                 long at = q.at + Flight.duration(q.kind, distance(q.kind));
                 eta = eta == 0L ? at : Math.min(eta, at);
             }
         }
 
-        ServerPlayNetworking.send(p, new SkyPayload(ON[s] ? 1 : 0, TEXT[s], eta, l));
+        ServerPlayNetworking.send(p, new SkyPayload(ON[s] ? 1 : 0, head(s), eta, l));
+    }
+
+    private static String head(int s) {
+        return ON[s] && PAUSE[s] ? "Небо пока чистое · отбоя ещё не было" : TEXT[s];
+    }
+
+    // ------------------------------------------------------------------ сон
+
+    /** Сирена: спящих поднимает с кровати. Лечь обратно можно, но утро наступит только после отбоя. */
+    private static void wake(MinecraftServer server, int s) {
+        for (ServerPlayer p : Targets.watchers(server, s == 1)) {
+            if (p.isSleeping()) {
+                p.stopSleepInBed(true, true);
+                ModChat.send(p, Component.literal("🚨 Сирена! Вас подняло с кровати. Можно спуститься в укрытие, почитать «" + Messenger.channelName(Messenger.SKY) + "» или лечь обратно: утро придёт после отбоя.").withStyle(ChatFormatting.RED));
+            }
+        }
+    }
+
+    /** Взрыв рядом со спящим. */
+    private static void toss(MinecraftServer server, int x, int z, double r) {
+        for (ServerPlayer p : server.overworld().players()) {
+            if (p.isSleeping() && Math.hypot(p.getX() - x, p.getZ() - z) < r) {
+                p.stopSleepInBed(true, true);
+                ModChat.send(p, Component.literal("💥 Взрыв совсем рядом — вас сбросило с кровати!").withStyle(ChatFormatting.RED));
+            }
+        }
+    }
+
+    /** Игрок лёг спать: ночью на войне сирена может поднять в любую минуту. */
+    public static void onSleep(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        WarData d = WarData.get(server);
+        long now = BankService.now(server);
+        if (d.phase != WarData.WAR || d.ambush > 0L || p.level() != server.overworld()) {
+            return;
+        }
+
+        int s = Country.foreignAt(p.getX(), p.getZ()) ? 1 : 0;
+        if (ON[s]) {
+            p.displayClientMessage(Component.literal("Тревога ещё идёт. Дремлите вполуха — утро наступит после отбоя."), true);
+            return;
+        }
+
+        if (d.nightUntil > now || d.pauseUntil > now || testing) {
+            return;
+        }
+
+        long night = (now - 12000L) / 24000L;
+        if (d.wokeDay != night) {
+            d.wokeDay = night;
+            d.woke = 0;
+        }
+
+        // сон длится пять секунд: сирена должна успеть раньше
+        if (p.getRandom().nextDouble() < Rhythm.wake(mode(server, d), d.woke)) {
+            d.woke++;
+            REPLIES.add(new Reply(server.overworld().getGameTime() + 25L + p.getRandom().nextInt(50), s, 1));
+        }
+
+        d.setDirty();
+    }
+
+    /** Пока тревога (или сирена вот-вот зазвучит), ночь не проматывается. */
+    public static boolean awake(ServerPlayer p) {
+        return alert(p) || !REPLIES.isEmpty() && REPLIES.stream().anyMatch(r -> r.mode == 1);
+    }
+
+    static int mode(MinecraftServer server, WarData d) {
+        return Rhythm.of(server.overworld().getSeed(), BankService.dayIndex(BankService.now(server)), d.wars);
     }
 
     // ------------------------------------------------------------------ политика
@@ -303,13 +400,20 @@ public final class WarService {
             d.ambush = now + 4000L;
         }
 
-        for (long at : new long[]{d.energyUntil, d.nightUntil, d.corridorUntil}) {
+        for (long at : new long[]{d.energyUntil, d.nightUntil, d.corridorUntil, d.cityUntil, d.pauseUntil, d.omenAt}) {
             if (at > now + 72000L) {
                 d.energyUntil = Math.min(d.energyUntil, now);
                 d.nightUntil = Math.min(d.nightUntil, now);
                 d.corridorUntil = Math.min(d.corridorUntil, now);
+                d.cityUntil = Math.min(d.cityUntil, now);
+                d.pauseUntil = Math.min(d.pauseUntil, now);
+                d.omenAt = Math.min(d.omenAt, now);
             }
         }
+
+        // ночь проспали: часы прыгнули вперёд, и всё, что «должно было» случиться, не валится на голову разом
+        boolean slept = clock >= 0L && now - clock > 600L;
+        clock = now;
 
         if (d.lastHome > now) {
             d.lastHome = now;
@@ -334,14 +438,31 @@ public final class WarService {
 
         Random rng = new Random(level.getSeed() ^ now * 6364136223846793005L + d.phase * 77L);
         Politics.tick(server, d, now, rng);
+        if (fresh) {
+            WarEconomy.day(server, d, rng);
+        }
+
         switch (d.phase) {
             case WarData.PEACE:
-                if (fresh && !d.off && day >= d.quietUntil && missing(server) == null) {
+                if (d.omenAt > 0L) {
+                    // неспокойные новости уже идут — скоро и ссора
+                    if (d.off) {
+                        d.omenAt = 0L;
+                    } else if (now >= d.omenAt) {
+                        d.omenAt = 0L;
+                        quarrel(server, d, d.aggressor, d.cause, now + 24000L + rng.nextInt(20000));
+                    }
+                } else if (fresh && !d.off && day >= d.quietUntil && missing(server) == null) {
                     int rel = Country.get(server).relations;
                     // первая ссора приходит скорее: иначе её можно ждать неделями
                     double chance = (d.wars == 0 ? 0.16 : 0.07) + Math.max(0, 55 - rel) * 0.009;
                     if (rng.nextDouble() < chance) {
-                        quarrel(server, d, rng.nextInt(100) < 50 ? 0 : 1, rng.nextInt(Politics.CAUSES.length), now + 24000L + rng.nextInt(20000));
+                        d.aggressor = rng.nextInt(2);
+                        d.cause = rng.nextInt(Politics.CAUSES.length);
+                        d.omenAt = now + 14000L + rng.nextInt(16000);
+                        d.step = 0;
+                        d.tenseFrom = now;
+                        d.setDirty();
                     }
                 }
 
@@ -385,7 +506,17 @@ public final class WarService {
                     }
                 }
 
-                boolean idle = QUEUE.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && !server.getPlayerList().getPlayers().isEmpty();
+                if (fresh || slept) {
+                    if (fresh) {
+                        Reports.digest(server, d, Rhythm.of(level.getSeed(), day - 1L, d.wars));
+                    }
+
+                    // новый день — новый характер: вчерашний долгий перерыв не тянется на сегодня
+                    long next = now + Rhythm.gap(mode(server, d), now, rng);
+                    d.nextWave = slept ? next : Math.min(Math.max(now, d.nextWave), next);
+                }
+
+                boolean idle = QUEUE.isEmpty() && REPLIES.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && !server.getPlayerList().getPlayers().isEmpty();
                 if (d.ambush > 0L) {
                     // затишье: ждут, пока на улицах станет людно
                     int victim = 1 - Politics.attacker(d);
@@ -400,16 +531,26 @@ public final class WarService {
 
                 if (now >= d.nextWave && idle) {
                     long hour = Math.floorMod(now, 24000L);
-                    boolean night = hour > 12500L;
-                    if (night && d.nightUntil > now) {
+                    if (d.pauseUntil > now) {
+                        d.nextWave = d.pauseUntil + 400L + rng.nextInt(1500);
+                        d.setDirty();
+                        break;
+                    }
+
+                    if (hour > 12500L && d.nightUntil > now) {
                         // договорились ночью не стрелять
                         d.nextWave = now + 24000L - hour + 600L + rng.nextInt(1500);
                         d.setDirty();
                         break;
                     }
 
-                    wave(server, d, null, -1);
-                    d.nextWave = now + (night ? 4000L : 5600L) + rng.nextInt(3600);
+                    if (rng.nextInt(100) < 11) {
+                        takeoff(server, d, rng);
+                    } else {
+                        wave(server, d, null, -1);
+                    }
+
+                    d.nextWave = now + length(level.getGameTime()) + Rhythm.gap(mode(server, d), now, rng);
                     d.setDirty();
                 }
 
@@ -443,6 +584,9 @@ public final class WarService {
         d.aggressor = aggressor;
         d.cause = cause;
         d.until = until;
+        d.tenseFrom = BankService.now(server);
+        d.step = 0;
+        d.omenAt = 0L;
         d.setDirty();
         Country c = Country.get(server);
         c.relations = Math.max(8, c.relations - 18);
@@ -455,6 +599,8 @@ public final class WarService {
     static void ultimatum(MinecraftServer server, WarData d, long until) {
         d.phase = WarData.ULTIMATUM;
         d.until = until;
+        d.tenseFrom = BankService.now(server);
+        d.step = 0;
         d.setDirty();
         say(server, d, "‼ {A} выдвинул ультиматум: «{c}» — или война. На ответ — несколько часов", true);
         announce(server, "Ультиматум! " + side(d.aggressor) + " даёт " + Politics.bent(1 - d.aggressor, "у") + " несколько часов. Поезда через границу отменены.", ChatFormatting.GOLD);
@@ -480,6 +626,9 @@ public final class WarService {
             d.hits[i] = 0;
         }
 
+        d.fund = 0;
+        d.woke = 0;
+        java.util.Arrays.fill(d.today, 0);
         d.setDirty();
         Country c = Country.get(server);
         c.relations = 8;
@@ -488,6 +637,7 @@ public final class WarService {
         Messenger.post(server, Messenger.SKY, "Канал работает круглосуточно: пишем, что летит, куда и когда. При тревоге — в метро или в подвал.", true);
         announce(server, side(aggressor) + " начал войну. При сирене прячьтесь: метро и подвалы — лучшее укрытие. Подробности — приложение «Тревога».", ChatFormatting.RED);
         RailService.wartime(true);
+        WarEconomy.began(server, d);
     }
 
     /** Огонь прекращён (Politics уже решила, на сколько и чем это кончится). */
@@ -497,7 +647,7 @@ public final class WarService {
         d.meetAt = 0L;
         d.ambush = 0L;
         d.setDirty();
-        QUEUE.clear();
+        hush();
         say(server, d, text, true);
         announce(server, "Перемирие на " + days + "! Поезда снова ходят, граница работает с обычной проверкой.", ChatFormatting.GREEN);
         trains(d, BankService.now(server));
@@ -517,6 +667,14 @@ public final class WarService {
         c.setDirty();
         announce(server, text, ChatFormatting.RED);
         RailService.wartime(true);
+    }
+
+    /** Больше ничего не полетит; что в воздухе — долетит. */
+    private static void hush() {
+        QUEUE.clear();
+        NOTES.clear();
+        REPLIES.clear();
+        HOLD[0] = HOLD[1] = 0L;
     }
 
     /** Поезда пойдут прямо сейчас — пути чинят в первую очередь. */
@@ -541,7 +699,7 @@ public final class WarService {
         d.stock = 0;
         d.nextPost = now + 5000L;
         d.setDirty();
-        QUEUE.clear();
+        hush();
         Country c = Country.get(server);
         c.relations = Math.max(c.relations, relations);
         c.setDirty();
@@ -560,108 +718,322 @@ public final class WarService {
         Random rng = new Random(server.overworld().getSeed() + server.getTickCount() * 31L + d.waves * 1009L);
         int s = side;
         if (s < 0) {
-            // чаще бьют туда, где есть кому это увидеть
+            // чаще первыми под удар попадают там, где есть кому это увидеть; но вторым достаётся тоже
             boolean abroad = Targets.watchers(server, true).size() > Targets.watchers(server, false).size();
-            s = rng.nextInt(100) < 74 ? (abroad ? 1 : 0) : (abroad ? 0 : 1);
+            s = rng.nextInt(100) < 62 ? (abroad ? 1 : 0) : (abroad ? 0 : 1);
         }
 
-        boolean night = Math.floorMod(BankService.now(server), 24000L) > 12500L;
-        long days = Math.max(0L, (BankService.now(server) - d.startedAt) / 24000L);
-        List<Kind> l = new ArrayList<>();
         if (only != null) {
-            l.add(only);
-        } else if (d.waves > 2 && rng.nextInt(100) < 17) {
-            // массированный: дроны отвлекают ПВО, ракеты идут следом
-            add(l, Kind.SHAHED, 4);
-            add(l, Kind.CRUISE, 2);
-            add(l, Kind.BALLISTIC, 1 + rng.nextInt(2));
+            List<Kind> l = new ArrayList<>();
+            add(l, only, only == Kind.SHAHED ? 3 : 2);
+            return raid(server, d, List.of(new Echelon(0L, l)), s, false, true, rng);
+        }
+
+        String why = raid(server, d, plan(server, d, rng), s, false, side >= 0, rng);
+        if (why == null) {
+            answer(server, d, 1 - s, rng);
+        }
+
+        return why;
+    }
+
+    /** Другая сторона в долгу не остаётся: бьёт одновременно или чуть позже. */
+    private static void answer(MinecraftServer server, WarData d, int s, Random rng) {
+        int r = rng.nextInt(100);
+        if (testing || r >= 80) {
+            return;
+        }
+
+        long now = server.overworld().getGameTime();
+        if (r < 32) {
+            Messenger.post(server, Messenger.SKY, "⚠ Пуски с обеих сторон границы одновременно. Тревогу ждут и в " + Politics.bent(s, "е") + ".", false);
+            REPLIES.add(new Reply(now + 80L + rng.nextInt(260), s, 0));
         } else {
-            int r = rng.nextInt(100);
-            int more = (int)Math.min(2L, days / 2L);
-            if (night ? r < 56 : r < 24) {
-                add(l, Kind.SHAHED, 2 + rng.nextInt(3) + more);
-            } else if (r < (night ? 70 : 42)) {
-                add(l, Kind.JET, 1 + rng.nextInt(2) + more / 2);
-            } else if (r < (night ? 86 : 68)) {
-                add(l, Kind.CRUISE, 1 + rng.nextInt(2) + more / 2);
-            } else if (r < (night ? 95 : 86)) {
-                add(l, Kind.BALLISTIC, 1 + (rng.nextInt(3) == 0 ? 1 : 0));
-            } else {
-                add(l, Kind.GLIDE, 1 + rng.nextInt(2));
+            Reports.later(server, 160L + rng.nextInt(200), Messenger.POLITICS, Politics.answer(d, 1 - s, rng), false);
+            REPLIES.add(new Reply(now + 700L + rng.nextInt(1500), s, 0));
+        }
+    }
+
+    private static void replies(MinecraftServer server, WarData d, long now) {
+        for (int i = 0; i < REPLIES.size(); i++) {
+            Reply r = REPLIES.get(i);
+            if (now < r.at) {
+                continue;
+            }
+
+            REPLIES.remove(i--);
+            if (d.phase != WarData.WAR || d.pauseUntil > BankService.now(server)) {
+                continue;
+            }
+
+            Random rng = new Random(server.overworld().getSeed() + now * 43L);
+            raid(server, d, plan(server, d, rng), r.side, false, r.mode == 1, rng);
+            if (r.mode == 1) {
+                answer(server, d, 1 - r.side, rng);
+                d.nextWave = Math.max(d.nextWave, BankService.now(server) + length(now) + 1200L);
             }
         }
+    }
 
-        return raid(server, d, l, s, false, only != null, rng);
+    /** Сколько тактов ещё продлится то, что уже запланировано. */
+    private static long length(long now) {
+        long end = now;
+        for (Launch q : QUEUE) {
+            end = Math.max(end, q.at + Flight.duration(q.kind, distance(q.kind)));
+        }
+
+        for (Reply r : REPLIES) {
+            end = Math.max(end, r.at + 2400L);
+        }
+
+        return Math.max(end, Math.max(HOLD[0], HOLD[1])) - now;
+    }
+
+    /** Замысел налёта: короткий наскок, две-три волны с передышками или большая комбинированная атака на полночи. */
+    private static List<Echelon> plan(MinecraftServer server, WarData d, Random rng) {
+        long now = BankService.now(server);
+        boolean night = Rhythm.part(now) == 3;
+        int mode = mode(server, d);
+        int more = (int)Math.min(3L, Math.max(0L, (now - d.startedAt) / 48000L));
+        int r = rng.nextInt(100) - (mode == Rhythm.HELL ? 12 : mode == Rhythm.QUIET ? -25 : 0) - (night ? 8 : 0);
+        int n = r < 12 && d.waves > 1 ? 4 + rng.nextInt(2) : r < 38 ? 3 : r < 72 ? 2 : 1;
+        List<Echelon> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            List<Kind> l = new ArrayList<>();
+            int q = rng.nextInt(100);
+            if (i == 0 && (night || n > 2) && q < 70 || q < 30) {
+                // дроны идут первыми: отвлечь ПВО и вымотать нервы
+                add(l, Kind.SHAHED, 4 + rng.nextInt(4) + more + (n > 3 ? 2 : 0));
+                add(l, Kind.JET, rng.nextInt(2));
+            } else if (q < 46) {
+                add(l, Kind.JET, 3 + rng.nextInt(2) + more / 2);
+            } else if (q < 66) {
+                add(l, Kind.SHAHED, 1 + rng.nextInt(3));
+                add(l, Kind.CRUISE, 2 + rng.nextInt(3) + more / 2);
+            } else if (q < 82) {
+                add(l, Kind.BALLISTIC, 2 + rng.nextInt(2) + more / 2);
+            } else if (q < 90) {
+                add(l, Kind.CLUSTER, 1 + rng.nextInt(2));
+                add(l, Kind.JET, 1 + rng.nextInt(2));
+            } else {
+                add(l, Kind.GLIDE, 2 + rng.nextInt(3));
+            }
+
+            // передышка: бывает короткая, а бывает такая, что люди уже вылезают из подвала
+            out.add(new Echelon(i == 0 ? 0L : 420L + rng.nextInt(rng.nextInt(3) == 0 ? 1500 : 700), l));
+        }
+
+        return out;
     }
 
     /** Массированный удар накопленным: n баллистических, а вперёд — дроны, чтобы ПВО было чем заняться. */
     static String salvo(MinecraftServer server, WarData d, int side, int n, boolean crowd) {
         Random rng = new Random(server.overworld().getSeed() + server.getTickCount() * 37L + d.waves * 2003L);
-        List<Kind> l = new ArrayList<>();
-        add(l, Kind.SHAHED, 2 + rng.nextInt(2));
-        add(l, Kind.CRUISE, Math.min(3, 1 + n / 3));
-        add(l, Kind.BALLISTIC, Math.max(2, Math.min(7, n)));
-        return raid(server, d, l, side, crowd, true, rng);
-    }
-
-    private static String raid(MinecraftServer server, WarData d, List<Kind> l, int s, boolean crowd, boolean soon, Random rng) {
-        long now = server.overworld().getGameTime();
-        double angle = rng.nextDouble() * 1.0 - 0.5;
-        long at = now + (soon ? 60L : 160L);
-        boolean stationUsed = false;
-        boolean homeUsed = false;
-        StringBuilder where = new StringBuilder();
-        Map<Kind, Integer> count = new java.util.EnumMap<>(Kind.class);
-        List<double[]> roofs = Targets.roofs(server, s == 1);
-        long first = Long.MAX_VALUE;
-        for (Kind k : l) {
-            Targets.Target t = null;
-            for (int i = 0; i < 8; i++) {
-                t = Targets.pick(server, d, rng, s == 1, crowd);
-                if (t != null && !(t.kind() == Scar.STATION && (stationUsed || k == Kind.GLIDE) || t.kind() == Scar.HOME && homeUsed)) {
-                    break;
-                }
-
-                t = null;
-            }
-
-            if (t == null) {
-                continue;
-            }
-
-            stationUsed |= t.kind() == Scar.STATION;
-            homeUsed |= t.kind() == Scar.HOME;
-            long when = at + (k == Kind.BALLISTIC ? 120L : k == Kind.CRUISE ? 60L : 0L);
-            // часть путей проходит прямо над домом игрока
-            double[] over = rng.nextInt(100) < 38 && !roofs.isEmpty() ? roofs.get(rng.nextInt(roofs.size())) : null;
-            QUEUE.add(new Launch(when, k, t, angle + (rng.nextDouble() - 0.5) * 0.5, over));
-            first = Math.min(first, when + Flight.duration(k, distance(k)));
-            at += k == Kind.SHAHED ? 50 + rng.nextInt(60) : k == Kind.BALLISTIC ? 14 + rng.nextInt(36) : 30 + rng.nextInt(50);
-            count.merge(k, 1, Integer::sum);
-            if (where.length() == 0) {
-                where.append(Targets.place(server, t.x(), t.z()));
-            }
+        List<Kind> first = new ArrayList<>();
+        add(first, Kind.SHAHED, 4 + rng.nextInt(3));
+        add(first, Kind.CRUISE, Math.min(5, 2 + n / 3));
+        List<Kind> second = new ArrayList<>();
+        add(second, Kind.BALLISTIC, Math.max(2, Math.min(7, n)));
+        add(second, Kind.CLUSTER, rng.nextInt(2));
+        List<Echelon> l = new ArrayList<>(List.of(new Echelon(0L, first), new Echelon(160L + rng.nextInt(300), second)));
+        if (n > 4 && !testing) {
+            List<Kind> third = new ArrayList<>();
+            add(third, Kind.GLIDE, 2);
+            add(third, Kind.JET, 2 + rng.nextInt(2));
+            l.add(new Echelon(700L + rng.nextInt(900), third));
         }
 
-        if (count.isEmpty()) {
+        String why = raid(server, d, l, side, crowd, true, rng);
+        if (why == null) {
+            answer(server, d, 1 - side, rng);
+        }
+
+        return why;
+    }
+
+    /** Взлетел ракетоносец: тревога по всей стране, а пустит ли он ракету — не знает никто. */
+    private static void takeoff(MinecraftServer server, WarData d, Random rng) {
+        int s = rng.nextInt(100) < 65 ? (Targets.watchers(server, true).size() > Targets.watchers(server, false).size() ? 1 : 0) : rng.nextInt(2);
+        long now = server.overworld().getGameTime();
+        long hold = 1100L + rng.nextInt(1700);
+        boolean real = rng.nextInt(100) < 48;
+        sound(server, d, s, now, "Взлёт ракетоносца · угроза по всей стране");
+        HOLD[s] = now + hold;
+        Messenger.post(
+            server, Messenger.SKY, "🛫 " + side(s) + ": воздушная тревога! С чужого аэродрома поднялся ракетоносец. Ракета с него долетает за " + (Flight.duration(Kind.BALLISTIC, distance(Kind.BALLISTIC)) / 20L + 1L) + " секунд куда угодно. Ждём.",
+            !Targets.watchers(server, s == 1).isEmpty()
+        );
+        if (real) {
+            List<Kind> l = new ArrayList<>();
+            add(l, rng.nextInt(4) == 0 ? Kind.CLUSTER : Kind.BALLISTIC, 1 + rng.nextInt(3));
+            strike(server, d, List.of(new Echelon(200L + rng.nextInt((int)hold - 300), l)), s, false, now, rng);
+            if (rng.nextInt(3) == 0) {
+                answer(server, d, 1 - s, rng);
+            }
+        } else {
+            NOTES.add(new Note(now + hold - 30L, s, "Ракетоносец сел · ждём отбоя", "🛬 " + side(s) + ": ракетоносец покружил и сел. Пусков не было. Кто вынул из розеток чайники — включайте."));
+        }
+    }
+
+    /** Включить сирену на стороне s. */
+    private static void sound(MinecraftServer server, WarData d, int s, long now, String text) {
+        boolean first = !ON[s];
+        ON[s] = true;
+        ALERT[s] = now;
+        TEXT[s] = text;
+        PAUSE[s] = false;
+        dirty = true;
+        if (first) {
+            WAVE_SHOT[s] = 0;
+            WAVE_HIT[s] = 0;
+            d.today[s]++;
+            d.setDirty();
+            wake(server, s);
+        }
+    }
+
+    private static String raid(MinecraftServer server, WarData d, List<Echelon> plan, int s, boolean crowd, boolean soon, Random rng) {
+        long now = server.overworld().getGameTime();
+        Object[] got = strike(server, d, plan, s, crowd, now + (soon ? 60L : 160L), rng);
+        if (got == null) {
             return "Целей не нашлось.";
         }
 
-        d.waves++;
-        d.setDirty();
-        StringBuilder what = new StringBuilder();
-        count.forEach((k, n) -> what.append(what.length() == 0 ? "" : ", ").append(k.many).append(" ×").append(n));
-        what.setCharAt(0, Character.toUpperCase(what.charAt(0)));
-        ON[s] = true;
-        ALERT[s] = now;
-        TEXT[s] = what + " · курс: " + where;
-        WAVE_SHOT[s] = 0;
-        WAVE_HIT[s] = 0;
-        dirty = true;
-        long sec = Math.max(5L, (first - now) / 20L);
+        String what = (String)got[0];
+        String where = (String)got[1];
+        sound(server, d, s, now, what + " · курс: " + where);
+        long sec = Math.max(5L, ((Long)got[2] - now) / 20L);
         boolean seen = !Targets.watchers(server, s == 1).isEmpty();
         Messenger.post(server, Messenger.SKY, "🔴 " + side(s) + ": воздушная тревога! " + what + ". Направление — " + where + ", первые цели через ~" + sec + " с. В укрытие!", seen);
         return null;
+    }
+
+    private static final String[] AGAIN = {
+        "Ещё не всё: {w}. Курс — {p}. Оставайтесь в укрытии!", "Повторная волна! {w}, направление — {p}.", "Кто вышел — зайдите обратно. {w} → {p}.", "Новые пуски: {w}. Идут на {p}.",
+        "Передышка кончилась: {w}, курс {p}."
+    };
+
+    /** Ставит волны в очередь. Возвращает {что в первой волне, куда, когда первое попадание} или null. */
+    private static Object[] strike(MinecraftServer server, WarData d, List<Echelon> plan, int s, boolean crowd, long start, Random rng) {
+        double angle = rng.nextDouble() * 1.0 - 0.5;
+        long at = start;
+        boolean stationUsed = false;
+        boolean homeUsed = false;
+        Object[] out = null;
+        List<double[]> roofs = Targets.roofs(server, s == 1);
+        for (Echelon e : plan) {
+            at += e.pause;
+            long from = at;
+            long first = Long.MAX_VALUE;
+            String where = "";
+            Map<Kind, Integer> count = new java.util.EnumMap<>(Kind.class);
+            // другая волна — другое направление
+            double turn = angle + (e.pause > 0L ? (rng.nextDouble() - 0.5) * 1.2 : 0.0);
+            for (Kind k : e.kinds) {
+                Targets.Target t = null;
+                for (int i = 0; i < 8; i++) {
+                    t = Targets.pick(server, d, rng, s == 1, crowd);
+                    if (t != null && !(t.kind() == Scar.STATION && (stationUsed || k == Kind.GLIDE) || t.kind() == Scar.HOME && homeUsed)) {
+                        break;
+                    }
+
+                    t = null;
+                }
+
+                if (t == null) {
+                    continue;
+                }
+
+                stationUsed |= t.kind() == Scar.STATION;
+                homeUsed |= t.kind() == Scar.HOME;
+                long when = at + (k.steep() ? 120L : k == Kind.CRUISE ? 60L : 0L);
+                // часть путей проходит прямо над домом игрока
+                double[] over = rng.nextInt(100) < 34 && !roofs.isEmpty() ? roofs.get(rng.nextInt(roofs.size())) : null;
+                // заряд у каждой свой; изредка — муляж или не разорвалась
+                float power = rng.nextInt(100) < (k == Kind.SHAHED ? 14 : 5) ? 0.3F : (float)(0.78 + rng.nextDouble() * 0.4);
+                QUEUE.add(new Launch(when, k, t, turn + (rng.nextDouble() - 0.5) * 0.5, over, power));
+                first = Math.min(first, when + Flight.duration(k, distance(k)));
+                at += k == Kind.SHAHED ? 34 + rng.nextInt(52) : k.steep() ? 12 + rng.nextInt(34) : 26 + rng.nextInt(44);
+                count.merge(k, 1, Integer::sum);
+                if (where.isEmpty()) {
+                    where = Targets.place(server, t.x(), t.z());
+                }
+            }
+
+            if (count.isEmpty()) {
+                continue;
+            }
+
+            d.waves++;
+            StringBuilder what = new StringBuilder();
+            count.forEach((k, n) -> what.append(what.length() == 0 ? "" : ", ").append(k.many).append(" ×").append(n));
+            what.setCharAt(0, Character.toUpperCase(what.charAt(0)));
+            if (out == null) {
+                out = new Object[]{what.toString(), where, first};
+            } else {
+                NOTES.add(new Note(from - 40L, s, what + " · курс: " + where, "🔴 " + side(s) + ". " + AGAIN[rng.nextInt(AGAIN.length)].replace("{w}", what).replace("{p}", where)));
+            }
+
+            // поднимаем дежурное звено
+            if ((count.containsKey(Kind.SHAHED) || count.containsKey(Kind.CRUISE) || count.containsKey(Kind.JET)) && rng.nextInt(100) < 45) {
+                NOTES.add(new Note(from + 120L + rng.nextInt(260), s, null, null));
+            }
+        }
+
+        d.setDirty();
+        return out;
+    }
+
+    /** Перехватчик проходит над целью: навстречу волне и дальше. */
+    private static void fighter(ServerLevel level, int s, long now) {
+        Targets.Target t = null;
+        for (Flight f : FLIGHTS) {
+            Targets.Target q = AIM.get(f.id);
+            if (q != null && f.kind.raid() && q.foreign() == (s == 1)) {
+                t = q;
+            }
+        }
+
+        if (t == null) {
+            return;
+        }
+
+        double[] from = enemy(t);
+        double a = Math.atan2(from[1], from[0]) + (level.random.nextDouble() - 0.5) * 1.4;
+        double ox = -Math.sin(a) * (level.random.nextDouble() - 0.5) * 120.0;
+        double oz = Math.cos(a) * (level.random.nextDouble() - 0.5) * 120.0;
+        Flight f = new Flight();
+        f.id = nextId++;
+        f.kind = Kind.FIGHTER;
+        f.x0 = t.x() + ox - Math.cos(a) * 460.0;
+        f.z0 = t.z() + oz - Math.sin(a) * 460.0;
+        f.x1 = t.x() + ox + Math.cos(a) * 460.0;
+        f.z1 = t.z() + oz + Math.sin(a) * 460.0;
+        f.y0 = Math.max(t.y(), 66.0) + Kind.FIGHTER.height;
+        f.y1 = f.y0 + 14.0;
+        f.t0 = now;
+        f.t1 = now + Flight.duration(Kind.FIGHTER, 920.0);
+        FLIGHTS.add(f);
+        dirty = true;
+    }
+
+    private static void notes(MinecraftServer server, ServerLevel level, long now) {
+        for (int i = 0; i < NOTES.size(); i++) {
+            Note n = NOTES.get(i);
+            if (now < n.at) {
+                continue;
+            }
+
+            NOTES.remove(i--);
+            if (n.head == null) {
+                fighter(level, n.side, now);
+            } else if (ON[n.side]) {
+                TEXT[n.side] = n.head;
+                PAUSE[n.side] = false;
+                dirty = true;
+                Messenger.post(server, Messenger.SKY, n.post, !Targets.watchers(server, n.side == 1).isEmpty());
+            }
+        }
     }
 
     private static void add(List<Kind> l, Kind k, int n) {
@@ -682,6 +1054,7 @@ public final class WarService {
     }
 
     private static void launches(MinecraftServer server, ServerLevel level, WarData d, long now) {
+        notes(server, level, now);
         Iterator<Launch> it = QUEUE.iterator();
         while (it.hasNext()) {
             Launch q = it.next();
@@ -729,12 +1102,41 @@ public final class WarService {
         f.y0 = Math.max(Math.max(f.y1, 66.0) + k.height, top + (k == Kind.CRUISE ? 14.0 : 22.0));
         f.t0 = now;
         f.t1 = now + Flight.duration(k, dist);
+        f.power = q.power;
         int s = t.foreign() ? 1 : 0;
-        double chance = k.catchChance * (s == 0 ? 1.0 + Math.min(0.6, d.defence / 2500.0) : 1.1);
-        if (!noDefence && level.getRandom().nextDouble() < Math.min(0.9, chance)) {
-            double u = k == Kind.BALLISTIC ? 0.62 + level.getRandom().nextDouble() * 0.22 : 0.52 + level.getRandom().nextDouble() * 0.34;
-            f.down = f.t0 + Math.round((f.t1 - f.t0) * u);
-            sam(f, f.x1 - Math.cos(a) * 70.0 + (level.getRandom().nextDouble() - 0.5) * 90.0, f.y1 + 1.0, f.z1 - Math.sin(a) * 70.0 + (level.getRandom().nextDouble() - 0.5) * 90.0);
+        // чем больше целей разом, тем труднее ПВО: на всех ракет не хватает
+        int busy = 0;
+        Flight jet = null;
+        for (Flight o : FLIGHTS) {
+            Targets.Target w = AIM.get(o.id);
+            busy += w != null && o.kind.raid() && w.foreign() == t.foreign() ? 1 : 0;
+            jet = o.kind == Kind.FIGHTER && Math.hypot((o.x0 + o.x1) / 2.0 - f.x1, (o.z0 + o.z1) / 2.0 - f.z1) < 400.0 ? o : jet;
+        }
+
+        net.minecraft.util.RandomSource r = level.getRandom();
+        double chance = k.catchChance * (s == 0 ? 1.0 + Math.min(0.6, d.defence / 2500.0) : 1.1) * (1.0 - Math.min(0.32, Math.max(0, busy - 3) * 0.045));
+        double u = k.steep() ? 0.62 + r.nextDouble() * 0.22 : 0.52 + r.nextDouble() * 0.34;
+        long meet = f.t0 + Math.round((f.t1 - f.t0) * u);
+        double bx = f.x1 - Math.cos(a) * 70.0;
+        double bz = f.z1 - Math.sin(a) * 70.0;
+        if (!noDefence && r.nextDouble() < Math.min(0.88, chance)) {
+            f.down = meet;
+            if (r.nextInt(100) < 38) {
+                // первая ушла мимо, вторая достала
+                miss(f, meet - 24L - r.nextInt(20), bx + (r.nextDouble() - 0.5) * 60.0, f.y1 + 1.0, bz + (r.nextDouble() - 0.5) * 60.0, r);
+            }
+
+            Vec3 from2 = jet != null && k.catchable && jet.flying(meet - 24L) ? jet.at(meet - 24L) : null;
+            if (from2 != null && from2.distanceTo(f.at(meet)) < 420.0) {
+                sam(f, from2.x, from2.y - 1.0, from2.z);
+            } else {
+                sam(f, bx + (r.nextDouble() - 0.5) * 90.0, f.y1 + 1.0, bz + (r.nextDouble() - 0.5) * 90.0);
+            }
+        } else if (!noDefence || testing && r.nextBoolean()) {
+            // стреляли, но не попали
+            for (int i = r.nextInt(100) < 72 ? 1 + r.nextInt(2) : 0; i > 0; i--) {
+                miss(f, meet + i * 13L, bx + (r.nextDouble() - 0.5) * 80.0, f.y1 + 1.0, bz + (r.nextDouble() - 0.5) * 80.0, r);
+            }
         }
 
         FLIGHTS.add(f);
@@ -742,7 +1144,7 @@ public final class WarService {
         dirty = true;
         boolean seen = Targets.near(Targets.watchers(server, t.foreign()), t.x(), t.z()) < 260.0;
         Messenger.post(
-            server, Messenger.SKY, (k == Kind.BALLISTIC ? "🚀 " : k == Kind.SHAHED ? "🛵 " : "🎯 ") + k.title + " → " + Targets.place(server, t.x(), t.z()) + ". Подлёт ≈ " + (f.t1 - now) / 20L + " с.",
+            server, Messenger.SKY, (k.steep() ? "🚀 " : k == Kind.SHAHED ? "🛵 " : "🎯 ") + k.title + " → " + Targets.place(server, t.x(), t.z()) + ". Подлёт ≈ " + (f.t1 - now) / 20L + " с.",
             seen && k != Kind.SHAHED
         );
     }
@@ -790,12 +1192,33 @@ public final class WarService {
         return s;
     }
 
+    /** Ракета ПВО прошла мимо и подорвалась сама. */
+    private static void miss(Flight f, long at, double x, double y, double z, net.minecraft.util.RandomSource r) {
+        if (at <= f.t0 + 6L || at >= f.t1 - 4L) {
+            return;
+        }
+
+        Vec3 m = f.at(at).add((r.nextDouble() - 0.5) * 26.0, 5.0 + r.nextDouble() * 9.0, (r.nextDouble() - 0.5) * 26.0);
+        Flight s = new Flight();
+        s.id = nextId++;
+        s.kind = Kind.SAM;
+        s.x0 = x;
+        s.y0 = y;
+        s.z0 = z;
+        s.x1 = m.x;
+        s.y1 = m.y;
+        s.z1 = m.z;
+        s.t1 = at;
+        s.t0 = Math.max(f.t0, at - Math.max(10L, Math.round(m.distanceTo(new Vec3(x, y, z)) / Kind.SAM.speed)));
+        FLIGHTS.add(s);
+    }
+
     // ------------------------------------------------------------------ полёт
 
     private static void flights(MinecraftServer server, ServerLevel level, WarData d, long now) {
         for (int i = 0; i < FLIGHTS.size(); i++) {
             Flight f = FLIGHTS.get(i);
-            if (f.kind == Kind.SAM) {
+            if (f.kind.ours()) {
                 if (now > f.t1) {
                     FLIGHTS.remove(i--);
                 }
@@ -853,12 +1276,12 @@ public final class WarService {
     }
 
     /** Горящие обломки сбитого: падают там, где их застали. */
-    private static void debris(MinecraftServer server, ServerLevel level, Flight f, boolean foreign) {
+    private static void debris(MinecraftServer server, ServerLevel level, Flight f, boolean foreign, float power) {
         Vec3 m = f.at(f.down);
         Vec3 v = f.heading(f.down);
-        double drift = Math.min(26.0, (m.y - f.y1) * 0.35);
-        int x = (int)Math.floor(m.x + v.x * drift + level.random.nextInt(9) - 4.0);
-        int z = (int)Math.floor(m.z + v.z * drift + level.random.nextInt(9) - 4.0);
+        double drift = Math.min(30.0, (m.y - f.y1) * 0.35) * (0.5 + level.random.nextDouble());
+        int x = (int)Math.floor(m.x + v.x * drift + level.random.nextInt(23) - 11.0);
+        int z = (int)Math.floor(m.z + v.z * drift + level.random.nextInt(23) - 11.0);
         if (!level.hasChunk(x >> 4, z >> 4) || Country.foreignAt(x, z) != foreign || !Targets.clear(RoadService.houseBoxes(server), x, z, 8) || RailService.near(x, z)) {
             return;
         }
@@ -878,7 +1301,8 @@ public final class WarService {
         q.y1 = y + 0.5;
         q.z1 = z + 0.5;
         q.t0 = f.down;
-        q.t1 = f.down + Math.max(14L, Math.round((m.y - y) / Kind.DEBRIS.speed));
+        q.t1 = f.down + Math.max(14L, Math.round((m.y - y) / Kind.DEBRIS.speed)) + level.random.nextInt(14);
+        q.power = power;
         FLIGHTS.add(q);
         AIM.put(q.id, new Targets.Target(Scar.DEBRIS, x, y, z, foreign, Targets.place(server, x, z), false));
         dirty = true;
@@ -887,7 +1311,7 @@ public final class WarService {
     /** Вторичная детонация рядом с местом попадания: газ, топливо, трансформаторы. */
     private static void burst(ServerLevel level, Flight f, Targets.Target t, long delay) {
         double a = level.random.nextDouble() * Math.PI * 2.0;
-        double q = f.kind.crater * (0.6 + level.random.nextDouble() * 0.5);
+        double q = f.crater() * (0.6 + level.random.nextDouble() * 0.5);
         int x = (int)Math.floor(f.x1 + Math.cos(a) * q);
         int z = (int)Math.floor(f.z1 + Math.sin(a) * q);
         Flight b = new Flight();
@@ -905,13 +1329,21 @@ public final class WarService {
 
     private static void shot(MinecraftServer server, ServerLevel level, WarData d, Flight f, Targets.Target t) {
         int s = t != null && t.foreign() ? 1 : 0;
-        if (testing || !noDefence && level.random.nextInt(100) < 45) {
-            debris(server, level, f, s == 1);
+        if (testing) {
+            debris(server, level, f, s == 1, 1.0F);
+        } else if (!noDefence && level.random.nextInt(100) < 74) {
+            // большое сбивается крупными кусками, и падают они в разные стороны
+            int n = 1 + level.random.nextInt(f.kind == Kind.SHAHED || f.kind == Kind.JET ? 2 : 3);
+            for (int i = 0; i < n; i++) {
+                debris(server, level, f, s == 1, (float)(0.5 + level.random.nextDouble() * (f.kind.steep() ? 1.1 : 0.8)));
+            }
         }
 
         d.shot[s]++;
         WAVE_SHOT[s]++;
+        d.today[2 + s]++;
         d.setDirty();
+        Reports.shot(server, d, f.kind, t);
         UUID who = KILLER.remove(f.id);
         ServerPlayer p = who == null ? null : server.getPlayerList().getPlayer(who);
         if (p != null) {
@@ -925,16 +1357,43 @@ public final class WarService {
 
     private static void impact(MinecraftServer server, ServerLevel level, WarData d, Flight f, Targets.Target t) {
         int s = t.foreign() ? 1 : 0;
-        if (level.hasChunk(t.x() >> 4, t.z() >> 4)) {
-            blast(level, new Vec3(t.x() + 0.5, t.y() + 1.0, t.z() + 0.5), f.kind.force);
+        boolean here = level.hasChunk(t.x() >> 4, t.z() >> 4);
+        // тяжёлое пробивает крышу и рвётся внутри
+        int y = t.y();
+        if (here && !f.dud() && f.kind.up < 0.5 && f.kind.raid()) {
+            y -= rooms(level, t.x(), y, t.z(), f.kind == Kind.CRUISE ? 3 : 5);
         }
 
-        Scar scar = Scars.hit(level, d, t.kind(), t.x(), t.y(), t.z(), f.kind.crater, t.foreign(), t.where());
+        if (here) {
+            Vec3 at = new Vec3(t.x() + 0.5, t.y() + 1.0, t.z() + 0.5);
+            blast(level, at, f.kind.force * f.power);
+            if (!f.dud()) {
+                splinters(level, at, f.kind, f.power);
+                toss(server, t.x(), t.z(), 30.0 + f.crater() * 4.0);
+            }
+        }
+
+        Scar scar = Scars.hit(level, d, t.kind(), t.x(), y, t.z(), f.crater(), t.foreign(), t.where(), f.kind);
         d.setDirty();
         if (!f.kind.raid()) {
+            if (f.kind == Kind.DEBRIS) {
+                Reports.fell(server, d, t);
+            }
+
             return;
         }
 
+        if (f.dud()) {
+            d.shot[s]++;
+            WAVE_SHOT[s]++;
+            d.today[2 + s]++;
+            Reports.dud(server, d, f.kind, t);
+            return;
+        }
+
+        Reports.hit(server, d, f.kind, t, scar);
+        WarEconomy.hit(d, s, t.kind(), f.power);
+        d.today[4 + s]++;
         d.hits[s]++;
         WAVE_HIT[s]++;
         long now = BankService.now(server);
@@ -954,11 +1413,44 @@ public final class WarService {
             again = level.random.nextInt(2);
         }
 
+        if (again == 0 && f.kind == Kind.SHAHED && level.random.nextInt(4) == 0) {
+            again = 1;
+        }
+
         for (int i = 0; i < again && !noDefence; i++) {
             burst(level, f, t, 26L + i * 34L + level.random.nextInt(24));
         }
 
         owners(server, d, t, now);
+    }
+
+    /** На сколько спуститься от крыши внутрь здания: пока под точкой удара есть комнаты. */
+    private static int rooms(ServerLevel level, int x, int y, int z, int most) {
+        int down = 0;
+        for (int i = 1; i <= most + 3; i++) {
+            if (level.getBlockState(new BlockPos(x, y - i, z)).isAir()) {
+                down = Math.min(most, i);
+            }
+        }
+
+        return down;
+    }
+
+    /** Осколки: стоящих на открытом месте может зацепить и далеко от взрыва. Насмерть не бьют — для этого есть сама волна. */
+    private static void splinters(ServerLevel level, Vec3 c, Kind k, float power) {
+        double reach = k.glass * 0.75 * power;
+        for (ServerPlayer p : level.players()) {
+            double q = p.position().distanceTo(c) / reach;
+            if (q >= 1.0 || q < 0.2 || p.isSpectator() || p.isCreative() || level.random.nextDouble() > (1.0 - q) * 0.7 || ServerExplosion.getSeenPercent(c, p) < 0.5F) {
+                continue;
+            }
+
+            float hurt = Math.min(p.getHealth() - 1.0F, 1.0F + level.random.nextFloat() * 4.0F);
+            if (hurt > 0.0F) {
+                p.hurtServer(level, level.damageSources().explosion(null, null), hurt);
+                p.displayClientMessage(Component.literal("Зацепило осколком! В укрытии их бы не было."), true);
+            }
+        }
     }
 
     /** Хозяину дома — сразу и лично: что случилось и что делать. */
@@ -967,7 +1459,8 @@ public final class WarService {
             UUID who = Targets.owner(server, t.x(), t.z());
             if (who != null) {
                 d.lastHome = now;
-                tell(server, who, "⚠ Прилетело в ваш дом! Сундуки и вещи целы, бригада отстроит всё, как было, — платить не нужно. Принесите рабочим кирпич или доски, и пойдёт быстрее.");
+                Wallet.earn(server, who, 80, "компенсация за разрушения");
+                tell(server, who, "⚠ Прилетело в ваш дом! Сундуки и вещи целы, бригада отстроит всё, как было, — платить не нужно. Компенсация 80 ₭ уже на карте. Принесите рабочим кирпич или доски, и пойдёт быстрее.");
             }
         } else if (t.kind() == Scar.CITY) {
             Integer id = CityFront.ownedAt(server, t.x(), t.z());
@@ -1019,6 +1512,16 @@ public final class WarService {
 
     // ------------------------------------------------------------------ тревога
 
+    private static boolean soon(int s, long now) {
+        for (Launch q : QUEUE) {
+            if (q.target.foreign() == (s == 1) && q.at - now < 170L) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void alerts(MinecraftServer server, WarData d, long now) {
         for (int s = 0; s < 2; s++) {
             if (!ON[s]) {
@@ -1030,16 +1533,28 @@ public final class WarService {
                 more |= q.target.foreign() == (s == 1);
             }
 
+            boolean air = false;
             for (Targets.Target t : AIM.values()) {
-                more |= t.foreign() == (s == 1);
+                air |= t.foreign() == (s == 1);
             }
+
+            // между волнами: небо чистое, а отбоя нет
+            boolean pause = more && !air && !soon(s, now);
+            if (pause != PAUSE[s]) {
+                PAUSE[s] = pause;
+                dirty = true;
+            }
+
+            more |= air || now < HOLD[s];
 
             if (more) {
                 ALERT[s] = Math.max(ALERT[s], now);
             } else if (now - ALERT[s] > 200L) {
                 ON[s] = false;
                 TEXT[s] = "";
+                PAUSE[s] = false;
                 dirty = true;
+                Reports.after(server, d, s, WAVE_HIT[s]);
                 int n = WAVE_SHOT[s] + WAVE_HIT[s];
                 Messenger.post(
                     server, Messenger.SKY,
@@ -1213,7 +1728,9 @@ public final class WarService {
         boolean away = Country.away(p);
         int s = away ? 1 : 0;
         o.addProperty("alert", ON[s]);
-        o.addProperty("text", TEXT[s]);
+        o.addProperty("text", head(s));
+        o.addProperty("other", ON[1 - s] ? side(1 - s) + ": тоже тревога" : "");
+        WarEconomy.json(p, d, o, s == 1);
         o.addProperty("away", away);
         o.addProperty("safe", sheltered(p));
         Object[] sh = shelter(p);
@@ -1320,6 +1837,10 @@ public final class WarService {
             }
             case 4:
                 return WarBorder.evacuate(p);
+            case 6:
+                return WarEconomy.bond(p, d);
+            case 7:
+                return Politics.donate(p, d);
             case 5: {
                 Object[] sh = shelter(p);
                 if (sh == null) {
@@ -1424,7 +1945,7 @@ public final class WarService {
 
     /** Автотест: удар в точку. */
     public static void debugStrike(ServerLevel level, Kind k, int scar, int x, int y, int z, String where) {
-        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(scar, x, y, z, Country.foreignAt(x, z), where, false), 0.0, null);
+        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(scar, x, y, z, Country.foreignAt(x, z), where, false), 0.0, null, 1.0F);
         ON[q.target.foreign() ? 1 : 0] = true;
         ALERT[q.target.foreign() ? 1 : 0] = level.getGameTime();
         TEXT[q.target.foreign() ? 1 : 0] = k.title + " · курс: " + where;
@@ -1433,7 +1954,7 @@ public final class WarService {
 
     /** Автотест: удар, путь которого проходит над точкой over. */
     public static void debugOver(ServerLevel level, Kind k, int x, int y, int z, double[] over) {
-        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(Scar.YARD, x, y, z, Country.foreignAt(x, z), "проверка", false), 0.0, over);
+        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(Scar.YARD, x, y, z, Country.foreignAt(x, z), "проверка", false), 0.0, over, 1.0F);
         launch(level.getServer(), level, WarData.get(level.getServer()), q, level.getGameTime());
     }
 
@@ -1478,7 +1999,7 @@ public final class WarService {
     public static void debugSky() {
         FLIGHTS.clear();
         AIM.clear();
-        QUEUE.clear();
+        hush();
         ON[0] = ON[1] = false;
         dirty = true;
     }
@@ -1502,11 +2023,11 @@ public final class WarService {
     }
 
     public static int debugFlying() {
-        return (int)FLIGHTS.stream().filter(f -> f.kind != Kind.SAM).count();
+        return (int)FLIGHTS.stream().filter(f -> !f.kind.ours()).count();
     }
 
     public static Vec3 debugWhere(long now) {
-        return FLIGHTS.stream().filter(f -> f.kind != Kind.SAM).findFirst().map(f -> f.at(now)).orElse(null);
+        return FLIGHTS.stream().filter(f -> !f.kind.ours()).findFirst().map(f -> f.at(now)).orElse(null);
     }
 
 }

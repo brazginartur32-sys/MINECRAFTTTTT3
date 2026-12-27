@@ -138,7 +138,8 @@ final class SkyShapes {
                 this.fin(-1.1, -1.5, -1.3, -1.55, 0.0, -0.6, 0.6, 0x4E573C);
                 break;
             }
-            case BALLISTIC: {
+            case BALLISTIC:
+            case CLUSTER: {
                 int skin = 0xDDDCD6;
                 this.tube(-3.2, 0.42, 1.8, 0.42, 0.0, skin);
                 this.tube(1.8, 0.42, 3.6, 0.02, 0.0, 0x8C1F1F);
@@ -146,6 +147,16 @@ final class SkyShapes {
                 this.tube(-1.6, 0.44, -1.3, 0.44, 0.0, 0x30343A);
                 this.wing(-2.2, -3.2, 0.4, -2.9, -3.3, 1.05, 0.0, 0.0, 0x6B7078);
                 this.fin(-2.2, -3.2, -2.9, -3.3, 0.0, -1.05, 1.05, 0x6B7078);
+                break;
+            }
+            case FIGHTER: {
+                int skin = 0x8D99A6;
+                this.tube(-2.6, 0.5, 1.6, 0.55, 0.0, skin);
+                this.tube(1.6, 0.55, 4.2, 0.04, 0.0, 0x77838F);
+                this.tube(0.7, 0.3, 2.3, 0.1, 0.45, 0x2B3A4A);
+                this.wing(1.3, -1.9, 0.4, -1.1, -2.0, 2.9, 0.0, 0.0, 0xA3AEB9);
+                this.wing(-1.9, -3.0, 0.4, -2.6, -3.2, 1.6, 0.0, 0.0, 0x8D99A6);
+                this.fin(-1.3, -2.8, -2.3, -3.1, 0.55, 0.3, 1.7, 0x6F7B87);
                 break;
             }
             case DEBRIS: {
@@ -169,7 +180,8 @@ final class SkyShapes {
         double tail = switch (kind) {
             case JET -> -1.9;
             case CRUISE -> -2.4;
-            case BALLISTIC -> -3.2;
+            case BALLISTIC, CLUSTER -> -3.2;
+            case FIGHTER -> -2.6;
             case SAM -> -1.5;
             case DEBRIS -> -0.7;
             default -> 0.0;
@@ -178,7 +190,7 @@ final class SkyShapes {
             return;
         }
 
-        double size = kind == Kind.BALLISTIC ? 1.0 : kind == Kind.SAM ? 0.55 : 0.4;
+        double size = kind.steep() || kind == Kind.FIGHTER ? 1.0 : kind == Kind.SAM ? 0.55 : 0.4;
         double dy = kind == Kind.JET ? 0.36 : 0.0;
         double w = 0.85 + 0.15 * Math.sin(t * 2.9) + 0.1 * Math.sin(t * 7.3);
         this.glow(tail, 0.36 * size, tail - 3.0 * size * w, 0.02, dy, 0xFF8A1E);

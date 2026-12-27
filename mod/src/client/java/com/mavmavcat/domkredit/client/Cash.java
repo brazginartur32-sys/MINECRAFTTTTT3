@@ -41,6 +41,12 @@ final class Cash {
         return Math.max(0.01, dbl("rate", 2.5));
     }
 
+    /** Во сколько раз сейчас всё дороже из-за войны (1 — мир). */
+    static double war() {
+        JsonObject w = ClientState.data.has("war") && ClientState.data.get("war").isJsonObject() ? ClientState.data.getAsJsonObject("war") : null;
+        return w != null && w.has("k") ? w.get("k").getAsDouble() : 1.0;
+    }
+
     /** Цена в деньгах страны, где стоит игрок. */
     static int price(int kredo) {
         return abroad() && kredo > 0 ? Math.max(1, (int)Math.ceil(kredo * dbl("factor", 0.85) / rate() - 1.0E-9)) : kredo;

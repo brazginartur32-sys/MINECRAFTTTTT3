@@ -87,6 +87,26 @@ public class WarData extends SavedData {
     public final List<String> history = new ArrayList<>();
     /** Какие фразы недавно звучали — чтобы не повторяться. */
     public final List<Integer> said = new ArrayList<>();
+    /** До этого времени не бьют по жилым кварталам. */
+    public long cityUntil;
+    /** До этого времени — полная тишина («день тишины»). */
+    public long pauseUntil;
+    /** Скоро ссора: первые тревожные новости уже идут (время ссоры); 0 — нет. */
+    public long omenAt;
+    /** Когда началась ссора и на какой ступеньке новости перед войной. */
+    public long tenseFrom;
+    public int step;
+    /** Собрано на переговоры (кредо): посредники приедут скорее. */
+    public int fund;
+    /** Сколько раз за эту ночь (номер дня) сирена уже поднимала спящих. */
+    public long wokeDay = -1L;
+    public int woke;
+    /** За сутки: тревоги, сбито и попало у нас и у них — для утренней сводки. */
+    public final int[] today = new int[6];
+    /** Насколько война ударила по хозяйству: у нас, у них (0–1). */
+    public final double[] strain = new double[2];
+    /** Военные облигации: игрок → сколько штук. */
+    public final Map<UUID, Integer> bonds = new HashMap<>();
     /** Хозяин мира выключил войны в приложении «Тревога». */
     public boolean off;
     public int nextScar = 1;
@@ -170,6 +190,25 @@ public class WarData extends SavedData {
             d.nextPost = at[7];
         }
 
+        long[] more = tag.getLongArray("deals").orElse(new long[0]);
+        if (more.length >= 6) {
+            d.cityUntil = more[0];
+            d.pauseUntil = more[1];
+            d.omenAt = more[2];
+            d.tenseFrom = more[3];
+            d.wokeDay = more[4];
+            d.step = (int)more[5];
+        }
+
+        int[] sum = tag.getIntArray("today").orElse(new int[0]);
+        if (sum.length >= 8) {
+            System.arraycopy(sum, 0, d.today, 0, 6);
+            d.woke = sum[6];
+            d.fund = sum[7];
+        }
+
+        d.strain[0] = tag.getDoubleOr("strainK", 0.0);
+        d.strain[1] = tag.getDoubleOr("strainS", 0.0);
         for (Tag t : tag.getListOrEmpty("history")) {
             t.asString().ifPresent(d.history::add);
         }
@@ -193,6 +232,9 @@ public class WarData extends SavedData {
         Map<UUID, Long> k = new HashMap<>();
         times(tag, "kills", k);
         k.forEach((id, v) -> d.kills.put(id, v.intValue()));
+        k.clear();
+        times(tag, "bonds", k);
+        k.forEach((id, v) -> d.bonds.put(id, v.intValue()));
         return d;
     }
 
@@ -216,6 +258,13 @@ public class WarData extends SavedData {
         tag.putLong("lastHome", this.lastHome);
         tag.putIntArray("politics", new int[]{this.leader[0], this.leader[1], this.mood[0], this.mood[1], this.plan, this.stock, this.outcome, this.plotter});
         tag.putLongArray("politicsAt", new long[]{this.meetAt, this.truceFrom, this.ambush, this.energyUntil, this.nightUntil, this.corridorUntil, this.coldUntil, this.nextPost});
+        tag.putLongArray("deals", new long[]{this.cityUntil, this.pauseUntil, this.omenAt, this.tenseFrom, this.wokeDay, this.step});
+        int[] sum = java.util.Arrays.copyOf(this.today, 8);
+        sum[6] = this.woke;
+        sum[7] = this.fund;
+        tag.putIntArray("today", sum);
+        tag.putDouble("strainK", this.strain[0]);
+        tag.putDouble("strainS", this.strain[1]);
         ListTag past = new ListTag();
         this.history.forEach(q -> past.add(net.minecraft.nbt.StringTag.valueOf(q)));
         tag.put("history", past);
@@ -231,6 +280,9 @@ public class WarData extends SavedData {
         Map<UUID, Long> k = new HashMap<>();
         this.kills.forEach((id, v) -> k.put(id, (long)v));
         tag.put("kills", times(k));
+        k.clear();
+        this.bonds.forEach((id, v) -> k.put(id, (long)v));
+        tag.put("bonds", times(k));
         return tag;
     }
 }

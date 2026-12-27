@@ -3834,6 +3834,8 @@ public class PhoneScreen extends Screen {
                 )
                 + 4;
             List<FoodService.Dish> menu = FoodService.menu();
+            double war = Cash.war();
+            y = this.warPrices(g, y, war);
             this.fit(g, "ОТДЕЛЫ", 16, y + 2, 144, -1542626);
             y += 13;
 
@@ -3886,10 +3888,10 @@ public class PhoneScreen extends Screen {
                 if (this.foodQty[i] != 0) {
                     any = true;
                     FoodService.Dish d = menu.get(i);
-                    total += this.foodQty[i] * d.price();
+                    total += this.foodQty[i] * FoodService.price(d, war);
                     this.itemStack(g, d.item(), 16, y - 1, 0.6F);
                     this.fit(g, d.title() + " × " + this.foodQty[i], 28, y, 100, -14671580);
-                    this.fit(g, Cash.txt(this.foodQty[i] * d.price()), 128, y, 32, -10525848);
+                    this.fit(g, Cash.txt(this.foodQty[i] * FoodService.price(d, war)), 128, y, 32, -10525848);
                     y += 10;
                 }
             }
@@ -3923,17 +3925,30 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    /** Плашка о военной наценке; в мирное время — ничего. */
+    private int warPrices(GuiGraphics g, int y, double war) {
+        if (war < 1.005) {
+            return y;
+        }
+
+        round(g, 14, y, 148, 16, -5138, 4);
+        this.fit(g, "Военное время: цены +" + Math.round((war - 1.0) * 100.0) + "%", 20, y + 4, 136, -4684277);
+        return y + 20;
+    }
+
     private void drawFoodCat(GuiGraphics g) {
         int c = Math.max(0, Math.min(FoodService.CATEGORIES.length - 1, this.foodCat));
         int y = this.beginPage(g, FoodService.CATEGORIES[c], -1808);
         y = this.para(g, FoodService.CATEGORY_HINTS[c], 16, y, 144, -10525848, 99) + 4;
         List<FoodService.Dish> menu = FoodService.menu();
+        double war = Cash.war();
+        y = this.warPrices(g, y, war);
         long now = this.minecraft.level != null ? this.minecraft.level.getDayTime() : 0L;
         int total = 0;
         int items = 0;
 
         for (int i = 0; i < menu.size(); i++) {
-            total += this.foodQty[i] * menu.get(i).price();
+            total += this.foodQty[i] * FoodService.price(menu.get(i), war);
             items += this.foodQty[i];
             FoodService.Dish d = menu.get(i);
             if (d.category() == c) {
@@ -3942,7 +3957,7 @@ public class PhoneScreen extends Screen {
                 this.itemStack(g, d.item(), 18, y + 5, 1.0F);
                 this.fit(g, d.title(), 37, y + 3, 70, -14671580);
                 this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 37, y + 12, 0.6F);
-                this.fit(g, Cash.txt(d.price()), 48, y + 14, 58, -10525848);
+                this.fit(g, Cash.txt(FoodService.price(d, war)), 48, y + 14, 58, -10525848);
                 Spoilage.Life life = Spoilage.life(d.item());
                 int shelfColor = -10525848;
                 String shelf;
@@ -4269,6 +4284,14 @@ public class PhoneScreen extends Screen {
         this.fit(g, alert ? "ВОЗДУШНАЯ ТРЕВОГА" : "Небо чистое", 20, y + 6, 136, alert ? -1 : phase == 3 ? -4684277 : green);
         this.fit(g, alert ? str(w, "text") : phase == 3 ? "Идёт война, следите за небом" : "Угрозы нет", 20, y + 19, 136, alert ? -1 : dark);
         y += 38;
+        // вторая сторона: бьют по обеим странам сразу
+        String other = str(w, "other");
+        if (!other.isEmpty()) {
+            round(g, 14, y, 148, 16, -5138, 4);
+            this.fit(g, other, 20, y + 4, 136, -4684277);
+            y += 19;
+        }
+
         JsonArray fly = w.has("fly") ? w.getAsJsonArray("fly") : new JsonArray();
         for (JsonElement e : fly) {
             JsonObject f = e.getAsJsonObject();
@@ -4377,6 +4400,27 @@ public class PhoneScreen extends Screen {
             y = this.bigButton(g, y, "ПЗРК «Игла»: " + Cash.txt(num(w, "igla")), -12166868, () -> ClientState.send("war", 3, 0, 0, false));
         }
 
+        // деньги во время войны
+        int priceK = num(w, "priceK");
+        int priceS = num(w, "priceS");
+        if (phase >= 2 || priceK > 0 || priceS > 0 || num(w, "bonds") > 0) {
+            round(g, 14, y, 148, 54, -1, 4);
+            this.fit(g, "Деньги", 20, y + 5, 136, dark);
+            this.fit(g, "Цены: у нас +" + priceK + "%, у соседей +" + priceS + "%", 20, y + 17, 136, priceK + priceS > 30 ? red : grey);
+            this.fit(g, num(w, "wage") > 0 ? "Зарплата +" + num(w, "wage") + "%, военный сбор " + num(w, "tax") + "%" : "Зарплата обычная", 20, y + 29, 136, grey);
+            this.fit(g, "Военных облигаций: " + num(w, "bonds"), 20, y + 41, 136, grey);
+            y += 58;
+            if (phase == 2 || phase == 3) {
+                y = this.bigButton(g, y, "Облигация: " + Cash.txt(num(w, "bond")), -10453621, () -> ClientState.send("war", 6, 0, 0, false));
+                y = this.para(g, "Купон " + num(w, "coupon") + " ₭ в день. После войны вернут " + num(w, "bond") + " ₭ и премию.", 16, y, 144, grey, 4) + 3;
+            }
+        }
+
+        if (phase == 3) {
+            y = this.bigButton(g, y, "На переговоры: " + Cash.txt(100), -13730510, () -> ClientState.send("war", 7, 0, 0, false));
+            y = this.para(g, "В фонде " + num(w, "fund") + " из 400 ₭. Соберётся — приедут посредники.", 16, y, 144, grey, 4) + 3;
+        }
+
         if (!flag(w, "vote") && phase != 4) {
             this.smallButton(g, 14, y, 72, 16, "За мир", -13730510, () -> ClientState.send("war", 2, 0, 0, false));
             this.smallButton(g, 90, y, 72, 16, "Хватит терпеть", -3790808, () -> ClientState.send("war", 2, 1, 0, false));
@@ -4423,7 +4467,7 @@ public class PhoneScreen extends Screen {
 
         y = this.para(
                 g,
-                "Сирена — идите в метро, подвал или за толстые стены. Канал «Монитор неба» пишет, что летит, в какой район и когда. Всё разбитое чинят: дороги — за день, электростанцию — дольше.",
+                "Сирена — идите в метро, подвал или за толстые стены. Тревога идёт волнами: тишина между ними — ещё не отбой. Ночью сирена поднимет с кровати, но лечь снова можно. «Монитор неба» пишет, что летит и куда, «Городские службы» после отбоя — что задето. Всё разбитое чинят: дороги — за день, электростанцию — дольше.",
                 16,
                 y + 2,
                 144,

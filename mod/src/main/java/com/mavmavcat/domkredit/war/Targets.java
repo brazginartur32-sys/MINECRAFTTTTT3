@@ -62,9 +62,12 @@ final class Targets {
 
     /** crowd — бьют туда, где люди: ближе к игроку и по площади. */
     static Target pick(MinecraftServer server, WarData d, Random rng, boolean foreign, boolean crowd) {
-        List<ServerPlayer> w = watchers(server, foreign);
+        // не всё летит туда, где игрок: война идёт по всей стране, а он видит только свою часть
+        List<ServerPlayer> all = watchers(server, foreign);
+        List<ServerPlayer> w = crowd || rng.nextInt(100) < 58 ? all : List.of();
         long now = BankService.now(server);
         boolean energy = d.energyUntil <= now;
+        boolean civil = d.cityUntil <= now;
         if (foreign) {
             Target best = null;
             double cost = Double.MAX_VALUE;
@@ -74,7 +77,7 @@ final class Targets {
             // из нескольких случайных берём ту, что ближе к игроку, — но не прямо в него
             for (int i = 0; i < (w.isEmpty() ? 1 : 6); i++) {
                 CityFront.Spot s = crowd && i < 3 ? CityFront.crowd(server.overworld(), rng) : CityFront.pick(server.overworld(), rng, works, homes);
-                if (s != null) {
+                if (s != null && (civil || s.kind() != 0) && near(all, s.x(), s.z()) > 14.0) {
                     double q = near(w, s.x(), s.z());
                     double c = w.isEmpty() ? 0.0 : Math.abs(q - like) + (q < 18.0 ? 500.0 : 0.0) - (s.kind() == 2 ? 60.0 : 0.0);
                     if (c < cost) {
@@ -101,9 +104,9 @@ final class Targets {
             } else if (r < 55) {
                 t = border(rng, w);
             } else if (r < 66) {
-                t = home(server, d, rng, w);
+                t = civil ? home(server, d, rng, w) : null;
             } else if (r < 76) {
-                t = beside(server, rng, w);
+                t = civil ? beside(server, rng, w) : null;
             } else if (r < 86) {
                 t = place(server, rng, w, RoadNet.CAMP, RoadNet.QUARRY, RoadNet.TRAILHEAD, RoadNet.VILLAGE);
             } else if (r < 90) {
@@ -117,7 +120,7 @@ final class Targets {
             }
 
             // ждали людей — значит, цель должна быть рядом с ними
-            if (t != null && (!crowd || w.isEmpty() || tries > 10 || near(w, t.x(), t.z()) < 150.0)) {
+            if (t != null && (t.kind() == Scar.HOME || near(all, t.x(), t.z()) > 14.0) && (!crowd || w.isEmpty() || tries > 10 || near(w, t.x(), t.z()) < 150.0)) {
                 return t;
             }
         }
@@ -467,7 +470,7 @@ final class Targets {
         }
 
         double[] c = RailRoad.point(l.route, RailRoad.barrierS(l.route) - 34.0 - rng.nextInt(20), rng.nextBoolean() ? 0.0 : 11.0);
-        return near(w, c[0], c[2]) > 420.0 ? null : new Target(Scar.BORDER, (int)c[0], (int)c[1] - 1, (int)c[2], false, "граница, КПП", false);
+        return !w.isEmpty() && near(w, c[0], c[2]) > 420.0 ? null : new Target(Scar.BORDER, (int)c[0], (int)c[1] - 1, (int)c[2], false, "граница, КПП", false);
     }
 
     /** Пустырь недалеко от игрока: страшно, но цело. */

@@ -117,6 +117,11 @@ public final class FoodService {
         }
     }
 
+    /** Цена блюда сегодня: во время войны дороже (телефон считает так же). */
+    public static int price(FoodService.Dish d, double k) {
+        return Math.max(1, (int)Math.round(d.price() * k));
+    }
+
     public static FoodService.Order order(UUID player) {
         return ORDERS.get(player);
     }
@@ -142,6 +147,7 @@ public final class FoodService {
 
         int[] qty = new int[menu().size()];
         String[] parts = cart.split(",");
+        double k = com.mavmavcat.domkredit.war.WarEconomy.prices(p.level().getServer(), com.mavmavcat.domkredit.rail.Country.away(p));
         int total = 0;
         int dishes = 0;
 
@@ -152,7 +158,7 @@ public final class FoodService {
                 qty[i] = 0;
             }
 
-            total += qty[i] * menu().get(i).price();
+            total += qty[i] * price(menu().get(i), k);
             dishes += qty[i];
         }
 
@@ -199,6 +205,13 @@ public final class FoodService {
                 if (p != null && !o.courierSent && p.level().getGameTime() >= o.eta) {
                     if (p.level().dimension() != Level.OVERWORLD) {
                         o.eta = p.level().getGameTime() + 200L;
+                    } else if (com.mavmavcat.domkredit.war.WarService.alert(p)) {
+                        // под сиреной не возят: курьер пересидит в метро и приедет после отбоя
+                        o.eta = p.level().getGameTime() + 160L;
+                        if (!o.sheltered) {
+                            o.sheltered = true;
+                            ModChat.send(p, tag("Курьер " + o.courier + " пережидает тревогу в укрытии. Привезёт сразу после отбоя — ещё тёплым!"));
+                        }
                     } else {
                         CourierEntity c = ModNpc.spawn(ModEntities.COURIER, p, BankService.entranceNear(p, 48));
                         if (c != null) {
@@ -311,6 +324,7 @@ public final class FoodService {
         public long eta;
         public boolean courierSent;
         public boolean announced;
+        public boolean sheltered;
         public String courier;
     }
 }

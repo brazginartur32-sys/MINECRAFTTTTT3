@@ -76,14 +76,20 @@ public final class JobService {
         return amount - left;
     }
 
-    private static void payOut(ServerPlayer p, List<JobType.Pay> pay) {
+    /** Выплата. Возвращает приписку для сообщения: военная надбавка и сбор, если они есть. */
+    private static String payOut(ServerPlayer p, List<JobType.Pay> pay) {
+        String note = "";
         for (JobType.Pay x : pay) {
             if (x.item() == ModItems.KREDO) {
-                com.mavmavcat.domkredit.bank.Wallet.earn(p, x.count(), "зарплата");
+                int[] sum = com.mavmavcat.domkredit.war.WarEconomy.pay(p.level().getServer(), x.count(), false);
+                com.mavmavcat.domkredit.bank.Wallet.earn(p, sum[0], "зарплата");
+                note = com.mavmavcat.domkredit.war.WarEconomy.payNote(sum, com.mavmavcat.domkredit.bank.Wallet.SIGN);
             } else {
                 BankService.give(p, x.stack());
             }
         }
+
+        return note;
     }
 
     public static String payText(List<JobType.Pay> pay) {
@@ -210,13 +216,13 @@ public final class JobService {
                 }
 
                 take(p, job, job.quota);
-                payOut(p, job.pay);
+                String note = payOut(p, job.pay);
                 w.completed++;
                 w.cooldownUntil = t + 12000L;
                 data.setDirty();
                 p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.2F);
-                ModChat.send(p, tag(job.employer + ": заказ принят! Оплата: " + payText(job.pay) + "."));
-                return "Готово! Получено: " + payText(job.pay) + ".";
+                ModChat.send(p, tag(job.employer + ": заказ принят! Оплата: " + payText(job.pay) + note + "."));
+                return "Готово! Получено: " + payText(job.pay) + note + ".";
             case CONTRACT:
                 w.active = true;
                 w.progress = 0;
@@ -380,15 +386,15 @@ public final class JobService {
             w.shiftsDone++;
             w.completed++;
             w.strikes = 0;
-            payOut(p, job.pay);
+            String note = payOut(p, job.pay);
             p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
-            ModChat.send(p, tag(job.employer + ": зарплата за смену " + w.shiftsDone + "/" + job.shifts + " — " + payText(job.pay) + "."));
+            ModChat.send(p, tag(job.employer + ": зарплата за смену " + w.shiftsDone + "/" + job.shifts + " — " + payText(job.pay) + note + "."));
             if (w.shiftsDone >= job.shifts) {
                 w.active = false;
                 w.cooldownUntil = t + 12000L;
-                payOut(p, job.bonus);
+                String extra = payOut(p, job.bonus);
                 p.level().playSound(null, p.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.0F);
-                ModChat.send(p, tag("Контракт «" + job.title + "» выполнен! Премия: " + payText(job.bonus) + ". Можно подписать новый в приложении «Работа»."));
+                ModChat.send(p, tag("Контракт «" + job.title + "» выполнен! Премия: " + payText(job.bonus) + extra + ". Можно подписать новый в приложении «Работа»."));
             }
         } else {
             w.strikes++;
@@ -428,9 +434,9 @@ public final class JobService {
                 w.completed++;
                 w.cooldownUntil = t + 12000L;
                 data.setDirty();
-                payOut(p, job.pay);
+                String note = payOut(p, job.pay);
                 p.level().playSound(null, p.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.1F);
-                ModChat.send(p, tag("Посылка №" + w.parcel + " доставлена! Оплата: " + payText(job.pay) + ". Дякуємо!"));
+                ModChat.send(p, tag("Посылка №" + w.parcel + " доставлена! Оплата: " + payText(job.pay) + note + ". Дякуємо!"));
             } else {
                 ItemStack main = p.getMainHandItem();
                 ItemStack off = p.getOffhandItem();

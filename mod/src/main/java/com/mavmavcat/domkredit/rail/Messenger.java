@@ -90,7 +90,7 @@ public class Messenger extends SavedData {
 
         m.posts.add(q);
 
-        while (m.posts.size() > 300) {
+        while (m.posts.size() > 420) {
             m.posts.remove(0);
         }
 

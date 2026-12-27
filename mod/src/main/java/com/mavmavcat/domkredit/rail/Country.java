@@ -128,7 +128,7 @@ public class Country extends SavedData {
                 RailConfig cfg = RailConfig.get();
                 Random rng = new Random(server.overworld().getSeed() ^ d * 25214903917L);
                 c.yesterday = c.rate;
-                double pull = (cfg.rate - c.rate) * 0.08;
+                double pull = (cfg.rate * com.mavmavcat.domkredit.war.WarEconomy.rate(server) - c.rate) * 0.12;
                 c.rate = Math.max(cfg.rate * 0.4, Math.min(cfg.rate * 2.5, c.rate + pull + c.rate * (rng.nextDouble() - 0.5) * 0.04));
                 c.relations = c.relations + Integer.signum(60 - c.relations);
                 c.day = d;

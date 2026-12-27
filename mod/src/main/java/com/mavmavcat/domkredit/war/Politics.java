@@ -70,6 +70,53 @@ final class Politics {
 
     // ------------------------------------------------------------------ фразы
 
+    /** Ещё мир, но что-то не так: идут по порядку до самой ссоры. */
+    private static final String[] OMENS = {
+        "👀 К границе потянулись грузовики. {S} уверяет: «плановая перевозка картофеля». Картофель почему-то в касках",
+        "Посол {Sа} срочно уехал домой «на день рождения тёти». Тёте, по нашим данным, сорок лет исполнилось весной",
+        "Биржа нервничает, генераторы раскупают. {pK} [pK:просил/просила] не паниковать, и все сразу запаниковали",
+        "В двух столицах проверяют сирены. «Просто проверка», — сказали в {Kе}. «Совпадение», — сказали в {Sе}",
+        "Источник в правительстве: «Есть повод для серьёзного разговора». Какой повод — скажут завтра. Не нравится нам это «завтра»"
+    };
+    /** Ссора: события по нарастающей, каждое — на своей ступеньке. */
+    private static final String[] LADDER = {
+        "📌 {pA} [pA:назвал/назвала] поведение соседей «недопустимым». Спор про {c} официально стал государственным делом",
+        "{B} вызвал посла {Aа} и вручил ноту протеста. Нота на трёх страницах, на двух — восклицательные знаки",
+        "Спутниковые снимки: у границы вырос палаточный лагерь. Видно кухни, госпиталь и очередь за борщом. Кухня — ладно, а вот госпиталь — плохой знак",
+        "Авиакомпании обходят наше небо стороной. Страховщики подняли тариф. Это всегда раньше политиков",
+        "{A} отзывает отпускников и резервистов. {B} отвечает тем же: «Мы тоже умеем считать до тысячи»",
+        "Посольства эвакуируют семьи сотрудников. Чемоданы видели, объяснений не слышали",
+        "Метро и подвалы проверяют как укрытия. Просим жильцов вынести из подвалов лыжи, банки и дедушкин мотоцикл",
+        "Последний звонок президентов длился четыре минуты. Из них две — тишина. {pA} [pA:бросил/бросила] трубку [pA:первым/первой]",
+        "Разведка: у границы всё готово, не хватает только приказа. Соберите документы, воду и зарядки. Просто пусть лежат"
+    };
+    /** Ультиматум: последние часы. */
+    private static final String[] LAST = {
+        "⏳ Срок ультиматума пошёл. {pB}: «Под дулом мы ничего не подписываем»",
+        "Банкоматы с очередями, заправки с очередями, в магазине осталась морская капуста. Классика",
+        "Школы уходят на каникулы раньше срока. Дети рады. Одни дети и рады",
+        "Посредники просят ещё сутки. {pA}: «Сутки были вчера»",
+        "Поезда через границу сняты с расписания. На табло осталась одна строчка: «Берегите себя»",
+        "🕯 До конца срока считаные минуты. Проверьте, где ближайшее укрытие. Мы на связи"
+    };
+    /** Перед ответным ударом. */
+    private static final String[] REPLY = {
+        "{pY}: «Ответ будет. И долго ждать не придётся». Возможна ответка — следите за небом в обеих странах", "Пока {X} считает попадания, {Y} уже поднимает своих. Ждём ответку", "Источник в штабе {Yа}: «Тишины сегодня не обещаем никому»",
+        "Обмен ударами: на залп {Xа} готовят ответ. Кому сейчас тихо — тому ненадолго", "{Y} обещает зеркальный ответ. Зеркало, судя по всему, большое"
+    };
+    private static final String[] HOMES = {
+        "Договорились о малом: {days} не бить по жилым кварталам. По дорогам и станциям — уже как пойдёт", "«Дома не трогаем» — единственный пункт, который подписали оба. На {days}. Стекольщики крестятся"
+    };
+    private static final String[] PAUSE = {
+        "Объявлен день тишины: {days} без единого пуска, чтобы люди выспались и вставили стёкла", "Полная тишина на {days}. Не перемирие, а передышка: войска остаются, сирены молчат"
+    };
+    private static final String[] BREACH = {
+        "❗ {X} нарушил договорённость ({deal}). Чернила, говорят, ещё не высохли. {Y} больше ничем не связан", "❗ «{deal}» — всё, договора больше нет: {X} его сорвал. {pY}: «Мы запомним»", "❗ {X} ударил вопреки договору ({deal}). Наблюдатели записали время, место и нехорошее слово"
+    };
+    private static final String[] COMING = {
+        "🚗 Кортежи выехали. Место встречи не называют, но у всех поваров в округе забрали отпуск", "Делегации сели за стол. Стол длиной шесть метров: друг друга видно, но слышно плохо", "Переговоры идут третий час. Из-за двери слышали смех. Один раз. Нервный",
+        "Перерыв на кофе. {pK} и {pS} взяли один и тот же пирожок. Это либо знак, либо последний пирожок"
+    };
     private static final String[] PEACE = {
         "{pK} и {pS} обменялись открытками. На одной — метро, на другой — ратуша. Обе без подписи",
         "{K} и {S} договорились о совместной ярмарке. Не договорились, чья колбаса",
@@ -443,9 +490,9 @@ final class Politics {
 
     private static long gap(WarData d, Random rng) {
         return switch (d.phase) {
-            case WarData.TENSION -> 3600L + rng.nextInt(3600);
-            case WarData.ULTIMATUM -> 1400L + rng.nextInt(1400);
-            case WarData.WAR -> 3000L + rng.nextInt(3400);
+            case WarData.TENSION -> 2400L + rng.nextInt(2800);
+            case WarData.ULTIMATUM -> 1100L + rng.nextInt(1100);
+            case WarData.WAR -> 2600L + rng.nextInt(3000);
             case WarData.TRUCE -> 4200L + rng.nextInt(4200);
             default -> 20000L + rng.nextInt(24000);
         };
@@ -525,8 +572,14 @@ final class Politics {
             }
         }
 
+        ladder(server, d, now);
         if (d.meetAt > now + 48000L) {
             d.meetAt = now + 2000L;
+        }
+
+        // перед встречей: кортежи, стол, кофе — и только потом итог
+        if (d.phase == WarData.WAR && d.meetAt > now && d.meetAt - now < 2400L && Math.floorMod(d.meetAt - now, 700L) < 20L) {
+            say(server, d, pick(d, rng, 34, COMING), false);
         }
 
         if (d.phase == WarData.WAR && d.meetAt > 0L && now >= d.meetAt) {
@@ -534,6 +587,90 @@ final class Politics {
             d.setDirty();
             meeting(server, d, now, rng);
         }
+    }
+
+    /** Новости перед войной идут по порядку: каждая ступенька — ближе к беде. */
+    private static void ladder(MinecraftServer server, WarData d, long now) {
+        boolean omen = d.phase == WarData.PEACE && d.omenAt > 0L;
+        String[] l = omen ? OMENS : d.phase == WarData.TENSION ? LADDER : d.phase == WarData.ULTIMATUM ? LAST : null;
+        if (l == null || d.step >= l.length) {
+            return;
+        }
+
+        long end = omen ? d.omenAt : d.until;
+        double part = (now - d.tenseFrom) / (double)Math.max(1L, end - d.tenseFrom);
+        if (part >= (d.step + 0.6) / (l.length + 0.4)) {
+            String t = l[d.step];
+            d.step++;
+            d.setDirty();
+            say(server, d, t, d.phase != WarData.PEACE || d.step > 3);
+        }
+    }
+
+    /** Слова перед ответным ударом. x — кто сейчас бьёт. */
+    static String answer(WarData d, int hit, Random rng) {
+        return fill(pick(d, rng, 30, REPLY), d, 1 - hit);
+    }
+
+    /** Договор могут и нарушить. Возвращает true, если сорвали: тогда сразу и удар. */
+    private static boolean breach(MinecraftServer server, WarData d, long now, Random rng) {
+        String deal = null;
+        if (d.pauseUntil > now) {
+            deal = "день тишины";
+        } else if (d.nightUntil > now) {
+            deal = "ночью не стрелять";
+        } else if (d.cityUntil > now) {
+            deal = "не бить по домам";
+        } else if (d.energyUntil > now) {
+            deal = "не бить по энергетике";
+        }
+
+        int avg = (d.mood[0] + d.mood[1]) / 2;
+        if (deal == null || rng.nextInt(100) >= 26 - avg / 6) {
+            return false;
+        }
+
+        switch (deal) {
+            case "день тишины" -> d.pauseUntil = now;
+            case "ночью не стрелять" -> d.nightUntil = now;
+            case "не бить по домам" -> d.cityUntil = now;
+            default -> d.energyUntil = now;
+        }
+
+        int x = d.plotter = plot(server, d, rng);
+        say(server, d, Messenger.POLITICS, pick(d, rng, 33, BREACH).replace("{deal}", deal), x, true);
+        mood(d, 1 - x, -8);
+        WarService.salvo(server, d, 1 - x, 3, false);
+        return true;
+    }
+
+    /** Взнос на переговоры: посредники приезжают скорее, а люди охотнее верят в мир. */
+    static String donate(ServerPlayer p, WarData d) {
+        MinecraftServer server = p.level().getServer();
+        if (d.phase != WarData.WAR) {
+            return "Фонд переговоров работает только во время войны.";
+        } else if (d.meetAt > 0L) {
+            return "Встреча уже назначена, фонд своё дело сделал. Ждём итогов!";
+        }
+
+        String why = Wallet.pay(p, 100, "фонд переговоров");
+        if (why != null) {
+            return why;
+        }
+
+        d.fund += 100;
+        mood(d, 0, 2);
+        mood(d, 1, 2);
+        if (d.fund >= 400) {
+            d.fund = 0;
+            Random rng = new Random(server.overworld().getGameTime());
+            long now = BankService.now(server);
+            d.meetAt = now + 3600L + rng.nextInt(2400);
+            say(server, d, "🤝 Собрали на посредников: три нейтральные страны везут переговорщиков, переводчиков и печенье. " + pick(d, rng, 12, MEET).replace("{place}", neutral(server, rng)), true);
+            return "Фонд собран! Посредники уже едут, встреча — сегодня.";
+        }
+
+        return "Спасибо! В фонде переговоров " + d.fund + " из 400 ₭. Когда соберётся — приедут посредники.";
     }
 
     static void mood(WarData d, int s, int by) {
@@ -552,6 +689,8 @@ final class Politics {
         d.nightUntil = 0L;
         d.corridorUntil = 0L;
         d.coldUntil = 0L;
+        d.cityUntil = 0L;
+        d.pauseUntil = 0L;
     }
 
     /** Новый день войны. */
@@ -561,14 +700,14 @@ final class Politics {
             mood(d, s, 3 + rng.nextInt(4));
         }
 
-        if (d.meetAt > 0L || d.ambush > 0L) {
+        if (d.meetAt > 0L || d.ambush > 0L || breach(server, d, now, rng)) {
             return;
         }
 
         int avg = (d.mood[0] + d.mood[1]) / 2;
         boolean late = n >= (d.longWar ? 11L : 7L);
         // тянуть бесконечно не хочет никто: чем дольше и чем больше людей за мир, тем вероятнее встреча
-        double talk = n < 1L ? 0.0 : (0.26 + Math.max(0, avg - 45) * 0.009 + (n - 1L) * 0.09) * (d.longWar ? 0.6 : 1.0);
+        double talk = n < 1L ? 0.0 : (0.26 + Math.max(0, avg - 45) * 0.009 + (n - 1L) * 0.09 + d.fund / 1600.0) * (d.longWar ? 0.6 : 1.0);
         if (late || rng.nextDouble() < talk) {
             d.meetAt = now + 4000L + rng.nextInt(8000);
             d.setDirty();
@@ -603,7 +742,7 @@ final class Politics {
         long n = d.day - d.startedAt / 24000L;
         boolean late = n >= (d.longWar ? 11L : 7L);
         int peace = Math.max(4, Math.min(26, (avg - 45) / 2 + 6));
-        int[] w = new int[]{46, late ? 60 : peace, late ? 0 : 20, d.energyUntil > now || late ? 0 : 10, d.nightUntil > now || late ? 0 : 7, late ? 0 : 10, late ? 0 : 8};
+        int[] w = new int[]{46, late ? 60 : peace, late ? 0 : 20, d.energyUntil > now || late ? 0 : 10, d.nightUntil > now || late ? 0 : 7, late ? 0 : 10, late ? 0 : 8, d.cityUntil > now || late ? 0 : 9, late ? 0 : 7};
         switch (roll(w, rng)) {
             case 0: {
                 int q = rng.nextInt(100);
@@ -629,6 +768,18 @@ final class Politics {
                 mood(d, 0, 4);
                 mood(d, 1, 4);
                 say(server, d, pick(d, rng, 16, SWAP), true);
+                break;
+            case 7:
+                d.cityUntil = now + 48000L;
+                mood(d, 0, 2);
+                mood(d, 1, 2);
+                say(server, d, pick(d, rng, 31, HOMES).replace("{days}", days(2)), true);
+                break;
+            case 8:
+                d.pauseUntil = now + 24000L;
+                mood(d, 0, 4);
+                mood(d, 1, 4);
+                say(server, d, pick(d, rng, 32, PAUSE).replace("{days}", days(1)), true);
                 break;
             default: {
                 int x = d.plotter = plot(server, d, rng);
@@ -763,6 +914,7 @@ final class Politics {
             case CAUSE -> 70;
             default -> 63;
         };
+        WarEconomy.redeem(server, d, id == WIN_K ? 45 : id == WIN_S ? 10 : id == EMPTY || id == FREEZE ? 20 : 30);
         WarService.calm(server, d, text, id == FREEZE ? 3L : id == PEOPLE || id == CAUSE ? 9L : 6L, rel);
         switch (id) {
             case WIN_K:
@@ -810,10 +962,10 @@ final class Politics {
     static List<String> debugAll(WarData d) {
         List<String> out = new ArrayList<>();
         for (String[] l : new String[][]{
-            PEACE, TENSION, ULTIMATUM, WAR, SKYLESS, DARK, TRUCE, AFTER, RUMORS, THEIRS, OURS, MEET, FAIL, TRUCED, HINT, STRIKE, SILENT, CROWD, LATE, BROKEN, LONGER, ENERGY, NIGHT, SWAP, SIREN
+            PEACE, TENSION, ULTIMATUM, WAR, SKYLESS, DARK, TRUCE, AFTER, RUMORS, THEIRS, OURS, MEET, FAIL, TRUCED, HINT, STRIKE, SILENT, CROWD, LATE, BROKEN, LONGER, ENERGY, NIGHT, SWAP, SIREN, OMENS, LADDER, LAST, REPLY, HOMES, PAUSE, BREACH, COMING
         }) {
             for (String t : l) {
-                out.add(fill(t.replace("{days}", days(2)).replace("{place}", "Тихий плёс"), d, out.size() % 2));
+                out.add(fill(t.replace("{deal}", "ночью не стрелять").replace("{days}", days(2)).replace("{place}", "Тихий плёс"), d, out.size() % 2));
             }
         }
 
@@ -829,6 +981,11 @@ final class Politics {
         return out;
     }
 
+    private static String left(long ticks) {
+        long h = Math.max(1L, ticks / 1000L);
+        return h >= 24L ? h / 24L + " д " + h % 24L + " ч" : h + " ч";
+    }
+
     /** Договорённости, которые действуют прямо сейчас (для телефона). */
     static List<String> deals(WarData d, long now) {
         List<String> l = new ArrayList<>();
@@ -837,16 +994,24 @@ final class Politics {
                 l.add("Президенты скоро встретятся");
             }
 
+            if (d.pauseUntil > now) {
+                l.add("День тишины · ещё " + left(d.pauseUntil - now));
+            }
+
             if (d.energyUntil > now) {
-                l.add("Не бьют по энергетике");
+                l.add("Не бьют по энергетике · " + left(d.energyUntil - now));
+            }
+
+            if (d.cityUntil > now) {
+                l.add("Не бьют по домам · " + left(d.cityUntil - now));
             }
 
             if (d.nightUntil > now) {
-                l.add("Ночью не стреляют");
+                l.add("Ночью не стреляют · " + left(d.nightUntil - now));
             }
 
             if (d.corridorUntil > now) {
-                l.add("Открыт коридор для своих");
+                l.add("Открыт коридор для своих · " + left(d.corridorUntil - now));
             }
 
             if (d.ambush > now) {
@@ -854,6 +1019,8 @@ final class Politics {
             }
         } else if (d.phase == WarData.PEACE && d.coldUntil > d.day) {
             l.add("Войска ещё у границы");
+        } else if (d.phase == WarData.PEACE && d.omenAt > now) {
+            l.add("У соседей что-то затевается");
         }
 
         return l;

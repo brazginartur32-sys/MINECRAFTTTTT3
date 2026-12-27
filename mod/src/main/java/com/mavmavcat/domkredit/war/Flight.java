@@ -21,6 +21,17 @@ public final class Flight {
     public long t1;
     /** Когда собьют (время мира); 0 — долетит. */
     public long down;
+    /** Насколько силён заряд: 1 — обычный, меньше 0.4 — муляж или не разорвалось. */
+    public float power = 1.0F;
+
+    /** Радиус дыры с учётом заряда. */
+    public double crater() {
+        return this.kind.crater * this.power;
+    }
+
+    public boolean dud() {
+        return this.power < 0.4F;
+    }
 
     public double length() {
         return Math.hypot(this.x1 - this.x0, this.z1 - this.z0);
@@ -79,7 +90,8 @@ public final class Flight {
                 y = this.y0 + (this.y1 - this.y0) * (q * 0.72 + 0.28 * q * q * q);
                 break;
             }
-            case BALLISTIC: {
+            case BALLISTIC:
+            case CLUSTER: {
                 // дуга из-за горизонта: чем ближе к цели, тем круче
                 double q = left / len;
                 y = this.y1 + (this.y0 - this.y1) * (1.0 - Math.pow(1.0 - Math.min(1.0, q * 1.35), 2.2)) ;
@@ -110,6 +122,7 @@ public final class Flight {
         buf.writeLong(this.t0);
         buf.writeLong(this.t1);
         buf.writeLong(this.down);
+        buf.writeFloat(this.power);
     }
 
     public static Flight read(RegistryFriendlyByteBuf buf) {
@@ -125,6 +138,7 @@ public final class Flight {
         f.t0 = buf.readLong();
         f.t1 = buf.readLong();
         f.down = buf.readLong();
+        f.power = buf.readFloat();
         return f;
     }
 }

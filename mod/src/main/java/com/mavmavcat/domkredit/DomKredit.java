@@ -220,9 +220,12 @@ public class DomKredit implements ModInitializer {
             }
         });
         EntitySleepEvents.ALLOW_SLEEPING.register((player, pos) -> {
-            if (player instanceof ServerPlayer p && com.mavmavcat.domkredit.war.WarService.alert(p)) {
-                p.displayClientMessage(net.minecraft.network.chat.Component.literal("Какой сон? Тревога! Сначала дождитесь отбоя."), true);
-                return net.minecraft.world.entity.player.Player.BedSleepingProblem.OTHER_PROBLEM;
+            if (player instanceof ServerPlayer p) {
+                String why = com.mavmavcat.domkredit.rail.Hotel.bed(p, pos);
+                if (why != null) {
+                    p.displayClientMessage(net.minecraft.network.chat.Component.literal(why), true);
+                    return net.minecraft.world.entity.player.Player.BedSleepingProblem.OTHER_PROBLEM;
+                }
             }
 
             return null;
@@ -230,6 +233,14 @@ public class DomKredit implements ModInitializer {
         EntitySleepEvents.START_SLEEPING.register((entity, pos) -> {
             if (entity instanceof ServerPlayer p) {
                 DiiaService.onSleep(p, pos);
+                com.mavmavcat.domkredit.war.WarService.onSleep(p);
+            }
+        });
+        // во время тревоги можно лежать и дремать, но утро не наступит, пока не прозвучит отбой
+        EntitySleepEvents.ALLOW_RESETTING_TIME.register(player -> !(player instanceof ServerPlayer p) || !com.mavmavcat.domkredit.war.WarService.awake(p));
+        EntitySleepEvents.STOP_SLEEPING.register((entity, pos) -> {
+            if (entity instanceof ServerPlayer p) {
+                com.mavmavcat.domkredit.rail.Hotel.woke(p, pos);
             }
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> com.mavmavcat.domkredit.mobile.CityStatus.reset());

@@ -2,6 +2,7 @@ package com.mavmavcat.domkredit.diia;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mavmavcat.domkredit.law.LawService;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.bank.BankData;
@@ -355,7 +356,7 @@ public final class DiiaService {
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
         ServerLevel level = p.level();
-        if (alien(level, bed)) {
+        if (alien(level, bed) || LawService.jailed(p)) {
             return;
         }
 
