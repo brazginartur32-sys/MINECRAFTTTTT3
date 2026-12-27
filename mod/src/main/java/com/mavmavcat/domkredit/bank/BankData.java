@@ -26,6 +26,8 @@ public class BankData extends SavedData {
     public final List<BankData.OwnedCar> cars = new ArrayList<>();
     public final List<BankData.SelfBuilt> selfBuilt = new ArrayList<>();
     public final Map<UUID, Integer> fines = new HashMap<>();
+    /** Книга штрафов: за что, где, когда. Сумма долга — в fines. */
+    public final List<BankData.Fine> book = new ArrayList<>();
     public final Map<UUID, Integer> credit = new HashMap<>();
     public long creditDay = -1L;
     public final Set<String> gifted = new HashSet<>();
@@ -110,9 +112,104 @@ public class BankData extends SavedData {
         return this.fines.getOrDefault(owner, 0);
     }
 
-    public void addFine(UUID owner, int amount) {
+    /** Выписать штраф. reason — за что, понятно человеку; pos — где (null — без адреса); ref — номер записи о самострое или -1. */
+    public BankData.Fine addFine(UUID owner, int amount, String kind, String reason, BlockPos pos, int ref, long day) {
         this.fines.merge(owner, amount, Integer::sum);
+        BankData.Fine f = new BankData.Fine();
+        f.id = this.newId();
+        f.owner = owner;
+        f.amount = amount;
+        f.kind = kind;
+        f.reason = reason;
+        f.pos = pos == null ? null : pos.immutable();
+        f.ref = ref;
+        f.day = day;
+        this.book.add(f);
+        this.trimBook(owner);
         this.setDirty();
+        return f;
+    }
+
+    public BankData.Fine fine(int id) {
+        for (BankData.Fine f : this.book) {
+            if (f.id == id) {
+                return f;
+            }
+        }
+
+        return null;
+    }
+
+    /** Штрафы игрока, новые сверху. */
+    public List<BankData.Fine> finesOf(UUID owner) {
+        List<BankData.Fine> out = new ArrayList<>();
+        for (int i = this.book.size() - 1; i >= 0; i--) {
+            if (this.book.get(i).owner.equals(owner)) {
+                out.add(this.book.get(i));
+            }
+        }
+
+        return out;
+    }
+
+    /** Все штрафы игрока погашены: оплачены, отсижены или списаны. */
+    public void clearFines(UUID owner, int state) {
+        this.fines.remove(owner);
+        for (BankData.Fine f : this.book) {
+            if (f.owner.equals(owner) && f.state == Fine.OWED) {
+                f.state = state;
+                f.appeal = 0L;
+            }
+        }
+
+        this.setDirty();
+    }
+
+    /** Погасить только штрафы одного вида (например, заменённые сроком). */
+    public void clearFines(UUID owner, String kind, int state) {
+        for (BankData.Fine f : this.book) {
+            if (f.owner.equals(owner) && f.state == Fine.OWED && f.kind.equals(kind)) {
+                this.close(f, state);
+            }
+        }
+    }
+
+    /** Закрыть один штраф и убрать его из долга. */
+    public void close(BankData.Fine f, int state) {
+        if (f.state == Fine.OWED) {
+            int left = this.fines(f.owner) - f.amount;
+            if (left > 0) {
+                this.fines.put(f.owner, left);
+            } else {
+                this.fines.remove(f.owner);
+            }
+        }
+
+        f.state = state;
+        f.appeal = 0L;
+        this.setDirty();
+    }
+
+    /** Сколько в долге такого, о чём в книге нет ни строчки (миры до 1.29). */
+    public int unexplained(UUID owner) {
+        int sum = this.fines(owner);
+        for (BankData.Fine f : this.book) {
+            if (f.owner.equals(owner) && f.state == Fine.OWED) {
+                sum -= f.amount;
+            }
+        }
+
+        return Math.max(0, sum);
+    }
+
+    private void trimBook(UUID owner) {
+        int closed = 0;
+        for (int i = this.book.size() - 1; i >= 0; i--) {
+            BankData.Fine f = this.book.get(i);
+            if (f.owner.equals(owner) && f.state != Fine.OWED && ++closed > 8) {
+                this.book.remove(i);
+            }
+        }
     }
 
     public List<BankData.Loan> loansOf(UUID owner) {
@@ -183,6 +280,12 @@ public class BankData extends SavedData {
             try {
                 d.fines.put(UUID.fromString(k), f.getIntOr(k, 0));
             } catch (IllegalArgumentException var9) {
+            }
+        }
+
+        for (Tag t : tag.getListOrEmpty("fineBook")) {
+            if (t instanceof CompoundTag c) {
+                d.book.add(BankData.Fine.load(c));
             }
         }
 
@@ -266,6 +369,12 @@ public class BankData extends SavedData {
         CompoundTag f = new CompoundTag();
         this.fines.forEach((k, v) -> f.putInt(k.toString(), v));
         tag.put("fines", f);
+        ListTag fb = new ListTag();
+        for (BankData.Fine fine : this.book) {
+            fb.add(fine.save());
+        }
+
+        tag.put("fineBook", fb);
         CompoundTag cr = new CompoundTag();
         this.credit.forEach((k, v) -> cr.putInt(k.toString(), v));
         tag.put("credit", cr);
@@ -299,6 +408,64 @@ public class BankData extends SavedData {
             return UUID.fromString(c.getStringOr(key, ""));
         } catch (IllegalArgumentException e) {
             return new UUID(0L, 0L);
+        }
+    }
+
+    /** Один штраф с объяснением. */
+    public static class Fine {
+        public static final int OWED = 0;
+        public static final int PAID = 1;
+        /** Отменён после жалобы или ошибки. */
+        public static final int CANCELLED = 2;
+        /** Заменён сроком или приговором. */
+        public static final int SERVED = 3;
+        public int id;
+        public UUID owner;
+        public int amount;
+        public String kind = "";
+        public String reason = "";
+        public BlockPos pos;
+        public int ref = -1;
+        public long day;
+        public int state;
+        /** Когда рассмотрят жалобу; 0 — жалобы нет. */
+        public long appeal;
+        /** Чем кончилась жалоба. */
+        public String note = "";
+
+        CompoundTag save() {
+            CompoundTag c = new CompoundTag();
+            c.putInt("id", this.id);
+            c.putString("owner", this.owner.toString());
+            c.putInt("amount", this.amount);
+            c.putString("kind", this.kind);
+            c.putString("reason", this.reason);
+            if (this.pos != null) {
+                c.putLong("pos", this.pos.asLong());
+            }
+
+            c.putInt("ref", this.ref);
+            c.putLong("day", this.day);
+            c.putInt("state", this.state);
+            c.putLong("appeal", this.appeal);
+            c.putString("note", this.note);
+            return c;
+        }
+
+        static BankData.Fine load(CompoundTag c) {
+            BankData.Fine f = new BankData.Fine();
+            f.id = c.getIntOr("id", 0);
+            f.owner = BankData.uuid(c, "owner");
+            f.amount = c.getIntOr("amount", 0);
+            f.kind = c.getStringOr("kind", "");
+            f.reason = c.getStringOr("reason", "");
+            f.pos = c.contains("pos") ? BlockPos.of(c.getLongOr("pos", 0L)) : null;
+            f.ref = c.getIntOr("ref", -1);
+            f.day = c.getLongOr("day", 0L);
+            f.state = c.getIntOr("state", 0);
+            f.appeal = c.getLongOr("appeal", 0L);
+            f.note = c.getStringOr("note", "");
+            return f;
         }
     }
 
@@ -605,6 +772,10 @@ public class BankData extends SavedData {
         public int volume;
         public int area;
         public int finesIssued;
+        /** Сколько ночей хозяин здесь провёл и когда в последний раз. */
+        public int nights;
+        public long lastNight;
+        public boolean reminded;
         public boolean extraCertDone;
         public String report = "";
         public CompoundTag snapshot;
@@ -648,6 +819,9 @@ public class BankData extends SavedData {
             c.putInt("volume", this.volume);
             c.putInt("area", this.area);
             c.putInt("fines", this.finesIssued);
+            c.putInt("nights", this.nights);
+            c.putLong("lastNight", this.lastNight);
+            c.putBoolean("reminded", this.reminded);
             c.putBoolean("extra", this.extraCertDone);
             c.putString("report", this.report);
             if (this.snapshot != null) {
@@ -680,6 +854,9 @@ public class BankData extends SavedData {
             s.volume = c.getIntOr("volume", 0);
             s.area = c.getIntOr("area", 0);
             s.finesIssued = c.getIntOr("fines", 0);
+            s.nights = c.getIntOr("nights", 1);
+            s.lastNight = c.getLongOr("lastNight", 0L);
+            s.reminded = c.getBooleanOr("reminded", false);
             s.extraCertDone = c.getBooleanOr("extra", false);
             s.report = c.getStringOr("report", "");
             s.snapshot = c.getCompound("snapshot").orElse(null);

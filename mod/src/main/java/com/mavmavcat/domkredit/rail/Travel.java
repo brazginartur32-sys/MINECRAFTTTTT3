@@ -254,11 +254,9 @@ public class Travel extends SavedData {
         stamp(pl, 3);
     }
 
-    private static void fine(ServerPlayer p, int gold) {
+    static void fine(ServerPlayer p, int gold, String why) {
         if (gold > 0) {
-            BankData d = BankData.get(p.level().getServer());
-            d.addFine(p.getUUID(), gold * com.mavmavcat.domkredit.bank.Wallet.FINE);
-            d.setDirty();
+            com.mavmavcat.domkredit.diia.Fines.give(p, gold * com.mavmavcat.domkredit.bank.Wallet.FINE, com.mavmavcat.domkredit.diia.Fines.BORDER, why);
         }
     }
 
@@ -275,7 +273,7 @@ public class Travel extends SavedData {
 
     public static void detain(ServerPlayer pl, String why, int fineGold) {
         RailConfig c = RailConfig.get();
-        fine(pl, fineGold);
+        fine(pl, fineGold, "Затримання за кордоном: " + why + ".");
         deport(pl);
         if (pl.isPassenger()) {
             pl.stopRiding();
@@ -319,7 +317,7 @@ public class Travel extends SavedData {
                 detain(pl, "повторная работа без рабочей визы", c.illegalWorkFineGold * 2);
             } else {
                 p.violations++;
-                fine(pl, c.illegalWorkFineGold);
+                fine(pl, c.illegalWorkFineGold, "Робота в Штайнбурзі без робочої візи.");
                 record(pl, "работа без рабочей визы — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(c.illegalWorkFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
                 ModChat.send(
                     pl,

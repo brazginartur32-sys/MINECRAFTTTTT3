@@ -277,6 +277,21 @@ public final class FurnitureService {
                         }
                     }
 
+                    // под сиреной и ночью на войне грузчики не ездят: заказ подождёт
+                    if (!due.isEmpty() && p.level().dimension() == Level.OVERWORLD && !com.mavmavcat.domkredit.rail.Country.away(p)
+                        && com.mavmavcat.domkredit.war.Hours.closed(p, com.mavmavcat.domkredit.war.Hours.Place.LOADERS) != null) {
+                        String shut = com.mavmavcat.domkredit.war.Hours.closed(p, com.mavmavcat.domkredit.war.Hours.Place.LOADERS);
+                        for (FurnitureService.Order o : due) {
+                            o.eta = now + 200L;
+                            if (!o.held) {
+                                o.held = true;
+                                ModChat.send(p, tag("Грузчики задерживаются. " + shut + " Заказ «" + titles(List.of(o)) + "» привезут сразу, как можно будет."));
+                            }
+                        }
+
+                        continue;
+                    }
+
                     MoverEntity current = mover(p);
                     if (!due.isEmpty() && p.level().dimension() != Level.OVERWORLD) {
                         List<String> titles = deliver(p, ids(due));
@@ -437,6 +452,8 @@ public final class FurnitureService {
         public List<int[]> lines;
         public String title;
         public long eta;
+        /** О задержке из-за тревоги уже предупредили. */
+        public boolean held;
         public boolean sent;
     }
 }

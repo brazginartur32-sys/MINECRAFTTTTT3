@@ -113,6 +113,7 @@ public final class WarService {
         REPLIES.clear();
         GUIDES.clear();
         Reports.reset();
+        Hours.reset();
         clock = -1L;
         for (int i = 0; i < 2; i++) {
             ALERT[i] = 0L;
@@ -241,6 +242,7 @@ public final class WarService {
         flights(server, level, d, now);
         Reports.tick(server, now);
         alerts(server, d, now);
+        Hours.tick(server);
         Scars.tick(server, level, d);
         WarBorder.tick(server, level, d);
         boolean live = !FLIGHTS.isEmpty() || ON[0] || ON[1];
@@ -640,6 +642,7 @@ public final class WarService {
         announce(server, side(aggressor) + " начал войну. При сирене прячьтесь: метро и подвалы — лучшее укрытие. Подробности — приложение «Тревога».", ChatFormatting.RED);
         RailService.wartime(true);
         WarEconomy.began(server, d);
+        Hours.began(server);
     }
 
     /** Огонь прекращён (Politics уже решила, на сколько и чем это кончится). */
@@ -1769,6 +1772,7 @@ public final class WarService {
         }
 
         o.add("fix", fix);
+        o.add("hours", Hours.json(p));
         o.addProperty("pass", d.passes.getOrDefault(p.getUUID(), 0L) > bank);
         String why = WarBorder.blocker(p);
         o.addProperty("travel", closed(server) ? (why == null ? "Вам можно ехать: на машине через КПП, с фильтрацией." : why) : "Граница открыта.");

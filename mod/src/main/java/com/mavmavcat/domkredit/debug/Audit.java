@@ -144,6 +144,11 @@ public final class Audit {
             return;
         }
 
+        if (MODE == 13) {
+            springs(server);
+            return;
+        }
+
         if (MODE == 11) {
             for (int k = 0; k < 6; k++) {
                 for (String l : RailService.debugTraffic(300000, 77L + k, k >= 2)) {
@@ -166,6 +171,76 @@ public final class Audit {
         }
 
         physical(server);
+    }
+
+    private static long dry = -1L;
+    private static long drySince;
+
+    /** Режим 13: город строится как в игре, с тактами жидкостей; считает лишнюю лаву и воду без сторожа и с ним. */
+    private static void springs(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        if (dry == -1L) {
+            int[] box = com.mavmavcat.domkredit.rail.CityBuilder.worldBox();
+            int g = (int)Math.floor(com.mavmavcat.domkredit.rail.CityLife.point(0.0, 60.0, 0.0).y);
+            com.mavmavcat.domkredit.road.RoadTerrain t = new com.mavmavcat.domkredit.road.RoadTerrain(level);
+            int top = -99;
+            int high = 0;
+            int all = 0;
+            for (int x = box[0]; x <= box[2]; x += 16) {
+                for (int z = box[1]; z <= box[3]; z += 16) {
+                    int h = t.surface(x, z) - g;
+                    top = Math.max(top, h);
+                    high += h > 12 ? 1 : 0;
+                    all++;
+                }
+            }
+
+            say("РЕЛЬЕФ города: улицы на %d, гора до +%d, выше 12 блоков %d%% площади", g, top, high * 100 / all);
+            if (Boolean.getBoolean("dkm.relief")) {
+                done(server);
+                return;
+            }
+
+            com.mavmavcat.domkredit.rail.CityKeeper.debugOff(true);
+            dry = 0L;
+            return;
+        }
+
+        if (dry == 0L) {
+            int left = RailService.debugCityLeft(server);
+            // крайние чанки достраиваются вместе с перегоном — их не ждём, но даём жидкостям минуту растечься
+            if (left > 12) {
+                drySince = server.getTickCount();
+            }
+
+            if (server.getTickCount() - drySince > 600L) {
+                say("без сторожа: %s", com.mavmavcat.domkredit.rail.CityKeeper.debugCount(server));
+                com.mavmavcat.domkredit.rail.CityKeeper.debugOff(false);
+                dry = server.getTickCount();
+            } else if (server.getTickCount() % 400 == 0) {
+                say("город: осталось %d", left);
+            }
+
+            return;
+        }
+
+        // дальше город держим в памяти и даём сторожу поработать
+        long t = server.getTickCount() - dry;
+        if (t % 200 == 1) {
+            RailService.debugHoldCity(server);
+        }
+
+        if (t == 1500L) {
+            say("со сторожем: %s", com.mavmavcat.domkredit.rail.CityKeeper.debugCount(server));
+            for (String l : com.mavmavcat.domkredit.rail.CityBuilder.audit(level)) {
+                if (l.startsWith("клеток") || l.startsWith("не держится")) {
+                    say("ГОРОД %s", l);
+                }
+            }
+
+            cityPicture(level, 400, "audit_city.png");
+            done(server);
+        }
     }
 
     private static long warFrom = -1L;

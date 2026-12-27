@@ -146,6 +146,12 @@ public final class LawService {
     public static final int DIIA_FINE_DAYS = 3;
     private static final java.util.Set<java.util.UUID> REMINDED = new java.util.HashSet<>();
 
+    /** Полиция уже занимается игроком (или он за решёткой): другие проверки его не трогают. */
+    public static boolean busy(ServerPlayer p) {
+        LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());
+        return r != null && (r.jailed || !r.wanted.isEmpty());
+    }
+
     public static MutableComponent police(String text) {
         return Component.literal("[Полиция] ")
             .withStyle(ChatFormatting.BLUE, ChatFormatting.BOLD)
@@ -513,7 +519,7 @@ public final class LawService {
                 t.since = now;
                 rec.offenses++;
                 int fine = com.mavmavcat.domkredit.bank.Wallet.FINE * Math.min(12, 4 + 2 * (rec.offenses - 1));
-                BankData.get(p.level().getServer()).addFine(p.getUUID(), fine);
+                com.mavmavcat.domkredit.diia.Fines.give(p.level().getServer(), p.getUUID(), fine, com.mavmavcat.domkredit.diia.Fines.POLICE, "Незаконне проникнення в чужий дім (" + (in.bank ? "Изумрудный банк" : who) + ").", p.blockPosition(), -1);
                 rec.fineAmount += fine;
                 rec.fineDue = now + 24000L;
                 law.setDirty();
@@ -1115,10 +1121,10 @@ public final class LawService {
                 ModChat.send(p, police("Срок за неуплату штрафа заменяет сам штраф: после отбытия долг по штрафам списан."));
             }
 
-            if (left > 0) {
-                bank.fines.put(p.getUUID(), left);
+            if (unpaid || left <= 0) {
+                bank.clearFines(p.getUUID(), BankData.Fine.SERVED);
             } else {
-                bank.fines.remove(p.getUUID());
+                bank.clearFines(p.getUUID(), com.mavmavcat.domkredit.diia.Fines.POLICE, BankData.Fine.SERVED);
             }
 
             rec.fineAmount = 0;
@@ -1492,7 +1498,7 @@ public final class LawService {
                                 rec.wanted = "";
                                 rec.sentence = 0;
                                 rec.escapes = 0;
-                                ModChat.send(p, police("Штраф оплачен — дело закрыто."));
+                                ModChat.send(p, police("Штрафов больше нет — дело закрыто."));
                                 LawService.Trespass t = TRESPASS.get(p.getUUID());
                                 if (t != null && t.stage == 3) {
                                     t.stage = 2;
@@ -1502,6 +1508,11 @@ public final class LawService {
                             }
 
                             law.setDirty();
+                        }
+
+                        if (rec.fineDue > 0L && now > rec.fineDue - 200L && com.mavmavcat.domkredit.diia.Fines.pending(data, p.getUUID())) {
+                            // жалоба ещё лежит в Дії — срок оплаты стоит
+                            rec.fineDue += 1200L;
                         }
 
                         if (rec.fineDue > 0L && now > rec.fineDue && data.fines(p.getUUID()) > 0 && rec.wanted.isEmpty()) {

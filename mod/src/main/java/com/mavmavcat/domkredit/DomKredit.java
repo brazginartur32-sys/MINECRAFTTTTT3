@@ -185,6 +185,7 @@ public class DomKredit implements ModInitializer {
             PhonePower.onLeave(handler.getPlayer());
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> BankService.onJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> com.mavmavcat.domkredit.diia.Fines.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RoadService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> MetroService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RailService.join(handler.getPlayer()));
@@ -288,6 +289,7 @@ public class DomKredit implements ModInitializer {
                     case "diia_reinspect" -> DiiaService.reinspect(p, a.a());
                     case "diia_certificate" -> DiiaService.takeCertificate(p, a.a());
                     case "diia_fines" -> DiiaService.payFines(p);
+                    case "diia_appeal" -> com.mavmavcat.domkredit.diia.Fines.appeal(p, a.a());
                     case "util_pay" -> UtilityService.pay(p, a.a());
                     case "util_pause" -> UtilityService.pause(p, a.a());
                     case "job_take" -> JobService.take(p, JobType.byIndex(a.a()));

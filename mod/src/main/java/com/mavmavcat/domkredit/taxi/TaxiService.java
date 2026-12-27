@@ -116,8 +116,9 @@ public final class TaxiService {
             return "За границу наше такси не ездит: через КПП — только электричкой или на своей машине.";
         }
 
-        if (com.mavmavcat.domkredit.war.WarService.alert(p)) {
-            return "Воздушная тревога: водители в укрытии. Вызовите после отбоя.";
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p, com.mavmavcat.domkredit.war.Hours.Place.TAXI);
+        if (shut != null) {
+            return com.mavmavcat.domkredit.war.WarService.alert(p) ? "Воздушная тревога: водители в укрытии. Вызовите после отбоя." : shut;
         }
 
         int fare = com.mavmavcat.domkredit.war.WarEconomy.price(p, FARE);

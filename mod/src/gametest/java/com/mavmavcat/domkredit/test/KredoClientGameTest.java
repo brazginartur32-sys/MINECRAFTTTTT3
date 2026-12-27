@@ -169,7 +169,7 @@ public class KredoClientGameTest implements FabricClientGameTest {
         this.check("магазин: " + r, this.on(p -> Wallet.of(p).kredo) == 5000 - 90);
         r = this.on(p -> {
             set(p, 100, 0);
-            BankData.get(p.level().getServer()).addFine(p.getUUID(), 64);
+            BankData.get(p.level().getServer()).addFine(p.getUUID(), 64, "ticket", "проверка", null, -1, 0L);
             return DiiaService.payFines(p);
         });
         this.check("штраф: " + r, this.on(p -> Wallet.of(p).kredo == 36 && BankData.get(p.level().getServer()).fines(p.getUUID()) == 0));

@@ -149,6 +149,8 @@ public final class CityLife {
             power(server, false);
         }
 
+        CityKeeper.tick(server);
+
         if (server.getTickCount() % 10 != 0) {
             return;
         }
@@ -524,6 +526,7 @@ public final class CityLife {
     }
 
     public static void reset() {
+        CityKeeper.reset();
         NPCS.clear();
         POSTS.clear();
         CityService.reset();
@@ -672,6 +675,18 @@ public final class CityLife {
         if (npc.role() == CityNpcEntity.BOSS) {
             Eldaria.met(p, npc.slot - BOSS_SLOT);
         }
+
+        com.mavmavcat.domkredit.war.Hours.Place at = switch (npc.role()) {
+            case 1 -> com.mavmavcat.domkredit.war.Hours.Place.EXCHANGE;
+            case 2 -> com.mavmavcat.domkredit.war.Hours.Place.SHOP;
+            case 4 -> com.mavmavcat.domkredit.war.Hours.Place.TAXI;
+            case CityNpcEntity.SERVICE -> CityService.shift(npc.slot - CityService.SLOT);
+            default -> null;
+        };
+        String shut = at == null ? null : com.mavmavcat.domkredit.war.Hours.closed(p.level().getServer(), true, at);
+        if (shut != null) {
+            say(p, npc.name() + ": «" + shut + "»");
+        }
     }
 
     private static void say(ServerPlayer p, String text) {
@@ -694,6 +709,11 @@ public final class CityLife {
             return "Обменник далеко.";
         }
 
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p.level().getServer(), true, com.mavmavcat.domkredit.war.Hours.Place.EXCHANGE);
+        if (shut != null) {
+            return shut;
+        }
+
         if (sell && amount <= 0) {
             amount = -1;
         }
@@ -705,6 +725,11 @@ public final class CityLife {
         CityNpcEntity n = nearRole(p, 2);
         if (n == null || n.slot - 1001 != stall) {
             return "Торговца рядом нет.";
+        }
+
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p.level().getServer(), true, com.mavmavcat.domkredit.war.Hours.Place.SHOP);
+        if (shut != null) {
+            return shut;
         }
 
         if (stall >= 0 && stall < CityLife.CityGoods.ITEMS.length && item >= 0 && item < CityLife.CityGoods.ITEMS[stall].length) {
@@ -847,6 +872,18 @@ public final class CityLife {
         return null;
     }
 
+    /** Игрок у своего купленного дома в городе (с отступом). */
+    public static boolean atHome(ServerPlayer p, int margin) {
+        CityLife.Frame f = frame();
+        CityPlan.Parcel h = f == null ? null : ownHome(p);
+        if (h == null) {
+            return false;
+        }
+
+        double[] aw = f.local(p.getX(), p.getZ());
+        return aw[0] >= h.a0() - margin && aw[0] <= h.a1() + 1 + margin && aw[1] >= h.w0() - margin && aw[1] <= h.w1() + 1 + margin;
+    }
+
     static String where(CityPlan.Parcel h) {
         double[] d = door(h, false);
         int dist = (int)Math.round(Math.hypot(d[0], d[1] - 60.0));
@@ -906,6 +943,11 @@ public final class CityLife {
     public static String taxi(ServerPlayer p, int dest) {
         if (nearRole(p, 4) == null) {
             return "Такси далеко.";
+        }
+
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p.level().getServer(), true, com.mavmavcat.domkredit.war.Hours.Place.TAXI);
+        if (shut != null) {
+            return shut;
         }
 
         if (dest >= 0 && dest <= 5) {

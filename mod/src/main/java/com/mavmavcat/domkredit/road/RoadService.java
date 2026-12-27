@@ -107,6 +107,7 @@ public final class RoadService {
     private static void reset() {
         wasSettled = false;
         RoadPlaces.reset();
+        AccessRoads.reset();
         zoning = null;
         Zones.setActive(List.of());
         STAIRS_CHECKED.clear();

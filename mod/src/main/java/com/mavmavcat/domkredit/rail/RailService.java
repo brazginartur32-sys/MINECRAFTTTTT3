@@ -575,6 +575,7 @@ public final class RailService {
                     buildChunk(level, k, houses);
                     net.done.add(k);
                     net.setDirty();
+                    CityKeeper.fresh(k);
                     done++;
                 }
             }
@@ -675,6 +676,42 @@ public final class RailService {
     /** Для аудита: построен ли путь в этом чанке. */
     public static boolean debugBuilt(MinecraftServer server, int cx, int cz) {
         return RailNet.get(server).done.contains(ChunkPos.asLong(cx, cz));
+    }
+
+    private static boolean cityChunk(long k, int[] range) {
+        RailRoute.Stop fin = line.route.stops[line.route.stops.length - 1];
+        for (int q = 0; q < 4; q++) {
+            RailBuilder.Place pl = corner(k, q, range);
+            if (CityBuilder.inCity((int)Math.floor(pl.s() - fin.s()), (int)Math.floor(pl.v()))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Для аудита: сколько чанков города ещё не построено обычным порядком. */
+    public static int debugCityLeft(MinecraftServer server) {
+        if (index == null || line == null) {
+            return Integer.MAX_VALUE;
+        }
+
+        RailNet net = RailNet.get(server);
+        int left = 0;
+        for (Entry<int[]> e : index.long2ObjectEntrySet()) {
+            left += !net.done.contains(e.getLongKey()) && cityChunk(e.getLongKey(), e.getValue()) ? 1 : 0;
+        }
+
+        return left;
+    }
+
+    /** Для аудита: подержать весь город в памяти. */
+    public static void debugHoldCity(MinecraftServer server) {
+        for (Entry<int[]> e : index.long2ObjectEntrySet()) {
+            if (cityChunk(e.getLongKey(), e.getValue())) {
+                server.overworld().getChunkSource().addTicketWithRadius(ticket, new ChunkPos(e.getLongKey()), 1);
+            }
+        }
     }
 
     /** Для аудита: построить только город, прямо сейчас (budgetMs за вызов). Возвращает, сколько чанков осталось. */

@@ -145,6 +145,11 @@ public final class FoodService {
             return "Сюда доставка не ездит. Возвращайтесь в обычный мир!";
         }
 
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p, com.mavmavcat.domkredit.war.Hours.Place.FOOD);
+        if (shut != null && !com.mavmavcat.domkredit.rail.Country.away(p)) {
+            return shut;
+        }
+
         int[] qty = new int[menu().size()];
         String[] parts = cart.split(",");
         double k = com.mavmavcat.domkredit.war.WarEconomy.prices(p.level().getServer(), com.mavmavcat.domkredit.rail.Country.away(p));

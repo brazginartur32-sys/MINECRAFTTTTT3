@@ -49,12 +49,39 @@ public final class AccessRoads {
 
         for (BankData.SelfBuilt s : data.selfBuilt) {
             if (s.owner.equals(owner) && s.state == 9 && s.soldTo.isEmpty() && s.min != null && s.dimension.equals("minecraft:overworld")) {
-                BlockPos door = new BlockPos((s.min.getX() + s.max.getX()) / 2, s.min.getY(), s.max.getZ() + 2);
+                BlockPos door = door(level, s);
                 out.add(new AccessRoads.Home(-s.id, "Дом №" + s.number, door, new int[]{s.min.getX(), s.min.getZ(), s.max.getX(), s.max.getZ()}));
             }
         }
 
         return out;
+    }
+
+    private static final Map<Long, BlockPos> DOORS = new HashMap<>();
+
+    /** Настоящая входная дверь самостроя: раньше дорогу вели к середине южной стены, даже если дверь с другой стороны. */
+    private static BlockPos door(ServerLevel level, BankData.SelfBuilt s) {
+        BlockPos middle = new BlockPos((s.min.getX() + s.max.getX()) / 2, s.min.getY(), s.max.getZ() + 2);
+        if (!level.hasChunk(s.min.getX() >> 4, s.min.getZ() >> 4) || !level.hasChunk(s.max.getX() >> 4, s.max.getZ() >> 4)) {
+            return DOORS.getOrDefault((long)s.id, middle);
+        }
+
+        return DOORS.computeIfAbsent((long)s.id, k -> {
+            BlockPos best = middle;
+            int low = Integer.MAX_VALUE;
+            for (BlockPos p : BlockPos.betweenClosed(s.min, s.max)) {
+                boolean ew = p.getX() == s.min.getX() || p.getX() == s.max.getX();
+                boolean ns = p.getZ() == s.min.getZ() || p.getZ() == s.max.getZ();
+                if (ew != ns && p.getY() < low && level.getBlockState(p).getBlock() instanceof net.minecraft.world.level.block.DoorBlock) {
+                    low = p.getY();
+                    best = ew
+                        ? new BlockPos(p.getX() + (p.getX() == s.min.getX() ? -2 : 2), p.getY(), p.getZ())
+                        : new BlockPos(p.getX(), p.getY(), p.getZ() + (p.getZ() == s.min.getZ() ? -2 : 2));
+                }
+            }
+
+            return best;
+        });
     }
 
     public static RoadNet.Node node(RoadNet net, UUID owner, int ref) {
@@ -155,89 +182,362 @@ public final class AccessRoads {
         return "Заяву прийнято! Дорогу збудують за " + Math.round(a.duration / 24000.0) + " дн.";
     }
 
-    private static void trace(MinecraftServer server, RoadNet net, RoadNet.Access a, AccessRoads.Home home) {
-        RoadNet.Edge join = net.edge(a.joinEdge);
-        if (join != null) {
-            int tx = Math.round(join.xs[a.joinAt]);
-            int tz = Math.round(join.zs[a.joinAt]);
-            List<int[]> boxes = RoadService.houseBoxes(server);
-            ServerLevel level = server.overworld();
-            RoadTerrain t = new RoadTerrain(level);
-            CompletableFuture<List<int[]>> f = CompletableFuture.supplyAsync(() -> {
-                RoadPath.Params p = new RoadPath.Params();
-                p.allowSea = false;
-                p.cx = home.door().getX();
-                p.cz = home.door().getZ();
-                p.bound = 1200;
-                p.maxNodes = 30000;
-                int[] own = home.box();
-                BlockPos door = home.door();
-                double ox = door.getX() + 0.5 - (own[0] + own[2] + 1) / 2.0;
-                double oz = door.getZ() + 0.5 - (own[1] + own[3] + 1) / 2.0;
-                int ux = Math.abs(ox) > Math.abs(oz) ? (int)Math.signum(ox) : 0;
-                int uz = ux == 0 ? (oz >= 0.0 ? 1 : -1) : 0;
-                int sx = door.getX() + ux * 6;
-                int sz = door.getZ() + uz * 6;
-                List<int[]> zones = Zones.active();
+    /** Что подъезд обходит: чужие дома, участок, электростанция, кемпинги и прочие места, метро, вокзал с путями. */
+    private static List<int[]> obstacles(MinecraftServer server, RoadNet net, int[] own) {
+        List<int[]> out = new ArrayList<>();
+        for (int[] b : RoadService.houseBoxes(server)) {
+            if (b[0] != own[0] || b[1] != own[1]) {
+                out.add(new int[]{b[0], b[1], b[2], b[3], 6, 3});
+            }
+        }
+
+        for (RoadNet.Node n : net.nodes) {
+            if (n.type >= 2 && n.type <= 6) {
+                // просторно — вся площадка с парковкой; тесно — само место и сама парковка
+                int[] b = RoadPlaces.bounds(net, n);
+                out.add(new int[]{b[0], b[1], b[2], b[3], 4, -99});
+                out.add(new int[]{n.fx - 10, n.fz - 10, n.fx + 10, n.fz + 10, 4, 3});
+                out.add(new int[]{n.x - 11, n.z - 11, n.x + 11, n.z + 11, 4, 0});
+            }
+        }
+
+        for (int[] b : com.mavmavcat.domkredit.rail.RailPlanner.metroBoxes()) {
+            out.add(new int[]{b[0], b[1], b[2], b[3], 6, 4});
+        }
+
+        return out;
+    }
+
+    private static boolean hit(List<int[]> boxes, int x, int z, boolean tight) {
+        for (int[] b : boxes) {
+            int m = tight ? b[5] : b[4];
+            if (m > -50 && x >= b[0] - m && x <= b[2] + m && z >= b[1] - m && z <= b[3] + m) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Дорога задевает чужое: кемпинг, метро, чужой дом (для старых миров). Первые блоки у своего дома не в счёт. */
+    private static boolean trespass(List<int[]> boxes, RoadNet.Edge e, List<int[]> zones) {
+        for (int i = 6; i < e.n(); i++) {
+            int x = (int)Math.floor(e.xs[i]);
+            int z = (int)Math.floor(e.zs[i]);
+            for (int[] b : boxes) {
+                // дальний край подъезда может законно выйти на дорогу у самой парковки
+                if (b[5] > -50 && x >= b[0] - 2 && x <= b[2] + 2 && z >= b[1] - 2 && z <= b[3] + 2 && !(b[5] == 0 && i > e.n() - 14)) {
+                    return true;
+                }
+            }
+
+            if (Zones.near(zones, x, z, 2) != null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Ближайшая к точке дорога, на которую можно выехать: не мост, не тоннель, не трасса за вокзалом. */
+    private static double[] contact(RoadNet net, double x, double z, RoadNet.Edge except) {
+        double best = Double.MAX_VALUE;
+        int be = -1;
+        int bi = -1;
+        for (RoadNet.Edge e : net.edges) {
+            if (e != except) {
+                for (int i = 0; i < e.n(); i++) {
+                    if (e.kind[i] == 0) {
+                        double d = (e.xs[i] - x) * (e.xs[i] - x) + (e.zs[i] - z) * (e.zs[i] - z);
+                        if (d < best) {
+                            best = d;
+                            be = e.id;
+                            bi = i;
+                        }
+                    }
+                }
+            }
+        }
+
+        return be < 0 ? null : new double[]{be, bi, best};
+    }
+
+    /** Проект подъезда. Пустой ответ — проложить нельзя: прямую «напролом» мы больше не строим. */
+    private static CompletableFuture<List<int[]>> plan(MinecraftServer server, RoadNet net, AccessRoads.Home home, RoadNet.Edge except) {
+        int[] own = home.box();
+        BlockPos door = home.door();
+        List<int[]> boxes = obstacles(server, net, own);
+        RoadTerrain t = new RoadTerrain(server.overworld());
+        com.mavmavcat.domkredit.rail.RailLine rail = com.mavmavcat.domkredit.rail.RailService.line();
+        com.mavmavcat.domkredit.rail.RailRoute rr = rail == null ? null : rail.route;
+        List<float[]> pts = new ArrayList<>();
+        for (RoadNet.Edge e : net.edges) {
+            if (e != except) {
+                for (int i = 2; i < e.n() - 2; i += 2) {
+                    int x = Math.round(e.xs[i]);
+                    int z = Math.round(e.zs[i]);
+                    double d = Math.hypot(x - door.getX(), z - door.getZ());
+                    if (e.kind[i] == 0 && d < 1000.0) {
+                        pts.add(new float[]{x, z, (float)(d + (hit(boxes, x, z, false) ? 120.0 : 0.0) + (hit(boxes, x, z, true) ? 500.0 : 0.0))});
+                    }
+                }
+            }
+        }
+
+        double ox = door.getX() + 0.5 - (own[0] + own[2] + 1) / 2.0;
+        double oz = door.getZ() + 0.5 - (own[1] + own[3] + 1) / 2.0;
+        int ux = Math.abs(ox) > Math.abs(oz) ? (int)Math.signum(ox) : 0;
+        int uz = ux == 0 ? (oz >= 0.0 ? 1 : -1) : 0;
+        int sx = door.getX() + ux * 6;
+        int sz = door.getZ() + uz * 6;
+        List<int[]> zones = Zones.active();
+        return CompletableFuture.supplyAsync(() -> {
+            pts.sort((u, v) -> Float.compare(u[2], v[2]));
+            List<float[]> goals = new ArrayList<>();
+            for (float[] q : pts) {
+                boolean apart = true;
+                for (float[] o : goals) {
+                    apart &= Math.hypot(o[0] - q[0], o[1] - q[1]) >= 40.0;
+                }
+
+                if (apart) {
+                    goals.add(q);
+                    if (goals.size() >= 5) {
+                        break;
+                    }
+                }
+            }
+
+            List<int[]> out = new ArrayList<>();
+            // сперва просторно и полого, потом вплотную к чужим участкам, потом круче — но никогда сквозь
+            for (int hard = 0; hard < 3 && out.isEmpty(); hard++) {
+                boolean tight = hard > 0;
+                boolean cross = hard > 0;
                 RoadPath.Blocked closed = (x, z) -> {
                     if (x >= own[0] - 3 && x <= own[2] + 3 && z >= own[1] - 3 && z <= own[3] + 3) {
                         return true;
                     }
 
-                    for (int[] b : boxes) {
-                        if ((b[0] != own[0] || b[1] != own[1]) && x >= b[0] - 6 && x <= b[2] + 6 && z >= b[1] - 6 && z <= b[3] + 6) {
-                            return true;
+                    if (hit(boxes, x, z, tight) || Zones.near(zones, x, z, tight ? 5 : 10) != null) {
+                        return true;
+                    }
+
+                    return rr != null && RailRoads.onRail(rr, x + 0.5, z + 0.5, cross);
+                };
+                double best = Double.MAX_VALUE;
+                for (float[] to : goals) {
+                    if (to[2] >= best) {
+                        // даже по прямой дальше, чем уже найденный путь
+                        break;
+                    }
+
+                    RoadPath.Params p = new RoadPath.Params();
+                    p.allowSea = false;
+                    p.slope = hard == 2 ? 1.4 : 0.6;
+                    p.cx = door.getX();
+                    p.cz = door.getZ();
+                    p.bound = 1200;
+                    p.maxNodes = 30000;
+                    p.loose = 1.2;
+                    List<int[]> path = RoadPath.search(t, closed, sx, sz, Math.round(to[0]), Math.round(to[1]), p);
+                    if (path == null) {
+                        continue;
+                    }
+
+                    path = RoadPath.straighten(t, closed, (x, z) -> false, path, p);
+                    double len = 0.0;
+                    for (int i = 1; i < path.size(); i++) {
+                        len += Math.hypot(path.get(i)[0] - path.get(i - 1)[0], path.get(i)[1] - path.get(i - 1)[1]);
+                    }
+
+                    if (len < best) {
+                        best = len;
+                        out = new ArrayList<>();
+                        out.add(new int[]{door.getX(), door.getZ()});
+                        out.addAll(path);
+                    }
+                }
+            }
+
+            return out;
+        });
+    }
+
+    /** Из точек проекта — готовая дорога: сглаженная, обрезанная у первой же встреченной дороги, с высотами. */
+    private static RoadNet.Edge shape(MinecraftServer server, RoadNet net, AccessRoads.Home home, List<int[]> path, RoadNet.Edge except, int[] join) {
+        ServerLevel level = server.overworld();
+        RoadTerrain t = new RoadTerrain(level);
+        float[][] line = RoadPath.smooth(path);
+        int n = line[0].length;
+        double[] end = null;
+        for (int i = Math.min(8, n - 1); i < n; i++) {
+            double[] c = contact(net, line[0][i], line[1][i], except);
+            if (c != null && c[2] < (i == n - 1 ? 64.0 : 16.0)) {
+                List<double[]> pts = new ArrayList<>();
+                for (int k = 0; k < i; k++) {
+                    pts.add(new double[]{line[0][k], line[1][k]});
+                }
+
+                RoadNet.Edge j = net.edge((int)c[0]);
+                pts.add(new double[]{j.xs[(int)c[1]], j.zs[(int)c[1]]});
+                line = RoadPath.resample(pts, 1.0);
+                end = c;
+                break;
+            }
+        }
+
+        if (end == null || line[0].length < 3) {
+            return null;
+        }
+
+        RoadNet.Edge e = new RoadNet.Edge();
+        e.cls = 1;
+        e.xs = line[0];
+        e.zs = line[1];
+        join[0] = (int)end[0];
+        join[1] = (int)end[1];
+        BlockPos d = home.door();
+        double y0 = home.ref() > 0
+            ? d.getY()
+            : (level.hasChunk(d.getX() >> 4, d.getZ() >> 4) ? level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, d.getX(), d.getZ()) : t.surface(d.getX(), d.getZ()));
+        RoadPath.profile(t, e, y0, net.edge(join[0]).top(join[1]), 6, 3, 5);
+        return e;
+    }
+
+    private static void trace(MinecraftServer server, RoadNet net, RoadNet.Access a, AccessRoads.Home home) {
+        CompletableFuture<List<int[]>> f = plan(server, net, home, null);
+        TRACING.put(a.id, f);
+        f.whenCompleteAsync(
+            (path, err) -> {
+                TRACING.remove(a.id);
+                int[] join = new int[2];
+                RoadNet.Edge e = err != null || path.isEmpty() ? null : shape(server, net, home, path, null, join);
+                if (e == null) {
+                    if (err != null) {
+                        com.mavmavcat.domkredit.DomKredit.LOGGER.warn("Подъезд к дому не спроектирован", err);
+                    }
+
+                    refuse(server, net, a);
+                    return;
+                }
+
+                a.joinEdge = join[0];
+                a.joinAt = join[1];
+                a.edge = e;
+                net.setDirty();
+            },
+            server
+        );
+    }
+
+    /** Проложить нельзя: заявку снимаем, деньги возвращаем. */
+    private static void refuse(MinecraftServer server, RoadNet net, RoadNet.Access a) {
+        net.access.remove(a);
+        net.setDirty();
+        com.mavmavcat.domkredit.bank.Wallet.earn(server, a.owner, a.price, "повернення: під'їзна дорога");
+        ServerPlayer p = server.getPlayerList().getPlayer(a.owner);
+        if (p != null) {
+            ModChat.send(p, BankService.diia("Проєктанти не знайшли, де прокласти дорогу до «" + a.title + "»: заважають чужі будівлі, вода або прірва. Гроші — " + BankService.money(a.price, 5) + " — повернено."));
+        }
+    }
+
+    // ------------------------------------------------------------------ старые миры
+
+    private static CompletableFuture<List<int[]>> fixing;
+    private static final java.util.Set<Integer> FIXED = new java.util.HashSet<>();
+
+    static void reset() {
+        TRACING.clear();
+        DOORS.clear();
+        FIXED.clear();
+        fixing = null;
+    }
+
+    /** До 1.29 подъезд шёл напрямик через кемпинги и вход в метро. Такие перекладываем бесплатно, по одному. */
+    private static void fix(MinecraftServer server, RoadNet net) {
+        if (net.homeFix >= 1 || fixing != null || !net.old.isEmpty() || !net.legacy.isEmpty()) {
+            return;
+        }
+
+        for (RoadNet.Node n : net.nodes) {
+            if (n.type != 7 || !FIXED.add(n.id)) {
+                continue;
+            }
+
+            RoadNet.Edge e = net.edgesOf(n.id).isEmpty() ? null : net.edgesOf(n.id).get(0);
+            AccessRoads.Home home = null;
+            for (AccessRoads.Home h : homes(server, n.owner)) {
+                home = h.ref() == n.house ? h : home;
+            }
+
+            if (e == null || home == null || e.b == n.id || !trespass(obstacles(server, net, home.box()), e, Zones.active())) {
+                continue;
+            }
+
+            AccessRoads.Home to = home;
+            fixing = plan(server, net, home, e);
+            fixing.whenCompleteAsync((path, err) -> {
+                fixing = null;
+                int[] join = new int[2];
+                RoadNet.Edge fresh = err != null || path.isEmpty() ? null : shape(server, net, to, path, e, join);
+                if (fresh != null) {
+                    relay(server, net, n, e, fresh, join);
+                }
+            }, server);
+            return;
+        }
+
+        net.homeFix = 1;
+        net.setDirty();
+    }
+
+    private static void relay(MinecraftServer server, RoadNet net, RoadNet.Node home, RoadNet.Edge was, RoadNet.Edge now, int[] join) {
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet redo = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        for (RoadNet.Edge e : new RoadNet.Edge[]{was, now}) {
+            for (int i = 0; i < e.n(); i++) {
+                RailRoads.chunksAround(redo, e.xs[i], e.zs[i], e.width() / 2.0 + 11.0);
+            }
+        }
+
+        // кемпинг целиком: часть его могла попасть в соседние чанки
+        for (RoadNet.Node n : net.nodes) {
+            int[] b = n.type >= 2 && n.type <= 6 ? RoadPlaces.bounds(net, n) : null;
+            for (int i = 0; b != null && i < was.n(); i += 2) {
+                if (was.xs[i] >= b[0] - 6 && was.xs[i] <= b[2] + 6 && was.zs[i] >= b[1] - 6 && was.zs[i] <= b[3] + 6) {
+                    for (int x = b[0]; x <= b[2] + 15; x += 16) {
+                        for (int z = b[1]; z <= b[3] + 15; z += 16) {
+                            RailRoads.chunksAround(redo, Math.min(x, b[2]), Math.min(z, b[3]), 1.0);
                         }
                     }
 
-                    // Подъезд к дому не режет деревни и постройки мира.
-                    return Zones.near(zones, x, z, 10) != null;
-                };
-                List<int[]> path = RoadPath.search(t, closed, sx, sz, tx, tz, p);
-                if (path != null) {
-                    path = RoadPath.straighten(t, closed, (x, z) -> false, path, p);
+                    break;
                 }
+            }
+        }
 
-                List<int[]> out = new ArrayList<>();
-                out.add(new int[]{door.getX(), door.getZ()});
-                if (path != null) {
-                    out.addAll(path);
-                } else {
-                    out.add(new int[]{sx, sz});
-                    out.add(new int[]{tx, tz});
-                }
-
-                return out;
-            });
-            TRACING.put(a.id, f);
-            f.thenAcceptAsync(
-                path -> {
-                    RoadNet.Edge e = new RoadNet.Edge();
-                    e.cls = 1;
-                    float[][] line = RoadPath.smooth((List<int[]>)path);
-                    e.xs = line[0];
-                    e.zs = line[1];
-                    RoadNet.Edge j = net.edge(a.joinEdge);
-                    double y1 = j != null ? j.top(Math.min(a.joinAt, j.n() - 1)) : t.surface(tx, tz);
-                    BlockPos d = home.door();
-                    double y0 = home.ref() > 0
-                        ? d.getY()
-                        : (
-                            level.hasChunk(d.getX() >> 4, d.getZ() >> 4)
-                                ? level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, d.getX(), d.getZ())
-                                : t.surface(d.getX(), d.getZ())
-                        );
-                    RoadPath.profile(t, e, y0, y1, 6, 3, 5);
-                    a.edge = e;
-                    net.setDirty();
-                    TRACING.remove(a.id);
-                },
-                server
-            );
+        net.old.add(was);
+        net.edges.remove(was);
+        RoadNet.Node j = net.split(net.edge(join[0]), join[1]);
+        home.x = Math.round(now.xs[0]);
+        home.y = (int)Math.floor(now.top(0));
+        home.z = Math.round(now.zs[0]);
+        int last = now.n() - 1;
+        home.dir = RoadPlanner.yaw(now.xs[0] - now.xs[Math.min(3, last)], now.zs[0] - now.zs[Math.min(3, last)]);
+        net.addEdge(now, home.id, j.id);
+        RoadService.rebuild(net, redo);
+        RoadSigns.compute(net, RoadConfig.get());
+        com.mavmavcat.domkredit.DomKredit.LOGGER.info("Подъезд «{}» переложен в обход: было {} блоков, стало {}", home.name, was.n(), now.n());
+        ServerPlayer p = server.getPlayerList().getPlayer(home.owner);
+        if (p != null) {
+            ModChat.send(p, BankService.diia("Вибачте: під'їзну дорогу до «" + home.name.replace("Дом: ", "") + "» проклали через чуже майно. Перекладаємо її в обхід — безкоштовно."));
         }
     }
 
     static void tick(MinecraftServer server, RoadNet net) {
+        if (server.getTickCount() % 200 == 109) {
+            fix(server, net);
+        }
+
         if (server.getTickCount() % 20 == 9 && !net.access.isEmpty()) {
             ServerLevel level = server.overworld();
             long now = BankService.now(server);

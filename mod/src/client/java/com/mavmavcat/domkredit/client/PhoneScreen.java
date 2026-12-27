@@ -2003,6 +2003,7 @@ public class PhoneScreen extends Screen {
         int state = t.has("state") ? t.get("state").getAsInt() : -1;
         int fare = t.has("fare") ? t.get("fare").getAsInt() : 9;
         if (state < 0) {
+            y = this.shut(g, y, "TAXI");
             round(g, 14, y, 148, 40, -540134, 5);
             pixelArt(g, ICON_TAXI, 20, y + 7, 3, -15000805);
             this.fit(g, "Поездка — " + Cash.txt(fare), 56, y + 9, 100, -15000805);
@@ -3336,6 +3337,7 @@ public class PhoneScreen extends Screen {
             );
         }
 
+        y = this.shut(g, y, "LOADERS");
         round(g, 14, y, 148, 42, -13022805, 5);
         this.fit(g, "Мебель на заказ", 20, y + 6, 136, -1);
         this.para(g, "Поштучно или наборами, сразу или в рассрочку. Привезём за 20–40 сек.", 20, y + 18, 136, -570425345, 2);
@@ -4270,6 +4272,56 @@ public class PhoneScreen extends Screen {
         return o.has(k) ? o.get(k).getAsString() : "";
     }
 
+    /** Плашка «сейчас закрыто» на странице услуги. */
+    private int shut(GuiGraphics g, int y, String id) {
+        JsonObject h = obj("war").has("hours") ? obj("war").getAsJsonObject("hours") : new JsonObject();
+        for (JsonElement e : h.has("list") ? h.getAsJsonArray("list") : new JsonArray()) {
+            JsonObject q = e.getAsJsonObject();
+            if (str(q, "id").equals(id) && !flag(q, "open")) {
+                List<FormattedCharSequence> lines = this.font.split(Component.literal(str(q, "why")), 134);
+                int cardH = lines.size() * 10 + 9;
+                round(g, 14, y, 148, cardH, -5138, 4);
+                for (int i = 0; i < lines.size(); i++) {
+                    g.drawString(this.font, lines.get(i), 20, y + 5 + i * 10, -4684277, false);
+                }
+
+                return y + cardH + 5;
+            }
+        }
+
+        return y;
+    }
+
+    /** Режим работы: что открыто прямо сейчас и когда комендантский час. */
+    private int hours(GuiGraphics g, int y, JsonObject h, boolean alert) {
+        if (!h.has("list") || !flag(h, "war") && !alert) {
+            return y;
+        }
+
+        int red = -2937041;
+        int green = -13730510;
+        int dark = -14671580;
+        int grey = -10525848;
+        JsonArray list = h.getAsJsonArray("list");
+        boolean night = flag(h, "night");
+        int cardH = 45 + list.size() * 12;
+        round(g, 14, y, 148, cardH, -1, 4);
+        this.fit(g, "Режим работы", 20, y + 5, 136, dark);
+        this.fit(g, "Комендантский час " + str(h, "curfew"), 20, y + 17, 136, night ? red : grey);
+        this.fit(g, flag(h, "pass") ? "Пропуск есть — патруль пропустит" : night ? "Сейчас на улицу нельзя" : "Пропуск на ночь — в участке", 20, y + 28, 136, flag(h, "pass") ? green : night ? red : grey);
+        int ry = y + 41;
+        for (JsonElement e : list) {
+            JsonObject q = e.getAsJsonObject();
+            boolean open = flag(q, "open");
+            g.fill(20, ry + 2, 24, ry + 6, open ? green : red);
+            this.fit(g, str(q, "name"), 28, ry, 72, dark);
+            this.fit(g, str(q, "hours"), 104, ry, 54, open ? grey : red);
+            ry += 12;
+        }
+
+        return y + cardH + 4;
+    }
+
     private void drawWar(GuiGraphics g) {
         int y = this.beginPage(g, "Тревога", -920588);
         JsonObject w = obj("war");
@@ -4319,6 +4371,8 @@ public class PhoneScreen extends Screen {
                 y = this.bigButton(g, y, "Довести до укрытия", -13730510, () -> ClientState.send("war", 5, 0, 0, false));
             }
         }
+
+        y = this.hours(g, y, w.has("hours") ? w.getAsJsonObject("hours") : new JsonObject(), alert);
 
         // стройка: пока не готово — войны не будет
         String wait = str(w, "wait");
@@ -5677,7 +5731,7 @@ public class PhoneScreen extends Screen {
             g,
             y,
             "Реєстрація житла",
-            "Збудували дім власноруч? Зареєструйте: заява, держмито, копії документів, розгляд, огляд інспектора і свідоцтво. Незареєстрований дім Дія помітить, коли ви в ньому заснете, і дасть 3 дні — потім штраф."
+            "Збудували дім власноруч? Зареєструйте: заява, держмито, копії документів, розгляд, огляд інспектора і свідоцтво. Одна ночівля нічого не означає; з другої ночі Дія дає 3 дні на заяву й за день нагадує — і лише потім штраф."
         );
         y = this.para(
                 g, "Вимоги: замкнені стіни й дах, двері, вікно, ліжко, світло, площа від 12, об'єм від 30. Печера не рахується.", 16, y, 144, -10525848, 99
@@ -5711,7 +5765,9 @@ public class PhoneScreen extends Screen {
             this.fit(g, "Адреса: " + s.get("x").getAsInt() + ", " + s.get("y").getAsInt() + ", " + s.get("z").getAsInt(), 20, y + 17, 136, -10525848);
             this.fit(g, s.get("title").getAsString(), 20, y + 28, 136, state == 9 ? -13730510 : (state != 7 && state != 0 ? -8708190 : -2937041));
             int ly = y + 39;
-            if (state == 0) {
+            if (state == 0 && s.has("nights") && s.get("nights").getAsInt() < 2) {
+                this.fit(g, "Одна ніч — штраф не загрожує", 20, ly, 136, -13730510);
+            } else if (state == 0) {
                 this.fit(g, left > 0L ? "До штрафу: " + durationUa(left) : s.has("far") && s.get("far").getAsBoolean() ? "Термін минув — інспектор чекає вас удома" : "Термін минув — інспектор уже їде", 20, ly, 136, -2937041);
             } else if (state == 3 || state == 5) {
                 this.fit(g, left > 0L ? "Залишилось: " + durationUa(left) : "Ось-ось…", 20, ly, 136, -10525848);
@@ -6004,9 +6060,50 @@ public class PhoneScreen extends Screen {
             y = this.bigButton(g, y, "Сплатити " + Cash.txt(fines), -2937041, () -> ClientState.send("diia_fines", 0, 0, 0, false));
         }
 
+        JsonObject diia = obj("diia");
+        for (JsonElement e : diia.has("book") ? diia.getAsJsonArray("book") : new JsonArray()) {
+            JsonObject f = e.getAsJsonObject();
+            int state = f.get("state").getAsInt();
+            int id = f.get("id").getAsInt();
+            String where = f.get("where").getAsString();
+            long wait = f.get("wait").getAsLong();
+            boolean can = f.get("can").getAsBoolean();
+            List<FormattedCharSequence> why = this.font.split(Component.literal(f.get("why").getAsString()), 134);
+            String note = wait > 0L ? "Скаргу розглядають: ще " + durationUa(Math.max(20L, wait - ClientState.elapsed())) : f.get("note").getAsString();
+            List<FormattedCharSequence> notes = note.isEmpty() ? List.of() : this.font.split(Component.literal(note), 134);
+            int cardH = 32 + why.size() * 10 + notes.size() * 10 + (where.isEmpty() ? 0 : 10) + (can ? 20 : 0);
+            if (!offPhone(y, cardH)) {
+                round(g, 14, y, 148, cardH, -1, 5);
+                String[] st = new String[]{"до сплати", "сплачено ✔", "скасовано ✔", "замінено строком"};
+                this.fit(g, Cash.txt(f.get("sum").getAsInt()) + " — " + st[Math.max(0, Math.min(3, state))], 20, y + 6, 136, state == 0 ? -2937041 : -13730510);
+                this.fit(g, "День " + f.get("day").getAsLong(), 20, y + 17, 136, -10525848);
+                int ty = y + 28;
+                if (!where.isEmpty()) {
+                    this.fit(g, "Адреса: " + where, 20, ty, 136, -10525848);
+                    ty += 10;
+                }
+
+                for (FormattedCharSequence l : why) {
+                    g.drawString(this.font, l, 20, ty, -16777216, false);
+                    ty += 10;
+                }
+
+                for (FormattedCharSequence l : notes) {
+                    g.drawString(this.font, l, 20, ty, wait > 0L ? -8708190 : -10525848, false);
+                    ty += 10;
+                }
+
+                if (can) {
+                    this.smallButton(g, 20, ty + 1, 136, 16, "Оскаржити", -16777216, () -> ClientState.send("diia_appeal", id, 0, 0, false));
+                }
+            }
+
+            y += cardH + 6;
+        }
+
         return this.para(
             g,
-            "За що штрафують: незареєстрований дім після 3 днів (64 ₭ і більше за кожну перевірку), неявка на огляд (16 ₭), невідповідність нормам на огляді (32 ₭).",
+            "За що штрафують: життя в незареєстрованому будинку (64 ₭ і більше за кожну перевірку), неявка на огляд (16 ₭), невідповідність нормам (32 ₭), проїзд без квитка, порушення на кордоні та протоколи поліції. Не згодні — «Оскаржити»: помилковий штраф скасують і повернуть гроші.",
             16,
             y + 4,
             144,

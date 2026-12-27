@@ -650,6 +650,14 @@ public final class PoliceHouse {
                 3, 0, "Справка о несудимости — " + Wallet.text(p, CERT_PRICE),
                 cert ? "Действует ещё " + Math.max(1L, (r.certUntil - now) / 24000L) + " дн." : "Нужна на границе во время войны: с ней проверка короче. Действует " + CERT_DAYS + " дней.", clean(p, r) && !cert
             );
+            if (com.mavmavcat.domkredit.war.Hours.war(server)) {
+                boolean has = com.mavmavcat.domkredit.war.Hours.pass(p);
+                m.item(
+                    5, 0, has ? "Пропуск на ночь — есть" : "Пропуск на комендантский час — " + Wallet.text(p, PASS_PRICE),
+                    "С " + com.mavmavcat.domkredit.war.Hours.curfewText(false).replace("–", " до ") + " на улицах города патруль. Пропуск — на 5 дней, действует и в Штайнбурге" + (r.volunteer ? "; дружинникам бесплатно." : "."), clean(p, r) && !has
+                );
+            }
+
             if (r.arrests > 0) {
                 m.line("Задержаний: " + r.arrests + ".");
             }
@@ -696,6 +704,7 @@ public final class PoliceHouse {
         return m;
     }
 
+    private static final int PASS_PRICE = 16;
     private static final String[] GEAR = new String[]{"", "Подзорная труба и сухпаёк.", "Щит и железный нагрудник.", "Именной тотем почётного дружинника."};
 
     public static String act(ServerPlayer p, OfficerEntity npc, int a, int b) {
@@ -717,8 +726,7 @@ public final class PoliceHouse {
                         return lack;
                     }
 
-                    bank.fines.remove(p.getUUID());
-                    bank.setDirty();
+                    bank.clearFines(p.getUUID(), BankData.Fine.PAID);
                     p.level().playSound(null, npc.blockPosition(), SoundEvents.VILLAGER_WORK_CARTOGRAPHER, SoundSource.NEUTRAL, 1.0F, 1.0F);
                     return "Штраф оплачен: " + Wallet.text(p, pay) + ". Квитанция подшита.";
                 }
@@ -731,6 +739,23 @@ public final class PoliceHouse {
                     law.setDirty();
                     LawService.arrest(p, true);
                     return null;
+                case 5: {
+                    if (!clean(p, r)) {
+                        return "Сначала закройте штрафы и розыск.";
+                    }
+
+                    if (com.mavmavcat.domkredit.war.Hours.pass(p)) {
+                        return "Пропуск уже есть.";
+                    }
+
+                    String lack = r.volunteer ? null : Wallet.pay(p, PASS_PRICE, "пропуск на ночь");
+                    if (lack != null) {
+                        return lack;
+                    }
+
+                    com.mavmavcat.domkredit.war.Hours.grant(p, 5);
+                    return "Пропуск выдан на 5 дней. Патрулю покажут его в базе — носить с собой не нужно.";
+                }
                 case 3: {
                     if (!clean(p, r)) {
                         return "Справку не дам: сначала штрафы и розыск.";

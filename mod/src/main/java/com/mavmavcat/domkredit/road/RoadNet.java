@@ -56,6 +56,8 @@ public class RoadNet extends SavedData {
     public final LongOpenHashSet legacy = new LongOpenHashSet();
     public int version;
     public int rail;
+    /** Версия проверки подъездов к домам: 1 — ни один не идёт через кемпинг, метро или чужой дом. */
+    public int homeFix;
     public boolean ready;
     public long seed;
     public int hubX;
@@ -214,6 +216,7 @@ public class RoadNet extends SavedData {
         d.format = tag.getIntOr("format", 1);
         d.decor = tag.getIntOr("decor", 1);
         d.rail = tag.getIntOr("rail", 0);
+        d.homeFix = tag.getIntOr("homeFix", 0);
 
         for (long l : tag.getLongArray("legacy").orElse(new long[0])) {
             d.legacy.add(l);
@@ -283,6 +286,7 @@ public class RoadNet extends SavedData {
         tag.putInt("format", this.format);
         tag.putInt("decor", this.decor);
         tag.putInt("rail", this.rail);
+        tag.putInt("homeFix", this.homeFix);
         tag.putLongArray("legacy", this.legacy.toLongArray());
         tag.putLong("seed", this.seed);
         tag.putIntArray("hub", new int[]{this.hubX, this.hubY, this.hubZ});
@@ -420,7 +424,11 @@ public class RoadNet extends SavedData {
             t.putString("title", this.title);
             t.putLong("start", this.start);
             t.putLong("dur", this.duration);
-            t.put("edge", this.edge.save());
+            // пока подъезд только проектируется, дороги ещё нет: раньше сохранение мира в этот миг падало
+            if (this.edge != null) {
+                t.put("edge", this.edge.save());
+            }
+
             return t;
         }
 
@@ -443,7 +451,7 @@ public class RoadNet extends SavedData {
             a.title = t.getStringOr("title", "");
             a.start = t.getLongOr("start", 0L);
             a.duration = t.getLongOr("dur", 1L);
-            a.edge = RoadNet.Edge.load(t.getCompoundOrEmpty("edge"));
+            a.edge = t.contains("edge") ? RoadNet.Edge.load(t.getCompoundOrEmpty("edge")) : null;
             return a;
         }
     }

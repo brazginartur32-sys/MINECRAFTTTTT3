@@ -201,6 +201,12 @@ public final class RailRoads {
         });
     }
 
+    /** Пути, вокзал и трасса у путей: подъезд к дому их обходит (cross — через сами пути можно, переездом). */
+    static boolean onRail(RailRoute r, double x, double z, boolean cross) {
+        double[] q = sv(r, x, z);
+        return atStation(r, x, z) || !cross && q[0] > 0.0 && q[0] < r.length && q[1] > -14.0 && q[1] < 43.5;
+    }
+
     /** Вокзал с площадью (с запасом на половину дороги и откос) или перроны у путей. */
     private static boolean atStation(RailRoute r, double x, double z) {
         double[] q = sv(r, x, z);
@@ -349,7 +355,7 @@ public final class RailRoads {
             .info("Дороги к электричке: подъезд к вокзалу {}, трасса до КПП и в {}", path == null ? "не найден" : path.size() + " точек", city.name);
     }
 
-    private static void chunksAround(LongOpenHashSet out, double x, double z, double r) {
+    static void chunksAround(LongOpenHashSet out, double x, double z, double r) {
         for (int cx = Mth.floor((x - r) / 16.0); cx <= Mth.floor((x + r) / 16.0); cx++) {
             for (int cz = Mth.floor((z - r) / 16.0); cz <= Mth.floor((z + r) / 16.0); cz++) {
                 out.add(ChunkPos.asLong(cx, cz));

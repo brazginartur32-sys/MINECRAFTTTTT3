@@ -120,6 +120,17 @@ public final class CityService {
         };
     }
 
+    /** По какому расписанию работает заведение на войне. */
+    static com.mavmavcat.domkredit.war.Hours.Place shift(int menu) {
+        return switch (menu) {
+            case 0, 1, 2, 3, 4 -> com.mavmavcat.domkredit.war.Hours.Place.CAFE;
+            case 5, 6 -> com.mavmavcat.domkredit.war.Hours.Place.FUN;
+            case 7 -> com.mavmavcat.domkredit.war.Hours.Place.HOTEL;
+            case 8, 9 -> com.mavmavcat.domkredit.war.Hours.Place.CLINIC;
+            default -> com.mavmavcat.domkredit.war.Hours.Place.SHOP;
+        };
+    }
+
     /** Меню участка (−1 — здесь ничего не продают). */
     static int menu(CityPlan.Parcel p) {
         return switch (p.type()) {
@@ -173,6 +184,11 @@ public final class CityService {
         int k = npc.slot - SLOT;
         if (k < 0 || k >= MENU.length || item < 0 || item >= MENU[k].offers().length) {
             return "Нет такого в меню.";
+        }
+
+        String shut = com.mavmavcat.domkredit.war.Hours.closed(p.level().getServer(), true, shift(k));
+        if (shut != null) {
+            return shut;
         }
 
         Menu m = MENU[k];

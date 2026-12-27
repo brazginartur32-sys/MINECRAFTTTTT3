@@ -125,10 +125,20 @@ public final class CityBuilder {
             return;
         }
 
+        BlockState[] col = plan(level, x, z, a, w, g, along, right, later);
+        if (col != null) {
+            place(level, col, x, z, ground, nat, pos, later);
+        }
+    }
+
+    /** Номер в столбике плана, который соответствует полу города (g - 1). */
+    static final int FLOOR = LOW;
+
+    /** Каким столбик центра города должен быть по чертежу: от g - 1 - LOW вверх. null — купленный дом, его не трогаем никогда: там вещи хозяина. */
+    static BlockState[] plan(ServerLevel level, int x, int z, int a, int w, int g, Direction along, Direction right, List<Runnable> later) {
         CityPlan.Parcel p = PLAN.at(a, w);
         if (p != null && Country.get(level.getServer()).owners.containsKey(p.id())) {
-            // купленный дом не трогаем никогда: там вещи хозяина
-            return;
+            return null;
         }
 
         BlockState[] col = new BlockState[LOW + HIGH + 1];
@@ -173,7 +183,7 @@ public final class CityBuilder {
             }
         }
 
-        place(level, col, x, z, ground, nat, pos, later);
+        return col;
     }
 
     /** Столбик купленного дома для реновации: от пола (0) вверх, null-ов нет. */

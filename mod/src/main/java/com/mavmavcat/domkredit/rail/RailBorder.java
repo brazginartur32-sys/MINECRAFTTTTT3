@@ -278,12 +278,12 @@ public final class RailBorder {
             int over = Travel.overstay(p);
             if (over > cfg.overstayDeportDays) {
                 Travel.deport(p);
-                fine(p, cfg.overstayFineGold * over);
+                Travel.fine(p, cfg.overstayFineGold * over, "Прострочено перебування за кордоном на " + over + " дн.");
                 c.result = "Нарушение срока пребывания на " + over + " дн.: депортация, запрет въезда на " + cfg.deportBanDays + " дней.";
             } else {
                 Travel.stamp(p, 0);
                 if (over > 0) {
-                    fine(p, cfg.overstayFineGold * over);
+                    Travel.fine(p, cfg.overstayFineGold * over, "Прострочено перебування за кордоном на " + over + " дн.");
                     Travel.record(p, "просрочка пребывания " + over + " дн. — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
                     c.result = "Просрочка " + over + " дн.: штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + " (в Дії). Штамп о выезде поставлен.";
                 } else {
@@ -437,7 +437,7 @@ public final class RailBorder {
                 }
             }
 
-            fine(p, cfg.customsFineGold);
+            Travel.fine(p, cfg.customsFineGold, "Митниця вилучила заборонені речі.");
             Travel.Person tp = Travel.get(s).of(p.getUUID());
             tp.violations++;
             Travel.record(p, "изъято запрещённое (" + banned + " шт.), штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.customsFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
@@ -464,7 +464,7 @@ public final class RailBorder {
                 sb.append("Досмотра не было. ");
             } else {
                 int taken = confiscate(p, lim);
-                fine(p, cfg.customsFineGold);
+                Travel.fine(p, cfg.customsFineGold, "Митниця: незадеклароване понад ліміт.");
                 Travel.Person tp = Travel.get(s).of(p.getUUID());
                 tp.violations++;
                 Travel.get(s).setDirty();
@@ -484,14 +484,6 @@ public final class RailBorder {
         ModChat.send(p, RailNpcs.tag("Таможенник", c.customs));
         BankService.sync(p, false, null);
         return null;
-    }
-
-    private static void fine(ServerPlayer p, int gold) {
-        if (gold > 0) {
-            BankData d = BankData.get(p.level().getServer());
-            d.addFine(p.getUUID(), gold * com.mavmavcat.domkredit.bank.Wallet.FINE);
-            d.setDirty();
-        }
     }
 
     private static void refuse(ServerPlayer p, RailRun run, RailBorder.Check c, String why) {

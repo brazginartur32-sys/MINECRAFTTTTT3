@@ -450,7 +450,7 @@ final class RoadPath {
             }
         }
 
-        return near > pathNear ? false : c <= (cum[j] - cum[i]) * 1.03 + 2.0;
+        return near > pathNear ? false : c <= (cum[j] - cum[i]) * p.loose + 2.0;
     }
 
     static List<int[]> densify(List<int[]> pts, double step) {
@@ -903,5 +903,7 @@ final class RoadPath {
         int cx;
         int cz;
         int bound = Integer.MAX_VALUE;
+        /** Насколько дороже может быть прямая, чем изгиб в обход: у подъездов к домам — больше, чтобы дорога не виляла. */
+        double loose = 1.03;
     }
 }

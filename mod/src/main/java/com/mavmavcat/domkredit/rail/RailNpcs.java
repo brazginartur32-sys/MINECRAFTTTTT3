@@ -311,8 +311,7 @@ public final class RailNpcs {
                     ModChat.send(p, tag("Контролёр", "Спасибо, ваш билет в порядке. Счастливого пути!"));
                 }
             } else {
-                BankData.get(p.level().getServer()).addFine(p.getUUID(), c.fareFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE);
-                BankData.get(p.level().getServer()).setDirty();
+                com.mavmavcat.domkredit.diia.Fines.give(p, c.fareFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE, com.mavmavcat.domkredit.diia.Fines.TICKET, intl ? "Проїзд в електричці без міжнародного квитка." : "Проїзд в електричці без квитка.");
                 EJECT.put(p.getUUID(), RailLine.key(run.dir, run.id));
                 ModChat.send(
                     p,

@@ -287,8 +287,7 @@ public final class DiiaService {
             return lack;
         }
 
-        data.fines.remove(p.getUUID());
-        data.setDirty();
+        data.clearFines(p.getUUID(), BankData.Fine.PAID);
         return "Штрафи сплачено: " + com.mavmavcat.domkredit.bank.Wallet.text(p, owed) + ". Дякуємо!";
     }
 
@@ -319,7 +318,7 @@ public final class DiiaService {
             } else {
                 s.state = 7;
                 s.report = String.join(" ", r.problems);
-                data.addFine(p.getUUID(), 2 * com.mavmavcat.domkredit.bank.Wallet.FINE);
+                Fines.give(server, p.getUUID(), 2 * com.mavmavcat.domkredit.bank.Wallet.FINE, Fines.INSPECT, "Будинок не пройшов огляд: " + r.problems.get(0), s.inside, s.id);
                 data.setDirty();
                 return "Огляд не пройдено: " + String.join(" ", r.problems) + " Штраф — " + com.mavmavcat.domkredit.bank.Wallet.text(p, 2 * com.mavmavcat.domkredit.bank.Wallet.FINE) + ". Виправте й замовте повторний огляд у Дії.";
             }
@@ -327,12 +326,100 @@ public final class DiiaService {
     }
 
     public static String finishProtocol(ServerPlayer p, int id) {
-        BankData data = BankData.get(p.level().getServer());
+        MinecraftServer server = p.level().getServer();
+        BankData data = BankData.get(server);
         BankData.SelfBuilt s = data.selfBuilt(id);
-        int fine = 4 * com.mavmavcat.domkredit.bank.Wallet.FINE * Math.max(1, s == null ? 1 : s.finesIssued);
-        data.addFine(p.getUUID(), fine);
-        return "Протокол про самовільне будівництво складено. Штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, fine) + ". Зареєструйте будинок у Дії, бо наступного разу буде більше.";
+        // пока инспектор шёл, запись могли снять или игрок успел подать заявление: раньше штраф выписывался всё равно
+        if (s == null || !s.owner.equals(p.getUUID())) {
+            return "Перепрошую, помилка: за цією адресою вашого самобуду немає. Протокол не складаю, гарного дня!";
+        }
+
+        if (s.state != 0) {
+            s.finesIssued = Math.max(0, s.finesIssued - 1);
+            data.setDirty();
+            return "Бачу в Дії вашу заяву на реєстрацію. Тоді все гаразд — обійдемося без протоколу.";
+        }
+
+        String wrong = mistake(server, data, s);
+        if (wrong != null) {
+            s.state = -1;
+            data.setDirty();
+            return "Перепрошую, помилка в реєстрі: " + wrong + " Протокол не складаю.";
+        }
+
+        int fine = 4 * com.mavmavcat.domkredit.bank.Wallet.FINE * Math.max(1, s.finesIssued);
+        Fines.give(server, p.getUUID(), fine, Fines.HOME, "Самобуд: ви живете в будинку, якого немає в реєстрі.", s.inside, s.id);
+        return "Протокол про самовільне будівництво складено. Штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, fine) + ". Зареєструйте будинок у Дії — після заяви цей штраф можна оскаржити.";
     }
+
+    /** Почему запись о самострое ошибочна; null — всё верно. Незагруженное место ошибкой не считаем. */
+    static String mistake(MinecraftServer server, BankData data, BankData.SelfBuilt s) {
+        ServerLevel level = BuildManager.levelOf(server, dummy(s));
+        if (level == server.overworld() && com.mavmavcat.domkredit.rail.Country.foreignAt(s.inside.getX(), s.inside.getZ())) {
+            return "ця адреса за кордоном.";
+        }
+
+        if (insideBankHouse(data, level, s.inside) || attached(data, s.owner, level, s.min, s.max, s.id) != null) {
+            return "це частина вже зареєстрованого будинку.";
+        }
+
+        if (!level.hasChunkAt(s.inside)) {
+            return null;
+        }
+
+        if (alien(level, s.inside)) {
+            return "це не ваше будівництво.";
+        }
+
+        DwellingScanner.Report r = DwellingScanner.scan(level, s.inside);
+        return !r.enclosed || r.beds < 1 ? "за цією адресою вже ніхто не живе." : null;
+    }
+
+    /** Дом игрока: купленный в банке или зарегистрированный. */
+    static boolean ownHome(MinecraftServer server, BankData data, UUID owner, BlockPos pos) {
+        for (BankData.OwnedHouse h : data.houses) {
+            if (h.placed && h.owner.equals(owner) && h.dimension.equals("minecraft:overworld")
+                && BuildManager.bounds(BuildManager.blueprintOf(server.overworld(), h), h.origin, h.rotation).inflatedBy(2).isInside(pos)) {
+                return true;
+            }
+        }
+
+        for (BankData.SelfBuilt s : data.selfBuilt) {
+            if (s.owner.equals(owner) && s.state >= 1 && s.contains(pos)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Пристройка, подвал или второй этаж дома, который уже оформлен: своя запись ей не нужна. */
+    private static BankData.SelfBuilt attached(BankData data, UUID owner, ServerLevel level, BlockPos min, BlockPos max, int except) {
+        String dim = level.dimension().identifier().toString();
+        for (BankData.SelfBuilt s : data.selfBuilt) {
+            if (s.id != except && s.owner.equals(owner) && s.state >= (except < 0 ? 0 : 1) && s.dimension.equals(dim)
+                && min.getX() <= s.max.getX() + 2 && max.getX() >= s.min.getX() - 2
+                && min.getZ() <= s.max.getZ() + 2 && max.getZ() >= s.min.getZ() - 2
+                && min.getY() <= s.max.getY() + 2 && max.getY() >= s.min.getY() - 2) {
+                return s;
+            }
+        }
+
+        for (BankData.OwnedHouse h : data.houses) {
+            if (h.placed && h.owner.equals(owner) && h.dimension.equals(dim)) {
+                var b = BuildManager.bounds(BuildManager.blueprintOf(level, h), h.origin, h.rotation);
+                if (min.getX() <= b.maxX() + 2 && max.getX() >= b.minX() - 2 && min.getZ() <= b.maxZ() + 2 && max.getZ() >= b.minZ() - 2
+                    && min.getY() <= b.maxY() + 2 && max.getY() >= b.minY() - 2) {
+                    return BANK;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Заглушка: пристройка к дому из банка. */
+    private static final BankData.SelfBuilt BANK = new BankData.SelfBuilt();
 
     /** Чужое здание: за границей, в деревне или руинах мира, в участке или на электростанции. Самобудом игрока оно не бывает. */
     private static boolean alien(ServerLevel level, BlockPos pos) {
@@ -352,6 +439,10 @@ public final class DiiaService {
         return level.structureManager().getStructureWithPieceAt(pos, s -> true).isValid();
     }
 
+    private static String spot(BlockPos p) {
+        return p.getX() + ", " + p.getY() + ", " + p.getZ();
+    }
+
     public static void onSleep(ServerPlayer p, BlockPos bed) {
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
@@ -360,7 +451,21 @@ public final class DiiaService {
             return;
         }
 
-        if (!insideBankHouse(data, level, bed) && recordAt(data, p, bed) == null) {
+        BankData.SelfBuilt known = recordAt(data, p, bed);
+        long day = now(server) / 24000L;
+        if (known != null && known.state == 0 && known.lastNight != day) {
+            known.nights++;
+            known.lastNight = day;
+            if (known.nights == 2) {
+                // одна ночёвка — ещё не жильё: срок пошёл только теперь
+                known.due = now(server) + 72000L;
+                tell(p, "Ви ночуєте в незареєстрованому будинку вже другу ніч (адреса " + spot(known.inside) + "). Тепер це житло: подайте заяву в «Дія → Мій дім» протягом 3 днів, інакше прийде інспектор — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, 64) + ".");
+            }
+
+            data.setDirty();
+        }
+
+        if (!insideBankHouse(data, level, bed) && known == null) {
             String dim = level.dimension().identifier().toString();
 
             for (BankData.SelfBuilt other : data.selfBuilt) {
@@ -379,8 +484,10 @@ public final class DiiaService {
                 }
             }
 
-            if (r != null && r.valid()) {
+            if (r != null && r.valid() && attached(data, p.getUUID(), level, r.min, r.max, -1) == null) {
                 BankData.SelfBuilt s = new BankData.SelfBuilt();
+                s.nights = 1;
+                s.lastNight = day;
                 s.id = data.newId();
                 s.owner = p.getUUID();
                 s.dimension = level.dimension().identifier().toString();
@@ -396,13 +503,7 @@ public final class DiiaService {
                 data.setDirty();
                 tell(
                     p,
-                    "Виявлено незареєстроване житло за адресою "
-                        + bed.getX()
-                        + ", "
-                        + bed.getY()
-                        + ", "
-                        + bed.getZ()
-                        + ". Зареєструйте його в Дії протягом 3 днів, інакше — штраф за самобуд."
+                    "Ви ночували в будинку, якого немає в реєстрі (адреса " + spot(bed) + "). Одна ніч — не біда. Якщо збираєтеся тут жити, подайте заяву в «Дія → Мій дім»."
                 );
             }
         }
@@ -412,6 +513,7 @@ public final class DiiaService {
         if (server.getTickCount() % 20 == 7) {
             BankData data = BankData.get(server);
             long t = now(server);
+            Fines.tick(server, data, t);
 
             for (BankData.SelfBuilt s : data.selfBuilt) {
                 ServerPlayer p = server.getPlayerList().getPlayer(s.owner);
@@ -429,14 +531,37 @@ public final class DiiaService {
 
                 switch (s.state) {
                     case 0:
+                        if (s.nights < 2) {
+                            // переночевал один раз и ушёл: через неделю запись исчезает сама
+                            if (t >= s.due + 96000L) {
+                                s.state = -1;
+                                data.setDirty();
+                            }
+
+                            break;
+                        }
+
+                        if (!s.reminded && p != null && t >= s.due - 24000L && t < s.due) {
+                            s.reminded = true;
+                            data.setDirty();
+                            tell(p, "Нагадування: завтра до вас прийде інспектор. Будинок за адресою " + spot(s.inside) + " не зареєстровано — подайте заяву сьогодні, і штрафу не буде.");
+                        }
+
                         if (t >= s.due && p != null) {
+                            if (t / 24000L - s.lastNight > 6L) {
+                                // здесь давно не ночуют — это уже не жильё
+                                s.state = -1;
+                                data.setDirty();
+                                continue;
+                            }
+
                             if (far(p, s)) {
                                 // хозяин в другом измерении или за границей — инспектор зайдёт, когда он вернётся (срок при этом не двигается)
                                 continue;
                             }
 
                             ServerLevel level = BuildManager.levelOf(server, dummy(s));
-                            if (!DwellingScanner.scan(level, s.inside).enclosed) {
+                            if (level.hasChunkAt(s.inside) && mistake(server, data, s) != null) {
                                 s.state = -1;
                                 data.setDirty();
                                 continue;
@@ -481,7 +606,7 @@ public final class DiiaService {
                                 data.setDirty();
                                 tell(p, "Ви за кордоном — огляд будинку перенесено на завтра без штрафу.");
                             } else {
-                                data.addFine(p.getUUID(), com.mavmavcat.domkredit.bank.Wallet.FINE);
+                                Fines.give(server, p.getUUID(), com.mavmavcat.domkredit.bank.Wallet.FINE, Fines.NOSHOW, "Інспектор прийшов на огляд і нікого не застав.", s.inside, s.id);
                                 s.due = t + 24000L;
                                 data.setDirty();
                                 tell(p, "Інспектор не застав вас удома. Штраф за неявку — " + com.mavmavcat.domkredit.bank.Wallet.text(p, com.mavmavcat.domkredit.bank.Wallet.FINE) + ". Огляд перенесено на завтра.");
@@ -598,6 +723,7 @@ public final class DiiaService {
         long t = now(server);
         JsonObject o = new JsonObject();
         o.addProperty("fines", data.fines(p.getUUID()));
+        o.add("book", Fines.json(server, data, p.getUUID()));
         o.addProperty("scan", LAST_SCAN.getOrDefault(p.getUUID(), ""));
         JsonArray arr = new JsonArray();
 
@@ -613,6 +739,7 @@ public final class DiiaService {
                 j.addProperty("z", s.inside.getZ());
                 j.addProperty("left", s.due - t);
                 j.addProperty("far", far(p, s));
+                j.addProperty("nights", s.nights);
                 j.addProperty("report", s.report);
                 j.addProperty("area", s.area);
                 j.addProperty("repair", s.repairState);

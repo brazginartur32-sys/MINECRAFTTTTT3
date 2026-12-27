@@ -118,6 +118,9 @@ public class WarData extends SavedData {
     /** День, когда игрок последний раз голосовал (петиция). */
     public final Map<UUID, Long> votes = new HashMap<>();
     public final Map<UUID, Integer> kills = new HashMap<>();
+    /** До какого времени действует пропуск на комендантский час и сколько раз игрока ловил патруль. */
+    public final Map<UUID, Long> nightPass = new HashMap<>();
+    public final Map<UUID, Integer> curfew = new HashMap<>();
 
     public static WarData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -235,6 +238,10 @@ public class WarData extends SavedData {
         k.clear();
         times(tag, "bonds", k);
         k.forEach((id, v) -> d.bonds.put(id, v.intValue()));
+        k.clear();
+        times(tag, "curfew", k);
+        k.forEach((id, v) -> d.curfew.put(id, v.intValue()));
+        times(tag, "nightPass", d.nightPass);
         return d;
     }
 
@@ -283,6 +290,10 @@ public class WarData extends SavedData {
         k.clear();
         this.bonds.forEach((id, v) -> k.put(id, (long)v));
         tag.put("bonds", times(k));
+        k.clear();
+        this.curfew.forEach((id, v) -> k.put(id, (long)v));
+        tag.put("curfew", times(k));
+        tag.put("nightPass", times(this.nightPass));
         return tag;
     }
 }

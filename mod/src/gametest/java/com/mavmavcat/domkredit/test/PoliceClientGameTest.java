@@ -144,7 +144,7 @@ public class PoliceClientGameTest implements FabricClientGameTest {
             // штраф со скидкой
             this.on(q -> {
                 Wallet.earn(q, 1000, "проверка");
-                BankData.get(q.level().getServer()).addFine(q.getUUID(), 80);
+                BankData.get(q.level().getServer()).addFine(q.getUUID(), 80, "ticket", "проверка", null, -1, 0L);
                 return 0;
             });
             int had = this.on(Wallet::have);
