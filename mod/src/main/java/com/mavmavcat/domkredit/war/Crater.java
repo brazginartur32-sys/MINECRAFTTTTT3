@@ -268,6 +268,13 @@ final class Crater {
         MutableBlockPos m = new MutableBlockPos();
         boolean lake = this.s.kind == Scar.LAKE;
         int top = this.s.y;
+        // на глубоком месте взрывается у дна: иначе воронки не будет вовсе
+        int sink = 0;
+        if (lake) {
+            int floor = this.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, this.s.x, this.s.z) - 1;
+            sink = Math.max(0, Math.min(24, (int)Math.round(top - floor - this.s.r * 0.3)));
+        }
+
         for (int dx = -this.R; dx <= this.R; dx++) {
             for (int dz = -this.R; dz <= this.R; dz++) {
                 int x = this.s.x + dx;
@@ -276,8 +283,9 @@ final class Crater {
                     continue;
                 }
 
-                for (int dy = -this.R; dy <= this.R + 2; dy++) {
-                    double e = Math.sqrt(dx * dx + dz * dz + (dy < 0 ? dy * dy * (lake ? 1.6 : 2.6) : dy * dy * 0.75));
+                for (int dy = -this.R - sink; dy <= this.R + 2; dy++) {
+                    int up = dy <= 0 ? dy + sink : dy;
+                    double e = Math.sqrt(dx * dx + dz * dz + (up < 0 ? up * up * (lake ? 1.6 : 2.6) : up * up * 0.75));
                     if (e > this.s.r * (0.72 + 0.4 * noise(this.s.id, x, this.s.y + dy, z))) {
                         continue;
                     }

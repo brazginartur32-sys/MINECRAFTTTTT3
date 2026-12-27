@@ -294,19 +294,27 @@ final class Targets {
         switch (best.type) {
             case RoadNet.VIEW:
                 return new Target(Scar.TOWER, x, best.fy + 5, z, false, "вышка связи" + name, false);
-            case RoadNet.LAKE:
+            case RoadNet.LAKE: {
+                // у берега: там видно и столб воды, и выбитый берег
+                Target shore = null;
+                int worst = Integer.MAX_VALUE;
                 for (int i = 0; i < 60; i++) {
                     int wx = x + rng.nextInt(33) - 16;
                     int wz = z + rng.nextInt(33) - 16;
                     if (level.hasChunk(wx >> 4, wz >> 4)) {
                         int wy = level.getHeight(Types.WORLD_SURFACE, wx, wz) - 1;
                         if (level.getFluidState(new BlockPos(wx, wy, wz)).is(FluidTags.WATER) && Math.abs(wy - best.fy) < 6) {
-                            return new Target(Scar.LAKE, wx, wy, wz, false, "озеро" + name, false);
+                            int off = Math.abs(wy + 1 - level.getHeight(Types.OCEAN_FLOOR, wx, wz) - 3);
+                            if (off < worst) {
+                                worst = off;
+                                shore = new Target(Scar.LAKE, wx, wy, wz, false, "озеро" + name, false);
+                            }
                         }
                     }
                 }
 
-                return new Target(Scar.LAKE, x, best.fy - 1, z, false, "озеро" + name, false);
+                return shore != null ? shore : new Target(Scar.LAKE, x, best.fy - 1, z, false, "озеро" + name, false);
+            }
             case RoadNet.VILLAGE: {
                 x += rng.nextInt(61) - 30;
                 z += rng.nextInt(61) - 30;
