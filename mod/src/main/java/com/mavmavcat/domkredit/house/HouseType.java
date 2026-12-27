@@ -98,7 +98,7 @@ public enum HouseType {
         Gazebos::eden
     );
 
-    public static final String[] CURRENCY_NAMES = new String[]{"жел. слитков", "зол. слитков", "алмазов", "изумрудов", "мед. слитков"};
+    public static final String[] CURRENCY_NAMES = new String[]{"жел. слитков", "зол. слитков", "алмазов", "изумрудов", "мед. слитков", com.mavmavcat.domkredit.bank.Wallet.SIGN};
     public final String id;
     public final String title;
     public final HouseType.Tier tier;
@@ -112,8 +112,9 @@ public enum HouseType {
         this.id = id;
         this.title = title;
         this.tier = tier;
-        this.currency = currency;
-        this.basePrice = basePrice;
+        // цена задана в руде, а продаём за кредо
+        this.currency = com.mavmavcat.domkredit.bank.Wallet.CUR;
+        this.basePrice = basePrice * com.mavmavcat.domkredit.bank.BankService.COPPER_VALUE[currency];
         this.description = description;
         this.factory = factory;
     }
@@ -125,6 +126,7 @@ public enum HouseType {
             case 2 -> Items.DIAMOND;
             default -> Items.EMERALD;
             case 4 -> Items.COPPER_INGOT;
+            case 5 -> com.mavmavcat.domkredit.ModItems.KREDO;
         };
     }
 

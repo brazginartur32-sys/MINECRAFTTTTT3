@@ -889,7 +889,7 @@ public final class MetroBuilder {
             }
 
             if (io == 12 && h == 7 && j >= -1 && j <= 1) {
-                return new Component[]{lit("Вход: 4"), lit("медных слитка"), lit("ПКМ по турникету"), lit("Выход свободный")};
+                return new Component[]{lit("Вход: 4 ₭"), lit("с карты"), lit("ПКМ по турникету"), lit("Выход свободный")};
             }
 
             if (io == t + 7 && j == 0 && h == 9 + st.rise) {

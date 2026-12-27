@@ -115,7 +115,8 @@ public final class ShopCatalog {
             "Тотем бессмертия", "Спасает от смерти один раз. Банку выгодно, чтобы вы жили.", 3, 20, Items.TOTEM_OF_UNDYING, s -> of(Items.TOTEM_OF_UNDYING, 1)
         )
     );
-    public static final int[][] CASH_AMOUNTS = new int[][]{{16, 32, 64}, {8, 16, 32}, {4, 8, 16}, {2, 4, 8}};
+    /** Кредит деньгами: сколько кредо банк переводит на карту. */
+    public static final int[] CASH_AMOUNTS = new int[]{100, 300, 700, 1500, 3000};
 
     private ShopCatalog() {
     }
@@ -144,5 +145,10 @@ public final class ShopCatalog {
     }
 
     public record Good(String title, String description, int currency, int price, Item icon, Function<MinecraftServer, List<ItemStack>> items) {
+        /** Цена в каталоге записана в руде, продаём за кредо. */
+        public Good {
+            price *= BankService.COPPER_VALUE[currency];
+            currency = Wallet.CUR;
+        }
     }
 }

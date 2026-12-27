@@ -212,7 +212,7 @@ public final class Relations {
             Messenger.post(
                 server,
                 0,
-                String.format(Locale.ROOT, "Нацбанк: курс %s — %.2f меди (%s%.0f%%).", c.currency + "а", co.rate, ty.fx() > 0.0 ? "+" : "−", Math.abs(ty.fx()))
+                String.format(Locale.ROOT, "Нацбанк: курс %s — %.2f ₭ (%s%.0f%%).", c.currency + "а", co.rate, ty.fx() > 0.0 ? "+" : "−", Math.abs(ty.fx()))
             );
         }
 

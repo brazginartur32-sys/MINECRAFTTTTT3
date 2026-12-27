@@ -420,7 +420,7 @@ public class Eldaria extends SavedData {
         RailConfig c = RailConfig.get();
         return new String[][]{
             {"Главный город " + c.countryOf + "?", c.homeStation.split("-")[0], c.foreignCity, c.borderStation, "1"},
-            {"Деньги " + c.countryOf + "?", "медь", c.currency, "золото", "1"},
+            {"Деньги " + c.countryOf + "?", "кредо", c.currency, "золото", "1"},
             {"Где проходят границу на поезде?", c.platform1, c.borderStation, c.platform2, "1"},
             {"Где приносят присягу гражданина?", "в Дії", "на вокзале", "в ратуше " + c.foreignCity, "2"},
             {"Сколько смен в день можно отработать?", "одну", "две", "сколько угодно", "1"},
@@ -428,7 +428,7 @@ public class Eldaria extends SavedData {
             {"Налог гражданина с зарплаты?", "6 %", "15 %", "30 %", "0"},
             {"Кто ведёт дела в ратуше?", "Господин Аммерман", "Ральф", "Ханна Вексель", "0"},
             {"Что нужно для ВНЖ?", "только деньги", "работа по контракту и своё жильё", "туристическая виза", "1"},
-            {"Где обменять " + c.currency + "ы на медь?", "только в Кредитограде", "у обменника и в кассе вокзала", "нигде", "1"}
+            {"Где обменять " + c.currency + "ы на кредо?", "только в Кредитограде", "у обменника и в кассе вокзала", "нигде", "1"}
         };
     }
 
@@ -1248,7 +1248,7 @@ public class Eldaria extends SavedData {
         Eldaria.Job j = JOBS[p.shift];
         int part = p.need <= 0 ? 0 : (int)Math.floor(wage(pl.level().getServer(), p.shift, p.shifts[p.shift]) * 0.5 * p.done / p.need);
         if (part > 0) {
-            BankService.give(pl, new ItemStack(ModItems.TALER, part));
+            com.mavmavcat.domkredit.bank.Wallet.earnTaler(pl, part, "зарплата");
         }
 
         int job = p.shift;
@@ -1570,7 +1570,7 @@ public class Eldaria extends SavedData {
         int tax = (int)Math.round(gross * rate);
         int net = gross - tax;
         removeCarried(pl);
-        BankService.give(pl, new ItemStack(ModItems.TALER, net));
+        com.mavmavcat.domkredit.bank.Wallet.earnTaler(pl, net, "зарплата");
         p.shifts[job]++;
         p.total++;
         p.earned += net;

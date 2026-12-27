@@ -4,6 +4,7 @@ import com.mavmavcat.domkredit.ModBlocks;
 import com.mavmavcat.domkredit.ModItems;
 import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.bank.OreExchange;
 import com.mavmavcat.domkredit.bank.UtilityService;
 import com.mavmavcat.domkredit.car.CarEntity;
@@ -451,13 +452,17 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
         List<BankData.Loan> loans = this.on(p -> BankData.get(p.level().getServer()).loans);
         this.check("машина в кредит: " + got, !loans.isEmpty() && got.contains("ваша"));
         BankData.Loan loan = loans.get(loans.size() - 1);
-        String no = this.on(p -> BankService.pay(p, loan.id, false));
-        this.check("без денег не платится: " + no, no.startsWith("Недостаточно") && loan.paymentsMade == 0);
-        String yes = this.on(p -> {
-            BankService.give(p, new ItemStack(HouseType.currencyItem(loan.currency), loan.amountDueNow()));
+        String no = this.on(p -> {
+            p.getInventory().clearContent();
+            Wallet.of(p).kredo = 0;
             return BankService.pay(p, loan.id, false);
         });
-        this.check("платёж: " + yes, loan.paymentsMade == 1 && this.on(p -> BankService.count(p, HouseType.currencyItem(loan.currency))) == 0);
+        this.check("без денег не платится: " + no, no.startsWith("Не хватает") && loan.paymentsMade == 0);
+        String yes = this.on(p -> {
+            Wallet.earn(p, loan.amountDueNow(), "тест");
+            return BankService.pay(p, loan.id, false);
+        });
+        this.check("платёж: " + yes, loan.paymentsMade == 1 && this.on(p -> Wallet.have(p)) == 0);
         long left = this.on(p -> loan.nextDue - BankService.now(p.level().getServer()));
         this.time(left + 100L);
         this.ctx.waitTicks(60);
@@ -513,11 +518,12 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
     // ===== работа, хлам =====
 
     private void jobs() {
+        int card = this.on(p -> Wallet.of(p).kredo);
         String wood = this.on(p -> {
             money(p, Items.OAK_LOG, 256);
             return JobService.take(p, JobType.byIndex(0));
         });
-        this.check("лесоруб: " + wood, wood.startsWith("Готово") && this.on(p -> BankService.count(p, Items.IRON_INGOT)) == 3);
+        this.check("лесоруб: " + wood, wood.startsWith("Готово") && this.on(p -> Wallet.of(p).kredo) == card + 40);
         String fugu = this.on(p -> {
             money(p, Items.COD, 6);
             BankService.give(p, new ItemStack(Items.PUFFERFISH, 6));
@@ -540,16 +546,18 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
             p.getInventory().clearContent();
             return null;
         });
+        int before = this.on(p -> Wallet.of(p).kredo);
         this.time(this.on(p -> w.due - BankService.now(p.level().getServer())) + 100L);
         this.ctx.waitTicks(40);
-        this.check("зарплата фермера: золота " + this.on(p -> BankService.count(p, Items.GOLD_INGOT)), this.on(p -> BankService.count(p, Items.GOLD_INGOT)) == 6 && w.shiftsDone == 1);
+        this.check("зарплата фермера: " + (this.on(p -> Wallet.of(p).kredo) - before) + " ₭", this.on(p -> Wallet.of(p).kredo) == before + 170 && w.shiftsDone == 1);
         this.on(p -> JobService.quit(p, JobType.FARMER));
         this.check("уволился", !w.active);
+        int purse = this.on(p -> Wallet.of(p).kredo);
         String scrap = this.on(p -> {
             money(p, Items.COBBLESTONE, 130);
             return ScrapService.sell(p, -1);
         });
-        this.check("хлам: " + scrap, this.on(p -> BankService.count(p, Items.COPPER_INGOT)) == 4 && this.on(p -> BankService.count(p, Items.COBBLESTONE)) == 2);
+        this.check("хлам: " + scrap, this.on(p -> Wallet.of(p).kredo) == purse + 4 && this.on(p -> BankService.count(p, Items.COBBLESTONE)) == 2);
     }
 
     // ===== еда и мебель =====

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.entity.CourierEntity;
 import com.mavmavcat.domkredit.entity.ModNpc;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 public final class FoodService {
-    public static final int CURRENCY = 4;
+    public static final int CURRENCY = Wallet.CUR;
     public static final String[] CATEGORIES = new String[]{"Фастфуд", "Кулинария", "Для гриля", "Для микроволновки", "Продукты", "Сладкое"};
     public static final String[] CATEGORY_HINTS = new String[]{
         "Готово — ешь сразу: пицца, бутерброды, тосты.",
@@ -110,7 +111,9 @@ public final class FoodService {
     private static void add(List<FoodService.Dish> m, int category, String title, String id, int count, int price) {
         Identifier key = id.contains(":") ? Identifier.parse(id) : Identifier.withDefaultNamespace(id);
         if (BuiltInRegistries.ITEM.containsKey(key)) {
-            m.add(new FoodService.Dish(title, BuiltInRegistries.ITEM.getValue(key), count, price, category));
+            // чуть дороже прежнего: готовая еда и сладкое — от трёх кредо, продукты и заготовки — от четырёх
+            int raised = price + (price >= (category == 0 || category == 1 || category == 5 ? 3 : 4) ? 1 : 0);
+            m.add(new FoodService.Dish(title, BuiltInRegistries.ITEM.getValue(key), count, raised, category));
         }
     }
 
@@ -158,11 +161,10 @@ public final class FoodService {
         }
 
         if (prepaid) {
-            if (BankService.count(p, Items.COPPER_INGOT) < total) {
-                return "Не хватает меди для оплаты на сайте: нужно " + total + ".";
+            String lack = Wallet.pay(p, total, "доставка еды");
+            if (lack != null) {
+                return lack;
             }
-
-            BankService.take(p, Items.COPPER_INGOT, total);
         }
 
         FoodService.Order o = new FoodService.Order();
@@ -183,7 +185,7 @@ public final class FoodService {
                     + " будет у вас примерно через "
                     + (o.eta - p.level().getGameTime()) / 20L
                     + " сек."
-                    + (prepaid ? " Оплачено на сайте." : " Оплата курьеру: " + total + " меди.")
+                    + (prepaid ? " Оплачено на сайте." : " Оплата курьеру: " + Wallet.text(p, total) + ".")
             )
         );
         return "Заказ принят! Курьер " + o.courier + " уже в пути.";
@@ -230,8 +232,8 @@ public final class FoodService {
         for (Entry<UUID, FoodService.Order> e : ORDERS.entrySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
             if (p != null && e.getValue().prepaid) {
-                BankService.give(p, new ItemStack(Items.COPPER_INGOT, e.getValue().total));
-                ModChat.send(p, tag("Заказ отменён — деньги возвращены: " + e.getValue().total + " меди."));
+                Wallet.refund(p, e.getValue().total, "возврат за доставку");
+                ModChat.send(p, tag("Заказ отменён — деньги возвращены: " + Wallet.text(p, e.getValue().total) + "."));
             }
         }
 
@@ -241,7 +243,7 @@ public final class FoodService {
     public static void onLeave(ServerPlayer p) {
         FoodService.Order o = ORDERS.remove(p.getUUID());
         if (o != null && o.prepaid) {
-            BankService.give(p, new ItemStack(Items.COPPER_INGOT, o.total));
+            Wallet.refund(p, o.total, "возврат за доставку");
         }
     }
 
@@ -265,11 +267,10 @@ public final class FoodService {
     }
 
     public static boolean payOnDelivery(ServerPlayer p, FoodService.Order o) {
-        if (BankService.count(p, Items.COPPER_INGOT) < o.total) {
+        if (Wallet.pay(p, o.total, "доставка еды") != null) {
             return false;
         }
 
-        BankService.take(p, Items.COPPER_INGOT, o.total);
         o.prepaid = true;
         deliver(p, o);
         return true;

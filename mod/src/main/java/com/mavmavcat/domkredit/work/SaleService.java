@@ -75,7 +75,7 @@ public final class SaleService {
         } else {
             BankData.SelfBuilt s = data.selfBuilt(id);
             return s != null && s.owner.equals(p.getUUID())
-                ? new SaleService.Home(id, true, "Свой дом №" + s.number, s.dimension, s.inside, s.inside, 1, null, s)
+                ? new SaleService.Home(id, true, "Свой дом №" + s.number, s.dimension, s.inside, s.inside, com.mavmavcat.domkredit.bank.Wallet.CUR, null, s)
                 : null;
         }
     }
@@ -133,7 +133,7 @@ public final class SaleService {
         }
 
         BankData.SelfBuilt s = home.own;
-        return Math.min(160, 6 + s.area / 2 + s.volume / 30);
+        return com.mavmavcat.domkredit.bank.Wallet.FINE * Math.min(160, 6 + s.area / 2 + s.volume / 30);
     }
 
     public static String callAppraiser(ServerPlayer p, int id) {
@@ -317,7 +317,7 @@ public final class SaleService {
 
         int net = price - debt - utilities;
         if (net > 0) {
-            BankService.give(p, new ItemStack(HouseType.currencyItem(sale.currency), net));
+            com.mavmavcat.domkredit.bank.Wallet.earn(p, net, "продажа дома");
         }
 
         UUID newOwner = UUID.nameUUIDFromBytes(("domkredit-buyer:" + buyer + ":" + sale.houseId).getBytes());
@@ -349,8 +349,8 @@ public final class SaleService {
             + (debt > 0 ? ". Кредит закрыт (" + debt + ")" : "")
             + (utilities > 0 ? ". Долг за коммуналку удержан (" + utilities + ")" : "")
             + ". Вам — "
-            + net
-            + ".";
+            + BankService.money(net, sale.currency)
+            + " на карту.";
         ModChat.send(p, tag(msg));
         return msg;
     }

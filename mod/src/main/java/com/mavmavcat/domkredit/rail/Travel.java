@@ -257,7 +257,7 @@ public class Travel extends SavedData {
     private static void fine(ServerPlayer p, int gold) {
         if (gold > 0) {
             BankData d = BankData.get(p.level().getServer());
-            d.addFine(p.getUUID(), gold);
+            d.addFine(p.getUUID(), gold * com.mavmavcat.domkredit.bank.Wallet.FINE);
             d.setDirty();
         }
     }
@@ -288,8 +288,8 @@ public class Travel extends SavedData {
                     + ". Депортация: вас доставили электричкой на «"
                     + (l == null ? "наш вокзал" : l.route.stops[0].name())
                     + "». Штраф "
-                    + fineGold
-                    + " золота — в Дії, въезд запрещён на "
+                    + com.mavmavcat.domkredit.bank.Wallet.text(fineGold * com.mavmavcat.domkredit.bank.Wallet.FINE)
+                    + " — в Дії, въезд запрещён на "
                     + c.deportBanDays
                     + " дн."
             )
@@ -309,12 +309,12 @@ public class Travel extends SavedData {
             } else {
                 p.violations++;
                 fine(pl, c.illegalWorkFineGold);
-                record(pl, "работа без рабочей визы — штраф " + c.illegalWorkFineGold + " золота");
+                record(pl, "работа без рабочей визы — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(c.illegalWorkFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
                 ModChat.send(
                     pl,
                     Country.tag(
                         "Инспекция труда " + c.countryOf,
-                        "Проверка: вы работаете без рабочей визы. Штраф " + c.illegalWorkFineGold + " золота (в Дії). Повторно — депортация."
+                        "Проверка: вы работаете без рабочей визы. Штраф " + com.mavmavcat.domkredit.bank.Wallet.text(c.illegalWorkFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + " (в Дії). Повторно — депортация."
                     )
                 );
             }
@@ -328,7 +328,7 @@ public class Travel extends SavedData {
         RailConfig c = RailConfig.get();
         int fines = BankData.get(s).fines(pl.getUUID());
         if (fines > 0) {
-            return "Спершу сплатіть штрафи (" + fines + " золота).";
+            return "Спершу сплатіть штрафи (" + com.mavmavcat.domkredit.bank.Wallet.text(pl, fines) + ").";
         }
 
         if (LawService.wanted(pl)) {
@@ -344,7 +344,7 @@ public class Travel extends SavedData {
             return "Паспорт уже готується.";
         }
 
-        String why = RailTickets.pay(pl, c.passportFee);
+        String why = RailTickets.pay(pl, c.passportFee, "паспорт");
         if (why != null) {
             return why;
         }
@@ -411,7 +411,7 @@ public class Travel extends SavedData {
             return "Для робочої візи потрібне запрошення роботодавця: відгукніться на вакансію.";
         }
 
-        String why = RailTickets.pay(pl, type == 1 ? c.workVisaFee : c.touristVisaFee);
+        String why = RailTickets.pay(pl, type == 1 ? c.workVisaFee : c.touristVisaFee, "виза");
         if (why != null) {
             return why;
         }
@@ -425,7 +425,9 @@ public class Travel extends SavedData {
 
     static int wealth(ServerPlayer pl) {
         Country co = Country.get(pl.level().getServer());
-        int sum = 0;
+        // деньги на карте и в талерах — тоже средства
+        com.mavmavcat.domkredit.bank.Wallet.Account acc = com.mavmavcat.domkredit.bank.Wallet.of(pl);
+        int sum = acc.kredo + (int)(acc.taler * co.rate);
         Inventory inv = pl.getInventory();
 
         for (int i = 0; i < inv.getContainerSize(); i++) {
@@ -478,7 +480,7 @@ public class Travel extends SavedData {
         chance += k;
         if (k < low) {
             low = k;
-            why = "мало средств (" + money + " меди при нужных " + c.visaMinWealth + ")";
+            why = "мало средств (" + com.mavmavcat.domkredit.bank.Wallet.text(pl, money) + " при нужных " + com.mavmavcat.domkredit.bank.Wallet.text(pl, c.visaMinWealth) + ")";
         }
 
         if (bank.fines(pl.getUUID()) > 0) {

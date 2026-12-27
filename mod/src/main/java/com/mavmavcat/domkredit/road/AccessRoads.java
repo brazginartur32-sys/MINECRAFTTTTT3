@@ -24,14 +24,13 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 public final class AccessRoads {
     private static final int CURRENCY = 1;
-    private static final Item GOLD = HouseType.currencyItem(1);
     private static final Map<Integer, CompletableFuture<List<int[]>>> TRACING = new HashMap<>();
 
     private AccessRoads() {
     }
 
     public static int price(int length) {
-        return Math.max(3, (length + 19) / 20);
+        return com.mavmavcat.domkredit.bank.Wallet.FINE * Math.max(3, (length + 19) / 20);
     }
 
     public static List<AccessRoads.Home> homes(MinecraftServer server, UUID owner) {
@@ -120,11 +119,11 @@ public final class AccessRoads {
         }
 
         int price = price(len);
-        if (BankService.count(p, GOLD) < price) {
-            return "Недостатньо коштів: потрібно " + BankService.money(price, 1) + ".";
+        String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, price, "під'їзна дорога");
+        if (lack != null) {
+            return "Недостатньо коштів: потрібно " + BankService.money(price, 5) + ".";
         }
 
-        BankService.take(p, GOLD, price);
         RoadNet.Access a = new RoadNet.Access();
         a.id = net.nextAccess++;
         a.owner = p.getUUID();
@@ -147,7 +146,7 @@ public final class AccessRoads {
                     + "», близько "
                     + len
                     + " блоків. Сплачено "
-                    + BankService.money(price, 1)
+                    + BankService.money(price, 5)
                     + ". Будуємо "
                     + Math.round(a.duration / 24000.0)
                     + " дн."

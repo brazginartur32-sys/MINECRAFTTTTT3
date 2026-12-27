@@ -212,6 +212,7 @@ public class DomKredit implements ModInitializer {
 
     private static void handle(ServerPlayer p, ActionPayload a) {
         String action = a.action();
+        com.mavmavcat.domkredit.bank.Wallet.as(p);
         if (action.startsWith("mkt")) {
             MarketService.handle(p, action, a.a(), a.b(), a.c(), a.d(), a.flag());
         } else if (action.equals("bath")) {
@@ -293,6 +294,7 @@ public class DomKredit implements ModInitializer {
                     case "border_declare" -> RailBorder.declare(p, a.flag());
                     case "msg_act" -> Messenger.act(p, a.a(), a.b(), a.c());
                     case "diia_road" -> AccessRoads.apply(p, a.a());
+                    case "wallet" -> com.mavmavcat.domkredit.bank.Wallet.act(p, a.a(), a.b(), a.c());
                     case "ore_swap" -> OreExchange.swap(p, a.a(), a.b(), a.c());
                     case "ph_air" -> PhonePower.toggle(p, 1);
                     case "ph_eco" -> PhonePower.toggle(p, 2);

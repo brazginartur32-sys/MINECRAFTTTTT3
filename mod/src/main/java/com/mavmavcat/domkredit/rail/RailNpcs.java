@@ -181,7 +181,7 @@ public final class RailNpcs {
             inspector,
             inspector
                 ? tag("Контролёр", "Проверка билетов! Приготовьте проездные документы.")
-                : tag("Продавец", "Чипсы, вода, батарейки, «чудо-клей»! Недорого, за медь — ПКМ по мне.")
+                : tag("Продавец", "Чипсы, вода, батарейки, «чудо-клей»! Недорого, можно картой — ПКМ по мне.")
         );
     }
 
@@ -311,7 +311,7 @@ public final class RailNpcs {
                     ModChat.send(p, tag("Контролёр", "Спасибо, ваш билет в порядке. Счастливого пути!"));
                 }
             } else {
-                BankData.get(p.level().getServer()).addFine(p.getUUID(), c.fareFineGold);
+                BankData.get(p.level().getServer()).addFine(p.getUUID(), c.fareFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE);
                 BankData.get(p.level().getServer()).setDirty();
                 EJECT.put(p.getUUID(), RailLine.key(run.dir, run.id));
                 ModChat.send(
@@ -320,8 +320,8 @@ public final class RailNpcs {
                         "Контролёр",
                         (intl ? "Нужен международный билет. " : "Билета нет. ")
                             + "Штраф "
-                            + c.fareFineGold
-                            + " золота — отправлен в Дію. На ближайшей остановке выходите."
+                            + com.mavmavcat.domkredit.bank.Wallet.text(p, c.fareFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE)
+                            + " — отправлен в Дію. На ближайшей остановке выходите."
                     )
                 );
             }

@@ -76,6 +76,8 @@ public final class RailConfig {
     public int monthlyPass = 160;
     public int passDays = 30;
     public double inspectorChance = 0.35;
+    /** Во сколько раз жизнь в Штайнбурге дешевле, чем дома: цены в кредо умножаются на это и делятся на курс. */
+    public double foreignPrice = 0.85;
     public int fareFineGold = 2;
     public double vendorChance = 0.4;
     public int cityResidents = 36;

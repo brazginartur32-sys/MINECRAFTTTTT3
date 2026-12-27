@@ -254,8 +254,7 @@ public class CityScreen extends TouchScrollScreen {
         String[] in = this.info();
         g.drawCenteredString(this.font, this.npc.name(), cx, top - 62, -11654);
         int talers = count(ModItems.TALER);
-        int copper = count(Items.COPPER_INGOT);
-        String wallet = "У вас: " + talers + " т, " + copper + " меди (и другие слитки — по их цене в меди)";
+        String wallet = "У вас: " + (talers + Cash.num("taler")) + " ₮ и " + Cash.num("card") + " ₭ на карте";
         switch (this.npc.role()) {
             case 1: {
                 double rate = num(in, 0, 0.0);
@@ -263,10 +262,10 @@ public class CityScreen extends TouchScrollScreen {
                 double spread = num(in, 2, 0.0);
                 String arrow = rate > was + 0.005 ? "▲" : (rate < was - 0.005 ? "▼" : "•");
                 int col = rate > was + 0.005 ? -8593284 : (rate < was - 0.005 ? -36752 : -2236963);
-                g.drawCenteredString(this.font, String.format(Locale.ROOT, "Курс: 1 талер = %.2f меди %s (вчера %.2f)", rate, arrow, was), cx, top - 46, col);
+                g.drawCenteredString(this.font, String.format(Locale.ROOT, "Курс: 1 ₮ = %.2f ₭ %s (вчера %.2f)", rate, arrow, was), cx, top - 46, col);
                 g.drawCenteredString(
                     this.font,
-                    String.format(Locale.ROOT, "Продаём вам: %.2f меди · покупаем у вас: %.2f меди", rate * (1.0 + spread), rate * (1.0 - spread)),
+                    String.format(Locale.ROOT, "Продаём вам: %.2f ₭ · покупаем у вас: %.2f ₭", rate * (1.0 + spread), rate * (1.0 - spread)),
                     cx,
                     top - 32,
                     -1
@@ -288,7 +287,7 @@ public class CityScreen extends TouchScrollScreen {
 
                 g.drawCenteredString(
                     this.font,
-                    String.format(Locale.ROOT, "Нет талеров — картой: 1 т ≈ %.2f меди (+%d%% комиссия)", rate * (1.0 + com), Math.round(com * 100.0)),
+                    String.format(Locale.ROOT, "Нет талеров — картой: 1 ₮ ≈ %.2f ₭ (+%d%% комиссия)", rate * (1.0 + com), Math.round(com * 100.0)),
                     cx,
                     top - 36,
                     -5592406
@@ -305,7 +304,7 @@ public class CityScreen extends TouchScrollScreen {
                 g.drawCenteredString(this.font, "Такси по городу — куда едем?", cx, top - 46, -1);
                 g.drawCenteredString(
                     this.font,
-                    String.format(Locale.ROOT, "Оплата талерами, а нет — картой (1 т ≈ %.2f меди)", rate * (1.0 + num(in, 2, 0.05))),
+                    String.format(Locale.ROOT, "Оплата талерами, а нет — картой (1 ₮ ≈ %.2f ₭)", rate * (1.0 + num(in, 2, 0.05))),
                     cx,
                     top - 32,
                     -5592406

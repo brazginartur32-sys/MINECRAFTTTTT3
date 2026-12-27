@@ -25,7 +25,7 @@ public class RailVendorScreen extends Screen {
             int item = i;
             this.addRenderableWidget(
                 Button.builder(
-                        Component.literal(RailGoods.NAMES[i] + " — " + RailGoods.PRICE[i] + " меди"), b -> ClientState.send("rail_vendor", item, 0, 0, false)
+                        Component.literal(RailGoods.NAMES[i] + " — " + Cash.txt(RailGoods.PRICE[i])), b -> ClientState.send("rail_vendor", item, 0, 0, false)
                     )
                     .bounds(x + 22, y + i * 24, w - 22, 20)
                     .build()

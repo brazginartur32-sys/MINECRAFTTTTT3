@@ -78,7 +78,11 @@ public final class JobService {
 
     private static void payOut(ServerPlayer p, List<JobType.Pay> pay) {
         for (JobType.Pay x : pay) {
-            BankService.give(p, x.stack());
+            if (x.item() == ModItems.KREDO) {
+                com.mavmavcat.domkredit.bank.Wallet.earn(p, x.count(), "зарплата");
+            } else {
+                BankService.give(p, x.stack());
+            }
         }
     }
 
@@ -107,7 +111,9 @@ public final class JobService {
     }
 
     private static String name(Item item, int n) {
-        if (item == Items.COAL) {
+        if (item == ModItems.KREDO) {
+            return com.mavmavcat.domkredit.bank.Wallet.SIGN;
+        } else if (item == Items.COAL) {
             return "угля";
         } else if (item == Items.COPPER_INGOT) {
             return "меди";

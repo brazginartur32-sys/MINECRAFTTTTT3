@@ -185,9 +185,9 @@ public final class FurnitureService {
             : "Корзина: " + count + " " + plural(count);
         if (months <= 0) {
             for (Entry<Integer, Integer> t : total.entrySet()) {
-                Item cur = HouseType.currencyItem(t.getKey());
-                if (BankService.count(p, cur) < t.getValue()) {
-                    return "Недостаточно средств: нужно " + BankService.money(t.getValue(), t.getKey()) + ", у вас " + BankService.count(p, cur) + ".";
+                String lack = com.mavmavcat.domkredit.bank.Wallet.lacks(p, t.getValue());
+                if (lack != null) {
+                    return lack;
                 }
             }
         } else {

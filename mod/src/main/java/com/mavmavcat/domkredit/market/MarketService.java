@@ -303,7 +303,7 @@ public final class MarketService {
     }
 
     private static boolean validOre(int ore) {
-        return ore >= 0 && ore < 6;
+        return ore >= 0 && ore < Coin.ORES;
     }
 
     public static String deposit(ServerPlayer p, int ore, int amount) {
@@ -312,13 +312,13 @@ public final class MarketService {
         }
 
         Item item = Coin.oreItem(ore);
-        int have = BankService.count(p, item);
+        int have = ore == Coin.KREDO ? com.mavmavcat.domkredit.bank.Wallet.have(p) : BankService.count(p, item);
         int n = amount < 0 ? have : Math.min(amount, have);
         if (n <= 0) {
-            return "В инвентаре нет: " + Coin.ORE_NAMES[ore] + ".";
+            return ore == Coin.KREDO ? "На карте нет денег." : "В инвентаре нет: " + Coin.ORE_NAMES[ore] + ".";
         }
 
-        int taken = BankService.take(p, item, n);
+        int taken = ore == Coin.KREDO ? com.mavmavcat.domkredit.bank.Wallet.move(p, n, "пополнение биржи") : BankService.take(p, item, n);
         MarketData d = MarketData.get(p.level().getServer());
         MarketData.Account a = d.account(p.getUUID());
         a.balance[ore] = a.balance[ore] + taken;
@@ -344,6 +344,11 @@ public final class MarketService {
         a.balance[ore] = Math.max(0.0, a.balance[ore] - n);
         a.log("Вывод: −" + n + " " + Coin.ORE_NAMES[ore]);
         d.setDirty();
+        if (ore == Coin.KREDO) {
+            com.mavmavcat.domkredit.bank.Wallet.earn(p, n, "вывод с биржи");
+            return "Выведено " + n + " ₭ на карту.";
+        }
+
         BankService.give(p, new ItemStack(Coin.oreItem(ore), n));
         p.level().playSound(null, p.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
         return "Выведено " + n + " " + Coin.ORE_NAMES[ore] + " в инвентарь.";
@@ -838,9 +843,9 @@ public final class MarketService {
         JsonArray bal = new JsonArray();
         JsonArray inv = new JsonArray();
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < Coin.ORES; i++) {
             bal.add(round(a.balance[i]));
-            inv.add(BankService.count(p, Coin.oreItem(i)));
+            inv.add(i == Coin.KREDO ? com.mavmavcat.domkredit.bank.Wallet.have(p) : BankService.count(p, Coin.oreItem(i)));
         }
 
         acc.add("bal", bal);

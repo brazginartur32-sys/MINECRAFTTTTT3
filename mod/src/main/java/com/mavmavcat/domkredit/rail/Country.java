@@ -1,8 +1,8 @@
 package com.mavmavcat.domkredit.rail;
 
 import com.mavmavcat.domkredit.ModChat;
-import com.mavmavcat.domkredit.ModItems;
 import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.Wallet;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,8 +20,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
@@ -43,6 +41,9 @@ public class Country extends SavedData {
     public final java.util.Set<Integer> powered = new java.util.HashSet<>();
     /** Индекс зарплат Эльдарии: растёт почти каждый день (экономика сильнее, чем дома), им умножаются ставки работы. */
     public double wageIndex = 1.0;
+
+    /** На какой стороне границы игрок был секунду назад. */
+    private static final Map<UUID, Boolean> SIDE = new HashMap<>();
 
     public static Country get(MinecraftServer server) {
         Country c = server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -93,6 +94,16 @@ public class Country extends SavedData {
 
     public static void tick(MinecraftServer server) {
         Relations.tick(server);
+        if (server.getTickCount() % 20 == 9) {
+            // граница пройдена — цены в телефоне молча становятся в деньгах новой страны
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                Boolean was = SIDE.put(p.getUUID(), away(p));
+                if (was != null && was != SIDE.get(p.getUUID())) {
+                    BankService.sync(p, false, null);
+                }
+            }
+        }
+
         if (server.getTickCount() % 100 == 0) {
             Country c = get(server);
             long d = BankService.dayIndex(BankService.now(server));
@@ -119,7 +130,7 @@ public class Country extends SavedData {
                         server,
                         0,
                         String.format(
-                            Locale.ROOT, "Нацбанк: курс %s на день %d — %.2f меди (%s%.1f%%).", cfg.currency + "а", d + 1L, c.rate, pct >= 0.0 ? "+" : "", pct
+                            Locale.ROOT, "Нацбанк: курс %s на день %d — %.2f ₭ (%s%.1f%%).", cfg.currency + "а", d + 1L, c.rate, pct >= 0.0 ? "+" : "", pct
                         )
                     );
                     Relations.daily(server, rng);
@@ -142,25 +153,12 @@ public class Country extends SavedData {
         }
     }
 
+    /** Обменник: талеры за кредо по курсу дня — на счёт (снять наличными можно в приложении «Банк»). */
     public static String buyTalers(ServerPlayer p, int talers) {
-        if (talers > 0 && talers <= 640) {
-            Country c = get(p.level().getServer());
-            RailConfig cfg = RailConfig.get();
-            int copper = (int)Math.ceil(talers * c.rate * (1.0 + cfg.exchangeSpread));
-            String why = RailTickets.pay(p, copper);
-            if (why != null) {
-                return why;
-            }
-
-            BankService.give(p, new ItemStack(ModItems.TALER, talers));
-            ModChat.send(p, tag("Обменник", "Выдано " + talers + " " + cfg.currency + " за " + copper + " меди (курс " + fmt(c.rate) + ")."));
-            return null;
-        } else {
-            return "Сумма — от 1 до 640 талеров.";
-        }
+        return talers > 0 && talers <= 6400 ? said(p, Wallet.buyTalers(p, talers)) : "Сумма — от 1 до 6400 талеров.";
     }
 
-    /** Касса домашнего вокзала тоже меняет талеры на медь (по курсу Нацбанка, как обменник в Штайнбурге). */
+    /** Касса домашнего вокзала тоже меняет талеры на кредо (по курсу Нацбанка, как обменник в Штайнбурге). */
     public static String sellAtStation(ServerPlayer p) {
         RailLine line = RailService.line();
         if (line == null) {
@@ -169,53 +167,27 @@ public class Country extends SavedData {
 
         double[] at = line.route.at(line.route.stops[0].s());
         if (p.distanceToSqr(at[0], at[1], at[2]) > 60.0 * 60.0) {
-            return "Касса — на вокзале «" + line.route.stops[0].name() + "» (или обменник в Штайнбурге). Подойдите ближе.";
+            return "Касса — на вокзале «" + line.route.stops[0].name() + "». Но проще обменять в приложении «Банк».";
         }
 
-        int have = BankService.count(p, ModItems.TALER);
-        return have <= 0 ? "Талеров нет." : sellTalers(p, have);
+        return Wallet.sellTalers(p, -1);
     }
 
     public static String sellTalers(ServerPlayer p, int talers) {
-        int have = BankService.count(p, ModItems.TALER);
-        if (talers > 0 && have >= talers) {
-            Country c = get(p.level().getServer());
-            RailConfig cfg = RailConfig.get();
-            int copper = (int)Math.floor(talers * c.rate * (1.0 - cfg.exchangeSpread));
-            BankService.take(p, ModItems.TALER, talers);
-            BankService.give(p, new ItemStack(Items.COPPER_INGOT, copper));
-            ModChat.send(p, tag("Обменник", "Принято " + talers + " " + cfg.currency + ", выдано " + copper + " меди."));
-            return null;
-        } else {
-            return "У вас " + have + " талеров.";
-        }
+        return said(p, Wallet.sellTalers(p, talers));
+    }
+
+    /** Удачная сделка уже описана в чате — экрану возвращаем только отказы. */
+    private static String said(ServerPlayer p, String msg) {
+        return msg.startsWith("Куплено") || msg.startsWith("Обменяно") ? null : msg;
     }
 
     public static String pay(ServerPlayer p, int talers) {
-        int have = BankService.count(p, ModItems.TALER);
-        if (have >= talers) {
-            BankService.take(p, ModItems.TALER, talers);
-            return null;
-        }
+        return pay(p, talers, "покупка в Штайнбурге");
+    }
 
-        Country c = get(p.level().getServer());
-        RailConfig cfg = RailConfig.get();
-        int rest = talers - have;
-        int copper = (int)Math.ceil(rest * c.rate * (1.0 + cfg.cardCommission));
-        String why = RailTickets.pay(p, copper);
-        if (why != null) {
-            return "Не хватает талеров, а картой: " + why;
-        }
-
-        if (have > 0) {
-            BankService.take(p, ModItems.TALER, have);
-        }
-
-        ModChat.send(
-            p,
-            tag("Банк", "Оплата картой: " + rest + " " + cfg.currency + " → " + copper + " меди (комиссия " + Math.round(cfg.cardCommission * 100.0) + "%).")
-        );
-        return null;
+    public static String pay(ServerPlayer p, int talers, String what) {
+        return Wallet.payTaler(p, talers, what);
     }
 
     public static String fmt(double v) {

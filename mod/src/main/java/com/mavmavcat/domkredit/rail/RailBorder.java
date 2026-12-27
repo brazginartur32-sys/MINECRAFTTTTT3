@@ -30,7 +30,7 @@ public final class RailBorder {
     private static final Map<UUID, Long> WAITING = new HashMap<>();
     private static final Map<UUID, Long> ESCORTED = new HashMap<>();
     private static final Set<Long> GUARDS = new HashSet<>();
-    static final String[] CATEGORY = new String[]{"Руда и слитки", "Алмазы и изумруды", "Наличные (талеры)"};
+    static final String[] CATEGORY = new String[]{"Руда и слитки", "Алмазы и изумруды", "Наличные"};
 
     private RailBorder() {
     }
@@ -284,8 +284,8 @@ public final class RailBorder {
                 Travel.stamp(p, 0);
                 if (over > 0) {
                     fine(p, cfg.overstayFineGold * over);
-                    Travel.record(p, "просрочка пребывания " + over + " дн. — штраф " + cfg.overstayFineGold * over + " золота");
-                    c.result = "Просрочка " + over + " дн.: штраф " + cfg.overstayFineGold * over + " золота (в Дії). Штамп о выезде поставлен.";
+                    Travel.record(p, "просрочка пребывания " + over + " дн. — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
+                    c.result = "Просрочка " + over + " дн.: штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + " (в Дії). Штамп о выезде поставлен.";
                 } else {
                     c.result = "Штамп о выезде поставлен. Счастливого пути!";
                 }
@@ -313,7 +313,8 @@ public final class RailBorder {
         } else if (i == Items.DIAMOND_BLOCK || i == Items.EMERALD_BLOCK) {
             return new int[]{1, 9};
         } else {
-            return i == ModItems.TALER ? new int[]{2, 1} : new int[]{-1, 0};
+            int note = com.mavmavcat.domkredit.bank.Wallet.noteValue(i);
+            return i == ModItems.TALER ? new int[]{2, 1} : note > 0 ? new int[]{2, note} : new int[]{-1, 0};
         }
     }
 
@@ -325,7 +326,7 @@ public final class RailBorder {
                 i != Items.IRON_INGOT && i != Items.RAW_IRON
                     ? (
                         i != Items.GOLD_INGOT && i != Items.RAW_GOLD
-                            ? (i == Items.DIAMOND ? 48.0 : (i == Items.EMERALD ? 96.0 : (i == ModItems.TALER ? rate : 0.0)))
+                            ? (i == Items.DIAMOND ? 48.0 : (i == Items.EMERALD ? 96.0 : (i == ModItems.TALER ? rate : com.mavmavcat.domkredit.bank.Wallet.noteValue(i))))
                             : 16.0
                     )
                     : 5.0
@@ -356,7 +357,7 @@ public final class RailBorder {
 
     public static String limitsText(MinecraftServer s) {
         int[] l = limits(s);
-        return "руда и слитки — " + l[0] + ", алмазы и изумруды — " + l[1] + ", талеры — " + l[2];
+        return "руда и слитки — " + l[0] + ", алмазы и изумруды — " + l[1] + ", наличные — " + l[2];
     }
 
     private static double[] inventory(ServerPlayer p, int[] lim, int[] have) {
@@ -439,8 +440,8 @@ public final class RailBorder {
             fine(p, cfg.customsFineGold);
             Travel.Person tp = Travel.get(s).of(p.getUUID());
             tp.violations++;
-            Travel.record(p, "изъято запрещённое (" + banned + " шт.), штраф " + cfg.customsFineGold + " золота");
-            sb.append("Изъято запрещённое (").append(banned).append(" шт.), штраф ").append(cfg.customsFineGold).append(" золота. ");
+            Travel.record(p, "изъято запрещённое (" + banned + " шт.), штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.customsFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
+            sb.append("Изъято запрещённое (").append(banned).append(" шт.), штраф ").append(com.mavmavcat.domkredit.bank.Wallet.text(cfg.customsFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE)).append(". ");
             if (tp.violations >= cfg.customsDeportAfter && run.dir == 0) {
                 Travel.deport(p);
                 c.customs = sb.toString();
@@ -453,12 +454,12 @@ public final class RailBorder {
         if (excess > 0.0) {
             if (declare) {
                 int duty = (int)Math.ceil(excess * cfg.dutyRate);
-                String why = RailTickets.pay(p, duty);
+                String why = RailTickets.pay(p, duty, "таможенная пошлина");
                 if (why != null) {
-                    return "Пошлина " + duty + " меди: " + why;
+                    return "Пошлина " + com.mavmavcat.domkredit.bank.Wallet.text(p, duty) + ". " + why;
                 }
 
-                sb.append("Задекларировано сверх лимита, пошлина ").append(duty).append(" меди уплачена. ");
+                sb.append("Задекларировано сверх лимита, пошлина ").append(com.mavmavcat.domkredit.bank.Wallet.text(p, duty)).append(" уплачена. ");
             } else if (!forceSearch && !(p.getRandom().nextDouble() < cfg.inspectChance)) {
                 sb.append("Досмотра не было. ");
             } else {
@@ -467,12 +468,12 @@ public final class RailBorder {
                 Travel.Person tp = Travel.get(s).of(p.getUUID());
                 tp.violations++;
                 Travel.get(s).setDirty();
-                Travel.record(p, "незадекларировано сверх лимита: конфисковано " + taken + ", штраф " + cfg.customsFineGold + " золота");
+                Travel.record(p, "незадекларировано сверх лимита: конфисковано " + taken + ", штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.customsFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
                 sb.append("Досмотр: незадекларированное сверх лимита — конфисковано ")
                     .append(taken)
                     .append(" ед., штраф ")
-                    .append(cfg.customsFineGold)
-                    .append(" золота. ");
+                    .append(com.mavmavcat.domkredit.bank.Wallet.text(cfg.customsFineGold * com.mavmavcat.domkredit.bank.Wallet.FINE))
+                    .append(". ");
             }
         } else if (sb.isEmpty()) {
             sb.append("В пределах лимитов, проходите. ");
@@ -488,7 +489,7 @@ public final class RailBorder {
     private static void fine(ServerPlayer p, int gold) {
         if (gold > 0) {
             BankData d = BankData.get(p.level().getServer());
-            d.addFine(p.getUUID(), gold);
+            d.addFine(p.getUUID(), gold * com.mavmavcat.domkredit.bank.Wallet.FINE);
             d.setDirty();
         }
     }

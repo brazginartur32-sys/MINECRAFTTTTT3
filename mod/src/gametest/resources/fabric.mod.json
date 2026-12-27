@@ -19,6 +19,7 @@
 			"com.mavmavcat.domkredit.test.EldariaClientGameTest",
 			"com.mavmavcat.domkredit.test.TownClientGameTest",
 			"com.mavmavcat.domkredit.test.ViaductClientGameTest",
+			"com.mavmavcat.domkredit.test.KredoClientGameTest",
 			"com.mavmavcat.domkredit.test.MechanicsClientGameTest"
 		]
 	}

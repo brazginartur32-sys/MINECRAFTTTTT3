@@ -62,6 +62,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class MetroService {
+    /** Проход через турникет, кредо. */
     public static final int FARE = 4;
     private static TicketType ticket;
     private static TicketType ahead;
@@ -1063,15 +1064,14 @@ public final class MetroService {
             MetroLine.Station st = l.stations[si];
             double out = st.side * st.v(p.getX(), p.getZ());
             if (out > 11.5) {
-                int have = BankService.count(p, Items.COPPER_INGOT);
-                if (have < 4) {
-                    p.displayClientMessage(Component.literal("Проезд — 4 медных слитка, у вас " + have + ".").withStyle(ChatFormatting.RED), true);
+                String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "метро");
+                if (lack != null) {
+                    p.displayClientMessage(Component.literal("Проезд — " + FARE + " ₭. " + lack).withStyle(ChatFormatting.RED), true);
                     level.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.6F, 1.0F);
                     return InteractionResult.SUCCESS;
                 }
 
-                BankService.take(p, Items.COPPER_INGOT, 4);
-                p.displayClientMessage(Component.literal("Проход оплачен: 4 медных слитка. Приятной поездки!").withStyle(ChatFormatting.GREEN), true);
+                p.displayClientMessage(Component.literal("Проход оплачен картой: " + FARE + " ₭. Приятной поездки!").withStyle(ChatFormatting.GREEN), true);
                 level.playSound(null, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.6F, 1.6F);
             }
 

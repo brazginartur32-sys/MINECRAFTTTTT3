@@ -89,7 +89,7 @@ public final class Seizure {
             case "house" -> 4;
             case "goods" -> 1;
             case "car" -> 2;
-            case "furniture" -> loan.totalDue * BankService.COPPER_VALUE[Math.max(0, Math.min(4, loan.currency))] <= 60 ? 1 : 2;
+            case "furniture" -> loan.totalDue <= 60 ? 1 : 2;
             default -> -1;
         };
     }

@@ -202,11 +202,38 @@ public class BankData extends SavedData {
             t.asString().ifPresent(d.gifted::add);
         }
 
+        if (tag.getIntOr("money", 0) < 1) {
+            d.toKredo();
+        }
+
         return d;
+    }
+
+    /** Мир из версии до кредо: долги, оценки и штрафы в руде пересчитываем в кредо один к одному по цене слитка. */
+    private void toKredo() {
+        for (BankData.Loan l : this.loans) {
+            int v = BankService.COPPER_VALUE[Math.max(0, Math.min(Wallet.CUR, l.currency))];
+            l.perPayment *= v;
+            l.totalDue *= v;
+            l.penalty *= v;
+            l.partialPaid *= v;
+            l.currency = Wallet.CUR;
+        }
+
+        for (BankData.Sale s : this.sales) {
+            int v = BankService.COPPER_VALUE[Math.max(0, Math.min(Wallet.CUR, s.currency))];
+            s.value *= v;
+            s.offer *= v;
+            s.currency = Wallet.CUR;
+        }
+
+        this.fines.replaceAll((k, v) -> v * Wallet.FINE);
+        this.setDirty();
     }
 
     private CompoundTag toTag() {
         CompoundTag tag = new CompoundTag();
+        tag.putInt("money", 1);
         tag.putInt("nextId", this.nextId);
         ListTag l = new ListTag();
 

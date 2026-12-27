@@ -59,6 +59,11 @@ public class LawData extends SavedData {
             d.setDirty();
         }
 
+        if (tag.getIntOr("money", 0) < 1) {
+            // раньше штраф считали в золоте, теперь — в кредо
+            d.records.values().forEach(r -> r.fineAmount *= com.mavmavcat.domkredit.bank.Wallet.FINE);
+        }
+
         return d;
     }
 
@@ -66,6 +71,7 @@ public class LawData extends SavedData {
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("jailBuilt", this.jailBuilt);
         tag.putInt("version", 2);
+        tag.putInt("money", 1);
         CompoundTag rs = new CompoundTag();
         this.records.forEach((k, v) -> rs.put(k.toString(), v.save()));
         tag.put("records", rs);

@@ -40,13 +40,12 @@ public final class ScrapService {
         new ScrapService.Lot(Items.AMETHYST_SHARD, "Осколки аметиста", 12, 1, 1),
         new ScrapService.Lot(Items.RAW_GOLD, "Сырое золото", 3, 1, 1)
     );
-    private static final int[] ORDER = new int[]{4, 0, 1};
 
     private ScrapService() {
     }
 
     public static String sell(ServerPlayer p, int index) {
-        int[] earned = new int[5];
+        int earned = 0;
         int sold = 0;
 
         for (int i = 0; i < LOTS.size(); i++) {
@@ -55,25 +54,15 @@ public final class ScrapService {
                 int batches = BankService.count(p, lot.item()) / lot.per();
                 if (batches > 0) {
                     BankService.take(p, lot.item(), batches * lot.per());
-                    earned[lot.currency()] += batches * lot.amount();
+                    earned += batches * lot.amount();
                     sold += batches * lot.per();
                 }
             }
         }
 
         if (sold != 0) {
-            StringBuilder sb = new StringBuilder();
-
-            for (int c : ORDER) {
-                if (earned[c] > 0) {
-                    BankService.give(p, new ItemStack(HouseType.currencyItem(c), earned[c]));
-                    if (!sb.isEmpty()) {
-                        sb.append(" + ");
-                    }
-
-                    sb.append(earned[c]).append(c == 4 ? " меди" : (c == 0 ? " железа" : " золота"));
-                }
-            }
+            com.mavmavcat.domkredit.bank.Wallet.earn(p, earned, "вторсырьё");
+            String sb = earned + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN;
 
             p.level().playSound(null, p.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.4F, 1.6F);
             p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
@@ -105,5 +94,10 @@ public final class ScrapService {
     }
 
     public record Lot(Item item, String title, int per, int currency, int amount) {
+        /** Расценки записаны в руде, платим в кредо. */
+        public Lot {
+            amount *= BankService.COPPER_VALUE[currency];
+            currency = com.mavmavcat.domkredit.bank.Wallet.CUR;
+        }
     }
 }

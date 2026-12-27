@@ -233,7 +233,7 @@ public final class RailCommands {
         Country co = Country.get(c.getSource().getServer());
         co.rate = DoubleArgumentType.getDouble(c, "copper");
         co.setDirty();
-        c.getSource().sendSuccess(() -> Component.literal("Курс: " + Country.fmt(co.rate) + " меди за талер"), false);
+        c.getSource().sendSuccess(() -> Component.literal("Курс: " + Country.fmt(co.rate) + " ₭ за талер"), false);
         return 1;
     }
 

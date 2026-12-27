@@ -36,5 +36,9 @@
   "item.domkredit.rail_battery": "Batteries",
   "item.domkredit.rail_glue": "Miracle glue",
   "item.domkredit.taler": "Thaler (Eldaria)",
-  "item.domkredit.passport": "Passport"
+  "item.domkredit.passport": "Passport",
+  "item.domkredit.kredo": "Kredo",
+  "item.domkredit.kredo_10": "10 Kredo note",
+  "item.domkredit.kredo_100": "100 Kredo note",
+  "item.domkredit.kredo_1000": "1000 Kredo note"
 }

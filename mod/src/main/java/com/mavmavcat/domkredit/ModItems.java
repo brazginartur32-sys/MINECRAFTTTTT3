@@ -54,6 +54,11 @@ public final class ModItems {
     public static final Item RAIL_BATTERY = register("rail_battery", RailGoods.BatteryItem::new, new Properties().stacksTo(16));
     public static final Item RAIL_GLUE = register("rail_glue", RailGoods.GlueItem::new, new Properties().stacksTo(16));
     public static final Item TALER = register("taler", Item::new, new Properties().stacksTo(64));
+    /** Кредо — деньги Кредитограда: монета и купюры. */
+    public static final Item KREDO = register("kredo", Item::new, new Properties().stacksTo(64));
+    public static final Item KREDO_10 = register("kredo_10", Item::new, new Properties().stacksTo(64));
+    public static final Item KREDO_100 = register("kredo_100", Item::new, new Properties().stacksTo(64));
+    public static final Item KREDO_1000 = register("kredo_1000", Item::new, new Properties().stacksTo(64));
     public static final Item PASSPORT = register("passport", Item::new, new Properties().stacksTo(1));
     public static final CreativeModeTab TAB = Registry.register(
         BuiltInRegistries.CREATIVE_MODE_TAB,
@@ -68,6 +73,10 @@ public final class ModItems {
             output.accept(RAIL_WATER);
             output.accept(RAIL_BATTERY);
             output.accept(RAIL_GLUE);
+            output.accept(KREDO);
+            output.accept(KREDO_10);
+            output.accept(KREDO_100);
+            output.accept(KREDO_1000);
             output.accept(TALER);
             output.accept(PASSPORT);
             output.accept(ModBlocks.ROUTER_ITEM);

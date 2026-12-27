@@ -76,6 +76,9 @@ loom {
                 if (System.getenv('DKM_MECH_TEST')) {
                     vmArg '-Ddkm.mechTest=1'
                 }
+                if (System.getenv('DKM_KREDO_TEST') != null) {
+                    vmArg '-Ddkm.kredoTest=1'
+                }
                 if (System.getenv('DKM_ELD_TEST')) {
                     vmArg '-Ddkm.eldTest=1'
                     vmArg '-Xmx4G'

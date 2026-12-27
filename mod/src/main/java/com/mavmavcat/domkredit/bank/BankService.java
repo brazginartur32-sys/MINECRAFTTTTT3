@@ -53,7 +53,8 @@ public final class BankService {
     public static final int[] TERMS = new int[]{3, 6, 9, 12};
     public static final int MAX_ACTIVE_LOANS = 4;
     public static final double PACKAGE_DISCOUNT = 0.05;
-    public static final int[] COPPER_VALUE = new int[]{5, 16, 48, 96, 1};
+    /** Сколько кредо стоит слиток: железо, золото, алмаз, изумруд, медь — и само кредо. */
+    public static final int[] COPPER_VALUE = new int[]{5, 16, 48, 96, 1, 1};
 
     private BankService() {
     }
@@ -119,7 +120,7 @@ public final class BankService {
     }
 
     public static String money(int amount, int currency) {
-        return amount + " " + HouseType.CURRENCY_NAMES[currency];
+        return currency == Wallet.CUR ? Wallet.text(amount) : amount + " " + HouseType.CURRENCY_NAMES[currency];
     }
 
     public static int count(ServerPlayer p, Item item) {
@@ -253,7 +254,7 @@ public final class BankService {
                     + "» одобрен! Платёж: "
                     + per
                     + " "
-                    + HouseType.CURRENCY_NAMES[loan.currency]
+                    + Wallet.SIGN
                     + " каждые "
                     + loan.periodDays
                     + " дн., всего платежей: "
@@ -277,11 +278,11 @@ public final class BankService {
         BankData data = BankData.get(server);
         furnished = type.effectiveFurnished(furnished);
         int price = type.price(furnished);
-        Item cur = type.currencyItem();
         CarType car = carIndex >= 0 && months > 0 ? CarType.byIndex(carIndex) : null;
         if (months <= 0) {
-            if (count(p, cur) < price) {
-                return "Недостаточно средств: нужно " + money(price, type.currency) + ".";
+            String lack = Wallet.lacks(p, price);
+            if (lack != null) {
+                return lack;
             }
         } else {
             if (!validTerms(months, periodDays)) {
@@ -301,7 +302,7 @@ public final class BankService {
         h.furnished = furnished;
         double discount = car != null ? 0.05 : 0.0;
         if (months <= 0) {
-            take(p, cur, price);
+            Wallet.pay(p, price, "дом «" + type.title + "»");
         } else {
             BankData.Loan loan = newLoan(p, "house", type.title, type.currency, price, months, periodDays, discount);
             loan.houseId = h.id;
@@ -342,13 +343,12 @@ public final class BankService {
     }
 
     public static String buyCar(ServerPlayer p, CarType type, int months, int periodDays) {
-        Item cur = HouseType.currencyItem(type.currency);
         if (months <= 0) {
-            if (count(p, cur) < type.price) {
-                return "Недостаточно средств: нужно " + money(type.price, type.currency) + ".";
+            String lack = Wallet.pay(p, type.price, "авто «" + type.title + "»");
+            if (lack != null) {
+                return lack;
             }
 
-            take(p, cur, type.price);
             BankData.OwnedCar c = newCar(p, type);
             give(p, CarKeysItem.create(c, type));
         } else {
@@ -402,19 +402,19 @@ public final class BankService {
     }
 
     public static String cash(ServerPlayer p, int currency, int amountIdx, int months, int periodDays) {
-        if (currency >= 0 && currency <= 3 && validTerms(months, periodDays)) {
+        if (validTerms(months, periodDays)) {
             String refuse = canBorrow(p, 1);
             if (refuse != null) {
                 return refuse;
             }
 
-            int[] amounts = ShopCatalog.CASH_AMOUNTS[currency];
+            int[] amounts = ShopCatalog.CASH_AMOUNTS;
             int amount = amounts[Math.max(0, Math.min(amounts.length - 1, amountIdx))];
-            BankData.Loan loan = newLoan(p, "cash", "Наличные: " + money(amount, currency), currency, amount, months, periodDays, 0.0);
-            give(p, new ItemStack(HouseType.currencyItem(currency), amount));
+            BankData.Loan loan = newLoan(p, "cash", "Деньги на карту: " + amount + " " + Wallet.SIGN, Wallet.CUR, amount, months, periodDays, 0.0);
+            Wallet.earn(p, amount, "кредит деньгами");
             announceLoan(p, loan);
             p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 0.8F);
-            return "Выдано " + money(amount, currency) + ". Вернуть: " + money(loan.payoffAmount(), loan.currency) + " за " + months + " платежей.";
+            return "На карту зачислено " + amount + " " + Wallet.SIGN + ". Вернуть: " + money(loan.payoffAmount(), loan.currency) + " за " + months + " платежей.";
         } else {
             return "Неверные условия кредита.";
         }
@@ -422,13 +422,11 @@ public final class BankService {
 
     public static String goods(ServerPlayer p, int index, int months, int periodDays) {
         ShopCatalog.Good g = ShopCatalog.good(index);
-        Item cur = HouseType.currencyItem(g.currency());
         if (months <= 0) {
-            if (count(p, cur) < g.price()) {
-                return "Недостаточно средств: нужно " + money(g.price(), g.currency()) + ".";
+            String lack = Wallet.pay(p, g.price(), "магазин: " + g.title());
+            if (lack != null) {
+                return lack;
             }
-
-            take(p, cur, g.price());
         } else {
             if (!validTerms(months, periodDays)) {
                 return "Неверные условия кредита.";
@@ -461,13 +459,7 @@ public final class BankService {
 
     public static String charge(ServerPlayer p, String kind, String title, int currency, int price, int months, int periodDays, String things) {
         if (months <= 0) {
-            Item cur = HouseType.currencyItem(currency);
-            if (count(p, cur) < price) {
-                return "Недостаточно средств: нужно " + money(price, currency) + ", у вас " + count(p, cur) + ".";
-            }
-
-            take(p, cur, price);
-            return null;
+            return Wallet.pay(p, price * COPPER_VALUE[currency], title);
         } else {
             if (!validTerms(months, periodDays)) {
                 return "Неверные условия рассрочки.";
@@ -497,13 +489,12 @@ public final class BankService {
             return "Этот кредит уже погашен.";
         }
 
-        Item cur = HouseType.currencyItem(loan.currency);
         int amount = full ? loan.payoffAmount() : loan.amountDueNow();
-        if (count(p, cur) < amount) {
-            return "Недостаточно средств: нужно " + money(amount, loan.currency) + ", у вас " + count(p, cur) + ".";
+        String lack = Wallet.pay(p, amount, "кредит «" + loanTitle(data, loan) + "»");
+        if (lack != null) {
+            return lack;
         }
 
-        take(p, cur, amount);
         boolean onTime = now(server) <= loan.nextDue;
         if (full) {
             loan.paymentsMade = loan.paymentsTotal;
@@ -578,7 +569,7 @@ public final class BankService {
         }
 
         if (data.fines(p.getUUID()) > 0) {
-            return "Відмовлено: спочатку сплатіть штрафи (" + data.fines(p.getUUID()) + " золота).";
+            return "Відмовлено: спочатку сплатіть штрафи (" + money(data.fines(p.getUUID()), Wallet.CUR) + ").";
         }
 
         if (!h.placed || h.building || BuildManager.isBuilding(h.id)) {
@@ -818,15 +809,13 @@ public final class BankService {
         BankData data = BankData.get(p.level().getServer());
         BankData.Loan loan = data.loan(loanId);
         if (loan != null && !loan.closed) {
-            Item cur = HouseType.currencyItem(loan.currency);
             int due = loan.amountDueNow();
-            int have = count(p, cur);
-            if (have >= due) {
+            if (Wallet.lacks(p, due) == null) {
                 pay(p, loanId, false);
                 return due;
             }
 
-            int taken = take(p, cur, have);
+            int taken = Wallet.seize(p, due, "взыскание по кредиту");
             loan.partialPaid += taken;
             data.setDirty();
             if (taken > 0) {
@@ -863,6 +852,7 @@ public final class BankService {
     }
 
     public static JsonObject syncJson(ServerPlayer p, String toast) {
+        Wallet.as(p);
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
         long t = now(server);
@@ -881,6 +871,7 @@ public final class BankService {
 
         have.add(count(p, Items.PAPER));
         o.add("have", have);
+        o.add("money", Wallet.json(p));
         o.add("furn", FurnitureService.json(p));
         o.add("util", UtilityService.json(p));
         o.add("law", LawService.json(p));

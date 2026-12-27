@@ -33,8 +33,8 @@ public enum CarType {
     ) {
         this.id = id;
         this.title = title;
-        this.currency = currency;
-        this.price = price;
+        this.currency = com.mavmavcat.domkredit.bank.Wallet.CUR;
+        this.price = price * com.mavmavcat.domkredit.bank.BankService.COPPER_VALUE[currency];
         this.maxSpeed = maxSpeed;
         this.accel = accel;
         this.turn = turn;

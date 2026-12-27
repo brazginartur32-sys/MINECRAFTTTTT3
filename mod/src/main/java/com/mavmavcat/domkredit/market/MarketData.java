@@ -183,7 +183,7 @@ public class MarketData extends SavedData {
     private void migrateOreRatesV3() {
         for (MarketData.Account a : this.accounts.values()) {
             for (MarketData.Position p : a.positions) {
-                if (p.ore >= 0 && p.ore < 6) {
+                if (p.ore >= 0 && p.ore < Coin.V2_ORE_VALUE.length) {
                     p.size = p.size * (Coin.ORE_VALUE[p.ore] / Coin.V2_ORE_VALUE[p.ore]);
                 }
             }
@@ -281,7 +281,7 @@ public class MarketData extends SavedData {
     }
 
     public static class Account {
-        public final double[] balance = new double[6];
+        public final double[] balance = new double[Coin.ORES];
         public final Map<String, Double> holdings = new HashMap<>();
         public final Map<String, Double> avgEntry = new HashMap<>();
         public final Map<String, Long> lastBuy = new HashMap<>();
@@ -306,7 +306,7 @@ public class MarketData extends SavedData {
         CompoundTag save() {
             CompoundTag t = new CompoundTag();
 
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < Coin.ORES; i++) {
                 t.putDouble("b" + i, this.balance[i]);
             }
 
@@ -385,7 +385,7 @@ public class MarketData extends SavedData {
                 });
             }
 
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < Coin.ORES; i++) {
                 double b = t.getDoubleOr("b" + i, 0.0);
                 a.balance[i] = Double.isFinite(b) ? Math.max(0.0, b) : 0.0;
             }
@@ -458,7 +458,7 @@ public class MarketData extends SavedData {
             p.coin = t.getStringOr("coin", "BALM");
             p.isLong = t.getBooleanOr("long", true);
             p.leverage = Math.max(1, t.getIntOr("lev", 1));
-            p.ore = Math.max(0, Math.min(5, t.getIntOr("ore", 2)));
+            p.ore = Math.max(0, Math.min(Coin.ORES - 1, t.getIntOr("ore", 2)));
             p.margin = t.getDoubleOr("margin", 0.0);
             p.entry = t.getDoubleOr("entry", 1.0);
             p.size = t.getDoubleOr("size", 0.0);

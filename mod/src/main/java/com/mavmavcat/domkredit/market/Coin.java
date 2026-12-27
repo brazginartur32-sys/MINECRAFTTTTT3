@@ -27,12 +27,14 @@ public enum Coin {
     public final double range;
     public final double jumpChance;
     public final int color;
-    public static final int ORES = 6;
+    public static final int ORES = 7;
+    /** Кредо на биржевом счёте: пополняется с карты и выводится на карту. */
+    public static final int KREDO = 6;
     public static final int NETHERITE = 5;
-    public static final double[] ORE_VALUE = new double[]{5.0, 16.0, 48.0, 96.0, 1.0, 1440.0};
-    public static final String[] ORE_SHORT = new String[]{"железо", "золото", "алмазы", "изумр.", "медь", "незерит"};
-    public static final String[] ORE_NAMES = new String[]{"жел. слитков", "зол. слитков", "алмазов", "изумрудов", "мед. слитков", "незерит. слитков"};
-    public static final int[] ORE_ORDER = new int[]{4, 0, 1, 2, 3, 5};
+    public static final double[] ORE_VALUE = new double[]{5.0, 16.0, 48.0, 96.0, 1.0, 1440.0, 1.0};
+    public static final String[] ORE_SHORT = new String[]{"железо", "золото", "алмазы", "изумр.", "медь", "незерит", "кредо"};
+    public static final String[] ORE_NAMES = new String[]{"жел. слитков", "зол. слитков", "алмазов", "изумрудов", "мед. слитков", "незерит. слитков", "кредо"};
+    public static final int[] ORE_ORDER = new int[]{6, 4, 0, 1, 2, 3, 5};
     static final double[] OLD_ORE_VALUE = new double[]{4.0, 10.0, 80.0, 100.0, 1.0};
     static final double[] V2_ORE_VALUE = new double[]{4.0, 12.0, 48.0, 24.0, 1.0, 960.0};
 
@@ -74,6 +76,7 @@ public enum Coin {
             case 2 -> Items.DIAMOND;
             case 3 -> Items.EMERALD;
             case 4 -> Items.COPPER_INGOT;
+            case 6 -> com.mavmavcat.domkredit.ModItems.KREDO;
             default -> Items.NETHERITE_INGOT;
         };
     }

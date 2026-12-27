@@ -43,7 +43,7 @@ public final class RailGoods {
             return "Продавца рядом нет.";
         }
 
-        String why = RailTickets.pay(p, PRICE[i]);
+        String why = RailTickets.pay(p, PRICE[i], "буфет в поезде");
         if (why != null) {
             return why;
         }

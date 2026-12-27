@@ -3,7 +3,7 @@ package com.mavmavcat.domkredit.rail;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.ModChat;
-import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.bank.Wallet;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,8 +31,6 @@ public class RailTickets extends SavedData {
     public static final int MONTHLY = 3;
     public static final String[] TITLES = new String[]{"Разовый до платформы", "Международный", "Туда-обратно", "Месячный проездной"};
     public final Map<UUID, List<RailTickets.Ticket>> tickets = new HashMap<>();
-    private static final Item[] ORES = new Item[]{Items.COPPER_INGOT, Items.IRON_INGOT, Items.GOLD_INGOT, Items.DIAMOND, Items.EMERALD};
-    private static final int[] VALUE = new int[]{1, 5, 16, 48, 96};
 
     public static RailTickets get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -51,7 +49,7 @@ public class RailTickets extends SavedData {
         RailConfig c = RailConfig.get();
         if (type >= 0 && type <= 3) {
             int price = price(type, c);
-            String why = pay(p, price);
+            String why = pay(p, price, "билет «" + TITLES[type] + "»");
             if (why != null) {
                 return why;
             }
@@ -81,8 +79,8 @@ public class RailTickets extends SavedData {
                     "Билет «"
                         + TITLES[type]
                         + "» куплен за "
-                        + price
-                        + " меди. Действует "
+                        + Wallet.text(price)
+                        + ". Действует "
                         + (type == 3 ? c.passDays + " игровых дней" : (type == 2 ? "7 игровых дней" : "до конца игровых суток"))
                         + "."
                 )
@@ -155,33 +153,12 @@ public class RailTickets extends SavedData {
     }
 
     public static String pay(ServerPlayer p, int copper) {
-        int have = 0;
+        return pay(p, copper, "проезд");
+    }
 
-        for (int i = 0; i < ORES.length; i++) {
-            have += BankService.count(p, ORES[i]) * VALUE[i];
-        }
-
-        if (have < copper) {
-            return "Не хватает: нужно " + copper + " меди (в пересчёте), у вас " + have + ".";
-        }
-
-        int rest = copper;
-
-        for (int i = 0; i < ORES.length && rest > 0; i++) {
-            int n = BankService.count(p, ORES[i]);
-            int need = (rest + VALUE[i] - 1) / VALUE[i];
-            int take = Math.min(n, need);
-            if (take > 0) {
-                BankService.take(p, ORES[i], take);
-                rest -= take * VALUE[i];
-            }
-        }
-
-        if (rest < 0) {
-            BankService.give(p, new ItemStack(Items.COPPER_INGOT, -rest));
-        }
-
-        return null;
+    /** Цена — в кредо; за границей спишут талеры по курсу. */
+    public static String pay(ServerPlayer p, int kredo, String what) {
+        return Wallet.pay(p, kredo, what);
     }
 
     public static JsonObject json(ServerPlayer p) {

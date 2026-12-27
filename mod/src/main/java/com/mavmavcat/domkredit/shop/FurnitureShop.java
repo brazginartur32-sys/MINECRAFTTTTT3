@@ -404,7 +404,7 @@ public final class FurnitureShop {
     }
 
     public static int copperValue(FurnitureShop.Product p) {
-        return p.price() * BankService.COPPER_VALUE[Math.max(0, Math.min(4, p.currency()))];
+        return p.price();
     }
 
     public static boolean kit(FurnitureShop.Product p) {
@@ -438,6 +438,12 @@ public final class FurnitureShop {
     public record Product(
         String title, String description, int category, int currency, int price, FurnitureShop.Variants variants, List<FurnitureShop.Part> parts
     ) {
+        /** Цена в каталоге записана в руде, продаём за кредо. */
+        public Product {
+            price *= BankService.COPPER_VALUE[currency];
+            currency = com.mavmavcat.domkredit.bank.Wallet.CUR;
+        }
+
         public List<ItemStack> stacks(int variant) {
             List<ItemStack> out = new ArrayList<>();
             String v = this.variants.ids[Math.floorMod(variant, this.variants.ids.length)];

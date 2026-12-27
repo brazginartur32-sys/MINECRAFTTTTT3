@@ -603,7 +603,7 @@ public final class CityLife {
         Country c = Country.get(p.level().getServer());
         RailConfig cfg = RailConfig.get();
         String rate = c.rate > c.yesterday + 0.005 ? "талер опять подорожал" : (c.rate < c.yesterday - 0.005 ? "талер чуть подешевел" : "курс стоит");
-        npc.sayTo(p, hello + "! Я " + npc.name() + ". " + CityFolk.busy(npc.slot, p.level()) + " А " + rate + ": " + Country.fmt(c.rate) + " меди за " + cfg.currency + ".");
+        npc.sayTo(p, hello + "! Я " + npc.name() + ". " + CityFolk.busy(npc.slot, p.level()) + " А " + rate + ": " + Country.fmt(c.rate) + " ₭ за " + cfg.currency + ".");
     }
 
     public static void opened(ServerPlayer p, CityNpcEntity npc) {
@@ -632,7 +632,7 @@ public final class CityLife {
         }
 
         if (sell && amount <= 0) {
-            amount = BankService.count(p, ModItems.TALER);
+            amount = -1;
         }
 
         return sell ? Country.sellTalers(p, amount) : Country.buyTalers(p, amount);

@@ -37,6 +37,9 @@ public final class DiiaService {
     public static final int COPIES_PAPER = 5;
     public static final int CERT_GOLD = 1;
     public static final int DEADLINE_DAYS = 3;
+    /** Держмито та довідка, кредо. */
+    public static final int FEE = 48;
+    public static final int CERT = 16;
     private static final Map<UUID, String> LAST_SCAN = new HashMap<>();
     private static final Map<Integer, Blueprint> SNAPSHOTS = new HashMap<>();
 
@@ -105,7 +108,7 @@ public final class DiiaService {
         MinecraftServer server = p.level().getServer();
         BankData data = BankData.get(server);
         if (data.fines(p.getUUID()) > 0) {
-            return "Спочатку сплатіть штрафи (" + data.fines(p.getUUID()) + " золота).";
+            return "Спочатку сплатіть штрафи (" + com.mavmavcat.domkredit.bank.Wallet.text(p, data.fines(p.getUUID())) + ").";
         }
 
         ServerLevel level = p.level();
@@ -158,8 +161,8 @@ public final class DiiaService {
         s.report = r.summary();
         data.setDirty();
         tell(p, "Заяву №" + s.number + " створено. Техпаспорт: " + r.summary());
-        tell(p, "Наступний крок: сплатіть держмито 3 золота.");
-        return "Заяву створено! Далі — держмито 3 золота.";
+        tell(p, "Наступний крок: сплатіть держмито " + com.mavmavcat.domkredit.bank.Wallet.text(p, FEE) + ".");
+        return "Заяву створено! Далі — держмито " + com.mavmavcat.domkredit.bank.Wallet.text(p, FEE) + ".";
     }
 
     public static String payFee(ServerPlayer p, int id) {
@@ -169,11 +172,11 @@ public final class DiiaService {
             return "Заяву не знайдено або крок уже пройдено.";
         }
 
-        if (BankService.count(p, Items.GOLD_INGOT) < 3) {
-            return "Недостатньо золота для держмита: потрібно 3.";
+        String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FEE, "держмито");
+        if (lack != null) {
+            return lack;
         }
 
-        BankService.take(p, Items.GOLD_INGOT, 3);
         s.state = 2;
         data.setDirty();
         return "Держмито сплачено. Тепер надайте 5 копій документів (папір).";
@@ -206,11 +209,11 @@ public final class DiiaService {
             return "Довідка зараз не потрібна.";
         }
 
-        if (BankService.count(p, Items.GOLD_INGOT) < 1) {
-            return "Довідка коштує 1 золото.";
+        String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, CERT, "довідка з ЦНАП");
+        if (lack != null) {
+            return lack;
         }
 
-        BankService.take(p, Items.GOLD_INGOT, 1);
         s.extraCertDone = true;
         s.state = 3;
         s.due = now(server) + 12000L;
@@ -278,14 +281,14 @@ public final class DiiaService {
             return "Штрафів немає.";
         }
 
-        if (BankService.count(p, Items.GOLD_INGOT) < owed) {
-            return "Недостатньо золота: штраф " + owed + ".";
+        String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, owed, "штрафи");
+        if (lack != null) {
+            return lack;
         }
 
-        BankService.take(p, Items.GOLD_INGOT, owed);
         data.fines.remove(p.getUUID());
         data.setDirty();
-        return "Штрафи сплачено: " + owed + " золота. Дякуємо!";
+        return "Штрафи сплачено: " + com.mavmavcat.domkredit.bank.Wallet.text(p, owed) + ". Дякуємо!";
     }
 
     private static BankData.OwnedHouse dummy(BankData.SelfBuilt s) {
@@ -315,9 +318,9 @@ public final class DiiaService {
             } else {
                 s.state = 7;
                 s.report = String.join(" ", r.problems);
-                data.addFine(p.getUUID(), 2);
+                data.addFine(p.getUUID(), 2 * com.mavmavcat.domkredit.bank.Wallet.FINE);
                 data.setDirty();
-                return "Огляд не пройдено: " + String.join(" ", r.problems) + " Штраф — 2 золота. Виправте й замовте повторний огляд у Дії.";
+                return "Огляд не пройдено: " + String.join(" ", r.problems) + " Штраф — " + com.mavmavcat.domkredit.bank.Wallet.text(p, 2 * com.mavmavcat.domkredit.bank.Wallet.FINE) + ". Виправте й замовте повторний огляд у Дії.";
             }
         }
     }
@@ -325,9 +328,9 @@ public final class DiiaService {
     public static String finishProtocol(ServerPlayer p, int id) {
         BankData data = BankData.get(p.level().getServer());
         BankData.SelfBuilt s = data.selfBuilt(id);
-        int fine = 4 * Math.max(1, s == null ? 1 : s.finesIssued);
+        int fine = 4 * com.mavmavcat.domkredit.bank.Wallet.FINE * Math.max(1, s == null ? 1 : s.finesIssued);
         data.addFine(p.getUUID(), fine);
-        return "Протокол про самовільне будівництво складено. Штраф " + fine + " золота. Зареєструйте будинок у Дії, бо наступного разу буде більше.";
+        return "Протокол про самовільне будівництво складено. Штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, fine) + ". Зареєструйте будинок у Дії, бо наступного разу буде більше.";
     }
 
     public static void onSleep(ServerPlayer p, BlockPos bed) {
@@ -421,7 +424,7 @@ public final class DiiaService {
                             if (!s.extraCertDone && p != null && p.getRandom().nextFloat() < 0.4F) {
                                 s.state = 4;
                                 if (p != null) {
-                                    tell(p, "По заяві №" + s.number + " потрібна додаткова довідка про відсутність заборгованості з ЦНАП (1 золото).");
+                                    tell(p, "По заяві №" + s.number + " потрібна додаткова довідка про відсутність заборгованості з ЦНАП (" + com.mavmavcat.domkredit.bank.Wallet.text(p, CERT) + ").");
                                 }
                             } else {
                                 s.state = 5;
@@ -445,10 +448,10 @@ public final class DiiaService {
                                 data.setDirty();
                                 tell(p, "Ви за кордоном — огляд будинку перенесено на завтра без штрафу.");
                             } else {
-                                data.addFine(p.getUUID(), 1);
+                                data.addFine(p.getUUID(), com.mavmavcat.domkredit.bank.Wallet.FINE);
                                 s.due = t + 24000L;
                                 data.setDirty();
-                                tell(p, "Інспектор не застав вас удома. Штраф за неявку — 1 золото. Огляд перенесено на завтра.");
+                                tell(p, "Інспектор не застав вас удома. Штраф за неявку — " + com.mavmavcat.domkredit.bank.Wallet.text(p, com.mavmavcat.domkredit.bank.Wallet.FINE) + ". Огляд перенесено на завтра.");
                             }
                         }
                         break;

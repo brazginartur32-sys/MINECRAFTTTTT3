@@ -31,8 +31,6 @@ import net.minecraft.world.phys.BlockHitResult;
 
 public final class UtilityService {
     private static final long DAY = 24000L;
-    private static final int CURRENCY = 4;
-    private static final Item COPPER = HouseType.currencyItem(4);
 
     private UtilityService() {
     }
@@ -98,8 +96,8 @@ public final class UtilityService {
                                 "«"
                                     + h.title
                                     + "»: счёт за свет, воду, газ и интернет — "
-                                    + BankService.money(bill, 4)
-                                    + (h.owed() > bill ? " (всего долг " + BankService.money(h.owed(), 4) + ")" : "")
+                                    + Wallet.text(p, bill)
+                                    + (h.owed() > bill ? " (всего долг " + Wallet.text(p, h.owed()) + ")" : "")
                                     + ". Оплатите в течение суток в приложении «ЖКХ», иначе отключат."
                             )
                         );
@@ -113,7 +111,7 @@ public final class UtilityService {
                                 "«"
                                     + h.title
                                     + "»: за неуплату отключили свет, воду, газ, розетки и домашний Wi-Fi. Долг "
-                                    + BankService.money(h.owed(), 4)
+                                    + Wallet.text(p, h.owed())
                                     + " — оплатите в «ЖКХ», и всё включат. Мобильная связь работает."
                             )
                         );
@@ -125,7 +123,7 @@ public final class UtilityService {
                                 "Напоминание: не оплачена коммуналка за «"
                                     + h.title
                                     + "» — "
-                                    + BankService.money(h.owed(), 4)
+                                    + Wallet.text(p, h.owed())
                                     + ". Осталось полдня до отключения."
                             )
                         );
@@ -200,11 +198,11 @@ public final class UtilityService {
             return "Долгов по коммуналке нет.";
         }
 
-        if (BankService.count(p, COPPER) < total) {
-            return "Недостаточно средств: нужно " + BankService.money(total, 4) + ".";
+        String lack = Wallet.pay(p, total, "коммуналка");
+        if (lack != null) {
+            return lack;
         }
 
-        BankService.take(p, COPPER, total);
         boolean restored = false;
 
         for (UtilityService.Home h : due) {
@@ -220,7 +218,7 @@ public final class UtilityService {
 
         data.setDirty();
         p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.2F);
-        String msg = "Коммуналка оплачена: " + BankService.money(total, 4) + "." + (restored ? " Свет, вода, газ, розетки и Wi-Fi снова подключены." : "");
+        String msg = "Коммуналка оплачена: " + Wallet.text(p, total) + "." + (restored ? " Свет, вода, газ, розетки и Wi-Fi снова подключены." : "");
         ModChat.send(p, tag(msg));
         return msg;
     }

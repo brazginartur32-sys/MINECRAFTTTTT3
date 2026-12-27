@@ -34,9 +34,9 @@ import net.minecraft.world.level.levelgen.Heightmap.Types;
 import net.minecraft.world.phys.Vec3;
 
 public final class TaxiService {
-    public static final int FARE = 5;
     private static final int CURRENCY = 4;
-    private static final Item COPPER = HouseType.currencyItem(4);
+    /** Тариф за поездку, кредо. */
+    public static final int FARE = 9;
     public static final String[] DEST = new String[]{"В горы", "На природу", "Домой", "В деревню"};
     private static final String[] DRIVERS = new String[]{"Ашот", "Олег", "Надежда", "Ринат", "Светлана", "Богдан", "Мирон", "Тимур"};
     static final int ORDERED = 0;
@@ -76,7 +76,7 @@ public final class TaxiService {
         for (TaxiService.Ride r : RIDES.values()) {
             ServerPlayer p = server.getPlayerList().getPlayer(r.player);
             if (p != null && r.paid && r.state < 5) {
-                BankService.give(p, new ItemStack(COPPER, 5));
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
             }
         }
 
@@ -93,7 +93,7 @@ public final class TaxiService {
             }
 
             if (r.paid && r.state < 5) {
-                BankService.give(p, new ItemStack(COPPER, 5));
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
             }
         }
     }
@@ -117,11 +117,10 @@ public final class TaxiService {
         }
 
         if (prepaid) {
-            if (BankService.count(p, COPPER) < 5) {
-                return "Не хватает меди для оплаты на сайте: нужно 5.";
+            String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "такси");
+            if (lack != null) {
+                return lack;
             }
-
-            BankService.take(p, COPPER, 5);
         }
 
         RandomSource rnd = p.getRandom();
@@ -146,7 +145,7 @@ public final class TaxiService {
                     + " будет примерно через "
                     + sec
                     + " сек."
-                    + (prepaid ? " Оплачено на сайте." : " Оплата водителю: 5 медных слитков, когда сядете.")
+                    + (prepaid ? " Оплачено на сайте." : " Оплата водителю: " + FARE + " ₭, когда сядете.")
             )
         );
         return "Такси вызвано! Водитель " + r.driver + " будет через " + sec + " сек.";
@@ -176,7 +175,7 @@ public final class TaxiService {
                     p,
                     r,
                     "Здравствуйте! Куда едем? Выберите в телефоне: в горы, на природу, домой, в деревню или в любое место на карте."
-                        + (r.paid ? "" : " С вас 5 медных слитков — спишу, как выберете.")
+                        + (r.paid ? "" : " С вас " + FARE + " ₭ — спишу, как выберете.")
                 );
                 BankService.sync(p, true, null, "TAXI");
             }
@@ -213,12 +212,12 @@ public final class TaxiService {
             }
 
             if (!r.paid) {
-                if (BankService.count(p, COPPER) < 5) {
-                    say(p, r, "Не хватает денег: поездка стоит 5 медных слитков.");
-                    return "Недостаточно меди: нужно 5.";
+                String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "такси");
+                if (lack != null) {
+                    say(p, r, "Не хватает денег: поездка стоит " + com.mavmavcat.domkredit.bank.Wallet.text(p, FARE) + ".");
+                    return lack;
                 }
 
-                BankService.take(p, COPPER, 5);
                 r.paid = true;
                 r.paidNow = true;
             }
@@ -381,7 +380,7 @@ public final class TaxiService {
 
             if (r.search.result == null) {
                 if (r.paidNow) {
-                    BankService.give(p, new ItemStack(COPPER, 5));
+                    com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
                     r.paid = false;
                     r.paidNow = false;
                 }
@@ -434,7 +433,7 @@ public final class TaxiService {
 
         if (p != null) {
             if (refund && r.paid) {
-                BankService.give(p, new ItemStack(COPPER, 5));
+                com.mavmavcat.domkredit.bank.Wallet.refund(p, FARE, "возврат за такси");
             }
 
             if (driverWords != null) {
@@ -601,7 +600,7 @@ public final class TaxiService {
 
     public static JsonObject json(ServerPlayer p) {
         JsonObject o = new JsonObject();
-        o.addProperty("fare", 5);
+        o.addProperty("fare", FARE);
         RoadNet net = RoadService.ready(p.level().getServer());
         if (net != null) {
             JsonArray places = new JsonArray();

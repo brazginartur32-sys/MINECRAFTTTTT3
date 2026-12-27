@@ -107,9 +107,7 @@ public class PhoneScreen extends Screen {
     private int msgViewed = -1;
     private static final Map<Integer, Long> MSG_SEEN = new HashMap<>();
     private static final int[] PERIODS = new int[]{4, 5, 6, 7};
-    private static final String[] CUR_SHORT = new String[]{"Железо", "Золото", "Алмазы", "Изумр."};
-    private static final String[] CUR_ABBR = new String[]{"жел.", "зол.", "алм.", "изумр.", "мед."};
-    private static final String[] CUR_IN = new String[]{"в железе", "в золоте", "в алмазах", "в изумрудах", "в меди"};
+
     private PhoneScreen.Page page = PhoneScreen.Page.HOME;
     private final Deque<PhoneScreen.Page> history = new ArrayDeque<>();
     private int detailType;
@@ -120,7 +118,9 @@ public class PhoneScreen extends Screen {
     private int termIdx = 1;
     private int period = 5;
     private int packageCar = -1;
-    private int cashCurrency = 2;
+    /** Сумма для банкомата и талеров на странице «Карта и обмен». */
+    private int cashOut = 100;
+    private int talerQty = 50;
     private int cashAmount;
     private boolean foodPrepaid = true;
     private final int[] foodQty = ClientState.foodCart(FoodService.menu().size());
@@ -128,7 +128,7 @@ public class PhoneScreen extends Screen {
     private int diiaTab;
     private int mktCoin;
     private int mktTf;
-    private int mktQuote = 2;
+    private int mktQuote = Coin.KREDO;
     private boolean mktFutures;
     private boolean mktLong = true;
     private int mktLev = 2;
@@ -181,7 +181,6 @@ public class PhoneScreen extends Screen {
     private double speedUp;
     private int speedPing;
     private int speedLevel;
-    private int swapFrom = 0;
     private int swapTo = 3;
     private int swapAmount = 20;
     private static final int[] BANK_ORES = new int[]{4, 0, 1, 2, 3};
@@ -827,6 +826,9 @@ public class PhoneScreen extends Screen {
             case COIN:
                 this.drawCoin(g);
                 break;
+            case WALLET:
+                this.drawWallet(g);
+                break;
             case CWALLET:
                 this.drawCWallet(g);
                 break;
@@ -1324,20 +1326,23 @@ public class PhoneScreen extends Screen {
             this.fit(g, left < 0L ? "ПРОСРОЧКА! Коллекторы в пути" : "Ближайший платёж", 24, wy + 5, 128, -1);
             this.item(g, next.get("cur").getAsInt(), 24, wy + 15, 0.6F);
             this.fit(
-                g, next.get("due").getAsInt() + "  " + (left < 0L ? "просрочено " + duration(-left) : "через " + duration(left)), 36, wy + 17, 116, -570425345
+                g, Cash.txt(next.get("due").getAsInt()) + "  " + (left < 0L ? "просрочено " + duration(-left) : "через " + duration(left)), 36, wy + 17, 116, -570425345
             );
             this.addHit(16, wy, 144, 30, () -> this.open(PhoneScreen.Page.BANK));
         }
 
         int ky = wy + 35;
         round(g, 16, ky, 144, 24, 872415231, 4);
-        JsonArray have = arr("have");
-
-        for (int i = 0; i < 5; i++) {
-            int x = 19 + i * 29;
-            this.item(g, i, x, ky + 4, 0.85F);
-            this.fit(g, String.valueOf(have.size() > i ? have.get(i).getAsInt() : 0), x + 14, ky + 9, 14, -1);
-        }
+        // карта: свои деньги этой страны крупно, остальное — рядом
+        boolean abroad = Cash.abroad();
+        String card = Cash.fmt(Cash.num(abroad ? "taler" : "card")) + " " + Cash.sign();
+        String side = "нал. " + Cash.fmt(Cash.num(abroad ? "tcash" : "cash"));
+        String other = abroad ? Cash.fmt(Cash.num("card")) + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN : Cash.fmt(Cash.num("taler") + Cash.num("tcash")) + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN;
+        this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 20, ky + 4, 1.0F);
+        this.fit(g, card, 40, ky + 4, 62, -1);
+        this.fit(g, side, 40, ky + 14, 62, -1140850689);
+        this.fit(g, other, 106, ky + 8, 50, -4128832);
+        this.addHit(16, ky, 144, 24, () -> this.open(PhoneScreen.Page.WALLET));
 
         int gap = 8;
         int[] cols = new int[]{8 + gap, 8 + gap * 2 + 30, 8 + gap * 3 + 60, 8 + gap * 4 + 90};
@@ -1545,7 +1550,7 @@ public class PhoneScreen extends Screen {
                     Blueprint b = t.blueprint(false);
                     this.fit(g, b.width + "×" + b.depth + " блоков", tx, ny + 1, tw, -10525848);
                     this.item(g, t.currency, tx, y + cardH - 18, 0.85F);
-                    this.fit(g, (t.hasFurnitureOption() ? "от " : "") + t.price(false), tx + 16, y + cardH - 14, tw - 16, -14671580);
+                    this.fit(g, (t.hasFurnitureOption() ? "от " : "") + Cash.txt(t.price(false)), tx + 16, y + cardH - 14, tw - 16, -14671580);
                     int idx = t.ordinal();
                     this.addHit(14, y, 148, cardH, () -> {
                         this.detailType = idx;
@@ -1587,7 +1592,7 @@ public class PhoneScreen extends Screen {
                 BankService.Plan cp = BankService.plan(c.currency, c.price, BankService.TERMS[this.termIdx], 0.05);
                 y = this.para(
                         g,
-                        "+ " + c.title + ": " + cp.perText() + " × " + BankService.TERMS[this.termIdx] + " (" + HouseType.CURRENCY_NAMES[cp.currency()] + ")",
+                        "+ " + c.title + ": " + Cash.per(cp) + " × " + BankService.TERMS[this.termIdx],
                         16,
                         y,
                         144,
@@ -1605,7 +1610,7 @@ public class PhoneScreen extends Screen {
         y = this.bigButton(
             g,
             y,
-            this.credit ? (pc >= 0 ? "Оформить дом + авто" : "Оформить рассрочку") : "Купить за " + price,
+            this.credit ? (pc >= 0 ? "Оформить дом + авто" : "Оформить рассрочку") : "Купить за " + Cash.txt(price),
             this.credit ? -4684277 : -13730510,
             () -> ClientState.send("buy", this.detailType, months, this.period, pc, this.furnished)
         );
@@ -1643,28 +1648,22 @@ public class PhoneScreen extends Screen {
             y = this.segmented(g, y, per, sel, ix -> this.period = PERIODS[ix]);
         }
 
-        int have = arr("have").size() > currency ? arr("have").get(currency).getAsInt() : 0;
         double disc = this.credit && this.packageCar >= 0 ? 0.05 : 0.0;
         List<String> lines = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
         if (!this.credit) {
-            lines.add("Цена: " + price + " " + HouseType.CURRENCY_NAMES[currency]);
+            lines.add("Цена: " + Cash.txt(price));
             colors.add(-14671580);
-            lines.add("У вас: " + have);
-            colors.add(have >= price ? -13730510 : -2937041);
+            lines.add("У вас: " + Cash.mine());
+            colors.add(Cash.enough(price) ? -13730510 : -2937041);
         } else {
             BankService.Plan pl = BankService.plan(currency, price, months, disc);
-            lines.add("Платёж: " + pl.perText() + " × " + months);
+            lines.add("Платёж: " + Cash.per(pl) + " × " + months);
             colors.add(-14671580);
-            lines.add("Всего: " + pl.total() + " (+" + (pl.total() - pl.price()) + ")");
+            lines.add("Всего: " + Cash.txt(pl.total()) + " (+" + (Cash.price(pl.total()) - Cash.price(pl.price())) + ")");
             colors.add(-10525848);
             lines.add("Раз в " + this.period + " дн. · ставка " + Math.round(Math.max(0.0, BankService.rate(months) - disc) * 100.0) + "%");
             colors.add(-10525848);
-            if (pl.currency() != currency) {
-                lines.add("Считаем " + CUR_IN[pl.currency()] + " — так точнее");
-                colors.add(-15374912);
-            }
-
             lines.add("Сразу ваше, платите потом");
             colors.add(-13730510);
         }
@@ -1695,7 +1694,7 @@ public class PhoneScreen extends Screen {
             int ny = this.para(g, t.title, tx, y + 5, tw, -14671580, 2);
             this.fit(g, "до " + t.kmh() + " км/ч", tx, ny + 1, tw, -10525848);
             this.item(g, t.currency, tx, y + cardH - 18, 0.85F);
-            this.fit(g, String.valueOf(t.price), tx + 16, y + cardH - 14, tw - 16, -14671580);
+            this.fit(g, Cash.txt(t.price), tx + 16, y + cardH - 14, tw - 16, -14671580);
             int idx = t.ordinal();
             this.addHit(14, y, 148, cardH, () -> {
                 this.carIndex = idx;
@@ -1726,7 +1725,7 @@ public class PhoneScreen extends Screen {
         y = this.bigButton(
             g,
             y,
-            this.credit ? "Оформить автокредит" : "Купить за " + t.price,
+            this.credit ? "Оформить автокредит" : "Купить за " + Cash.txt(t.price),
             this.credit ? -4684277 : -3790808,
             () -> ClientState.send("car", this.carIndex, months, this.period, false)
         );
@@ -1784,7 +1783,8 @@ public class PhoneScreen extends Screen {
     private void drawBank(GuiGraphics g) {
         int y = this.beginPage(g, "Изумрудный банк", -920588);
         int half = 72;
-        this.smallButton(g, 14, y, half, 20, "Наличные", -13730510, () -> {
+        y = this.cardView(g, y, true);
+        this.smallButton(g, 14, y, half, 20, "Кредит деньгами", -13730510, () -> {
             this.resetPayment();
             this.credit = true;
             this.open(PhoneScreen.Page.CASH);
@@ -1808,7 +1808,6 @@ public class PhoneScreen extends Screen {
             scoreColor
         );
         y += 44;
-        y = this.oreExchange(g, y);
         JsonArray loans = arr("loans");
         if (loans.isEmpty()) {
             y = this.emptyNote(g, y, "Кредитов нет. Дом, машину, деньги и вещи можно взять в рассрочку.");
@@ -1829,17 +1828,17 @@ public class PhoneScreen extends Screen {
             int total = l.get("total").getAsInt();
             g.fill(20, y + 18, 156, y + 22, -2039584);
             g.fill(20, y + 18, 20 + 136 * made / Math.max(1, total), y + 22, closed ? -13730510 : -874240);
-            this.fit(g, "Выплачено " + made + "/" + total + (closed ? "" : " · долг " + l.get("payoff").getAsInt()), 20, y + 24, 136, -10525848);
+            this.fit(g, "Выплачено " + made + "/" + total + (closed ? "" : " · долг " + Cash.txt(l.get("payoff").getAsInt())), 20, y + 24, 136, -10525848);
             if (closed) {
                 this.fit(g, "Погашен ✔", 108, y + 6, 48, -13730510);
                 y += cardH + 6;
             } else {
                 int due = l.get("due").getAsInt();
                 this.item(g, cur, 20, y + 33, 0.7F);
-                this.fit(g, "Платёж " + due + " · раз в " + l.get("period").getAsInt() + " дн.", 34, y + 35, 122, -14671580);
+                this.fit(g, "Платёж " + Cash.txt(due) + " · раз в " + l.get("period").getAsInt() + " дн.", 34, y + 35, 122, -14671580);
                 if (overdue) {
                     int pen = l.get("penalty").getAsInt();
-                    this.fit(g, "Просрочка " + duration(-left) + (pen > 0 ? ", пеня " + pen : ""), 20, y + 46, 136, -2937041);
+                    this.fit(g, "Просрочка " + duration(-left) + (pen > 0 ? ", пеня " + Cash.txt(pen) : ""), 20, y + 46, 136, -2937041);
                 } else {
                     this.fit(g, "Следующий — через " + duration(left), 20, y + 46, 136, -10525848);
                 }
@@ -1852,7 +1851,7 @@ public class PhoneScreen extends Screen {
 
                 int id = l.get("id").getAsInt();
                 int bh = 66;
-                this.smallButton(g, 20, by, bh, 18, "Оплатить " + due, -13730510, () -> ClientState.send("pay", id, 0, 0, false));
+                this.smallButton(g, 20, by, bh, 18, "Оплатить " + Cash.price(due), -13730510, () -> ClientState.send("pay", id, 0, 0, false));
                 this.smallButton(g, 24 + bh, by, bh, 18, "Всё сразу", -12232092, () -> ClientState.send("payoff", id, 0, 0, false));
                 y += cardH + 6;
             }
@@ -1870,51 +1869,101 @@ public class PhoneScreen extends Screen {
         this.endPage(g, y + 8);
     }
 
-    private int oreExchange(GuiGraphics g, int y) {
-        y = this.label(g, y, "Курс руд (в меди) · обменник");
-        round(g, 14, y, 148, 44, -1, 4);
-        int colW = 27;
-
-        for (int i = 0; i < 5; i++) {
-            int ore = BANK_ORES[i];
-            int x = 20 + i * colW;
-            this.item(g, ore, x + colW / 2 - 6, y + 4, 0.75F);
-            this.centerIn(g, String.valueOf(BankService.COPPER_VALUE[ore]), x, x + colW, y + 20, ore == 3 ? -13730510 : -14671580);
+    /** Банковская карта: сколько на счёте, наличными и в талерах. */
+    private int cardView(GuiGraphics g, int y, boolean link) {
+        round(g, 14, y, 148, 62, -15238066, 6);
+        round(g, 14, y + 40, 148, 22, -15708116, 6);
+        g.fill(22, y + 14, 34, y + 22, -2640576);
+        g.fill(22, y + 17, 34, y + 18, -6388474);
+        g.fill(27, y + 14, 28, y + 22, -6388474);
+        this.fit(g, "ИЗУМРУДНЫЙ БАНК", 40, y + 6, 112, -5970228);
+        g.pose().pushMatrix();
+        g.pose().translate(40.0F, y + 16.0F);
+        g.pose().scale(1.6F, 1.6F);
+        String sum = Cash.fmt(Cash.num("card")) + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN;
+        if (!offPhone(y + 16, 16)) {
+            g.drawString(this.font, sum, 0, 0, -1, false);
         }
 
-        this.fit(g, "Незерит (" + (int)Coin.ORE_VALUE[5] + ") — только на бирже «Крипта»", 20, y + 32, 136, -10525848);
-        y += 50;
-        round(g, 14, y, 148, 96, -1, 4);
-        this.fit(g, "Отдаю", 20, y + 4, 136, -10525848);
-        y = this.oreRow(g, y + 14, this.swapFrom, i -> {
-            this.swapFrom = i;
-            if (this.swapTo == i) {
-                this.swapTo = i == 3 ? 2 : 3;
-            }
-        });
-        this.fit(g, "Получаю", 20, y, 136, -10525848);
-        y = this.oreRow(g, y + 10, this.swapTo, i -> {
-            this.swapTo = i;
-            if (this.swapFrom == i) {
-                this.swapFrom = i == 0 ? 4 : 0;
-            }
-        });
-        y = this.qtyStepper(g, y, this.swapAmount, 4096, v -> this.swapAmount = v);
-        int got = OreExchange.quote(this.swapFrom, this.swapTo, this.swapAmount);
-        int have = arr("have").size() > this.swapFrom ? arr("have").get(this.swapFrom).getAsInt() : 0;
-        this.fit(
-            g,
-            "Получите: " + got + " " + HouseType.CURRENCY_NAMES[this.swapTo] + " · у вас " + have,
-            20,
-            y - 2,
-            136,
-            got > 0 && have >= this.swapAmount ? -14671580 : -2937041
-        );
-        y += 12;
-        int from = this.swapFrom;
-        int to = this.swapTo;
+        g.pose().popMatrix();
+        this.fit(g, "Наличные " + Cash.fmt(Cash.num("cash")) + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN, 20, y + 43, 70, -1);
+        this.fit(g, "Талеры " + Cash.fmt(Cash.num("taler") + Cash.num("tcash")) + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN, 94, y + 43, 62, -4128832);
+        this.fit(g, "Руды на " + Cash.fmt(Cash.num("ore")) + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN, 20, y + 52, 130, -1140850689);
+        if (link) {
+            this.text(g, "›", 152, y + 20, -1, false);
+            this.addHit(14, y, 148, 62, () -> this.open(PhoneScreen.Page.WALLET));
+            y = this.bigButton(g, y + 68, "Обмен, наличные, история", -15374912, () -> this.open(PhoneScreen.Page.WALLET));
+            return y;
+        }
+
+        return y + 68;
+    }
+
+    /** Карта и обмен: наличные, талеры по курсу, руда и последние операции. */
+    private void drawWallet(GuiGraphics g) {
+        String ks = " " + com.mavmavcat.domkredit.bank.Wallet.SIGN;
+        String ts = " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN;
+        int y = this.cardView(g, this.beginPage(g, "Карта и обмен", -920588), false);
+        int half = 72;
+        y = this.label(g, y, "Наличные кредо");
+        y = this.qtyStepper(g, y, this.cashOut, 64000, v -> this.cashOut = v);
+        int out = this.cashOut;
+        this.smallButton(g, 14, y, half, 18, "Снять " + out, Cash.num("card") >= out ? -13730510 : -5197648, () -> ClientState.send("wallet", 1, out, 0, 0, false));
+        this.smallButton(g, 18 + half, y, half, 18, "Внести всё", -12232092, () -> ClientState.send("wallet", 2, 0, 0, 0, false));
+        y += 26;
+        y = this.label(g, y, "Талеры · 1" + ts + " = " + String.format(java.util.Locale.ROOT, "%.2f", Cash.rate()) + ks);
+        y = this.qtyStepper(g, y, this.talerQty, 6400, v -> this.talerQty = v);
+        int t = this.talerQty;
+        int cost = Cash.talerCost(t);
+        this.smallButton(g, 14, y, 148, 18, "Купить " + t + ts + " за " + cost + ks, Cash.num("able") >= cost ? -15374912 : -5197648, () -> ClientState.send("wallet", 6, t, 0, 0, false));
+        y += 22;
+        int have = Cash.num("taler") + Cash.num("tcash");
+        this.smallButton(g, 14, y, 148, 18, "Продать " + t + ts + " за " + Cash.talerWorth(t) + ks, have >= t ? -13730510 : -5197648, () -> ClientState.send("wallet", 7, t, 0, 0, false));
+        y += 22;
+        this.smallButton(g, 14, y, half, 18, "Продать все", have > 0 ? -13730510 : -5197648, () -> ClientState.send("wallet", 7, -1, 0, 0, false));
+        this.smallButton(g, 18 + half, y, half, 18, "Снять талеры", Cash.num("taler") > 0 ? -12232092 : -5197648, () -> ClientState.send("wallet", 3, 0, 0, 0, false));
+        y += 22;
+        y = this.para(g, "Обменять можно заранее, перед поездкой. В Штайнбурге цены в телефоне сами станут в талерах.", 16, y, 144, -10525848, 99) + 6;
+        y = this.label(g, y, "Руда — товар, деньги за неё — сразу на карту");
+        JsonArray inv = arr("have");
+        for (int ore : BANK_ORES) {
+            int n = inv.size() > ore ? inv.get(ore).getAsInt() : 0;
+            round(g, 14, y, 148, 20, -1, 4);
+            this.item(g, ore, 18, y + 2, 1.0F);
+            this.fit(g, "×" + n + " · по " + BankService.COPPER_VALUE[ore] + ks, 38, y + 6, 66, n > 0 ? -14671580 : -10525848);
+            this.smallButton(g, 106, y + 2, 52, 16, n > 0 ? "+" + n * BankService.COPPER_VALUE[ore] : "нет", n > 0 ? -13730510 : -5197648, () -> ClientState.send("wallet", 4, ore, -1, 0, false));
+            y += 23;
+        }
+
+        y = this.bigButton(g, y, "Продать всю руду: +" + Cash.num("ore") + ks, Cash.num("ore") > 0 ? -13730510 : -5197648, () -> ClientState.send("wallet", 4, -1, -1, 0, false));
+        y = this.label(g, y, "Купить руду у банка (для крафта)");
+        round(g, 14, y, 148, 22, -1, 4);
+        y = this.oreRow(g, y + 3, this.swapTo, i -> this.swapTo = i) + 2;
+        y = this.qtyStepper(g, y, this.swapAmount, 640, v -> this.swapAmount = v);
+        int ore = this.swapTo;
         int amount = this.swapAmount;
-        return this.bigButton(g, y, "Обменять (комиссия 3%)", -4684277, () -> ClientState.send("ore_swap", from, to, amount, false));
+        int price = (int)Math.ceil((double)amount * BankService.COPPER_VALUE[ore] * (1.0 + com.mavmavcat.domkredit.bank.Wallet.ORE_SELL) - 1.0E-9);
+        y = this.bigButton(g, y, "Купить " + amount + " за " + price + ks, Cash.num("card") + Cash.num("cash") >= price ? -4684277 : -5197648, () -> ClientState.send("wallet", 5, ore, amount, 0, false));
+        boolean auto = Cash.flag("auto");
+        y = this.bigButton(g, y, auto ? "Руда при оплате: ВКЛ" : "Руда при оплате: ВЫКЛ", auto ? -13730510 : -6381922, () -> ClientState.send("wallet", 8, 0, 0, 0, false));
+        y = this.para(
+                g,
+                "Если на карте не хватает, банк сам купит у вас немного руды: спишется только сумма покупки, остаток — на карту. Незерит (" + (int)Coin.ORE_VALUE[5] + ks + ") принимает только биржа «Крипта».",
+                16, y, 144, -10525848, 99
+            )
+            + 6;
+        JsonObject m = Cash.data();
+        JsonArray log = m.has("log") ? m.getAsJsonArray("log") : new JsonArray();
+        if (!log.isEmpty()) {
+            y = this.label(g, y, "Последние операции");
+            for (JsonElement e : log) {
+                String line = e.getAsString();
+                this.fit(g, line, 18, y, 140, line.startsWith("+") ? -13730510 : -10525848);
+                y += 11;
+            }
+        }
+
+        this.endPage(g, y + 8);
     }
 
     private int oreRow(GuiGraphics g, int y, int selected, PhoneScreen.IntAction action) {
@@ -1941,11 +1990,11 @@ public class PhoneScreen extends Screen {
         int y = this.beginPage(g, "Такси «Шашечки»", -1046);
         JsonObject t = obj("taxi");
         int state = t.has("state") ? t.get("state").getAsInt() : -1;
-        int fare = t.has("fare") ? t.get("fare").getAsInt() : 5;
+        int fare = t.has("fare") ? t.get("fare").getAsInt() : 9;
         if (state < 0) {
             round(g, 14, y, 148, 40, -540134, 5);
             pixelArt(g, ICON_TAXI, 20, y + 7, 3, -15000805);
-            this.fit(g, "Поездка — " + fare + " мед.", 56, y + 9, 100, -15000805);
+            this.fit(g, "Поездка — " + Cash.txt(fare), 56, y + 9, 100, -15000805);
             this.fit(g, "в любое из четырёх мест", 56, y + 21, 100, -10729984);
             y += 46;
             y = this.para(
@@ -2011,7 +2060,7 @@ public class PhoneScreen extends Screen {
             pixelArt(g, ICON_TAXI, 20, y + 7, 3, -15000805);
             this.fit(g, head, 56, y + 7, 100, -15000805);
             this.fit(g, sub, 56, y + 19, 100, -10729984);
-            this.fit(g, prepaid ? "Оплачено на сайте" : (paid ? "Оплачено водителю" : "Оплата водителю: " + fare + " мед."), 56, y + 29, 100, -10729984);
+            this.fit(g, prepaid ? "Оплачено на сайте" : (paid ? "Оплачено водителю" : "Оплата водителю: " + Cash.txt(fare) + "."), 56, y + 29, 100, -10729984);
             y += 46;
             if (state == 3) {
                 for (int i = 0; i < TAXI_DEST.length; i++) {
@@ -2082,7 +2131,7 @@ public class PhoneScreen extends Screen {
         round(g, 14, y, 148, 40, -3790808, 5);
         pixelArt(g, ICON_METRO, 20, y + 5, 3, -1);
         this.fit(g, stations.isEmpty() ? "Метро" : stations.size() + " станций по кругу", 56, y + 7, 100, -1);
-        this.fit(g, "Проезд — " + fare + " медных слитка", 56, y + 19, 100, -10538);
+        this.fit(g, "Проезд — " + Cash.txt(fare) + " с карты", 56, y + 19, 100, -10538);
         this.fit(g, "поезда в обе стороны", 56, y + 29, 100, -10538);
         y += 46;
         if (!open) {
@@ -2198,8 +2247,8 @@ public class PhoneScreen extends Screen {
         y = this.para(
                 g,
                 "Вход — турникет в вестибюле: ПКМ по нему, "
-                    + fare
-                    + " медных слитка (выход свободный). В вагон — ПКМ, пока двери открыты: у дверей встанете, у скамейки сядете; сидя Shift — встать. Выйти — Shift на станции, когда откроются двери. Поезда ходят по расписанию весь день.",
+                    + Cash.txt(fare)
+                    + " с карты (выход свободный). В вагон — ПКМ, пока двери открыты: у дверей встанете, у скамейки сядете; сидя Shift — встать. Выйти — Shift на станции, когда откроются двери. Поезда ходят по расписанию весь день.",
                 16,
                 y + 4,
                 144,
@@ -2474,7 +2523,7 @@ public class PhoneScreen extends Screen {
                     if (stage == 3) {
                         if (duty > 0) {
                             y = this.bigButton(
-                                g, y, "Задекларировать: пошлина " + duty + " меди", -14796193, () -> ClientState.send("border_declare", 0, 0, 0, true)
+                                g, y, "Задекларировать: пошлина " + Cash.txt(duty), -14796193, () -> ClientState.send("border_declare", 0, 0, 0, true)
                             );
                         }
 
@@ -2806,7 +2855,7 @@ public class PhoneScreen extends Screen {
                 int type = t;
                 int price = prices.size() > t ? prices.get(t).getAsInt() : 0;
                 y = this.bigButton(
-                    g, y, names[t] + " — " + price + " меди", t != 1 && t != 2 ? -13730510 : -15374912, () -> ClientState.send("rail_buy", type, 0, 0, false)
+                    g, y, names[t] + " — " + Cash.txt(price), t != 1 && t != 2 ? -13730510 : -15374912, () -> ClientState.send("rail_buy", type, 0, 0, false)
                 );
             }
 
@@ -2836,7 +2885,7 @@ public class PhoneScreen extends Screen {
             if (talers > 0) {
                 y = this.label(g, y + 2, "Обмен валюты");
                 y = this.bigButton(
-                    g, y, "Сдать " + talers + " талеров в кассу вокзала → медь", -15374912, () -> ClientState.send("rail_taler_sell", 0, 0, 0, false)
+                    g, y, "Сдать " + talers + " талеров в кассу вокзала → кредо", -15374912, () -> ClientState.send("rail_taler_sell", 0, 0, 0, false)
                 );
                 y = this.para(g, "Касса меняет по курсу Нацбанка, как обменник в Штайнбурге. Нужно стоять у вокзала.", 16, y, 144, -10525848, 99) + 2;
             }
@@ -3167,15 +3216,11 @@ public class PhoneScreen extends Screen {
     }
 
     private void drawCash(GuiGraphics g) {
-        int y = this.beginPage(g, "Кредит наличными", -920588);
-        y = this.para(g, "Нужны ресурсы прямо сейчас? Банк выдаст их сразу, а вернёте частями.", 16, y, 144, -10525848, 99) + 4;
-        y = this.label(g, y, "Валюта");
-        y = this.segmented(g, y, CUR_SHORT, this.cashCurrency, i -> {
-            this.cashCurrency = i;
-            this.cashAmount = 0;
-        });
+        int y = this.beginPage(g, "Кредит деньгами", -920588);
+        y = this.para(g, "Нужны деньги прямо сейчас? Банк сразу зачислит кредо на карту, а вернёте частями.", 16, y, 144, -10525848, 99) + 4;
         y = this.label(g, y, "Сумма");
-        int[] amounts = ShopCatalog.CASH_AMOUNTS[this.cashCurrency];
+        int[] amounts = ShopCatalog.CASH_AMOUNTS;
+        this.cashAmount = Math.min(this.cashAmount, amounts.length - 1);
         String[] opts = new String[amounts.length];
 
         for (int i = 0; i < opts.length; i++) {
@@ -3184,14 +3229,14 @@ public class PhoneScreen extends Screen {
 
         y = this.segmented(g, y, opts, this.cashAmount, i -> this.cashAmount = i);
         this.credit = true;
-        y = this.paySection(g, y, amounts[this.cashAmount], this.cashCurrency, false);
+        y = this.paySection(g, y, amounts[this.cashAmount], com.mavmavcat.domkredit.bank.Wallet.CUR, false);
         int months = BankService.TERMS[this.termIdx];
         y = this.bigButton(
             g,
             y,
-            "Получить " + amounts[this.cashAmount],
+            "Получить " + amounts[this.cashAmount] + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN,
             -4684277,
-            () -> ClientState.send("cash", this.cashCurrency, this.cashAmount, months, this.period, false)
+            () -> ClientState.send("cash", com.mavmavcat.domkredit.bank.Wallet.CUR, this.cashAmount, months, this.period, false)
         );
         this.endPage(g, y + 8);
     }
@@ -3208,7 +3253,7 @@ public class PhoneScreen extends Screen {
             this.itemStack(g, gd.icon(), 19, y + 9, 1.0F);
             this.fit(g, gd.title(), 40, y + 6, 104, -14671580);
             this.item(g, gd.currency(), 40, y + 17, 0.7F);
-            this.fit(g, String.valueOf(gd.price()), 53, y + 19, 30, -10525848);
+            this.fit(g, Cash.txt(gd.price()), 53, y + 19, 60, -10525848);
             this.text(g, "›", 152, y + 13, -10525848, false);
             int idx = i;
             this.addHit(14, y, 148, cardH, () -> {
@@ -3234,7 +3279,7 @@ public class PhoneScreen extends Screen {
         y = this.bigButton(
             g,
             y,
-            this.credit ? "Взять в кредит" : "Купить за " + gd.price(),
+            this.credit ? "Взять в кредит" : "Купить за " + Cash.txt(gd.price()),
             this.credit ? -4684277 : -8708190,
             () -> ClientState.send("goods", this.goodIndex, months, this.period, false)
         );
@@ -3274,7 +3319,7 @@ public class PhoneScreen extends Screen {
     }
 
     private String priceText(FurnitureShop.Product pr) {
-        return pr.price() + " " + CUR_ABBR[pr.currency()];
+        return Cash.txt(pr.price());
     }
 
     private void drawFurn(GuiGraphics g) {
@@ -3386,10 +3431,10 @@ public class PhoneScreen extends Screen {
 
             this.fit(g, pr.title(), 40, y + 6, 104, -14671580);
             this.item(g, pr.currency(), 40, y + 17, 0.7F);
-            this.fit(g, String.valueOf(pr.price()), 53, y + 19, 22, -14671580);
+            this.fit(g, Cash.txt(pr.price()), 53, y + 19, 34, -14671580);
             int n = pr.variants().ids.length;
             if (n > 1) {
-                this.fit(g, n + " " + plural(n, "вариант", "варианта", "вариантов"), 76, y + 19, 68, -10525848);
+                this.fit(g, n + " " + plural(n, "вариант", "варианта", "вариантов"), 88, y + 19, 56, -10525848);
             }
 
             this.text(g, "›", 152, y + 13, -10525848, false);
@@ -3468,19 +3513,19 @@ public class PhoneScreen extends Screen {
         y = this.label(g, y, "Количество (до " + max + ")");
         y = this.qtyStepper(g, y, this.furnQty, max, q -> this.furnQty = q);
         int price = pr.price() * this.furnQty;
-        y = this.bigButton(g, y, "В корзину · " + price + " " + CUR_ABBR[pr.currency()], -13022805, () -> {
+        y = this.bigButton(g, y, "В корзину · " + Cash.txt(price), -13022805, () -> {
             ClientState.furnCartAdd(this.furnProduct, this.furnVariant, this.furnQty, max);
             ClientState.toast = "В корзине: «" + pr.title() + "» ×" + this.furnQty + ". Всего вещей — " + ClientState.furnCartCount() + ".";
             ClientState.toastUntil = System.currentTimeMillis() + 3000L;
         });
         y = this.cartBar(g, y);
         y = this.label(g, y + 2, "Или купить сразу только это");
-        y = this.paySection(g, y, price, pr.currency(), pr.currency() != 4);
-        int months = this.credit && pr.currency() != 4 ? BankService.TERMS[this.termIdx] : 0;
+        y = this.paySection(g, y, price, pr.currency(), price >= 16);
+        int months = this.credit && price >= 16 ? BankService.TERMS[this.termIdx] : 0;
         y = this.bigButton(
             g,
             y,
-            months > 0 ? "Оформить в рассрочку" : "Заказать за " + price,
+            months > 0 ? "Оформить в рассрочку" : "Заказать за " + Cash.txt(price),
             months > 0 ? -4684277 : -10720320,
             () -> ClientState.send("furn_buy", this.furnProduct, this.furnVariant, months << 8 | this.furnQty, this.period, false)
         );
@@ -3528,22 +3573,12 @@ public class PhoneScreen extends Screen {
     }
 
     private static String cartTotal() {
-        int[] sum = new int[5];
-
+        int sum = 0;
         for (int[] l : ClientState.FURN_CART) {
-            FurnitureShop.Product pr = FurnitureShop.product(l[0]);
-            sum[pr.currency()] += pr.price() * l[2];
+            sum += FurnitureShop.product(l[0]).price() * l[2];
         }
 
-        List<String> parts = new ArrayList<>();
-
-        for (int c : new int[]{2, 3, 1, 0, 4}) {
-            if (sum[c] > 0) {
-                parts.add(sum[c] + " " + CUR_ABBR[c]);
-            }
-        }
-
-        return String.join(" + ", parts);
+        return Cash.txt(sum);
     }
 
     private void drawFurnCart(GuiGraphics g) {
@@ -3558,12 +3593,12 @@ public class PhoneScreen extends Screen {
             });
             this.endPage(g, y + 8);
         } else {
-            int[] sum = new int[5];
+            int sum = 0;
 
             for (int i = 0; i < cart.size(); i++) {
                 int[] l = cart.get(i);
                 FurnitureShop.Product pr = FurnitureShop.product(l[0]);
-                sum[pr.currency()] += pr.price() * l[2];
+                sum += pr.price() * l[2];
                 int cardH = 40;
                 round(g, 14, y, 148, cardH, -1, 4);
                 Item icon = pr.icon(l[1]);
@@ -3574,7 +3609,7 @@ public class PhoneScreen extends Screen {
                 String v = pr.variants() == FurnitureShop.Variants.NONE ? "" : " · " + pr.variantName(l[1]);
                 this.fit(g, pr.title() + v, 38, y + 4, 102, -14671580);
                 this.fit(
-                    g, pr.price() * l[2] + " " + CUR_ABBR[pr.currency()] + (l[2] > 1 ? " (" + pr.price() + " × " + l[2] + ")" : ""), 38, y + 14, 102, -10525848
+                    g, Cash.txt(pr.price() * l[2]) + (l[2] > 1 ? " (" + Cash.price(pr.price()) + " × " + l[2] + ")" : ""), 38, y + 14, 102, -10525848
                 );
                 int idx = i;
                 int max = FurnitureShop.maxQty(pr);
@@ -3589,22 +3624,12 @@ public class PhoneScreen extends Screen {
                 y += cardH + 4;
             }
 
-            JsonArray have = arr("have");
             y = this.label(g, y + 2, "Итого");
-            int currencies = 0;
-
-            for (int c : new int[]{2, 3, 1, 0, 4}) {
-                if (sum[c] != 0) {
-                    currencies++;
-                    int h = have.size() > c ? have.get(c).getAsInt() : 0;
-                    round(g, 14, y, 148, 18, -1, 4);
-                    this.item(g, c, 18, y + 1, 1.0F);
-                    this.fit(g, sum[c] + " " + HouseType.CURRENCY_NAMES[c] + " · у вас " + h, 37, y + 5, 120, !this.credit && h < sum[c] ? -2937041 : -14671580);
-                    y += 22;
-                }
-            }
-
-            boolean copperOnly = currencies == 1 && sum[4] > 0;
+            round(g, 14, y, 148, 18, -1, 4);
+            this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 18, y + 1, 1.0F);
+            this.fit(g, Cash.txt(sum) + " · у вас " + Cash.mine(), 37, y + 5, 120, !this.credit && !Cash.enough(sum) ? -2937041 : -14671580);
+            y += 22;
+            boolean copperOnly = sum < 16;
             y = this.label(g, y + 2, "Оплата");
             y = this.segmented(g, y, new String[]{"Сразу", "В рассрочку"}, this.credit && !copperOnly ? 1 : 0, i -> this.credit = i == 1);
             if (this.credit && !copperOnly) {
@@ -3630,17 +3655,10 @@ public class PhoneScreen extends Screen {
                 y = this.segmented(g, y, per, sel, i -> this.period = PERIODS[i]);
                 int months = BankService.TERMS[this.termIdx];
 
-                for (int c : new int[]{2, 3, 1, 0, 4}) {
-                    if (sum[c] != 0) {
-                        BankService.Plan pl = BankService.plan(c, sum[c], months, 0.0);
-                        this.fit(g, "• " + pl.perText() + " × " + months + " (всего " + pl.total() + " " + CUR_ABBR[pl.currency()] + ")", 18, y, 140, -14671580);
-                        y += 10;
-                    }
-                }
-
-                this.fit(
-                    g, currencies > 1 ? "По кредиту на каждую руду · раз в " + this.period + " дн." : "Раз в " + this.period + " дн.", 18, y, 140, -10525848
-                );
+                BankService.Plan pl = BankService.plan(com.mavmavcat.domkredit.bank.Wallet.CUR, sum, months, 0.0);
+                this.fit(g, "• " + Cash.per(pl) + " × " + months + " (всего " + Cash.txt(pl.total()) + ")", 18, y, 140, -14671580);
+                y += 10;
+                this.fit(g, "Раз в " + this.period + " дн.", 18, y, 140, -10525848);
                 y += 14;
             }
 
@@ -3784,13 +3802,13 @@ public class PhoneScreen extends Screen {
             this.fit(g, sent ? "Курьер уже рядом с вами!" : "Будет через " + left / 20L + " сек.", 20, y + 18, 136, -1);
             this.fit(
                 g,
-                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + order.get("total").getAsInt() + " меди",
+                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + Cash.txt(order.get("total").getAsInt()) + "и",
                 20,
                 y + 30,
                 136,
                 -3104
             );
-            this.fit(g, "Итого: " + order.get("total").getAsInt() + " меди", 20, y + 40, 136, -8014);
+            this.fit(g, "Итого: " + Cash.txt(order.get("total").getAsInt()), 20, y + 40, 136, -8014);
             y += 57;
 
             for (JsonElement e : order.getAsJsonArray("items")) {
@@ -3804,7 +3822,7 @@ public class PhoneScreen extends Screen {
         } else {
             y = this.para(
                     g,
-                    "Еда за медь с доставкой за 30–60 секунд. Выберите отдел, положите в корзину и оформите заказ. У продуктов — срок годности: скоропортящееся храните в холодильнике.",
+                    "Еда с доставкой за 30–60 секунд. Выберите отдел, положите в корзину и оформите заказ. У продуктов — срок годности: скоропортящееся храните в холодильнике.",
                     16,
                     y,
                     144,
@@ -3868,7 +3886,7 @@ public class PhoneScreen extends Screen {
                     total += this.foodQty[i] * d.price();
                     this.itemStack(g, d.item(), 16, y - 1, 0.6F);
                     this.fit(g, d.title() + " × " + this.foodQty[i], 28, y, 100, -14671580);
-                    this.fit(g, this.foodQty[i] * d.price() + " мед.", 128, y, 32, -10525848);
+                    this.fit(g, Cash.txt(this.foodQty[i] * d.price()), 128, y, 32, -10525848);
                     y += 10;
                 }
             }
@@ -3881,10 +3899,9 @@ public class PhoneScreen extends Screen {
             y += 4;
             y = this.label(g, y, "Оплата");
             y = this.segmented(g, y, new String[]{"На сайте", "Курьеру"}, this.foodPrepaid ? 0 : 1, i -> this.foodPrepaid = i == 0);
-            int copper = arr("have").size() > 4 ? arr("have").get(4).getAsInt() : 0;
             round(g, 14, y, 148, 20, -1, 4);
             this.item(g, 4, 18, y + 2, 1.0F);
-            this.fit(g, "Итого: " + total + " меди · у вас " + copper, 37, y + 6, 120, total <= copper ? -14671580 : -2937041);
+            this.fit(g, "Итого: " + Cash.txt(total) + " · у вас " + Cash.mine(), 37, y + 6, 120, Cash.enough(total) ? -14671580 : -2937041);
             y += 26;
             String cartStr = cart.toString();
             boolean pre = this.foodPrepaid;
@@ -3949,7 +3966,7 @@ public class PhoneScreen extends Screen {
 
         round(g, 14, y, 148, 20, -1, 4);
         this.item(g, 4, 18, y + 2, 1.0F);
-        this.fit(g, "В корзине " + items + " · " + total + " меди", 37, y + 6, 120, -14671580);
+        this.fit(g, "В корзине " + items + " · " + Cash.txt(total), 37, y + 6, 120, -14671580);
         y += 26;
         y = this.bigButton(g, y, "К оформлению заказа", -1542626, this::back);
         this.endPage(g, y + 8);
@@ -4118,7 +4135,8 @@ public class PhoneScreen extends Screen {
 
         for (JobType.Pay p : pay) {
             this.itemStack(g, p.item(), px, y, 0.75F);
-            String n = "×" + p.count();
+            boolean kredo = p.item() == com.mavmavcat.domkredit.ModItems.KREDO;
+            String n = kredo ? p.count() + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN : "×" + p.count();
             this.text(g, n, px + 13, y + 3, -14671580, false);
             px += 16 + this.font.width(n);
         }
@@ -4128,15 +4146,15 @@ public class PhoneScreen extends Screen {
         int y = this.beginPage(g, "Вторсырьё", -920588);
         y = this.para(g, "Скупаем хлам из шахты и простые руды партиями. Чем ценнее — тем выгоднее курс.", 16, y, 144, -10525848, 99) + 4;
         JsonArray have = arr("scrap");
-        int[] total = new int[5];
+        int total = 0;
 
         for (int i = 0; i < ScrapService.LOTS.size(); i++) {
             ScrapService.Lot lot = ScrapService.LOTS.get(i);
             int n = have.size() > i ? have.get(i).getAsInt() : 0;
-            total[lot.currency()] += n / lot.per() * lot.amount();
+            total += n / lot.per() * lot.amount();
         }
 
-        String sum = scrapSum(total);
+        String sum = total > 0 ? total + " " + com.mavmavcat.domkredit.bank.Wallet.SIGN : "";
         round(g, 14, y, 148, 20, -1, 4);
         this.fit(g, sum.isEmpty() ? "Сдавать пока нечего" : "Итого: " + sum, 20, y + 6, 136, sum.isEmpty() ? -10525848 : -14671580);
         y += 24;
@@ -4162,22 +4180,6 @@ public class PhoneScreen extends Screen {
         }
 
         this.endPage(g, y + 6);
-    }
-
-    private static String scrapSum(int[] total) {
-        StringBuilder sb = new StringBuilder();
-
-        for (int c : new int[]{4, 0, 1}) {
-            if (total[c] > 0) {
-                if (!sb.isEmpty()) {
-                    sb.append(" + ");
-                }
-
-                sb.append(total[c]).append(' ').append(c == 4 ? "меди" : (c == 0 ? "железа" : "золота"));
-            }
-        }
-
-        return sb.toString();
     }
 
     private void drawUtil(GuiGraphics g) {
@@ -4208,12 +4210,12 @@ public class PhoneScreen extends Screen {
             int sw = Math.min(60, this.font.width(state));
             this.fit(g, h.get("title").getAsString(), 20, y + 5, 130 - sw, -14671580);
             this.fit(g, state, 156 - sw, y + 5, 60, off ? -2937041 : (owed > 0 ? -1086464 : -13730510));
-            this.fit(g, "Тариф: " + num(h, "tariff") + " мед. за период", 20, y + 17, 136, -10525848);
+            this.fit(g, "Тариф: " + Cash.txt(num(h, "tariff")) + " за период", 20, y + 17, 136, -10525848);
             long next = h.get("next").getAsLong();
             long cut = h.get("cutIn").getAsLong();
             String line;
             if (owed > 0) {
-                line = "Долг " + owed + " мед." + (cut >= 0L ? " · отключат через " + duration(Math.max(0L, cut - ClientState.elapsed())) : "");
+                line = "Долг " + Cash.txt(owed) + (cut >= 0L ? " · отключат через " + duration(Math.max(0L, cut - ClientState.elapsed())) : "");
             } else {
                 line = next >= 0L ? "Следующий счёт через " + duration(Math.max(0L, next - ClientState.elapsed())) : "Счёт ещё не выставлен";
             }
@@ -4224,7 +4226,7 @@ public class PhoneScreen extends Screen {
 
         int total = util.has("total") ? util.get("total").getAsInt() : 0;
         if (total > 0) {
-            y = this.bigButton(g, y, "Оплатить всё: " + total + " мед.", -1086464, () -> ClientState.send("util_pay", -1, 0, 0, false));
+            y = this.bigButton(g, y, "Оплатить всё: " + Cash.txt(total), -1086464, () -> ClientState.send("util_pay", -1, 0, 0, false));
         }
 
         y = this.bigButton(g, y, "Обновить", -10525848, this::refresh);
@@ -4314,16 +4316,14 @@ public class PhoneScreen extends Screen {
     private int saleCard(GuiGraphics g, int y, JsonObject s) {
         int id = num(s, "id");
         int state = num(s, "state");
-        int cur = num(s, "cur");
         int debt = num(s, "debt");
         long left = lng(s, "left") - ClientState.elapsed();
-        String curName = HouseType.CURRENCY_NAMES[Math.max(0, Math.min(4, cur))];
         List<String> lines = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
         lines.add("X " + num(s, "x") + ", Z " + num(s, "z"));
         colors.add(-10525848);
         if (debt > 0) {
-            lines.add("Долг банку: " + debt + " — погасится из сделки");
+            lines.add("Долг банку: " + Cash.txt(debt) + " — погасится из сделки");
             colors.add(-4684277);
         }
 
@@ -4335,13 +4335,13 @@ public class PhoneScreen extends Screen {
                 colors.add(-16742021);
                 break;
             case 2:
-                lines.add("Оценка: " + num(s, "value") + " " + curName);
+                lines.add("Оценка: " + Cash.txt(num(s, "value")));
                 colors.add(-14671580);
                 lines.add("Действует ещё " + duration(Math.max(0L, left)));
                 colors.add(-10525848);
                 break;
             case 3:
-                lines.add("В продаже за " + num(s, "value") + " " + curName);
+                lines.add("В продаже за " + Cash.txt(num(s, "value")));
                 colors.add(-14671580);
                 lines.add("Ищем покупателя…");
                 colors.add(-10525848);
@@ -4349,7 +4349,7 @@ public class PhoneScreen extends Screen {
             case 4:
                 lines.add(s.get("buyer").getAsString() + " предлагает:");
                 colors.add(-14671580);
-                lines.add(num(s, "offer") + " " + curName + " (оценка " + num(s, "value") + ")");
+                lines.add(Cash.txt(num(s, "offer")) + " (оценка " + Cash.price(num(s, "value")) + ")");
                 colors.add(-13730510);
         }
 
@@ -4391,17 +4391,17 @@ public class PhoneScreen extends Screen {
             case 2:
                 this.smallButton(g, x, ty, 136, 18, "Выставить на продажу", -16742021, () -> ClientState.send("sale_list", id, 0, 0, false));
                 this.smallButton(
-                    g, x, ty + 22, 136, 18, "Продать банку сразу: " + num(s, "bank"), -4684277, () -> ClientState.send("sale_bank", id, 0, 0, false)
+                    g, x, ty + 22, 136, 18, "Продать банку сразу: " + Cash.txt(num(s, "bank")), -4684277, () -> ClientState.send("sale_bank", id, 0, 0, false)
                 );
                 break;
             case 3:
                 this.smallButton(g, x, ty, 136, 18, "Снять с продажи", -6381922, () -> ClientState.send("sale_unlist", id, 0, 0, false));
                 this.smallButton(
-                    g, x, ty + 22, 136, 18, "Продать банку сразу: " + num(s, "bank"), -4684277, () -> ClientState.send("sale_bank", id, 0, 0, false)
+                    g, x, ty + 22, 136, 18, "Продать банку сразу: " + Cash.txt(num(s, "bank")), -4684277, () -> ClientState.send("sale_bank", id, 0, 0, false)
                 );
                 break;
             case 4:
-                this.smallButton(g, x, ty, 136, 18, "Продать за " + num(s, "offer"), -13730510, () -> ClientState.send("sale_accept", id, 0, 0, false));
+                this.smallButton(g, x, ty, 136, 18, "Продать за " + Cash.txt(num(s, "offer")), -13730510, () -> ClientState.send("sale_accept", id, 0, 0, false));
                 this.smallButton(g, x, ty + 22, 136, 18, "Отказать покупателю", -2937041, () -> ClientState.send("sale_decline", id, 0, 0, false));
         }
 
@@ -4490,7 +4490,7 @@ public class PhoneScreen extends Screen {
         double eq = 0.0;
         JsonArray bal = marr(acc, "bal");
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < Coin.ORES; i++) {
             eq += dbl(bal, i) * Coin.ORE_VALUE[i];
         }
 
@@ -4580,9 +4580,9 @@ public class PhoneScreen extends Screen {
     }
 
     private int oreSelector(GuiGraphics g, int y) {
-        int w = 24;
+        int w = 21;
 
-        for (int k = 0; k < 6; k++) {
+        for (int k = 0; k < Coin.ORES; k++) {
             int ore = Coin.ORE_ORDER[k];
             int x = 14 + k * w;
             boolean sel = ore == this.mktQuote;
@@ -5132,24 +5132,24 @@ public class PhoneScreen extends Screen {
             JsonObject acc = this.account();
             round(g, 14, y, 148, 26, -14934492, 4);
             this.fit(g, "Всего ≈ " + q(this.equity(), this.mktQuote) + " " + Coin.ORE_SHORT[this.mktQuote], 20, y + 5, 136, -1381137);
-            this.fit(g, "Руда из инвентаря ↔ биржа", 20, y + 15, 136, -7630952);
+            this.fit(g, "Карта и руда ↔ биржа", 20, y + 15, 136, -7630952);
             y += 30;
             y = this.oreSelector(g, y);
             this.fit(g, "Сколько переводить:", 16, y, 136, -7630952);
             y += 10;
-            String[] amts = new String[]{"1", "8", "16", "64", "Всё"};
+            String[] amts = new String[]{"1", "10", "64", "500", "Всё"};
             y = this.darkSegmented(g, y, amts, this.walletAmt, -547328, i -> this.walletAmt = i);
-            int n = new int[]{1, 8, 16, 64, -1}[this.walletAmt];
+            int n = new int[]{1, 10, 64, 500, -1}[this.walletAmt];
             JsonArray bal = marr(acc, "bal");
             JsonArray inv = marr(mkt(), "inv");
 
-            for (int k = 0; k < 6; k++) {
+            for (int k = 0; k < Coin.ORES; k++) {
                 int ore = Coin.ORE_ORDER[k];
                 int rowH = 34;
                 round(g, 14, y, 148, rowH, ore == this.mktQuote ? -14013131 : -14934492, 3);
                 this.oreIcon(g, ore, 17, y + 4, 0.9F);
                 this.fit(g, "Биржа: " + MarketService.fmt(dbl(bal, ore)), 34, y + 4, 70, -1381137);
-                this.fit(g, "Инвентарь: " + (inv.size() > ore ? inv.get(ore).getAsInt() : 0), 34, y + 14, 70, -7630952);
+                this.fit(g, (ore == Coin.KREDO ? "На карте: " : "Инвентарь: ") + (inv.size() > ore ? inv.get(ore).getAsInt() : 0), 34, y + 14, 70, -7630952);
                 int o = ore;
                 this.darkButton(g, 114, y + 3, 44, 13, "Внести", -14634388, () -> ClientState.send("mkt_dep", o, n, 0, false));
                 this.darkButton(g, 114, y + 18, 44, 13, "Вывести", -1096374, () -> ClientState.send("mkt_wd", o, n, 0, false));
@@ -5172,7 +5172,7 @@ public class PhoneScreen extends Screen {
             );
             this.fit(
                 g,
-                "1 изумруд = " + Math.round(Coin.ORE_VALUE[3] / Coin.ORE_VALUE[2]) + " алмаза = " + Math.round(Coin.ORE_VALUE[3]) + " меди",
+                "1 изумруд = " + Math.round(Coin.ORE_VALUE[3] / Coin.ORE_VALUE[2]) + " алмаза = " + Math.round(Coin.ORE_VALUE[3]) + " кредо",
                 18,
                 y + 23,
                 136,
@@ -5186,7 +5186,7 @@ public class PhoneScreen extends Screen {
                     + Math.round(Coin.ORE_VALUE[1])
                     + " · железо "
                     + Math.round(Coin.ORE_VALUE[0])
-                    + " меди",
+                    + " кредо",
                 18,
                 y + 33,
                 136,
@@ -5274,7 +5274,7 @@ public class PhoneScreen extends Screen {
         int fines = diia.has("fines") ? diia.get("fines").getAsInt() : 0;
         if (fines > 0 && this.diiaTab != 2) {
             round(g, 14, y, 148, 20, -2937041, 4);
-            this.fit(g, "Несплачені штрафи: " + fines + " золота", 20, y + 6, 136, -1);
+            this.fit(g, "Несплачені штрафи: " + Cash.txt(fines), 20, y + 6, 136, -1);
             this.addHit(14, y, 148, 20, () -> this.diiaTab = 2);
             y += 26;
         }
@@ -5458,7 +5458,7 @@ public class PhoneScreen extends Screen {
                     this.smallButton(g, 20, by, 136, 16, "Зареєструвати (стійте в будинку)", -16777216, () -> ClientState.send("diia_apply", 0, 0, 0, false));
                     break;
                 case 1:
-                    this.smallButton(g, 20, by, 136, 16, "Сплатити держмито: 3 золота", -16777216, () -> ClientState.send("diia_fee", id, 0, 0, false));
+                    this.smallButton(g, 20, by, 136, 16, "Сплатити держмито: " + Cash.txt(com.mavmavcat.domkredit.diia.DiiaService.FEE), -16777216, () -> ClientState.send("diia_fee", id, 0, 0, false));
                     break;
                 case 2:
                     this.smallButton(g, 20, by, 136, 16, "Надати копії: 5 паперу", -16777216, () -> ClientState.send("diia_docs", id, 0, 0, false));
@@ -5472,7 +5472,7 @@ public class PhoneScreen extends Screen {
                     );
                     break;
                 case 4:
-                    this.smallButton(g, 20, by, 136, 16, "Довідка з ЦНАП: 1 золото", -16777216, () -> ClientState.send("diia_cert", id, 0, 0, false));
+                    this.smallButton(g, 20, by, 136, 16, "Довідка з ЦНАП: " + Cash.txt(com.mavmavcat.domkredit.diia.DiiaService.CERT), -16777216, () -> ClientState.send("diia_cert", id, 0, 0, false));
                     break;
                 case 7:
                     this.smallButton(g, 20, by, 136, 16, "Замовити повторний огляд", -16777216, () -> ClientState.send("diia_reinspect", id, 0, 0, false));
@@ -5497,7 +5497,7 @@ public class PhoneScreen extends Screen {
             g,
             y + 4,
             "Під'їзна дорога",
-            "Дорога від вашого будинку до найближчої дороги мережі. Ціна — за довжину: 1 золото за 20 блоків (не менше 3). Будують 2–5 днів, потім будинок з'явиться в навігаторі."
+            "Дорога від вашого будинку до найближчої дороги мережі. Ціна — за довжину: 16 ₭ за 20 блоків (не менше 48 ₭). Будують 2–5 днів, потім будинок з'явиться в навігаторі."
         );
 
         for (JsonElement e : homes) {
@@ -5520,7 +5520,7 @@ public class PhoneScreen extends Screen {
                 case "offer":
                     int len = h.get("length").getAsInt();
                     int price = h.get("price").getAsInt();
-                    this.fit(g, "≈ " + len + " блоків · " + price + " золота", 20, y + 29, 136, -8708190);
+                    this.fit(g, "≈ " + len + " блоків · " + Cash.txt(price), 20, y + 29, 136, -8708190);
                     int ref = h.get("ref").getAsInt();
                     this.smallButton(g, 20, y + 40, 136, 15, "Замовити дорогу", -16777216, () -> ClientState.send("diia_road", ref, 0, 0, false));
                     break;
@@ -5728,15 +5728,15 @@ public class PhoneScreen extends Screen {
 
     private int diiaFines(GuiGraphics g, int y, int fines) {
         y = this.diiaBanner(
-            g, y, "Штрафи", fines > 0 ? "До сплати: " + fines + " золота. Поки є штрафи, послуги Дії недоступні." : "Штрафів немає. Так тримати!"
+            g, y, "Штрафи", fines > 0 ? "До сплати: " + Cash.txt(fines) + ". Поки є штрафи, послуги Дії недоступні." : "Штрафів немає. Так тримати!"
         );
         if (fines > 0) {
-            y = this.bigButton(g, y, "Сплатити " + fines + " золота", -2937041, () -> ClientState.send("diia_fines", 0, 0, 0, false));
+            y = this.bigButton(g, y, "Сплатити " + Cash.txt(fines), -2937041, () -> ClientState.send("diia_fines", 0, 0, 0, false));
         }
 
         return this.para(
             g,
-            "За що штрафують: незареєстрований дім після 3 днів (4 золота і більше за кожну перевірку), неявка на огляд (1), невідповідність нормам на огляді (2).",
+            "За що штрафують: незареєстрований дім після 3 днів (64 ₭ і більше за кожну перевірку), неявка на огляд (16 ₭), невідповідність нормам на огляді (32 ₭).",
             16,
             y + 4,
             144,
@@ -5776,8 +5776,12 @@ public class PhoneScreen extends Screen {
                     "Изредка, при дефиците в энергосистеме, публикуют графики отключений света на завтра и послезавтра. Во время отключения в домах нет света, не работают техника, холодильники, розетки и Wi-Fi, а мобильные вышки на резерве — связь на ступень хуже. Объявление графиков двигает биржу."
             },
             {
-                    "Курс руд",
-                    "Медь 1 · железо 5 · золото 16 · алмаз 48 · изумруд 96 (самый ценный из обычных) · незерит 1440 — только на бирже. Обменять руду на руду — в «Банке» (комиссия 3%)."
+                    "Кредо и карта",
+                    "Кредо (₭) — деньги Кредитограда: ими платят за всё, ими платят зарплату. Они лежат на карте в «Банке»; наличные (монета и купюры 10, 100, 1000) снимают и вносят там же — наличные теряются при гибели, карта нет. За границей цены в телефоне сами становятся в талерах (₮) по курсу; талеры можно купить заранее в «Банке», а не хватит — спишется с карты."
+            },
+            {
+                    "Курс руды",
+                    "Руда теперь товар: банк покупает её за кредо. Медь 1 · железо 5 · золото 16 · алмаз 48 · изумруд 96 · незерит 1440 (только на бирже). Продать или купить — «Банк» → «Обмен». Если на карте не хватает, банк сам купит немного руды при оплате: с изумруда уйдёт только сумма покупки, остаток — на карту. Это можно выключить."
             },
             {
                     "Дороги",
@@ -5785,7 +5789,7 @@ public class PhoneScreen extends Screen {
             },
             {
                     "Метро",
-                    "Кольцевая линия под теми же местами, что и дороги: у каждого — стеклянный павильон с красной «М». Вход — турникет в вестибюле (ПКМ, 4 медных слитка; выход свободный). Вниз и наверх — эскалаторы по краям лестницы (Shift — стоять). Поезда ходят по расписанию в обе стороны, время до поезда — на табло и в приложении «Метро». ПКМ по вагону, пока двери открыты: у дверей — встать, у скамейки — сесть; сидя в пути Shift — встать к двери. Выйти — Shift на станции (двери — со стороны платформы). Перегон — 40–60 секунд, на длинных поезд разгоняется до ~200 км/ч. Над дверями — табло: следующая станция, сколько до неё и скорость. Диктор объявляет станции и «Осторожно, двери закрываются!» (на одном пути мужской голос, на другом — женский), слышно стук колёс, вой двигателей и тормоза. Метро строится само, когда готовы дороги."
+                    "Кольцевая линия под теми же местами, что и дороги: у каждого — стеклянный павильон с красной «М». Вход — турникет в вестибюле (ПКМ, 4 ₭ с карты; выход свободный). Вниз и наверх — эскалаторы по краям лестницы (Shift — стоять). Поезда ходят по расписанию в обе стороны, время до поезда — на табло и в приложении «Метро». ПКМ по вагону, пока двери открыты: у дверей — встать, у скамейки — сесть; сидя в пути Shift — встать к двери. Выйти — Shift на станции (двери — со стороны платформы). Перегон — 40–60 секунд, на длинных поезд разгоняется до ~200 км/ч. Над дверями — табло: следующая станция, сколько до неё и скорость. Диктор объявляет станции и «Осторожно, двери закрываются!» (на одном пути мужской голос, на другом — женский), слышно стук колёс, вой двигателей и тормоза. Метро строится само, когда готовы дороги."
             },
             {
                     "Электричка и граница",
@@ -5806,7 +5810,7 @@ public class PhoneScreen extends Screen {
             {"Ванна", "Ctrl + ПКМ по любой ванне — залезть в неё (даже если подойти можно только сбоку). Вылезти — Shift."},
             {
                     "Доставка",
-                    "«Еда»: отделы — фастфуд, кулинария, для гриля, для микроволновки (и духовки, тостера), продукты, сладкое. Платите медью на сайте или курьеру. Курьер находит вас сам."
+                    "«Еда»: отделы — фастфуд, кулинария, для гриля, для микроволновки (и духовки, тостера), продукты, сладкое. Платите картой на сайте или курьеру. Курьер находит вас сам."
             },
             {
                     "Сроки годности",
@@ -5816,14 +5820,14 @@ public class PhoneScreen extends Screen {
                     "Работа",
                     "7 вакансий. Разовые: принесли брёвна, рыбу, камень или стержни ифрита — сразу оплата. Контракты: норма за смену, зарплата раз в 4–7 дней, 2 провала — увольнение. Курьер: посылку в руку — видно расстояние."
             },
-            {"Сдать хлам", "«Хлам»: булыжник, землю, кости, гнилую плоть и простые руды можно сдать партиями за медь, железо и золото."},
+            {"Сдать хлам", "«Хлам»: булыжник, землю, кости, гнилую плоть и простые руды можно сдать партиями — деньги сразу на карту."},
             {
                     "Продажа дома",
                     "«Продажа»: вызовите оценщика (будьте у дома), затем выставьте дом на продажу — покупатель найдётся за 1–2 дня. Или продайте банку сразу за 65% оценки."
             },
             {
                     "Крипта",
-                    "Биржа «БанкоБит»: заведите руду в «Кошелёк», покупайте монеты на споте или открывайте LONG/SHORT с плечом. График живой: линия или свечи, 1с–30м, наведите мышь — увидите цену. Новости двигают цены — читайте ленту. Большое плечо — быстрая ликвидация!"
+                    "Биржа «БанкоБит»: заведите кредо или руду в «Кошелёк», покупайте монеты на споте или открывайте LONG/SHORT с плечом. График живой: линия или свечи, 1с–30м, наведите мышь — увидите цену. Новости двигают цены — читайте ленту. Большое плечо — быстрая ликвидация!"
             },
             {
                     "Для дома",
@@ -5833,7 +5837,7 @@ public class PhoneScreen extends Screen {
             {"Свет", "У входа в дом справа — выключатель: весь свет идёт через него, техника (холодильник, плита) — напрямую от генератора."},
             {
                     "ЖКХ",
-                    "Раз в 8–10 дней — небольшой счёт медью за свет, воду, газ и домашний интернет, за каждый дом, где вы живёте. Сутки на оплату, иначе отключат генератор, розетки, Wi-Fi, краны и плиту. Мобильная связь работает."
+                    "Раз в 8–10 дней — небольшой счёт за свет, воду, газ и домашний интернет, за каждый дом, где вы живёте. Сутки на оплату, иначе отключат генератор, розетки, Wi-Fi, краны и плиту. Мобильная связь работает."
             },
             {
                     "Чужие дома",
@@ -6030,7 +6034,8 @@ public class PhoneScreen extends Screen {
             return;
         }
 
-        this.itemStack(g, HouseType.currencyItem(currency), x, y, s);
+        // цена в кредо за границей показана в талерах — и монета та же
+        this.itemStack(g, currency == com.mavmavcat.domkredit.bank.Wallet.CUR && Cash.abroad() ? com.mavmavcat.domkredit.ModItems.TALER : HouseType.currencyItem(currency), x, y, s);
     }
 
     private void itemStack(GuiGraphics g, Item item, int x, int y, float s) {
@@ -6322,7 +6327,9 @@ public class PhoneScreen extends Screen {
         RAIL,
         MSG,
         BORDER,
-        ELDARIA;
+        ELDARIA,
+        /** Карта: наличные, обмен на талеры, руда, история. */
+        WALLET;
     }
 
     @Environment(EnvType.CLIENT)

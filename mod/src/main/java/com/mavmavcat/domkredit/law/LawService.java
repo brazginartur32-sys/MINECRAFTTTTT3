@@ -512,7 +512,7 @@ public final class LawService {
                 t.stage = 2;
                 t.since = now;
                 rec.offenses++;
-                int fine = Math.min(12, 4 + 2 * (rec.offenses - 1));
+                int fine = com.mavmavcat.domkredit.bank.Wallet.FINE * Math.min(12, 4 + 2 * (rec.offenses - 1));
                 BankData.get(p.level().getServer()).addFine(p.getUUID(), fine);
                 rec.fineAmount += fine;
                 rec.fineDue = now + 24000L;
@@ -523,8 +523,8 @@ public final class LawService {
                         "По вызову "
                             + (in.bank ? "охраны Изумрудного банка" : "жильца (" + who + ")")
                             + " составлен протокол: незаконное проникновение в чужое жильё. Штраф "
-                            + fine
-                            + " золота — оплатите в Дії в течение суток. Покиньте дом!"
+                            + com.mavmavcat.domkredit.bank.Wallet.text(p, fine)
+                            + " — оплатите в Дії или в участке в течение суток. Покиньте дом!"
                     )
                 );
             } else if (t.stage == 2 && t.exited) {
@@ -1432,13 +1432,13 @@ public final class LawService {
                             ModChat.send(
                                 p,
                                 police(
-                                    "Неоплаченный штраф: " + owed + " золота. Оплатите в Дії → «Штрафи» в течение " + DIIA_FINE_DAYS
+                                    "Неоплаченный штраф: " + com.mavmavcat.domkredit.bank.Wallet.text(p, owed) + ". Оплатите в Дії → «Штрафи» или в участке в течение " + DIIA_FINE_DAYS
                                         + " игровых дней, иначе — розыск за неуплату и задержание."
                                 )
                             );
                         } else if (rec.fineDue > 0L && rec.wanted.isEmpty() && now > rec.fineDue - 24000L && !REMINDED.contains(p.getUUID())) {
                             REMINDED.add(p.getUUID());
-                            ModChat.send(p, police("Напоминание: штраф " + owed + " золота не оплачен. Остались последние игровые сутки — потом розыск."));
+                            ModChat.send(p, police("Напоминание: штраф " + com.mavmavcat.domkredit.bank.Wallet.text(p, owed) + " не оплачен. Остались последние игровые сутки — потом розыск."));
                         }
                     } else {
                         REMINDED.remove(p.getUUID());

@@ -18,7 +18,7 @@ public enum JobType {
         "бревна",
         32,
         0,
-        List.of(pay(Items.COAL, 12), pay(Items.COPPER_INGOT, 10), pay(Items.IRON_INGOT, 3)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 40), pay(Items.COAL, 8)),
         List.of(),
         s -> s.is(ItemTags.LOGS),
         Items.OAK_LOG
@@ -33,7 +33,7 @@ public enum JobType {
         "рыбы",
         12,
         0,
-        List.of(pay(Items.COPPER_INGOT, 16), pay(Items.IRON_INGOT, 3), pay(Items.GOLD_INGOT, 1)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 50)),
         List.of(),
         JobType::isFish,
         Items.COD
@@ -48,7 +48,7 @@ public enum JobType {
         "камни",
         64,
         0,
-        List.of(pay(Items.COPPER_INGOT, 12), pay(Items.IRON_INGOT, 4), pay(Items.GOLD_INGOT, 1)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 50)),
         List.of(),
         JobType::isStone,
         Items.COBBLESTONE
@@ -63,8 +63,8 @@ public enum JobType {
         "урожай",
         64,
         3,
-        List.of(pay(Items.COPPER_INGOT, 20), pay(Items.GOLD_INGOT, 6), pay(Items.DIAMOND, 1)),
-        List.of(pay(Items.EMERALD, 1)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 170)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 100)),
         JobType::isCrop,
         Items.WHEAT
     ),
@@ -78,8 +78,8 @@ public enum JobType {
         "монстров",
         25,
         3,
-        List.of(pay(Items.COPPER_INGOT, 24), pay(Items.GOLD_INGOT, 5), pay(Items.DIAMOND, 3)),
-        List.of(pay(Items.EMERALD, 1)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 250)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 100)),
         s -> false,
         Items.IRON_SWORD
     ),
@@ -93,7 +93,7 @@ public enum JobType {
         "посылка",
         1,
         0,
-        List.of(pay(Items.COPPER_INGOT, 32), pay(Items.DIAMOND, 3), pay(Items.EMERALD, 2)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 370)),
         List.of(),
         s -> false,
         Items.CHEST
@@ -108,7 +108,7 @@ public enum JobType {
         "стержней",
         8,
         0,
-        List.of(pay(Items.COPPER_INGOT, 24), pay(Items.GOLD_INGOT, 4), pay(Items.DIAMOND, 2), pay(Items.EMERALD, 1)),
+        List.of(pay(com.mavmavcat.domkredit.ModItems.KREDO, 290)),
         List.of(),
         s -> s.is(Items.BLAZE_ROD),
         Items.BLAZE_ROD
