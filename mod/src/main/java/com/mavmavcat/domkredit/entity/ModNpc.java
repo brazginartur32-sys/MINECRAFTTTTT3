@@ -141,7 +141,15 @@ public abstract class ModNpc extends PathfinderMob {
         this.look(yaw, 0.0F);
     }
 
+    /** Куда смотреть в сцене: повернуться просят один раз, а поворот идёт несколько тактов. */
+    private float aim = Float.NaN;
+
     public void look(float yaw, float pitch) {
+        this.aim = yaw;
+        this.turn(yaw, pitch);
+    }
+
+    private void turn(float yaw, float pitch) {
         float y = this.getYRot() + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(yaw - this.getYRot()), -18.0F, 18.0F);
         this.setYRot(y);
         this.setYHeadRot(y);
@@ -167,6 +175,10 @@ public abstract class ModNpc extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
+        if (this.puppet && !this.level().isClientSide() && !Float.isNaN(this.aim) && !this.isPassenger() && Math.abs(net.minecraft.util.Mth.wrapDegrees(this.aim - this.getYRot())) > 0.5F) {
+            this.turn(this.aim, this.getXRot());
+        }
+
         if (this.level() instanceof ServerLevel && !this.puppet) {
             if (!this.follows()) {
                 this.idleTick();

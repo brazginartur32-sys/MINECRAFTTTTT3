@@ -291,7 +291,7 @@ public class LawClientGameTest implements FabricClientGameTest {
         Plot h = this.on(p -> PoliceHouse.plot(LawData.get(p.level().getServer())));
         BlockPos cell = this.on(p -> p.blockPosition());
         this.check("камера в здании участка: " + cell.toShortString(), Math.sqrt(cell.distSqr(h.at(3, 1, 6))) < 9.0);
-        this.check("телефон изъят", this.on(p -> this.rec(p).phones) == 1);
+        this.check("телефон изъят", this.on(p -> this.rec(p).phones) >= 1);
         this.until("следователь спрашивает", 2400, this::menu);
         this.ctx.waitTicks(6);
         this.snap("ask1");

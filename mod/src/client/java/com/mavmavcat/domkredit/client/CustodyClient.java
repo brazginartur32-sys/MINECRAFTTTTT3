@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -31,6 +32,7 @@ public final class CustodyClient {
     public static final int CAR = 10;
     private static CameraType before;
     private static boolean forced;
+    private static Entity seat;
 
     private CustodyClient() {
     }
@@ -46,6 +48,14 @@ public final class CustodyClient {
 
     private static void tick(Minecraft mc) {
         Entity v = mc.player == null ? null : mc.player.getVehicle();
+        if (v != seat) {
+            seat = v;
+            if (v instanceof EscortEntity || v instanceof PatrolCarEntity) {
+                // «Нажмите Shift, чтобы слезть» — не тот случай
+                mc.gui.setOverlayMessage(Component.empty(), false);
+            }
+        }
+
         boolean want = v instanceof EscortEntity e && e.mode() != EscortEntity.SIT;
         if (want && !forced) {
             forced = true;
@@ -57,6 +67,11 @@ public final class CustodyClient {
                 mc.options.setCameraType(before);
             }
         }
+    }
+
+    /** Стоит вплотную к камере, пока игрока ведут. */
+    static boolean blocks(Entity npc, double x, double y, double z) {
+        return forced && Math.hypot(npc.getX() - x, npc.getZ() - z) < 1.05 && y > npc.getY() - 0.4 && y < npc.getY() + 2.6;
     }
 
     /** Поза: вызывается из AvatarRendererMixin, когда состояние для отрисовки уже собрано. */

@@ -303,7 +303,7 @@ public final class Custody {
             s.hold(at, yaw, calmly ? EscortEntity.HANDS : EscortEntity.DOWN);
             Scene.title(p, Component.empty(), Component.literal(calmly ? "Вы подняли руки. Не двигайтесь." : "Вас сбили с ног!").withStyle(ChatFormatting.YELLOW), 40);
         });
-        s.then("подходят", 34, null, () -> near(a, pa, 0.2, at) & (a == b || near(b, pb, 0.2, at)));
+        s.then("подходят", 64, null, () -> near(a, pa, 0.2, at) & (a == b || near(b, pb, 0.2, at)));
         if (calmly) {
             s.say(a, "Вот так. Без резких движений. На колени.", 12);
             s.run(() -> s.mode(EscortEntity.KNEEL)).pause(26);

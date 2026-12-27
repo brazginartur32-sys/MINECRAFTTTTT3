@@ -7,6 +7,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.npc.VillagerModel;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider.Context;
 import net.minecraft.client.renderer.entity.layers.CrossedArmsItemLayer;
@@ -39,6 +40,18 @@ public class NpcRenderer<T extends ModNpc> extends MobRenderer<T, VillagerRender
         if (state instanceof NpcState s) {
             s.seated = entity.getVehicle() instanceof PatrolCarEntity;
         }
+    }
+
+    /** Конвоир за спиной задержанного загораживал бы весь экран: пока он вплотную к камере, его не рисуем. */
+    @Override
+    public boolean shouldRender(T entity, Frustum frustum, double x, double y, double z) {
+        return !CustodyClient.blocks(entity, x, y, z) && super.shouldRender(entity, frustum, x, y, z);
+    }
+
+    /** В машине имя соседа закрывало бы пол-экрана. */
+    @Override
+    protected boolean shouldShowName(T entity, double distance) {
+        return !(entity.getVehicle() instanceof PatrolCarEntity) && super.shouldShowName(entity, distance);
     }
 
     /** Сидящим в машине ноги не рисуем: у жителя нет сидячей позы. */
