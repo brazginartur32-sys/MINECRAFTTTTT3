@@ -661,7 +661,8 @@ final class CityDecor {
                     this.set(a, 1, w, Blocks.SHORT_GRASS);
                 } else if (h < 12) {
                     this.set(a, 1, w, flower(h + a + w));
-                } else if (h == 12) {
+                } else if (h == 12 && (Math.abs(a) > 1 || w < 82 || w > 149)) {
+                    // на бульваре кустов нет: через него переходят к дверям
                     this.set(a, 1, w, Blueprint.leaves(Blocks.AZALEA_LEAVES));
                 }
             }

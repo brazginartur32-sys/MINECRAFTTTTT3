@@ -104,7 +104,7 @@ public final class SkyClient {
 
     /** Огненный шар: клубы разлетаются, остывают из белого в рыжий и дым. air — разрыв в небе. */
     private record Blast(Vec3 at, double r, double t0, int seed, boolean air) {
-        static final double LIFE = 46.0;
+        static final double LIFE = 58.0;
     }
 
     /** Горящий обломок сбитой цели. */
@@ -432,10 +432,6 @@ public final class SkyClient {
         }
 
         int n = MOBILE ? 1 : 2;
-        for (int i = 0; i < 2; i++) {
-            level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, true, at.x + RNG.nextGaussian() * r * 0.35, at.y + RNG.nextDouble() * r * 0.5, at.z + RNG.nextGaussian() * r * 0.35, 0.0, 0.0, 0.0);
-        }
-
         // столб дыма и огня
         for (int i = 0; i < 26 * n; i++) {
             double a = RNG.nextDouble() * Math.PI * 2.0;
@@ -581,16 +577,16 @@ public final class SkyClient {
             return;
         }
 
-        int n = MOBILE ? 26 : 44;
+        int n = MOBILE ? 44 : 84;
         double[][] puff = new double[n][];
         for (int i = 0; i < n; i++) {
             RandomSource rng = RandomSource.create(q.seed * 7919L + i * 104729L);
             double a = rng.nextDouble() * Math.PI * 2.0;
             double up = q.air ? rng.nextDouble() * 2.0 - 1.0 : Math.pow(rng.nextDouble(), 0.7);
             double flat = Math.sqrt(Math.max(0.0, 1.0 - up * up));
-            double reach = q.r * (0.35 + rng.nextDouble() * 0.85);
-            double born = rng.nextDouble() * 5.0;
-            double life = 20.0 + rng.nextDouble() * (Blast.LIFE - 26.0);
+            double reach = q.r * (0.4 + rng.nextDouble() * 1.05);
+            double born = rng.nextDouble() * 4.0;
+            double life = 26.0 + rng.nextDouble() * (Blast.LIFE - 31.0);
             double u = (age - born) / life;
             if (u <= 0.0 || u >= 1.0) {
                 continue;
@@ -600,7 +596,7 @@ public final class SkyClient {
             double out = reach * (1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.2), 3.0));
             double rise = q.air ? -u * u * 1.5 : u * u * q.r * 1.1;
             Vec3 p = q.at.add(Math.cos(a) * flat * out, up * out * (q.air ? 1.0 : 1.25) + rise, Math.sin(a) * flat * out).subtract(cam);
-            double size = q.r * (0.16 + rng.nextDouble() * 0.16) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
+            double size = q.r * (0.08 + Math.pow(rng.nextDouble(), 1.6) * 0.17) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
             puff[i] = new double[]{p.x, p.y, p.z, size, u, a};
         }
 
@@ -611,9 +607,9 @@ public final class SkyClient {
             }
 
             double u = p[4];
-            int rgb = u < 0.14 ? mix(0xFFFBE0, 0xFFC23C, u / 0.14) : u < 0.4 ? mix(0xFFC23C, 0xE2501A, (u - 0.14) / 0.26) : mix(0xE2501A, 0x35302E, (u - 0.4) / 0.25);
-            double alpha = u < 0.55 ? 0.95 : 0.95 * (1.0 - (u - 0.55) / 0.45);
-            b.light(u < 0.5 ? LightTexture.FULL_BRIGHT : LightTexture.pack(4, 15));
+            int rgb = u < 0.22 ? mix(0xFFFFF0, 0xFFD24A, u / 0.22) : u < 0.5 ? mix(0xFFD24A, 0xFF6A1C, (u - 0.22) / 0.28) : mix(0xFF6A1C, 0x3A3533, (u - 0.5) / 0.2);
+            double alpha = u < 0.6 ? 0.95 : 0.95 * (1.0 - (u - 0.6) / 0.4);
+            b.light(u < 0.62 ? LightTexture.FULL_BRIGHT : LightTexture.pack(4, 15));
             Vec3 at = new Vec3(p[0], p[1], p[2]);
             double d = at.length();
             double k = d > far ? far / d : 1.0;
@@ -630,7 +626,7 @@ public final class SkyClient {
             double[] n = q[(i + 1) % 4];
             // только грани, повёрнутые к камере
             if ((m[0] + n[0]) * (c.x + (m[0] + n[0]) / 2.0) + (m[1] + n[1]) * (c.z + (m[1] + n[1]) / 2.0) < 0.0) {
-                b.color(SkyShapes.shade(rgb, i % 2 == 0 ? 0.88 : 0.8)).alpha(alpha);
+                b.color(SkyShapes.shade(rgb, i % 2 == 0 ? 0.94 : 0.86)).alpha(alpha);
                 b.quad(c.x + m[0], c.y - s, c.z + m[1], c.x + n[0], c.y - s, c.z + n[1], c.x + n[0], c.y + s, c.z + n[1], c.x + m[0], c.y + s, c.z + m[1]);
             }
         }

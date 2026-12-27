@@ -126,7 +126,8 @@ public class WarClientGameTest implements FabricClientGameTest {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < a.length; i++) {
             // трава под дорогой и плитой сама со временем становится землёй — это не наша работа
-            boolean lamp = a[i].is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP) && b[i].is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP);
+            // фонарь гаснет и горит сам, тростник сам растёт
+            boolean lamp = a[i].getBlock() == b[i].getBlock() && (a[i].is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP) || a[i].is(net.minecraft.world.level.block.Blocks.SUGAR_CANE));
             if (a[i] != b[i] && !lamp && !(a[i].is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) && b[i].is(net.minecraft.world.level.block.Blocks.DIRT))) {
                 if (n++ < 8) {
                     int w = 2 * r + 1;

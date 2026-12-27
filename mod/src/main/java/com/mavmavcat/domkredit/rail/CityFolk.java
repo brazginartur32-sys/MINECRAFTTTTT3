@@ -843,7 +843,9 @@ final class CityFolk {
                     double[] q = t.path.at(s);
                     if (solid(q[0], q[1])) {
                         through++;
-                        where.merge((int)Math.floor(q[0]) + "," + (int)Math.floor(q[1]), 1, Integer::sum);
+                        int ca = (int)Math.floor(q[0]);
+                        int cw = (int)Math.floor(q[1]);
+                        where.merge(ca + "," + cw + " " + (CityBuilder.PLAN.at(ca, cw) != null ? "дом" : CityBuilder.decor().at(ca, 1, cw).getBlock().toString()) + " житель " + i + " в " + c % 24000L, 1, Integer::sum);
                     }
                 }
             }
