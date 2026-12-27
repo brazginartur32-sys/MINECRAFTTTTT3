@@ -905,7 +905,7 @@ public final class WarService {
 
     private static void shot(MinecraftServer server, ServerLevel level, WarData d, Flight f, Targets.Target t) {
         int s = t != null && t.foreign() ? 1 : 0;
-        if (!noDefence && level.random.nextInt(100) < 45) {
+        if (testing || !noDefence && level.random.nextInt(100) < 45) {
             debris(server, level, f, s == 1);
         }
 
@@ -1429,6 +1429,57 @@ public final class WarService {
         ALERT[q.target.foreign() ? 1 : 0] = level.getGameTime();
         TEXT[q.target.foreign() ? 1 : 0] = k.title + " · курс: " + where;
         launch(level.getServer(), level, WarData.get(level.getServer()), q, level.getGameTime());
+    }
+
+    /** Автотест: удар, путь которого проходит над точкой over. */
+    public static void debugOver(ServerLevel level, Kind k, int x, int y, int z, double[] over) {
+        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(Scar.YARD, x, y, z, Country.foreignAt(x, z), "проверка", false), 0.0, over);
+        launch(level.getServer(), level, WarData.get(level.getServer()), q, level.getGameTime());
+    }
+
+    /** Автотест: сбить первую цель через ticks. */
+    public static void debugDown(ServerLevel level, long ticks) {
+        FLIGHTS.stream().filter(f -> f.kind.raid()).findFirst().ifPresent(f -> f.down = level.getGameTime() + ticks);
+        dirty = true;
+    }
+
+    /** Автотест: все фразы канала о политике. */
+    public static List<String> debugPhrases(MinecraftServer server) {
+        return Politics.debugAll(WarData.get(server));
+    }
+
+    /** Автотест: перемирие кончается прямо сейчас по такому плану. */
+    public static void debugPlan(MinecraftServer server, int plan) {
+        WarData d = WarData.get(server);
+        d.phase = WarData.TRUCE;
+        d.plan = plan;
+        d.plotter = 1;
+        d.stock = 4;
+        d.off = false;
+        Politics.expired(server, d, BankService.now(server), new Random(plan));
+    }
+
+    public static String debugEnd(MinecraftServer server, int id) {
+        WarData d = WarData.get(server);
+        d.phase = WarData.WAR;
+        Politics.end(server, d, new Random(id * 31L), id);
+        return Politics.OUTCOMES[id];
+    }
+
+    public static String debugMeeting(MinecraftServer server, long seed) {
+        WarData d = WarData.get(server);
+        d.phase = WarData.WAR;
+        Politics.meeting(server, d, BankService.now(server), new Random(seed));
+        return "фаза " + d.phase + ", летит волн " + d.waves + ", в очереди " + QUEUE.size();
+    }
+
+    /** Автотест: очистить небо. */
+    public static void debugSky() {
+        FLIGHTS.clear();
+        AIM.clear();
+        QUEUE.clear();
+        ON[0] = ON[1] = false;
+        dirty = true;
     }
 
     /** Автотест: ближайшая к точке цель такого вида {x, y, z}. */

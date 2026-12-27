@@ -190,7 +190,7 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
         for (HouseType type : new HouseType[]{HouseType.byIndex(0), HouseType.byIndex(4)}) {
             String bought = this.on(p -> {
                 p.getInventory().clearContent();
-                money(p, type.currencyItem(), type.price(true));
+                com.mavmavcat.domkredit.bank.Wallet.earn(p, type.price(true) + 200, "проверка");
                 return BankService.buy(p, type, true, 0, 0, -1);
             });
             int id = this.on(p -> BankData.get(p.level().getServer()).houses.get(BankData.get(p.level().getServer()).houses.size() - 1).id);
@@ -283,7 +283,7 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
             this.check("розетка молчит", this.on(p -> PowerGrid.at(p.level(), sock)) == PowerGrid.State.UNPAID);
             this.check("генератор выключен за долг", !this.on(p -> generator(p, id)));
             String paid = this.on(p -> {
-                money(p, Items.COPPER_INGOT, 640);
+                p.getInventory().clearContent();
                 return UtilityService.pay(p, -1);
             });
             this.ctx.waitTicks(120);
@@ -320,8 +320,9 @@ public class MechanicsClientGameTest implements FabricClientGameTest {
             p.getInventory().clearContent();
             return sale.value;
         });
+        int had = this.on(com.mavmavcat.domkredit.bank.Wallet::have);
         String sold = this.on(p -> SaleService.sellToBank(p, id));
-        int got = this.on(p -> BankService.count(p, HouseType.currencyItem(sale.currency)));
+        int got = this.on(com.mavmavcat.domkredit.bank.Wallet::have) - had;
         this.check("дом продан банку (" + sold + "): " + got + " из " + before, got == Math.max(1, (int)Math.floor(before * 0.65)));
     }
 

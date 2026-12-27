@@ -4,7 +4,6 @@ import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.rail.Country;
 import com.mavmavcat.domkredit.rail.Messenger;
-import com.mavmavcat.domkredit.rail.RailConfig;
 import com.mavmavcat.domkredit.road.RoadNet;
 import com.mavmavcat.domkredit.road.RoadService;
 import java.util.ArrayList;
@@ -23,7 +22,6 @@ import net.minecraft.server.level.ServerPlayer;
  * падеж (а, у, е, о: «Штайнбурга», «Штайнбургу», «в Штайнбурге», «со Штайнбургом»); {pA}, {pK}… — президент; [pK:сказал/сказала] — по роду.
  */
 final class Politics {
-    static final int KEEP = 0;
     /** Перемирие честное: дальше мир. */
     static final int PLAN_PEACE = 0;
     /** Срок выйдет — и сразу всё накопленное в небо. */
@@ -765,8 +763,27 @@ final class Politics {
         }
     }
 
-    static String mark(MinecraftServer server) {
-        return RailConfig.get().messenger + " · " + Messenger.channelName(Messenger.POLITICS);
+    /** Автотест: все фразы с подстановкой — видно, не осталось ли скобок и верны ли падежи. */
+    static List<String> debugAll(WarData d) {
+        List<String> out = new ArrayList<>();
+        for (String[] l : new String[][]{
+            PEACE, TENSION, ULTIMATUM, WAR, SKYLESS, DARK, TRUCE, AFTER, RUMORS, THEIRS, OURS, MEET, FAIL, TRUCED, HINT, STRIKE, SILENT, CROWD, BROKEN, LONGER, ENERGY, NIGHT, SWAP, SIREN
+        }) {
+            for (String t : l) {
+                out.add(fill(t.replace("{days}", days(2)).replace("{place}", "Тихий плёс"), d, out.size() % 2));
+            }
+        }
+
+        for (String[] e : ENDINGS) {
+            out.add(fill(e[0], d, 0));
+            out.add(fill(e[1], d, 0));
+        }
+
+        for (String[] c : CAUSES) {
+            out.add(fill(c[0], d, 0));
+        }
+
+        return out;
     }
 
     /** Договорённости, которые действуют прямо сейчас (для телефона). */
@@ -797,9 +814,5 @@ final class Politics {
         }
 
         return l;
-    }
-
-    static boolean today(MinecraftServer server, long at) {
-        return BankService.dayIndex(at) == BankService.dayIndex(BankService.now(server));
     }
 }

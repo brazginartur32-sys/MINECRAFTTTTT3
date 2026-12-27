@@ -898,6 +898,16 @@ public final class SkyClient {
         }
     }
 
+    /** Автотест: насколько громко сейчас свистит (0–100). */
+    public static int debugWhistle() {
+        double v = 0.0;
+        for (Fly q : FLYING.values()) {
+            v = Math.max(v, q.whistle == null ? 0.0 : q.whistle.want());
+        }
+
+        return (int)Math.round(v * 100.0);
+    }
+
     static Map<String, Integer> debug() {
         Map<String, Integer> m = new HashMap<>();
         m.put("летит", FLYING.size());

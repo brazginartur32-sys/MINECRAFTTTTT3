@@ -254,6 +254,8 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.cmd("time set 2000");
             this.cmd("gamerule advance_time false");
             this.cmd("gamerule spawn_mobs false");
+            // трава, тростник и листва сами меняются — сверять блоки они только мешают
+            this.cmd("gamerule random_tick_speed 0");
             this.cmd("effect give @p minecraft:resistance infinite 5 true");
             boolean ready = false;
             for (int i = 0; i < 160 && !ready; i++) {
@@ -266,17 +268,432 @@ public class WarClientGameTest implements FabricClientGameTest {
                 return;
             }
 
+            String mode = System.getProperty("dkm.warTest");
+            this.gate();
+            if (mode.contains("4")) {
+                this.finished();
+            }
+
             WarService.testing = true;
             WarService.noDefence = true;
-            this.home();
-            this.city();
-            this.politics();
+            if (mode.contains("1")) {
+                this.home();
+            }
+
+            if (mode.contains("2")) {
+                this.targets();
+            }
+
+            if (mode.contains("3")) {
+                this.talks();
+            }
+
+            if (mode.contains("1") || mode.contains("3")) {
+                this.city();
+                this.politics();
+            }
         } finally {
             WarService.testing = false;
             WarService.noDefence = false;
         }
 
         LOG.info("DKM-WAR: ОШИБОК: {}", this.failures);
+    }
+
+    // ------------------------------------------------------------------ готовность
+
+    /** Пока стройка не закончена, войну не начать ни командой, ни случаем. */
+    private void gate() {
+        String why = this.on(p -> WarService.missing(p.level().getServer()));
+        LOG.info("DKM-WAR: не готово: {}", why);
+        this.check("стройка ещё идёт — войны нет: " + why, why != null && why.contains("%"));
+        this.cmd("dkwar start foreign");
+        this.ctx.waitTicks(5);
+        this.check("команда не начала войну раньше времени", this.on(p -> WarService.phase(p.level().getServer())) == WarData.PEACE);
+        for (String c : new String[]{"война", "war", "dkwar"}) {
+            int ok = this.on(p -> {
+                var d = p.level().getServer().getCommands().getDispatcher();
+                return d.getRoot().getChild(c) != null && d.getRoot().getChild(c).canUse(p.createCommandSourceStack()) ? 1 : 0;
+            });
+            this.check("команда /" + c + " доступна хозяину мира", ok == 1);
+        }
+
+        this.phone("wait");
+    }
+
+    /** Всё достраивается само, без игрока рядом: ждём ста процентов. */
+    private void finished() {
+        this.ctx.runOnClient(mc -> {
+            mc.options.renderDistance().set(2);
+            mc.options.simulationDistance().set(5);
+        });
+        long from = System.currentTimeMillis();
+        String last = "";
+        while (System.currentTimeMillis() - from < 1200000L) {
+            this.ctx.waitTicks(100);
+            String why = this.on(p -> WarService.missing(p.level().getServer()));
+            if (why == null) {
+                break;
+            }
+
+            if (!why.equals(last)) {
+                last = why;
+                LOG.info("DKM-WAR: через {} с (тиков {}): {}", (System.currentTimeMillis() - from) / 1000L, this.on(p -> p.level().getServer().getTickCount()), why);
+            }
+        }
+
+        this.check("страна достроилась сама за " + (System.currentTimeMillis() - from) / 1000L + " с, тиков " + this.on(p -> p.level().getServer().getTickCount()), this.on(p -> WarService.missing(p.level().getServer())) == null);
+        this.cmd("война начать штайнбург");
+        this.ctx.waitTicks(5);
+        this.check("теперь /война начать работает", this.on(p -> WarService.phase(p.level().getServer())) == WarData.WAR);
+        this.cmd("война мир");
+        this.ctx.waitTicks(5);
+        this.check("/война мир — мир", this.on(p -> WarService.phase(p.level().getServer())) == WarData.PEACE);
+    }
+
+    // ------------------------------------------------------------------ новые цели
+
+    /** Удар по месту: снимок, взрыв, картинка, ремонт, сверка. */
+    private void hit(String name, Kind k, int scar, int[] at, int min) {
+        if (at == null) {
+            this.check(name + ": цели такого вида нет", false);
+            return;
+        }
+
+        LOG.info("DKM-WAR: {} — цель {}", name, java.util.Arrays.toString(at));
+        this.cmd("time set 2500");
+        this.look(at[0] - 26, at[1] + 16, at[2] - 22, at[0], at[1], at[2]);
+        this.ctx.waitTicks(220);
+        double[] eye = this.stand(at, 24.0, 36.0);
+        this.look(eye[0], eye[1], eye[2], at[0], at[1], at[2]);
+        this.ctx.waitTicks(60);
+        int r = 25;
+        BlockState[] was = this.snap(at, r);
+        for (int i = 0; i < 8; i++) {
+            // вода сама дотекает, стройка рядом заканчивается — ждём, пока всё встанет
+            this.ctx.waitTicks(60);
+            BlockState[] next = this.snap(at, r);
+            int flow = diff(was, next, at, r, name + " без ударов");
+            was = next;
+            if (flow == 0) {
+                break;
+            }
+        }
+
+        this.strike(k, scar, at, eye[0], eye[1], eye[2], name);
+        this.ctx.waitTicks(30);
+        BlockState[] hole = this.snap(at, r);
+        int broken = diff(was, hole, at, r, name + " выбито");
+        this.check(name + ": разрушение заметное (" + broken + ")", broken >= min);
+        double[] by = this.stand(at, 15.0, 22.0);
+        this.look(by[0], by[1], by[2], at[0], at[1], at[2]);
+        this.ctx.waitTicks(40);
+        this.ctx.takeScreenshot("war_hole_" + name);
+        this.cmd("time add 14000");
+        for (int i = 0; i < 120 && this.scars() > 0; i++) {
+            this.ctx.waitTicks(10);
+        }
+
+        this.ctx.waitTicks(20);
+        int left = diff(was, this.snap(at, r), at, r, name + " после ремонта");
+        this.check(name + ": всё вернулось блок в блок (" + left + ")", this.scars() == 0 && left == 0);
+        this.cmd("time set 2500");
+    }
+
+    private void targets() {
+        this.cmd("gamemode spectator @p");
+        int[] hub = this.on(p -> {
+            RoadNet n = RoadService.ready(p.level().getServer());
+            return new int[]{n.hubX, n.hubY, n.hubZ};
+        });
+        this.look(hub[0], hub[1] + 14, hub[2], hub[0] + 40, hub[1], hub[2]);
+        this.ctx.waitTicks(200);
+        // дом игрока
+        this.cmd("gamemode creative @p");
+        int id = this.on(p -> {
+            Wallet.earn(p, 20000, "проверка");
+            LOG.info("DKM-WAR: {}", BankService.buy(p, com.mavmavcat.domkredit.house.HouseType.byIndex(1), true, 0, 0, -1));
+            var l = com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).houses;
+            return l.isEmpty() ? -1 : l.get(l.size() - 1).id;
+        });
+        boolean placed = false;
+        for (int i = 0; i < 24 && !placed; i++) {
+            int x = hub[0] + (int)(Math.cos(i * 0.9) * (70 + i * 9));
+            int z = hub[2] + (int)(Math.sin(i * 0.9) * (70 + i * 9));
+            placed = this.on(p -> {
+                p.level().getChunk(x >> 4, z >> 4);
+                BlockPos g = new BlockPos(x, p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+                p.teleportTo(p.level(), x + 0.5, g.getY() + 1, z - 3.5, java.util.Set.of(), 0.0F, 0.0F, false);
+                for (int k = 0; k < p.getInventory().getContainerSize(); k++) {
+                    ItemStack it = p.getInventory().getItem(k);
+                    if (it.is(ModItems.HOUSE_DEED)) {
+                        p.getInventory().setItem(k, ItemStack.EMPTY);
+                        p.setItemInHand(InteractionHand.MAIN_HAND, it);
+                        var c = new net.minecraft.world.item.context.UseOnContext(p, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(g), net.minecraft.core.Direction.UP, g, false));
+                        it.useOn(c);
+                        p.getMainHandItem().useOn(c);
+                        break;
+                    }
+                }
+
+                return com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).house(id).placed;
+            });
+            this.ctx.waitTicks(3);
+        }
+
+        this.check("дом игрока стоит", placed);
+        for (int i = 0; i < 150 && this.on(p -> com.mavmavcat.domkredit.house.BuildManager.isBuilding(id)); i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        this.cmd("gamemode spectator @p");
+        this.ctx.waitTicks(60);
+        int[] h = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.HOME));
+        this.check("дом игрока — среди целей", h != null);
+        if (h != null) {
+            this.hit("home", Kind.CRUISE, Scar.HOME, h, 60);
+            this.check("дом цел по чертежу", this.on(p -> com.mavmavcat.domkredit.house.BuildManager.damage(p.level(), com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).house(id))) == 0);
+            this.check("полиция не ищет вандалов", this.on(p -> com.mavmavcat.domkredit.law.LawService.debugCraters(id)) <= 0);
+            this.hit("homeBig", Kind.BALLISTIC, Scar.HOME, h, 120);
+            this.check("дом цел по чертежу и после баллистики", this.on(p -> com.mavmavcat.domkredit.house.BuildManager.damage(p.level(), com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).house(id))) == 0);
+            // свист над крышей: цель далеко за домом
+            this.over(h);
+        }
+
+        int[] y = null;
+        for (int i = 0; i < 6 && y == null; i++) {
+            this.ctx.waitTicks(20);
+            y = this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.YARD));
+        }
+
+        this.hit("beside", Kind.SHAHED, Scar.YARD, y, 40);
+        // обломки сбитого
+        this.look(h[0] - 30, h[1] + 24, h[2] - 30, h[0], h[1] + 10, h[2]);
+        this.on(p -> {
+            WarService.debugOver(p.level(), Kind.SHAHED, h[0] + 40, h[1], h[2] + 40, null);
+            return 0;
+        });
+        for (int i = 0; i < 700; i++) {
+            Vec3 w = this.on(p -> WarService.debugWhere(p.level().getGameTime()));
+            if (w == null || Math.hypot(w.x - h[0], w.z - h[2]) < 90.0) {
+                break;
+            }
+
+            this.ctx.waitTicks(1);
+        }
+
+        this.on(p -> {
+            WarService.debugDown(p.level(), 3L);
+            return 0;
+        });
+        this.ctx.waitTicks(8);
+        this.ctx.takeScreenshot("war_debris_fall");
+        for (int i = 0; i < 40 && this.on(p -> WarService.debugFlying()) > 0; i++) {
+            this.ctx.waitTicks(5);
+        }
+
+        this.ctx.waitTicks(10);
+        int fell = this.on(p -> (int)WarData.get(p.level().getServer()).scars.stream().filter(q -> q.kind == Scar.DEBRIS).count());
+        LOG.info("DKM-WAR: обломков упало {}", fell);
+        this.ctx.takeScreenshot("war_debris");
+        this.cmd("time add 12000");
+        for (int i = 0; i < 60 && this.scars() > 0; i++) {
+            this.ctx.waitTicks(10);
+        }
+
+        this.check("обломки убрали", this.scars() == 0);
+        this.hit("camp", Kind.JET, Scar.PLACE, this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.PLACE)), 40);
+        this.hit("lake", Kind.GLIDE, Scar.LAKE, this.far(Scar.LAKE), 30);
+        int[] tower = this.far(Scar.TOWER);
+        this.hit("rail", Kind.CRUISE, Scar.RAIL, this.on(p -> WarService.debugTarget(p.level().getServer(), Scar.RAIL)), 60);
+        if (tower != null) {
+            this.look(tower[0] - 26, tower[1] + 6, tower[2] - 22, tower[0], tower[1], tower[2]);
+            this.ctx.waitTicks(200);
+            int before = this.on(p -> com.mavmavcat.domkredit.power.Network.mobile(p.level(), p.blockPosition()).level());
+            this.on(p -> {
+                WarService.debugStrike(p.level(), Kind.BALLISTIC, Scar.TOWER, tower[0], tower[1], tower[2], "вышка");
+                return 0;
+            });
+            for (int i = 0; i < 100 && this.on(p -> WarService.debugFlying()) > 0; i++) {
+                this.ctx.waitTicks(5);
+            }
+
+            this.ctx.waitTicks(20);
+            var after = this.on(p -> com.mavmavcat.domkredit.power.Network.mobile(p.level(), p.blockPosition()));
+            this.check("вышку разбили — связь просела: " + before + " → " + after.level() + " (" + after.where() + ")", after.level() < before);
+            this.ctx.takeScreenshot("war_tower_down");
+            this.cmd("time add 14000");
+            for (int i = 0; i < 100 && this.scars() > 0; i++) {
+                this.ctx.waitTicks(10);
+            }
+
+            int back = this.on(p -> com.mavmavcat.domkredit.power.Network.mobile(p.level(), p.blockPosition()).level());
+            this.check("вышку подняли — связь вернулась: " + back, back >= before);
+        }
+
+        this.hit("tower", Kind.BALLISTIC, Scar.TOWER, tower, 60);
+    }
+
+    /** Цель, до которой надо сперва долететь: чанки там ещё не загружены. */
+    private int[] far(int kind) {
+        int[] t = this.on(p -> WarService.debugTarget(p.level().getServer(), kind));
+        if (t != null) {
+            this.look(t[0] - 20, t[1] + 20, t[2] - 20, t[0], t[1], t[2]);
+            this.ctx.waitTicks(300);
+            t = this.on(p -> WarService.debugTarget(p.level().getServer(), kind));
+        }
+
+        return t;
+    }
+
+    private void over(int[] h) {
+        this.look(h[0], h[1] + 3, h[2] - 14, h[0], h[1] + 30, h[2] + 40);
+        this.ctx.waitTicks(40);
+        double[] e = this.on(p -> {
+            RailLine l = RailService.line();
+            double[] b = RailRoad.point(l.route, RailRoad.barrierS(l.route), 0.0);
+            double n = Math.hypot(b[0] - h[0], b[2] - h[2]);
+            return new double[]{(b[0] - h[0]) / n, (b[2] - h[2]) / n};
+        });
+        for (Kind k : new Kind[]{Kind.CRUISE, Kind.BALLISTIC, Kind.GLIDE}) {
+            this.on(p -> {
+                WarService.debugOver(p.level(), k, (int)(h[0] - e[0] * 240.0), h[1], (int)(h[2] - e[1] * 240.0), new double[]{h[0], h[1], h[2]});
+                return 0;
+            });
+            int loud = 0;
+            double near = 1.0E9;
+            boolean shot = false;
+            for (int i = 0; i < 900; i++) {
+                Vec3 w = this.on(p -> WarService.debugWhere(p.level().getGameTime()));
+                if (w == null) {
+                    break;
+                }
+
+                double q = Math.hypot(w.x - h[0], w.z - h[2]);
+                near = Math.min(near, q);
+                if (q < 160.0) {
+                    loud = Math.max(loud, this.ctx.computeOnClient(mc -> SkyClient.debugWhistle()));
+                }
+
+                if (!shot && q < 45.0) {
+                    shot = true;
+                    this.look(h[0], h[1] + 3, h[2] - 14, w.x, w.y, w.z);
+                    this.ctx.waitTicks(2);
+                    this.ctx.takeScreenshot("war_over_" + k.name().toLowerCase(Locale.ROOT));
+                }
+
+                this.ctx.waitTicks(1);
+            }
+
+            this.check(k.title + " прошла над домом (в " + (int)near + " блоках от середины), свист " + loud + " %", near < 16.0 && loud >= 30);
+        }
+
+        this.cmd("time add 12000");
+        this.ctx.waitTicks(40);
+        this.on(p -> {
+            // далеко, чанков нет — воронки закрылись сами
+            return 0;
+        });
+    }
+
+    // ------------------------------------------------------------------ переговоры, исходы, голоса
+
+    private void talks() {
+        List<String> all = this.on(p -> WarService.debugPhrases(p.level().getServer()));
+        int bad = 0;
+        for (String t : all) {
+            LOG.info("DKM-WAR ФРАЗА: {}", t);
+            if (t.contains("{") || t.contains("}") || t.contains("[") || t.contains("]") || t.contains("null")) {
+                bad++;
+                LOG.error("DKM-WAR FAIL: скобки во фразе: {}", t);
+            }
+        }
+
+        this.check("фраз о политике " + all.size() + ", с ошибками " + bad, bad == 0 && all.size() > 200);
+        for (int id = 0; id < 12; id++) {
+            int n = id;
+            String name = this.on(p -> WarService.debugEnd(p.level().getServer(), n));
+            this.ctx.waitTicks(3);
+            String past = this.on(p -> {
+                WarData d = WarData.get(p.level().getServer());
+                return d.phase + " " + d.history.get(d.history.size() - 1) + ", отношения " + com.mavmavcat.domkredit.rail.Country.get(p.level().getServer()).relations;
+            });
+            this.check("исход «" + name + "»: " + past, past.startsWith("0 ") && past.contains(name));
+        }
+
+        String[] plans = {"мир", "удар сразу", "ждать людей", "сорвать", "продлить"};
+        int[] want = {WarData.PEACE, WarData.WAR, WarData.WAR, WarData.WAR, WarData.TRUCE};
+        for (int i = 0; i < plans.length; i++) {
+            int n = i;
+            this.on(p -> {
+                WarService.debugSky();
+                WarService.debugPlan(p.level().getServer(), n);
+                return 0;
+            });
+            int phase = this.on(p -> WarService.phase(p.level().getServer()));
+            long wait = this.on(p -> WarData.get(p.level().getServer()).ambush);
+            this.check("перемирие «" + plans[i] + "»: фаза " + phase + ", засада " + (wait > 0L) + ", тревога " + this.on(p -> WarService.alert(false)), phase == want[i] && wait > 0L == (i == 2) && this.on(p -> WarService.alert(false)) == (i == 1 || i == 3));
+        }
+
+        // засада: белый день и толпа вокруг игрока
+        this.on(p -> {
+            WarService.debugSky();
+            WarService.debugPlan(p.level().getServer(), 2);
+            for (int i = 0; i < 6; i++) {
+                var v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                v.setPos(p.getX() + i, p.getY(), p.getZ() + 3);
+                v.setNoAi(true);
+                v.setNoGravity(true);
+                v.addTag("dkm_crowd");
+                p.level().addFreshEntity(v);
+            }
+
+            return 0;
+        });
+        this.cmd("time set 2500");
+        this.ctx.waitTicks(70);
+        this.check("собрались люди — прилетело накопленное", this.on(p -> WarService.alert(false)) && this.on(p -> WarData.get(p.level().getServer()).ambush) == 0L);
+        this.cmd("kill @e[tag=dkm_crowd]");
+        java.util.Set<String> met = new java.util.TreeSet<>();
+        for (int i = 0; i < 40; i++) {
+            long k = i * 7919L;
+            met.add(this.on(p -> {
+                WarService.debugSky();
+                WarData d = WarData.get(p.level().getServer());
+                d.energyUntil = d.nightUntil = d.corridorUntil = 0L;
+                String r = WarService.debugMeeting(p.level().getServer(), k);
+                return r.substring(0, 6) + (d.energyUntil > 0L ? " энергия" : "") + (d.nightUntil > 0L ? " ночь" : "") + (d.corridorUntil > 0L ? " коридор" : "") + (WarService.alert(false) || WarService.alert(true) ? " удар" : "");
+            }));
+        }
+
+        this.check("исходов у встреч: " + met, met.size() >= 6);
+        this.on(p -> {
+            WarService.debugSky();
+            return 0;
+        });
+        // голоса жителей
+        java.util.Set<String> said = new java.util.HashSet<>();
+        for (int i = 0; i < 400; i++) {
+            int n = i;
+            String t = this.on(p -> WarService.phrase(p, n));
+            if (t != null) {
+                said.add(t);
+            }
+        }
+
+        this.check("разных мнений о войне: " + said.size(), said.size() > 20);
+        this.ctx.setScreen(PhoneScreen::new);
+        this.ctx.runOnClient(mc -> ((PhoneScreen)mc.screen).debugOpen("MSG"));
+        this.ctx.waitTicks(60);
+        this.ctx.takeScreenshot("war_messenger");
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.phone("talks", 120.0F, 260.0F, 420.0F);
+        this.cmd("dkwar stop");
+        this.ctx.waitTicks(5);
+        for (int i = 0; i < 200 && this.scars() > 0; i++) {
+            this.cmd("time add 3000");
+            this.ctx.waitTicks(10);
+        }
     }
 
     // ------------------------------------------------------------------ дома
@@ -298,15 +715,15 @@ public class WarClientGameTest implements FabricClientGameTest {
         double ez = eye[2];
         this.look(ex, ey, ez, road[0], road[1], road[2]);
         this.ctx.waitTicks(200);
-        BlockState[] was = this.snap(road, 12);
+        BlockState[] was = this.snap(road, 25);
         Kind[] kinds = new Kind[]{Kind.SHAHED, Kind.JET, Kind.CRUISE, Kind.GLIDE, Kind.BALLISTIC};
         for (Kind k : kinds) {
             boolean night = k == Kind.SHAHED;
             this.cmd("time set " + (night ? 18000 : 2000));
             this.strike(k, Scar.ROAD, road, ex, ey, ez, k.name().toLowerCase(Locale.ROOT));
             this.check(k.title + ": воронка появилась", this.scars() == 1);
-            BlockState[] hole = this.snap(road, 12);
-            int broken = diff(was, hole, road, 12, k.title + " выбил");
+            BlockState[] hole = this.snap(road, 25);
+            int broken = diff(was, hole, road, 25, k.title + " выбил");
             this.check(k.title + ": разрушение заметное (" + broken + ")", broken > 40);
             if (k == Kind.CRUISE) {
                 this.on(p -> {
@@ -330,13 +747,13 @@ public class WarClientGameTest implements FabricClientGameTest {
                 this.cmd("time set 18000");
             }
 
-            this.cmd("time add 6000");
-            for (int i = 0; i < 60 && this.scars() > 0; i++) {
+            this.cmd("time add 9000");
+            for (int i = 0; i < 90 && this.scars() > 0; i++) {
                 this.ctx.waitTicks(10);
             }
 
             this.check(k.title + ": починили", this.scars() == 0);
-            int left = diff(was, this.snap(road, 12), road, 12, k.title + " после ремонта");
+            int left = diff(was, this.snap(road, 25), road, 25, k.title + " после ремонта");
             this.check(k.title + ": всё как было (" + left + ")", left <= 3);
         }
 
@@ -354,18 +771,18 @@ public class WarClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-WAR: станция {}", java.util.Arrays.toString(st));
         this.look(st[0] - 34, st[1] + 16, st[2] - 30, st[0], st[1], st[2]);
         this.ctx.waitTicks(260);
-        BlockState[] sw = this.snap(st, 13);
+        BlockState[] sw = this.snap(st, 25);
         this.strike(Kind.BALLISTIC, Scar.STATION, st, st[0] - 34, st[1] + 16, st[2] - 30, "station");
         this.ctx.waitTicks(80);
         lit = this.on(p -> GridService.debugLamps(p.level()));
         this.check("после удара по станции темно (" + lit[1] + " из " + lit[0] + ")", lit[1] == 0);
-        diff(sw, this.snap(st, 13), st, 13, "станция разбита");
-        this.cmd("time add 15000");
-        for (int i = 0; i < 80 && this.scars() > 0; i++) {
+        diff(sw, this.snap(st, 25), st, 25, "станция разбита");
+        this.cmd("time add 17000");
+        for (int i = 0; i < 160 && this.scars() > 0; i++) {
             this.ctx.waitTicks(10);
         }
 
-        int left = diff(sw, this.snap(st, 13), st, 13, "станция после ремонта");
+        int left = diff(sw, this.snap(st, 25), st, 25, "станция после ремонта");
         this.check("станцию починили (" + left + ")", this.scars() == 0 && left <= 3);
         this.check("станция даёт свет", this.on(p -> GridService.on(p.level().getServer())));
 
@@ -378,12 +795,12 @@ public class WarClientGameTest implements FabricClientGameTest {
             double[] me = this.stand(m, 16.0, 26.0);
             this.look(me[0], me[1], me[2], m[0], m[1], m[2]);
             this.ctx.waitTicks(40);
-            BlockState[] mw = this.snap(m, 12);
+            BlockState[] mw = this.snap(m, 25);
             // водопад со скалы дотекает сам, когда сюда впервые приходят: ждём, пока вода встанет
             for (int i = 0; i < 12; i++) {
                 this.ctx.waitTicks(100);
-                BlockState[] next = this.snap(m, 12);
-                int flow = diff(mw, next, m, 12, "метро без ударов, прошло " + (i + 1) * 100 + " тиков");
+                BlockState[] next = this.snap(m, 25);
+                int flow = diff(mw, next, m, 25, "метро без ударов, прошло " + (i + 1) * 100 + " тиков");
                 mw = next;
                 if (flow == 0 && i > 1) {
                     break;
@@ -391,12 +808,12 @@ public class WarClientGameTest implements FabricClientGameTest {
             }
 
             this.strike(Kind.CRUISE, Scar.METRO, m, me[0], me[1], me[2], "metro");
-            this.cmd("time add 7000");
+            this.cmd("time add 9500");
             for (int i = 0; i < 80 && this.scars() > 0; i++) {
                 this.ctx.waitTicks(10);
             }
 
-            left = diff(mw, this.snap(m, 12), m, 12, "метро после ремонта");
+            left = diff(mw, this.snap(m, 25), m, 25, "метро после ремонта");
             this.check("вход в метро починили (" + left + ")", this.scars() == 0 && left <= 3);
         }
     }
@@ -622,19 +1039,19 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.cmd("time set 3000");
             this.look(ex, ey, ez, t[0], t[1], t[2]);
             this.ctx.waitTicks(200);
-            BlockState[] was = this.snap(t, 13);
+            BlockState[] was = this.snap(t, 25);
             this.strike(Kind.CRUISE, Scar.CITY, t, ex, ey, ez, "city");
-            diff(was, this.snap(t, 13), t, 13, "в городе выбито");
+            diff(was, this.snap(t, 25), t, 25, "в городе выбито");
             double[] by = this.stand(t, 15.0, 20.0);
             this.look(by[0], by[1], by[2], t[0], t[1], t[2]);
             this.ctx.waitTicks(60);
             this.ctx.takeScreenshot("war_city_hole");
-            this.cmd("time add 9000");
-            for (int q = 0; q < 90 && this.scars() > 0; q++) {
+            this.cmd("time add 15000");
+            for (int q = 0; q < 140 && this.scars() > 0; q++) {
                 this.ctx.waitTicks(10);
             }
 
-            int left = diff(was, this.snap(t, 13), t, 13, "город после ремонта");
+            int left = diff(was, this.snap(t, 25), t, 25, "город после ремонта");
             this.check("дом в Штайнбурге восстановлен (" + left + ")", this.scars() == 0 && left <= 4);
         }
     }
