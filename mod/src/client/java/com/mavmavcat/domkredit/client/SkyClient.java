@@ -35,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -103,7 +104,7 @@ public final class SkyClient {
     }
 
     /** Огненный шар: клубы разлетаются, остывают из белого в рыжий и дым. air — разрыв в небе. */
-    private record Blast(Vec3 at, double r, double t0, int seed, boolean air) {
+    private record Blast(Vec3 at, double r, double t0, int seed, boolean air, boolean water) {
         static final double LIFE = 58.0;
     }
 
@@ -405,7 +406,7 @@ public final class SkyClient {
     private static void airburst(Minecraft mc, ClientLevel level, Flight f, Vec3 at, Vec3 me) {
         double d = at.distanceTo(me);
         LATER.add(new Later(now(mc) + d / SOUND, AIRBURST, at, vol(d, 420.0), 0.95F + RNG.nextFloat() * 0.1F, d < 60.0 ? 0.5 : 0.0));
-        BLASTS.add(new Blast(at, 2.6, now(mc), f.id, true));
+        BLASTS.add(new Blast(at, 2.6, now(mc), f.id, true, false));
         for (int i = 0; i < (MOBILE ? 26 : 50); i++) {
             Vec3 v = new Vec3(RNG.nextGaussian(), RNG.nextGaussian(), RNG.nextGaussian()).scale(0.16);
             level.addParticle(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, true, true, at.x + v.x * 4.0, at.y + v.y * 4.0, at.z + v.z * 4.0, v.x, v.y, v.z);
@@ -450,13 +451,26 @@ public final class SkyClient {
             LATER.add(new Later(t, FAR, at, vol(d, 760.0), (float)(1.12 - power * 0.18), d < 160.0 ? hit : 0.0));
         }
 
-        flash(level, d, 3);
-        BLASTS.add(new Blast(at, r, now(mc), f.id, false));
+        // упало в воду: вместо огня — столб воды и брызги
+        boolean water = level.getFluidState(BlockPos.containing(f.x1, f.y1, f.z1)).is(net.minecraft.tags.FluidTags.WATER);
+        flash(level, d, water ? 1 : 3);
+        BLASTS.add(new Blast(at, r, now(mc), f.id, false, water));
         if (d > 260.0) {
             return;
         }
 
         int n = MOBILE ? 1 : 2;
+        if (water) {
+            LATER.add(new Later(t, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, at, vol(d, 120.0), 0.6F, 0.0));
+            for (int i = 0; i < 120 * n; i++) {
+                double a = RNG.nextDouble() * Math.PI * 2.0;
+                double q = RNG.nextDouble() * r * 1.5;
+                level.addParticle(i % 3 == 0 ? ParticleTypes.CLOUD : ParticleTypes.SPLASH, true, true, at.x + Math.cos(a) * q, at.y + 0.4, at.z + Math.sin(a) * q, Math.cos(a) * 0.18, 0.12 + RNG.nextDouble() * 0.35, Math.sin(a) * 0.18);
+            }
+
+            return;
+        }
+
         // столб дыма и огня
         for (int i = 0; i < 26 * n; i++) {
             double a = RNG.nextDouble() * Math.PI * 2.0;
@@ -623,6 +637,12 @@ public final class SkyClient {
             double out = reach * (1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.2), 3.0));
             double rise = q.air ? -u * u * 1.5 : u * u * q.r * 1.1;
             Vec3 p = q.at.add(Math.cos(a) * flat * out, up * out * (q.air ? 1.0 : 1.25) + rise, Math.sin(a) * flat * out).subtract(cam);
+            if (q.water) {
+                // вода летит вверх столбом и падает обратно
+                double w = 0.25 + rng.nextDouble() * 0.6;
+                p = q.at.add(Math.cos(a) * flat * out * w, Math.max(0.0, up * q.r * 9.0 * u * (1.0 - u)), Math.sin(a) * flat * out * w).subtract(cam);
+            }
+
             double size = big * (0.08 + Math.pow(rng.nextDouble(), 1.6) * 0.17) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
             puff[i] = new double[]{p.x, p.y, p.z, size, u, a};
         }
@@ -636,7 +656,12 @@ public final class SkyClient {
             double u = p[4];
             int rgb = u < 0.22 ? mix(0xFFFFF0, 0xFFD24A, u / 0.22) : u < 0.5 ? mix(0xFFD24A, 0xFF6A1C, (u - 0.22) / 0.28) : mix(0xFF6A1C, 0x3A3533, (u - 0.5) / 0.2);
             double alpha = u < 0.6 ? 0.95 : 0.95 * (1.0 - (u - 0.6) / 0.4);
-            b.light(u < 0.62 ? LightTexture.FULL_BRIGHT : LightTexture.pack(4, 15));
+            if (q.water) {
+                rgb = mix(0xF4FAFF, 0x7FB4DE, u * 1.3);
+                alpha = u < 0.55 ? 0.8 : 0.8 * (1.0 - (u - 0.55) / 0.45);
+            }
+
+            b.light(u < 0.62 && !q.water ? LightTexture.FULL_BRIGHT : LightTexture.pack(4, 15));
             Vec3 at = new Vec3(p[0], p[1], p[2]);
             double d = at.length();
             double k = d > far ? far / d : 1.0;
