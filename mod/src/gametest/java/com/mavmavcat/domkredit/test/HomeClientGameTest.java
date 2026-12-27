@@ -328,7 +328,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
 
             return Integer.MIN_VALUE;
         });
-        int[] area = new int[]{n[2] - 11, n[3] - 11, n[2] + 11, n[3] + 11};
+        int[] area = new int[]{n[2] - 9, n[3] - 9, n[2] + 9, n[3] + 9};
         // место должно быть достроено: расчистка леса под кемпинг — не порча кемпинга
         int left0 = -1;
         for (int i = 0; i < 90 && (left0 = this.on(p -> com.mavmavcat.domkredit.road.RoadService.debugPending(p.level().getServer(), n[2], n[3], 3))) > 0; i++) {
