@@ -664,22 +664,30 @@ public class WarClientGameTest implements FabricClientGameTest {
         }
 
         // засада: белый день и толпа вокруг игрока
-        this.on(p -> {
+        this.cmd("time set 2500");
+        this.ctx.waitTicks(30);
+        int born = this.on(p -> {
             WarService.debugSky();
             WarService.debugPlan(p.level().getServer(), 2);
+            int k = 0;
             for (int i = 0; i < 6; i++) {
                 var v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                v.setPos(p.getX() + i, p.getY(), p.getZ() + 3);
+                v.setInvulnerable(true);
+                v.setPos(p.getX() + i * 0.5, p.getY() + 2.0, p.getZ() + 3);
                 v.setNoAi(true);
                 v.setNoGravity(true);
                 v.addTag("dkm_crowd");
-                p.level().addFreshEntity(v);
+                k += p.level().addFreshEntity(v) ? 1 : 0;
             }
 
-            return 0;
+            return k;
         });
-        this.cmd("time set 2500");
         this.ctx.waitTicks(70);
+        LOG.info("DKM-WAR: толпа {}, {}", born, this.on(p -> {
+            WarData d = WarData.get(p.level().getServer());
+            return "сейчас рядом " + p.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(40.0)).size() + ", фаза " + d.phase + ", засада " + d.ambush + ", час "
+                + Math.floorMod(BankService.now(p.level().getServer()), 24000L) + ", игрок " + p.blockPosition() + ", за границей " + com.mavmavcat.domkredit.rail.Country.foreignAt(p.getX(), p.getZ());
+        }));
         this.check("собрались люди — прилетело накопленное", this.on(p -> WarService.alert(false)) && this.on(p -> WarData.get(p.level().getServer()).ambush) == 0L);
         this.cmd("kill @e[tag=dkm_crowd]");
         java.util.Set<String> met = new java.util.TreeSet<>();
@@ -697,6 +705,7 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.check("исходов у встреч: " + met, met.size() >= 6);
         this.on(p -> {
             WarService.debugSky();
+            WarData.get(p.level().getServer()).phase = WarData.WAR;
             return 0;
         });
         // голоса жителей

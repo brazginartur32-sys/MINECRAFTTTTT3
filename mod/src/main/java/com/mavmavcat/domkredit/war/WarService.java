@@ -1456,6 +1456,7 @@ public final class WarService {
         d.plotter = 1;
         d.stock = 4;
         d.off = false;
+        d.ambush = 0L;
         Politics.expired(server, d, BankService.now(server), new Random(plan));
     }
 
