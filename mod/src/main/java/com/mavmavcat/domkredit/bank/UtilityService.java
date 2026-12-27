@@ -226,7 +226,8 @@ public final class UtilityService {
         int talers = 0;
 
         for (UtilityService.Home h : homes(server, data, p.getUUID())) {
-            if (h.owed() > 0 && (id < 0 || h.id == id)) {
+            // «оплатить всё» не трогает дома на паузе: их долг ждёт возвращения (и в итог на экране не входит)
+            if (h.owed() > 0 && (id < 0 ? !h.paused() : h.id == id)) {
                 due.add(h);
                 total += h.city == null ? h.owed() : 0;
                 talers += h.city != null ? h.owed() : 0;
