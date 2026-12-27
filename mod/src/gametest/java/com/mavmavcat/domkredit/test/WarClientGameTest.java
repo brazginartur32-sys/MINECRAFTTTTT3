@@ -647,7 +647,12 @@ public class WarClientGameTest implements FabricClientGameTest {
         this.cmd("dkwar start foreign");
         this.quiet();
         String[][] rounds = {{"night", "18000", "wave salvo"}, {"day", "3000", "wave cruise"}, {"dusk", "13200", "wave shahed"}, {"city", "18500", "wave salvo"}};
+        String only = System.getenv("DKM_WAR_ROUND");
         for (String[] r : rounds) {
+            if (only != null && !only.contains(r[0])) {
+                continue;
+            }
+
             int[] at = r[0].equals("city") ? city : hub;
             if (at == null) {
                 continue;
@@ -679,6 +684,7 @@ public class WarClientGameTest implements FabricClientGameTest {
             int most = 0;
             int last = -100;
             int t = 0;
+            this.draw(false);
             for (; t < 5200 && this.on(p -> WarService.alert(p)); t += 2) {
                 Vec3 w = this.on(p -> WarService.debugNear(p.getX(), p.getZ(), p.level().getGameTime()));
                 most = Math.max(most, this.on(p -> WarService.debugFlying()));
@@ -688,8 +694,10 @@ public class WarClientGameTest implements FabricClientGameTest {
                     this.look(at[0], ey, at[2], w.x, w.y - (d < 170.0 ? d * 0.12 : 0.0), w.z);
                     if (d < 170.0 && shots < 9 && t - last > 34) {
                         last = t;
-                        this.ctx.waitTicks(1);
+                        this.draw(true);
+                        this.ctx.waitTicks(3);
                         this.ctx.takeScreenshot("war_raid_" + r[0] + "_" + shots++);
+                        this.draw(false);
                     }
                 }
 
@@ -700,6 +708,8 @@ public class WarClientGameTest implements FabricClientGameTest {
             this.check(r[0] + ": отбой прозвучал", !this.on(p -> WarService.alert(p)));
             this.check(r[0] + ": зенитки стреляли (" + guns + ")", guns > 0);
             this.ctx.waitTicks(700);
+            this.draw(true);
+            this.ctx.waitTicks(5);
             for (String q : this.on(p -> {
                 List<String> l = new ArrayList<>();
                 for (var m : com.mavmavcat.domkredit.rail.Messenger.get(p.level().getServer()).posts) {
@@ -721,6 +731,11 @@ public class WarClientGameTest implements FabricClientGameTest {
         WarService.alone = false;
         WarService.testing = true;
         WarService.noDefence = true;
+    }
+
+    /** Пока смотреть не на что, кадры не рисуем: программный рендер — самое медленное во всём тесте. */
+    private void draw(boolean on) {
+        this.ctx.runOnClient(mc -> mc.noRender = !on);
     }
 
     /** Сами по себе волны пусть не начинаются. */
