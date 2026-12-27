@@ -85,7 +85,7 @@ public final class PowerGrid {
         } else if (a.unpaid()) {
             return PowerGrid.State.UNPAID;
         } else if (a.abroad()) {
-            return PowerGrid.State.ON;
+            return com.mavmavcat.domkredit.war.WarService.cityDark(level.getServer()) ? PowerGrid.State.BLACKOUT : PowerGrid.State.ON;
         } else {
             return DtekService.outageNow(level.getServer()) ? PowerGrid.State.OUTAGE : PowerGrid.State.ON;
         }
@@ -109,6 +109,7 @@ public final class PowerGrid {
             case NO_HOUSE -> "Розетка не подключена к электросети: она работает только в доме — купленном в банке или своём, зарегистрированном в Дії.";
             case GAZEBO -> "Беседка не подключена к электросети.";
             case UNPAID -> "Свет отключили за неуплату коммуналки — оплатите в приложении «ЖКХ».";
+            case BLACKOUT -> "Штадтверке повреждено обстрелом: света в городе нет, пока его не починят.";
             case PAUSED -> "Коммуналка этого дома приостановлена — возобновите её в приложении «ЖКХ».";
             case OUTAGE -> {
                 long until = DtekService.outageUntil(server);
@@ -167,6 +168,8 @@ public final class PowerGrid {
         GAZEBO,
         UNPAID,
         PAUSED,
+        /** Штайнбург без света: попали в Штадтверке. */
+        BLACKOUT,
         OUTAGE;
     }
 }

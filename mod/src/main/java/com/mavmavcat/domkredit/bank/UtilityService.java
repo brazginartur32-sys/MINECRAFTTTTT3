@@ -173,8 +173,10 @@ public final class UtilityService {
                 }
 
                 ServerLevel over = server.overworld();
+                // Штадтверке разбито — темно во всём городе, и в квартирах тоже
+                boolean blackout = com.mavmavcat.domkredit.war.WarService.cityDark(server);
                 for (CityLife.CityHome c : CityLife.cityHomes(server)) {
-                    boolean cut = c.util().off || c.util().paused;
+                    boolean cut = c.util().off || c.util().paused || blackout;
                     if (cut || c.util().dark) {
                         BlockPos min = new BlockPos(c.box().minX(), c.box().minY(), c.box().minZ());
                         BlockPos max = new BlockPos(c.box().maxX(), c.box().maxY(), c.box().maxZ());
