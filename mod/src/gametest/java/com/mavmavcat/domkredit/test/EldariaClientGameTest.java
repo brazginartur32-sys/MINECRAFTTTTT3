@@ -64,6 +64,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
             Vec3 mid = sp.getServer().computeOnServer(s -> CityLife.point(0.0, 120.0, 0.0));
             int built = sp.getServer().computeOnServer(s -> RailService.debugBuildAround(s, (int)mid.x, (int)mid.z, 17));
+            ctx.runOnClient(mc -> mc.noRender = true);
             LOG.info("DKM-ELD: город построен ({} чанков) за {} с", built, (System.currentTimeMillis() - t0) / 1000L);
             Vec3 hall = sp.getServer().computeOnServer(s -> Eldaria.debugClerk());
             tp(ctx, sp, hall);
@@ -78,6 +79,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             this.check("у домашнего вокзала — наша страна", !homeForeign);
             if ("2".equals(System.getProperty("dkm.eldTest"))) {
                 this.hotel(ctx, sp);
+                ctx.runOnClient(mc -> mc.noRender = false);
                 LOG.info("DKM-ELD: ГОТОВО (гостиница), ОШИБОК: {}", this.failures);
                 if (this.failures > 0) {
                     throw new AssertionError("гостиница: ошибок " + this.failures);
@@ -292,6 +294,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-ELD: итог: {}", (Object) sp.getServer().computeOnServer(s -> Eldaria.debugState(player(s))));
 
             // страница в телефоне
+            ctx.runOnClient(mc -> mc.noRender = false);
             ctx.runOnClient(mc -> com.mavmavcat.domkredit.client.ClientState.send("eld_open", 0, 0, 0, false));
             ctx.waitTicks(40);
             ctx.takeScreenshot("eld_phone_top");
@@ -310,7 +313,9 @@ public class EldariaClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             ctx.takeScreenshot("eld_phone_docs");
             ctx.runOnClient(mc -> mc.setScreen(null));
+            ctx.runOnClient(mc -> mc.noRender = true);
             this.allHouses(ctx, sp);
+            ctx.runOnClient(mc -> mc.noRender = false);
         }
 
         LOG.info("DKM-ELD: {}", this.failures == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : "ОШИБОК: " + this.failures);
@@ -366,6 +371,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
 
     /** Гостиница: без оплаты не войти и не лечь, номера отгорожены, а Дія не считает номер своим домом. */
     private void hotel(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        ctx.waitTicks(20);
         // без визы полиция увезла бы на вокзал посреди ночи
         sp.getServer().runOnServer(s -> Travel.debugGrant(player(s), 1));
         sp.getServer().runCommand("gamemode survival @p");
@@ -387,7 +393,7 @@ public class EldariaClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-ELD: размеры номеров: {}", open);
         this.check("без оплаты не лечь", sp.getServer().computeOnServer(s -> !lie(player(s), r[0])));
         this.check("без оплаты дверь заперта", sp.getServer().computeOnServer(s -> !push(player(s), r[1])));
-        ctx.takeScreenshot("eld_hotel_locked");
+        shot(ctx, "eld_hotel_locked");
         // так портила Дія до 1.28: номер записан самобудом
         BankData.SelfBuilt fake = sp.getServer().computeOnServer(s -> {
             BankData.SelfBuilt x = new BankData.SelfBuilt();
@@ -412,18 +418,26 @@ public class EldariaClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(10);
         this.check("своя дверь открывается", sp.getServer().computeOnServer(s -> push(player(s), my[1])));
         ctx.waitTicks(10);
-        ctx.takeScreenshot("eld_hotel_open");
+        shot(ctx, "eld_hotel_open");
         tp(ctx, sp, Vec3.atBottomCenterOf(my[0].relative(sp.getServer().computeOnServer(s -> beside(s.overworld(), my[0])))));
         ctx.waitTicks(20);
         this.check("в своём номере можно лечь", sp.getServer().computeOnServer(s -> lie(player(s), my[0])));
         ctx.waitTicks(40);
-        ctx.takeScreenshot("eld_hotel_sleep");
+        shot(ctx, "eld_hotel_sleep");
         ctx.waitTicks(260);
         this.check("утро наступило", sp.getServer().computeOnServer(s -> Math.floorMod(s.overworld().getDayTime(), 24000L) < 3000L && !player(s).isSleeping()));
         int homes = sp.getServer().computeOnServer(s -> (int)BankData.get(s).selfBuilt.stream().filter(x -> x.state >= 0).count());
         this.check("Дія не записала номер самобудом, старую запись сняла (осталось " + homes + ", состояние " + fake.state + ")", homes == 0 && fake.state == -1);
         sp.getServer().runOnServer(s -> BankData.get(s).selfBuilt.remove(fake));
         sp.getServer().runCommand("gamemode creative @p");
+    }
+
+    /** Кадр: рисуем только ради него, остальное время тест идёт без отрисовки. */
+    private static void shot(ClientGameTestContext ctx, String name) {
+        ctx.runOnClient(mc -> mc.noRender = false);
+        ctx.waitTicks(8);
+        ctx.takeScreenshot(name);
+        ctx.runOnClient(mc -> mc.noRender = true);
     }
 
     private static boolean lie(ServerPlayer p, BlockPos bed) {
