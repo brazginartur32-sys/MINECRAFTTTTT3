@@ -3807,13 +3807,13 @@ public class PhoneScreen extends Screen {
             this.fit(g, sent ? "Курьер уже рядом с вами!" : "Будет через " + left / 20L + " сек.", 20, y + 18, 136, -1);
             this.fit(
                 g,
-                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + Cash.txt(order.get("total").getAsInt()),
+                order.get("prepaid").getAsBoolean() ? "Оплачено на сайте" : "Оплата курьеру: " + order.get("text").getAsString(),
                 20,
                 y + 30,
                 136,
                 -3104
             );
-            this.fit(g, "Итого: " + Cash.txt(order.get("total").getAsInt()), 20, y + 40, 136, -8014);
+            this.fit(g, "Итого: " + order.get("text").getAsString(), 20, y + 40, 136, -8014);
             y += 57;
 
             for (JsonElement e : order.getAsJsonArray("items")) {
@@ -3836,8 +3836,8 @@ public class PhoneScreen extends Screen {
                 )
                 + 4;
             List<FoodService.Dish> menu = FoodService.menu();
-            double war = Cash.war();
-            y = this.warPrices(g, y, war);
+            double war = Cash.food();
+            y = this.warPrices(g, y, Cash.war());
             this.fit(g, "ОТДЕЛЫ", 16, y + 2, 144, -1542626);
             y += 13;
 
@@ -3893,7 +3893,7 @@ public class PhoneScreen extends Screen {
                     total += this.foodQty[i] * FoodService.price(d, war);
                     this.itemStack(g, d.item(), 16, y - 1, 0.6F);
                     this.fit(g, d.title() + " × " + this.foodQty[i], 28, y, 100, -14671580);
-                    this.fit(g, Cash.txt(this.foodQty[i] * FoodService.price(d, war)), 128, y, 32, -10525848);
+                    this.fit(g, this.foodQty[i] * FoodService.price(d, war) + " " + Cash.sign(), 128, y, 32, -10525848);
                     y += 10;
                 }
             }
@@ -3908,12 +3908,12 @@ public class PhoneScreen extends Screen {
             y = this.segmented(g, y, new String[]{"На сайте", "Курьеру"}, this.foodPrepaid ? 0 : 1, i -> this.foodPrepaid = i == 0);
             round(g, 14, y, 148, 20, -1, 4);
             this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 18, y + 2, 1.0F);
-            this.fit(g, "Итого: " + Cash.txt(total) + " · у вас " + Cash.mine(), 37, y + 6, 120, Cash.enough(total) ? -14671580 : -2937041);
+            this.fit(g, "Итого: " + total + " " + Cash.sign() + " · у вас " + Cash.mine(), 37, y + 6, 120, Cash.able() >= total ? -14671580 : -2937041);
             y += 26;
             String cartStr = cart.toString();
             boolean pre = this.foodPrepaid;
             boolean empty = total == 0;
-            y = this.bigButton(g, y, empty ? "Корзина пуста" : "Заказать за " + Cash.txt(total), empty ? -5197648 : -1542626, () -> {
+            y = this.bigButton(g, y, empty ? "Корзина пуста" : "Заказать за " + total + " " + Cash.sign(), empty ? -5197648 : -1542626, () -> {
                 if (!empty) {
                     ClientState.foodCartSent = true;
                     ClientState.send("food:" + cartStr, 0, 0, 0, pre);
@@ -3943,8 +3943,8 @@ public class PhoneScreen extends Screen {
         int y = this.beginPage(g, FoodService.CATEGORIES[c], -1808);
         y = this.para(g, FoodService.CATEGORY_HINTS[c], 16, y, 144, -10525848, 99) + 4;
         List<FoodService.Dish> menu = FoodService.menu();
-        double war = Cash.war();
-        y = this.warPrices(g, y, war);
+        double war = Cash.food();
+        y = this.warPrices(g, y, Cash.war());
         long now = this.minecraft.level != null ? this.minecraft.level.getDayTime() : 0L;
         int total = 0;
         int items = 0;
@@ -3959,7 +3959,7 @@ public class PhoneScreen extends Screen {
                 this.itemStack(g, d.item(), 18, y + 5, 1.0F);
                 this.fit(g, d.title(), 37, y + 3, 70, -14671580);
                 this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 37, y + 12, 0.6F);
-                this.fit(g, Cash.txt(FoodService.price(d, war)), 48, y + 14, 58, -10525848);
+                this.fit(g, FoodService.price(d, war) + " " + Cash.sign(), 48, y + 14, 58, -10525848);
                 Spoilage.Life life = Spoilage.life(d.item());
                 int shelfColor = -10525848;
                 String shelf;
@@ -3986,7 +3986,7 @@ public class PhoneScreen extends Screen {
 
         round(g, 14, y, 148, 20, -1, 4);
         this.item(g, com.mavmavcat.domkredit.bank.Wallet.CUR, 18, y + 2, 1.0F);
-        this.fit(g, "В корзине " + items + " · " + Cash.txt(total), 37, y + 6, 120, -14671580);
+        this.fit(g, "В корзине " + items + " · " + total + " " + Cash.sign(), 37, y + 6, 120, -14671580);
         y += 26;
         y = this.bigButton(g, y, "К оформлению заказа", -1542626, this::back);
         this.endPage(g, y + 8);

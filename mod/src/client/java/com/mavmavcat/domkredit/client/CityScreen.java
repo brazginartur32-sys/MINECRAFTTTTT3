@@ -172,7 +172,7 @@ public class CityScreen extends TouchScrollScreen {
                         int price = CityLife.CityGoods.price(stall, i);
                         this.addRenderableWidget(
                             Button.builder(
-                                    Component.literal(CityLife.CityGoods.NAMES[stall][i] + " — " + price + " т"),
+                                    Component.literal(CityLife.CityGoods.title(stall, i) + " — " + price + " ₮"),
                                     bx -> ClientState.send("city_buy", stall, item, 0, false)
                                 )
                                 .bounds(x + 22, y - 20 + i * 22, w - 22, 20)
@@ -223,7 +223,7 @@ public class CityScreen extends TouchScrollScreen {
                 for (int i = 0; i < CityLife.TAXI_NAMES.length; i++) {
                     int dest = i;
                     this.addRenderableWidget(
-                        Button.builder(Component.literal(CityLife.TAXI_NAMES[i] + " — " + fare + " т"), bx -> ClientState.send("city_taxi", dest, 0, 0, false))
+                        Button.builder(Component.literal(CityLife.TAXI_NAMES[i] + " — " + fare + " ₮"), bx -> ClientState.send("city_taxi", dest, 0, 0, false))
                             .bounds(x, y - 20 + i * 22, w, 20)
                             .build()
                     );
@@ -238,7 +238,7 @@ public class CityScreen extends TouchScrollScreen {
                     for (int i = 0; i < m.offers().length; i++) {
                         com.mavmavcat.domkredit.rail.CityService.Offer o = m.offers()[i];
                         int item = i;
-                        String n = o.name() + (o.count() > 1 && o.kind() == 0 ? " ×" + o.count() : "") + " — " + o.price() + " ₮";
+                        String n = o.name() + (o.count() > 1 && o.kind() == 0 ? " ×" + o.count() : "") + " — " + com.mavmavcat.domkredit.war.WarEconomy.city(o.price(), num(in, 3, 2.0)) + " ₮";
                         this.button(n, x + 22, y + i * 22, w - 22, () -> ClientState.send("city_service", item, 0, 0, false));
                     }
 
@@ -275,6 +275,10 @@ public class CityScreen extends TouchScrollScreen {
         g.drawCenteredString(this.font, this.npc.name(), cx, top - 62, -11654);
         int talers = count(ModItems.TALER);
         String wallet = "У вас: " + (talers + Cash.num("taler")) + " ₮ и " + Cash.num("card") + " ₭ на карте";
+        int up = (int)num(in, this.npc.role() == 4 ? 3 : 4, 0.0);
+        if (up > 0 && (this.npc.role() == 2 || this.npc.role() == 4 || this.npc.role() == CityNpcEntity.SERVICE)) {
+            wallet += " · война: цены +" + up + "%";
+        }
         switch (this.npc.role()) {
             case 1: {
                 double rate = num(in, 0, 0.0);

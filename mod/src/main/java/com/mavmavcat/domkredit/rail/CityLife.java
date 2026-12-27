@@ -209,7 +209,10 @@ public final class CityLife {
         }
 
         Country co = Country.get(server);
-        CityLife.CityGoods.factor = co.marketFactor;
+        double war = com.mavmavcat.domkredit.war.WarEconomy.prices(server, true);
+        double city = com.mavmavcat.domkredit.war.WarEconomy.cityFactor(server);
+        int up = (int)Math.round((war - 1.0) * 100.0);
+        CityLife.CityGoods.factor = co.marketFactor * city;
         String rate = String.format(Locale.ROOT, "%.3f|%.3f|%.3f", co.rate, co.yesterday, c.exchangeSpread);
         String houses = housesInfo(server);
 
@@ -218,10 +221,11 @@ public final class CityLife {
                 switch (npc.role()) {
                     case CityNpcEntity.EXCHANGE -> npc.setInfo(rate);
                     case CityNpcEntity.MARKET -> npc.setInfo(e.getKey() - MARKET_SLOT + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission
-                        + "|" + String.format(Locale.ROOT, "%.3f", co.marketFactor));
+                        + "|" + String.format(Locale.ROOT, "%.3f", co.marketFactor * city) + "|" + up);
                     case CityNpcEntity.CLERK -> npc.setInfo(houses);
-                    case CityNpcEntity.TAXI -> npc.setInfo(c.taxiFare + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
-                    case CityNpcEntity.SERVICE -> npc.setInfo(e.getKey() - CityService.SLOT + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission);
+                    case CityNpcEntity.TAXI -> npc.setInfo(com.mavmavcat.domkredit.war.WarEconomy.city(c.taxiFare, war) + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission + "|" + up);
+                    case CityNpcEntity.SERVICE -> npc.setInfo(e.getKey() - CityService.SLOT + "|" + String.format(Locale.ROOT, "%.3f", co.rate) + "|" + c.cardCommission
+                        + "|" + String.format(Locale.ROOT, "%.3f", city) + "|" + up);
                     case CityNpcEntity.BOSS -> npc.setInfo(e.getKey() == LABOUR_SLOT ? "-1" : String.valueOf(e.getKey() - BOSS_SLOT));
                     default -> {
                     }
@@ -733,16 +737,17 @@ public final class CityLife {
         }
 
         if (stall >= 0 && stall < CityLife.CityGoods.ITEMS.length && item >= 0 && item < CityLife.CityGoods.ITEMS[stall].length) {
+            CityLife.CityGoods.factor = Country.get(p.level().getServer()).marketFactor * com.mavmavcat.domkredit.war.WarEconomy.cityFactor(p.level().getServer());
             int price = CityLife.CityGoods.price(stall, item);
             String why = Country.pay(p, price);
             if (why != null) {
                 return why;
             }
 
-            ItemStack stack = new ItemStack(CityLife.CityGoods.ITEMS[stall][item]);
+            ItemStack stack = new ItemStack(CityLife.CityGoods.ITEMS[stall][item], CityLife.CityGoods.COUNT[stall][item]);
             Spoilage.stamp(stack, p.level().getGameTime());
             BankService.give(p, stack);
-            say(p, n.name() + ": «" + CityLife.CityGoods.NAMES[stall][item] + " — пожалуйста! Заходите ещё.»");
+            say(p, n.name() + ": «" + CityLife.CityGoods.title(stall, item) + " — пожалуйста! Заходите ещё.»");
             return null;
         } else {
             return "Нет такого товара.";
@@ -967,7 +972,8 @@ public final class CityLife {
             }
 
             RailConfig c = RailConfig.get();
-            String why = Country.pay(p, c.taxiFare);
+            int fare = com.mavmavcat.domkredit.war.WarEconomy.city(c.taxiFare, com.mavmavcat.domkredit.war.WarEconomy.prices(p.level().getServer(), true));
+            String why = Country.pay(p, fare);
             if (why != null) {
                 return why;
             }
@@ -975,7 +981,7 @@ public final class CityLife {
             Vec3 to = home != null ? f.world(home[0], home[1], 0.0) : f.world(TAXI_TO[dest][0], TAXI_TO[dest][1], 0.0);
             p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 30, 0, false, false));
             p.teleportTo(p.level(), to.x, to.y, to.z, Set.of(), p.getYRot(), p.getXRot(), false);
-            say(p, "Такси довезло вас: " + TAXI_NAMES[dest] + ". С вас " + c.taxiFare + " " + c.currency + ".");
+            say(p, "Такси довезло вас: " + TAXI_NAMES[dest] + ". С вас " + fare + " " + c.currency + ".");
             return null;
         } else {
             return "Туда не возим.";
@@ -1135,9 +1141,15 @@ public final class CityLife {
             {"Мёд", "Фонарь ручной работы", "Картина с видом города", "Цветочный горшок"}
         };
         private static final int[][] BASE = new int[][]{{1, 1, 1, 1, 1}, {2, 1, 4, 9}, {4, 4, 3, 3}, {3, 6, 10, 2}};
+        /** Сколько штук в одной покупке. */
+        public static final int[][] COUNT = new int[][]{{4, 4, 4, 6, 6}, {2, 6, 1, 1}, {2, 2, 2, 2}, {1, 2, 1, 2}};
         public static double factor = 1.0;
 
         private CityGoods() {
+        }
+
+        public static String title(int stall, int item) {
+            return NAMES[stall][item] + (COUNT[stall][item] > 1 ? " ×" + COUNT[stall][item] : "");
         }
 
         public static int price(int stall, int item) {

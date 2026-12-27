@@ -49,13 +49,23 @@ public final class WarEconomy {
         return Math.min(1.0, war + d.strain[foreign ? 1 : 0] * 0.9);
     }
 
-    /** Во сколько раз дороже еда, такси и мебель: до +45 %. */
+    /** Во сколько раз дороже еда, такси и лавки: до +45 %. */
     public static double prices(MinecraftServer server, boolean foreign) {
         return 1.0 + Math.round(level(server, foreign) * 45.0) / 100.0;
     }
 
     public static int price(ServerPlayer p, int base) {
         return base <= 0 ? base : (int)Math.round(base * prices(p.level().getServer(), Country.away(p)));
+    }
+
+    /** Цена в лавках, кафе и такси Штайнбурга, талеры: базовая с городской и военной наценкой. */
+    public static int city(int base, double k) {
+        return base <= 0 ? 0 : Math.max(1, (int)Math.round(base * k));
+    }
+
+    /** Наценка Штайнбурга целиком: город и война. */
+    public static double cityFactor(MinecraftServer server) {
+        return com.mavmavcat.domkredit.rail.RailConfig.get().cityPrices * prices(server, true);
     }
 
     /** Дома во время войны продаются дешевле: до −35 %. */

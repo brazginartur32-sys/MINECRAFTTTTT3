@@ -175,6 +175,11 @@ public final class CityService {
         return new ItemStack(o.item() == null ? ModItems.RAIL_BATTERY : o.item(), Math.max(1, o.count()));
     }
 
+    /** Сколько это стоит сегодня: в войну дороже. */
+    static int cost(net.minecraft.server.MinecraftServer server, Offer o) {
+        return com.mavmavcat.domkredit.war.WarEconomy.city(o.price(), com.mavmavcat.domkredit.war.WarEconomy.cityFactor(server));
+    }
+
     private static void say(ServerPlayer p, Menu m, String text) {
         com.mavmavcat.domkredit.ModChat.send(p, Country.tag(m.staff(), text));
     }
@@ -206,7 +211,7 @@ public final class CityService {
             }
         }
 
-        String why = Country.pay(p, o.price(), o.name());
+        String why = Country.pay(p, cost(p.level().getServer(), o), o.name());
         if (why != null) {
             return why;
         }

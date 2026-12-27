@@ -117,9 +117,31 @@ public final class FoodService {
         }
     }
 
-    /** Цена блюда сегодня: во время войны дороже (телефон считает так же). */
+    /** Цена блюда сегодня: дома — в кредо, в Штайнбурге — в талерах по городским ценам; в войну дороже (телефон считает так же). */
     public static int price(FoodService.Dish d, double k) {
         return Math.max(1, (int)Math.round(d.price() * k));
+    }
+
+    private static String sum(FoodService.Order o) {
+        return o.total + " " + (o.taler ? Wallet.TSIGN : Wallet.SIGN);
+    }
+
+    /** Оплатить заказ; null — получилось. */
+    private static String pay(ServerPlayer p, FoodService.Order o) {
+        return o.taler ? Wallet.payTaler(p, o.total, "доставка еды") : Wallet.pay(p, o.total, "доставка еды");
+    }
+
+    private static void back(ServerPlayer p, FoodService.Order o) {
+        if (o.taler) {
+            Wallet.earnTaler(p, o.total, "возврат за доставку");
+        } else {
+            Wallet.earn(p, o.total, "возврат за доставку");
+        }
+    }
+
+    /** Сколько просит курьер — теми деньгами, в которых оформлен заказ. */
+    public static String owed(ServerPlayer p, FoodService.Order o) {
+        return o.taler ? sum(o) : Wallet.text(p, o.total);
     }
 
     public static FoodService.Order order(UUID player) {
@@ -152,7 +174,8 @@ public final class FoodService {
 
         int[] qty = new int[menu().size()];
         String[] parts = cart.split(",");
-        double k = com.mavmavcat.domkredit.war.WarEconomy.prices(p.level().getServer(), com.mavmavcat.domkredit.rail.Country.away(p));
+        boolean away = com.mavmavcat.domkredit.rail.Country.away(p);
+        double k = away ? com.mavmavcat.domkredit.war.WarEconomy.cityFactor(p.level().getServer()) : com.mavmavcat.domkredit.war.WarEconomy.prices(p.level().getServer(), false);
         int total = 0;
         int dishes = 0;
 
@@ -171,17 +194,18 @@ public final class FoodService {
             return "Корзина пуста.";
         }
 
+        FoodService.Order o = new FoodService.Order();
+        o.total = total;
+        o.taler = away;
         if (prepaid) {
-            String lack = Wallet.pay(p, total, "доставка еды");
+            String lack = pay(p, o);
             if (lack != null) {
                 return lack;
             }
         }
 
-        FoodService.Order o = new FoodService.Order();
         o.id = nextId++;
         o.qty = qty;
-        o.total = total;
         o.prepaid = prepaid;
         o.eta = p.level().getGameTime() + 600L + p.getRandom().nextInt(600);
         o.courier = CourierEntity.NAMES[p.getRandom().nextInt(CourierEntity.NAMES.length)];
@@ -196,7 +220,7 @@ public final class FoodService {
                     + " будет у вас примерно через "
                     + (o.eta - p.level().getGameTime()) / 20L
                     + " сек."
-                    + (prepaid ? " Оплачено на сайте." : " Оплата курьеру: " + Wallet.text(p, total) + ".")
+                    + (prepaid ? " Оплачено на сайте." : " Оплата курьеру: " + sum(o) + ".")
             )
         );
         return "Заказ принят! Курьер " + o.courier + " уже в пути.";
@@ -250,8 +274,8 @@ public final class FoodService {
         for (Entry<UUID, FoodService.Order> e : ORDERS.entrySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
             if (p != null && e.getValue().prepaid) {
-                Wallet.refund(p, e.getValue().total, "возврат за доставку");
-                ModChat.send(p, tag("Заказ отменён — деньги возвращены: " + Wallet.text(p, e.getValue().total) + "."));
+                back(p, e.getValue());
+                ModChat.send(p, tag("Заказ отменён — деньги возвращены: " + sum(e.getValue()) + "."));
             }
         }
 
@@ -261,7 +285,7 @@ public final class FoodService {
     public static void onLeave(ServerPlayer p) {
         FoodService.Order o = ORDERS.remove(p.getUUID());
         if (o != null && o.prepaid) {
-            Wallet.refund(p, o.total, "возврат за доставку");
+            back(p, o);
         }
     }
 
@@ -285,7 +309,7 @@ public final class FoodService {
     }
 
     public static boolean payOnDelivery(ServerPlayer p, FoodService.Order o) {
-        if (Wallet.pay(p, o.total, "доставка еды") != null) {
+        if (pay(p, o) != null) {
             return false;
         }
 
@@ -300,6 +324,7 @@ public final class FoodService {
         if (order != null) {
             o.addProperty("id", order.id);
             o.addProperty("total", order.total);
+            o.addProperty("text", owed(p, order));
             o.addProperty("prepaid", order.prepaid);
             o.addProperty("left", Math.max(0L, order.eta - p.level().getGameTime()));
             o.addProperty("courier", order.courier);
@@ -325,6 +350,8 @@ public final class FoodService {
         public int id;
         public int[] qty;
         public int total;
+        /** Заказ оформлен в Штайнбурге: сумма в талерах. */
+        public boolean taler;
         public boolean prepaid;
         public long eta;
         public boolean courierSent;

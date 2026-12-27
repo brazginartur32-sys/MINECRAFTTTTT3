@@ -156,18 +156,18 @@ public final class Hotel {
             return null;
         }
 
-        return s == null ? "Номер " + number(room) + " заперт. Ключ — у портье Генриха на первом этаже: ночь стоит " + price() + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN + "."
+        return s == null ? "Номер " + number(room) + " заперт. Ключ — у портье Генриха на первом этаже: ночь стоит " + price(p.level().getServer()) + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN + "."
             : "Это номер " + number(room) + ", а ваш — " + number(s.room) + " (" + floor(s.room) + ").";
     }
 
-    private static int price() {
+    private static int price(MinecraftServer server) {
         for (CityService.Offer o : CityService.MENU[7].offers()) {
             if (o.kind() == CityService.ROOM) {
-                return o.price();
+                return CityService.cost(server, o);
             }
         }
 
-        return 5;
+        return 10;
     }
 
     /** Можно ли лечь в эту кровать: null — можно. В городе спят только в своём доме и в оплаченном номере. */
@@ -200,7 +200,7 @@ public final class Hotel {
             }
 
             return s != null ? "Это чужая кровать. Ваш номер — " + number(s.room) + " (" + floor(s.room) + ")."
-                : "Сначала заселитесь: портье Генрих — за стойкой на первом этаже, ночь стоит " + price() + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN + ".";
+                : "Сначала заселитесь: портье Генрих — за стойкой на первом этаже, ночь стоит " + price(p.level().getServer()) + " " + com.mavmavcat.domkredit.bank.Wallet.TSIGN + ".";
         }
 
         return switch (q.type()) {

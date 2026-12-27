@@ -60,14 +60,14 @@ public class CourierEntity extends ModNpc {
                 this.level().playSound(null, this.blockPosition(), SoundEvents.VILLAGER_YES, SoundSource.NEUTRAL, 1.0F, 1.1F);
                 this.leave(60);
             } else {
-                this.say(p, "Доставка! С вас " + com.mavmavcat.domkredit.bank.Wallet.text(p, order.total) + ". Нажмите на меня, чтобы оплатить.");
+                this.say(p, "Доставка! С вас " + FoodService.owed(p, order) + ". Нажмите на меня, чтобы оплатить.");
                 this.talkCooldown = 300;
             }
         } else {
             if (this.arrived && !order.prepaid) {
                 this.waitTicks++;
                 if (--this.talkCooldown <= 0) {
-                    this.say(p, "Я всё ещё жду оплату: " + com.mavmavcat.domkredit.bank.Wallet.text(p, order.total) + ". Еда остывает!");
+                    this.say(p, "Я всё ещё жду оплату: " + FoodService.owed(p, order) + ". Еда остывает!");
                     this.talkCooldown = 400;
                 }
 
@@ -94,7 +94,7 @@ public class CourierEntity extends ModNpc {
                     this.level().playSound(null, this.blockPosition(), SoundEvents.VILLAGER_YES, SoundSource.NEUTRAL, 1.0F, 1.1F);
                     this.leave(40);
                 } else {
-                    this.say(sp, "Не хватает денег: нужно " + com.mavmavcat.domkredit.bank.Wallet.text(sp, order.total) + ". Подожду немного.");
+                    this.say(sp, "Не хватает денег: нужно " + FoodService.owed(sp, order) + ". Подожду немного.");
                 }
 
                 return InteractionResult.SUCCESS;

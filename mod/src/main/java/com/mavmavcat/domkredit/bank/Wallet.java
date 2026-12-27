@@ -624,6 +624,7 @@ public final class Wallet extends SavedData {
         o.addProperty("spread", RailConfig.get().exchangeSpread);
         o.addProperty("com", RailConfig.get().cardCommission);
         o.addProperty("factor", RailConfig.get().foreignPrice);
+        o.addProperty("city", RailConfig.get().cityPrices);
         o.addProperty("abroad", abroad(p));
         // сколько игрок может заплатить в деньгах этой страны
         o.addProperty("ableT", talers(p) + (int)Math.floor(able(p) / (co.rate * (1.0 + RailConfig.get().cardCommission))));

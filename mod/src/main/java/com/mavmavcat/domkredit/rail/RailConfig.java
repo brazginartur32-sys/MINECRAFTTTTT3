@@ -92,6 +92,8 @@ public final class RailConfig {
     public double inspectorChance = 0.35;
     /** Во сколько раз жизнь в Штайнбурге дешевле, чем дома: цены в кредо умножаются на это и делятся на курс. */
     public double foreignPrice = 0.85;
+    /** Европейские цены на еду и мелочи в самом городе: во сколько раз больше базовой цены в талерах. */
+    public double cityPrices = 2.0;
     public int fareFineGold = 2;
     public double vendorChance = 0.4;
     public int cityResidents = 36;

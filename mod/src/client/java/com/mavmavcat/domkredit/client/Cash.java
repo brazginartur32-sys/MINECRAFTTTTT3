@@ -52,6 +52,11 @@ final class Cash {
         return abroad() && kredo > 0 ? Math.max(1, (int)Math.ceil(kredo * dbl("factor", 0.85) / rate() - 1.0E-9)) : kredo;
     }
 
+    /** Наценка на еду там, где стоит игрок: дома — война, в Штайнбурге — город и война. */
+    static double food() {
+        return war() * (abroad() ? dbl("city", 2.0) : 1.0);
+    }
+
     static String sign() {
         return abroad() ? Wallet.TSIGN : Wallet.SIGN;
     }
