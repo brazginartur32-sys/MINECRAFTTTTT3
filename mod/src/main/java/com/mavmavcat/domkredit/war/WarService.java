@@ -968,7 +968,7 @@ public final class WarService {
 
             d.waves++;
             StringBuilder what = new StringBuilder();
-            count.forEach((k, n) -> what.append(what.length() == 0 ? "" : ", ").append(k.many).append(" ×").append(n));
+            count.forEach((k, n) -> what.append(what.length() == 0 ? "" : ", ").append(n == 1 ? k.one() : k.many + " ×" + n));
             what.setCharAt(0, Character.toUpperCase(what.charAt(0)));
             if (out == null) {
                 out = new Object[]{what.toString(), where, first};
@@ -1731,7 +1731,7 @@ public final class WarService {
         int s = away ? 1 : 0;
         o.addProperty("alert", ON[s]);
         o.addProperty("text", head(s));
-        o.addProperty("other", ON[1 - s] ? side(1 - s) + ": тоже тревога" : "");
+        o.addProperty("other", ON[1 - s] ? side(1 - s) + (ON[s] ? ": тоже тревога" : ": сейчас тревога") : "");
         WarEconomy.json(p, d, o, s == 1);
         o.addProperty("away", away);
         o.addProperty("safe", sheltered(p));

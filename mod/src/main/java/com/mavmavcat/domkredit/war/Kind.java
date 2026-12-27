@@ -28,6 +28,14 @@ public enum Kind {
     FIGHTER("Перехватчик", "перехватчики", 3.4, 120.0, 0.0, 0.0, 0.0, false, 0.0, 0, 1.0, 1.0, 0);
 
     public static final Kind[] ALL = values();
+
+    /** Одна штука: «шахед», «крылатая ракета». */
+    public String one() {
+        int k = this.title.indexOf(" «");
+        String s = k < 0 ? this.title : this.title.substring(0, k);
+        return Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
     public final String title;
     public final String many;
     public final double speed;
