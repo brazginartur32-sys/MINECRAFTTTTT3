@@ -606,17 +606,20 @@ public final class GridService {
                 continue;
             }
 
-            if (!p.built) {
+            boolean fresh = !p.built;
+            if (fresh) {
                 raise(level, d, p);
                 d.setDirty();
             }
 
             if (p.built) {
                 wire(level, d, p);
-            } else {
-                // опоры нет: провода следующих опор тянутся к предыдущей
+            }
+
+            if (fresh) {
+                // опора сдвинулась или не встала: провода следующих тянутся куда надо
                 for (GridData.Pole q : d.poles) {
-                    if (q.built && q.parent == i) {
+                    if (q.built && q != p && (q.parent == i || p.gone && parent(d, q) == parent(d, p))) {
                         wire(level, d, q);
                     }
                 }
@@ -700,26 +703,26 @@ public final class GridService {
 
     private static void wire(ServerLevel level, GridData d, GridData.Pole p) {
         BlockPos at = new BlockPos(p.x, p.y, p.z);
-        if (level.getBlockEntity(at) instanceof PylonBlockEntity be) {
+        if (level.hasChunk(p.x >> 4, p.z >> 4) && level.getBlockEntity(at) instanceof PylonBlockEntity be) {
             GridData.Pole q = parent(d, p);
-            BlockPos to = q == null || Math.hypot(q.x - p.x, q.z - p.z) > 90.0 ? null : new BlockPos(q.x, q.y, q.z);
+            BlockPos to = q == null || Math.hypot(q.x - p.x, q.z - p.z) > 150.0 ? null : new BlockPos(q.x, q.y, q.z);
             if (to == null ? be.link() != null : !to.equals(be.link())) {
                 be.link(to, q != null && q.alongX, q != null && q.wide ? 3 : 2);
             }
         }
     }
 
-    private static void raise(ServerLevel level, GridData d, GridData.Pole p) {
+    private static final int[][] SHIFTS = new int[][]{{0, 0}, {2, 0}, {-2, 0}, {0, 2}, {0, -2}, {3, 3}, {-3, 3}, {3, -3}, {-3, -3}, {4, 0}, {-4, 0}, {0, 4}, {0, -4}};
+
+    /** Высота земли под опорой, если место свободно: ствол и траверса проходят только сквозь природу. */
+    private static int footing(ServerLevel level, GridData.Pole p, int px, int pz, int leg) {
         MutableBlockPos m = new MutableBlockPos();
-        int arm = p.wide ? 3 : 2;
-        int leg = p.wide ? 1 : 0;
-        // место свободно: ствол и траверса проходят только сквозь природу
         int g = p.y;
         for (int dx = -leg; dx <= leg; dx++) {
             for (int dz = -leg; dz <= leg; dz++) {
                 int y = p.y + 1;
                 while (y > p.y - 40) {
-                    BlockState s = level.getBlockState(m.set(p.x + dx, y, p.z + dz));
+                    BlockState s = level.getBlockState(m.set(px + dx, y, pz + dz));
                     if (!s.isAir() && !RoadBuilder.vegetation(s)) {
                         break;
                     }
@@ -728,13 +731,37 @@ public final class GridService {
                 }
 
                 BlockState s = level.getBlockState(m);
-                if (!RoadBuilder.natural(s) || !s.getFluidState().isEmpty() || Zones.protectedAt(p.x + dx, y, p.z + dz)) {
-                    p.gone = true;
-                    return;
+                if (!RoadBuilder.natural(s) || !s.getFluidState().isEmpty() || Zones.protectedAt(px + dx, y, pz + dz)) {
+                    return Integer.MIN_VALUE;
                 }
 
                 g = Math.min(g, y);
             }
+        }
+
+        return g;
+    }
+
+    private static void raise(ServerLevel level, GridData d, GridData.Pole p) {
+        MutableBlockPos m = new MutableBlockPos();
+        int arm = p.wide ? 3 : 2;
+        int leg = p.wide ? 1 : 0;
+        // место занято — сдвигаемся на пару блоков, но в пределах того же чанка
+        int g = Integer.MIN_VALUE;
+        for (int[] o : SHIFTS) {
+            if (p.x + o[0] >> 4 == p.x >> 4 && p.z + o[1] >> 4 == p.z >> 4) {
+                g = footing(level, p, p.x + o[0], p.z + o[1], leg);
+                if (g != Integer.MIN_VALUE) {
+                    p.x += o[0];
+                    p.z += o[1];
+                    break;
+                }
+            }
+        }
+
+        if (g == Integer.MIN_VALUE) {
+            p.gone = true;
+            return;
         }
 
         if (p.y - g < 6) {
