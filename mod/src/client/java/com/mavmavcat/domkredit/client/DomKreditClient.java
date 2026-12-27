@@ -66,6 +66,10 @@ public class DomKreditClient implements ClientModInitializer {
         EntityModelLayerRegistry.registerModelLayer(CarRenderer.layer(CarType.SUV), CarModels::suv);
         EntityModelLayerRegistry.registerModelLayer(CarRenderer.layer(CarType.SPORT), CarModels::sport);
         EntityModelLayerRegistry.registerModelLayer(TaxiRenderer.LAYER, CarModels::taxi);
+        EntityModelLayerRegistry.registerModelLayer(PatrolCarRenderer.LAYER, CarModels::police);
+        EntityRenderers.register(ModEntities.PATROL_CAR, PatrolCarRenderer::new);
+        EntityRenderers.register(ModEntities.ESCORT, NoopRenderer::new);
+        CustodyClient.init();
         EntityRenderers.register(ModEntities.TAXI, TaxiRenderer::new);
         EntityRenderers.register(ModEntities.COLLECTOR, ctx -> new NpcRenderer<>(ctx, ModelLayers.VILLAGER, DomKredit.id("textures/entity/collector.png")));
         EntityRenderers.register(ModEntities.COURIER, ctx -> new NpcRenderer<>(ctx, COURIER_LAYER, DomKredit.id("textures/entity/courier.png")));

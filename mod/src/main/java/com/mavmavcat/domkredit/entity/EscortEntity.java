@@ -1,0 +1,188 @@
+package com.mavmavcat.domkredit.entity;
+
+import java.util.List;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.syncher.SynchedEntityData.Builder;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.InterpolationHandler;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Невидимая «рука конвоя»: пока игрок на ней, он сам не ходит — его кладут, поднимают, ведут по точкам и сажают на стул.
+ * Позу (руки за голову, лёжа, в наручниках) по полю MODE рисует клиент.
+ */
+public class EscortEntity extends Entity {
+    /** Просто стоит. */
+    public static final int STAND = 0;
+    /** Руки за голову. */
+    public static final int HANDS = 1;
+    /** Лицом вниз на земле. */
+    public static final int DOWN = 2;
+    /** Стоит или идёт, руки за спиной. */
+    public static final int CUFFED = 3;
+    /** Сидит. */
+    public static final int SIT = 4;
+    /** На коленях, руки за голову. */
+    public static final int KNEEL = 5;
+    private static final EntityDataAccessor<Integer> MODE = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> MOVING = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.BOOLEAN);
+    private final InterpolationHandler smooth = new InterpolationHandler(this, 3);
+    private List<Vec3> way = List.of();
+    private int at;
+    private double speed = 0.12;
+    private int empty;
+
+    public EscortEntity(EntityType<?> type, Level level) {
+        super(type, level);
+        this.noPhysics = true;
+        this.setNoGravity(true);
+        this.setInvisible(true);
+    }
+
+    @Override
+    protected void defineSynchedData(Builder builder) {
+        builder.define(MODE, 0);
+        builder.define(MOVING, false);
+    }
+
+    public int mode() {
+        return this.entityData.get(MODE);
+    }
+
+    public void mode(int m) {
+        this.entityData.set(MODE, m);
+    }
+
+    public boolean moving() {
+        return this.entityData.get(MOVING);
+    }
+
+    /** Повести по точкам (ноги), блоков за тик. */
+    public void lead(List<Vec3> points, double speed) {
+        this.way = List.copyOf(points);
+        this.at = 0;
+        this.speed = speed;
+    }
+
+    public void stop() {
+        this.way = List.of();
+        this.at = 0;
+        this.entityData.set(MOVING, false);
+    }
+
+    public boolean arrived() {
+        return this.at >= this.way.size();
+    }
+
+    public Vec3 goal() {
+        return this.way.isEmpty() ? this.position() : this.way.get(this.way.size() - 1);
+    }
+
+    /** Последние точки пути не нужны — сразу на место. */
+    public void finish() {
+        if (!this.way.isEmpty()) {
+            Vec3 g = this.goal();
+            this.at = this.way.size();
+            this.setPos(g);
+        }
+
+        this.entityData.set(MOVING, false);
+    }
+
+    public void face(float yaw) {
+        this.setYRot(yaw);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.level().isClientSide()) {
+            this.smooth.interpolate();
+            return;
+        }
+
+        // остался без задержанного — исчезает сам
+        this.empty = this.isVehicle() ? 0 : this.empty + 1;
+        if (this.empty > 100) {
+            this.discard();
+            return;
+        }
+
+        double left = this.speed;
+        boolean moved = false;
+        while (left > 1.0E-4 && this.at < this.way.size()) {
+            Vec3 g = this.way.get(this.at);
+            Vec3 d = g.subtract(this.position());
+            double flat = Math.hypot(d.x, d.z);
+            double len = Math.max(flat, Math.abs(d.y) * 0.7);
+            if (len <= left) {
+                this.setPos(g);
+                this.at++;
+                left -= len;
+            } else {
+                double k = left / len;
+                this.setPos(this.getX() + d.x * k, this.getY() + d.y * k, this.getZ() + d.z * k);
+                left = 0.0;
+            }
+
+            if (flat > 0.05) {
+                float want = (float)Math.toDegrees(Math.atan2(-d.x, d.z));
+                this.setYRot(this.getYRot() + Mth.clamp(Mth.wrapDegrees(want - this.getYRot()), -14.0F, 14.0F));
+            }
+
+            moved = true;
+        }
+
+        this.entityData.set(MOVING, moved);
+    }
+
+    @Override
+    protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) {
+        // у игрока точка «сиденья» на 0,6 выше ног
+        return new Vec3(0.0, this.mode() == SIT ? 0.5 : this.mode() == KNEEL ? 0.3 : 0.6, 0.0);
+    }
+
+    @Override
+    protected boolean canAddPassenger(Entity passenger) {
+        return this.getPassengers().isEmpty();
+    }
+
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+        return this.position();
+    }
+
+    @Override
+    public InterpolationHandler getInterpolation() {
+        return this.smooth;
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return false;
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput in) {
+    }
+
+    @Override
+    protected void addAdditionalSaveData(ValueOutput out) {
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+}

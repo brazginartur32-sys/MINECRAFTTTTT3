@@ -78,6 +78,13 @@ public final class ModEntities {
             .noSummon()
             .passengerAttachments(new Vec3(-0.34, 0.45, -0.125))
     );
+    public static final EntityType<com.mavmavcat.domkredit.entity.PatrolCarEntity> PATROL_CAR = register(
+        "patrol_car",
+        Builder.of(com.mavmavcat.domkredit.entity.PatrolCarEntity::new, MobCategory.MISC).sized(1.85F, 1.8F).eyeHeight(1.4F).clientTrackingRange(12).updateInterval(1).noSummon()
+    );
+    public static final EntityType<com.mavmavcat.domkredit.entity.EscortEntity> ESCORT = register(
+        "escort", Builder.of(com.mavmavcat.domkredit.entity.EscortEntity::new, MobCategory.MISC).sized(0.4F, 0.2F).clientTrackingRange(12).updateInterval(1).noSummon()
+    );
     public static final EntityType<MetroCarEntity> METRO_CAR = register(
         "metro_car", Builder.of(MetroCarEntity::new, MobCategory.MISC).sized(2.8F, 3.8F).clientTrackingRange(16).updateInterval(100).noSummon()
     );
@@ -141,6 +148,7 @@ public final class ModEntities {
         }
 
         FabricDefaultAttributeRegistry.register(TAXI, TaxiEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(PATROL_CAR, TaxiEntity.createAttributes());
     }
 
     static {

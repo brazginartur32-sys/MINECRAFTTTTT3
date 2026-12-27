@@ -270,6 +270,27 @@ def taxi_extra(c, s):
         k += 1
 
 
+def police_extra(c, s):
+    W, roof, rf, rb = s["W"], s["roof"], s["roof_front"], s["roof_back"]
+    mid = (rf + rb) // 2
+    blue = (28, 62, 150)
+    # синяя полоса по бортам, капоту и багажнику
+    c.sym(W, s["belt"] + 2, -s["L"] + 1, W + 0.5, s["belt"] + 6, s["L"] - 1, blue)
+    c.sym(W + 0.5, s["belt"] + 3, s["ws"] + 4, W + 1, s["belt"] + 5, s["rear"] - 4, (250, 250, 250))
+    c.box(-4, s["hood"] - 0.5, -s["L"] + 3, 4, s["hood"], s["ws"] - 1, blue, name="hood_stripe")
+    # мигалка: половины загораются по очереди (CarRenderer)
+    c.box(-9, roof - 1, mid - 2, 9, roof, mid + 2, BLACK, name="bar")
+    c.box(-8.5, roof - 4, mid - 1.5, -1.5, roof - 1, mid + 1.5, (225, 28, 34), "light", name="flash_r")
+    c.box(1.5, roof - 4, mid - 1.5, 8.5, roof - 1, mid + 1.5, (40, 90, 255), "light", name="flash_b")
+    c.box(-8.5, roof - 4, mid - 1.5, -1.5, roof - 1, mid + 1.5, (96, 14, 18), name="dim_r")
+    c.box(1.5, roof - 4, mid - 1.5, 8.5, roof - 1, mid + 1.5, (16, 30, 96), name="dim_b")
+    c.box(-1.5, roof - 3, mid - 1, 1.5, roof - 1, mid + 1, (230, 230, 230), "light", name="bar_mid")
+    # решётка между передними и задними сиденьями
+    for x in range(-10, 11, 4):
+        c.box(x, roof + 2, 4.5, x + 1, s["belt"] + 6, 5, DARK)
+    c.box(-11, s["belt"] + 1, 4.5, 11, s["belt"] + 2, 5, DARK, name="cage")
+
+
 def mini_extra(c, s):
     W, L = s["W"], s["L"]
     c.box(-W + 1, s["roof"] - 1, s["roof_front"] + 1, W - 1, s["roof"], s["roof_back"] - 1, (250, 250, 250), name="roof_white")
@@ -294,6 +315,9 @@ SPECS = [
     dict(id="taxi", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=8, hood=10, trunk=9, ws=-11, roof_front=-5, roof_back=11,
          rear=17, roof=-4, b_pillar=2, driver_x=5.5, seat_z=0, seat_top=16.5, rear_seat_z=9, holder_x=2.5,
          body=(244, 196, 30), roofc=(244, 196, 30), extra=[taxi_extra]),
+    dict(id="police", W=14, L=29, R=5, wheel_z=19, bottom=20, belt=8, hood=10, trunk=9, ws=-11, roof_front=-5, roof_back=11,
+         rear=17, roof=-4, b_pillar=2, driver_x=5.5, seat_z=0, seat_top=16.5, rear_seat_z=9,
+         body=(238, 240, 244), roofc=(238, 240, 244), extra=[police_extra]),
 ]
 
 

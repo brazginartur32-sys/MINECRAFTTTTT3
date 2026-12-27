@@ -461,6 +461,11 @@ public final class CityKeeper {
                 var v = f.world(a + 0.5, w + 0.5, 0.0);
                 int x = (int)Math.floor(v.x);
                 int z = (int)Math.floor(v.z);
+                if (!RailNet.get(server).done.contains(ChunkPos.asLong(x >> 4, z >> 4))) {
+                    // этот край ещё не построен — там пока обычная гора со своей водой
+                    continue;
+                }
+
                 level.getChunk(x >> 4, z >> 4);
                 BlockState[] col = null;
                 for (int y = f.g() - 1; y <= f.g() + UP; y++) {

@@ -1,5 +1,7 @@
 package com.mavmavcat.domkredit.mixin;
 
+import com.mavmavcat.domkredit.entity.EscortEntity;
+import com.mavmavcat.domkredit.entity.PatrolCarEntity;
 import com.mavmavcat.domkredit.metro.MetroCarEntity;
 import com.mavmavcat.domkredit.metro.MetroService;
 import com.mavmavcat.domkredit.metro.MetroStandEntity;
@@ -15,6 +17,12 @@ public abstract class PlayerMixin {
     @Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)
     private void domkredit$metroDoors(CallbackInfoReturnable<Boolean> cir) {
         Player self = (Player)(Object)this;
+        if (self.getVehicle() instanceof EscortEntity || self.getVehicle() instanceof PatrolCarEntity) {
+            // под конвоем сам не слезешь
+            cir.setReturnValue(false);
+            return;
+        }
+
         if (self.isShiftKeyDown()) {
             if (self.getVehicle() instanceof MetroCarEntity car && !car.canExit()) {
                 if (self instanceof ServerPlayer sp) {

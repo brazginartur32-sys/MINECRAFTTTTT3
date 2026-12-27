@@ -14,7 +14,11 @@ import net.minecraft.resources.Identifier;
 public class OfficerRenderer extends NpcRenderer<OfficerEntity> {
     private static final Identifier[] SKINS = new Identifier[]{
         DomKredit.id("textures/entity/police.png"), DomKredit.id("textures/entity/soldier_0.png"), DomKredit.id("textures/entity/soldier_1.png"),
-        DomKredit.id("textures/entity/worker.png")
+        DomKredit.id("textures/entity/worker.png"), DomKredit.id("textures/entity/judge.png"), DomKredit.id("textures/entity/prosecutor.png"),
+        DomKredit.id("textures/entity/lawyer.png"), DomKredit.id("textures/entity/investigator.png"), DomKredit.id("textures/entity/clerk.png"),
+        DomKredit.id("textures/entity/convoy.png"), DomKredit.id("textures/entity/inmate.png"), DomKredit.id("textures/entity/cook.png"),
+        DomKredit.id("textures/entity/medic.png"), DomKredit.id("textures/entity/city_3.png"), DomKredit.id("textures/entity/city_7.png"),
+        DomKredit.id("textures/entity/resident.png"), DomKredit.id("textures/entity/guard.png")
     };
 
     public OfficerRenderer(Context context) {
@@ -40,7 +44,7 @@ public class OfficerRenderer extends NpcRenderer<OfficerEntity> {
     }
 
     @Environment(EnvType.CLIENT)
-    public static class State extends VillagerRenderState {
+    public static class State extends NpcRenderer.NpcState {
         int skin;
     }
 }
