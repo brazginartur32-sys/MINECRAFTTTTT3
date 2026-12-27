@@ -267,6 +267,10 @@ final class Scene {
 
     /** Отпустить: дальше ходит сам. */
     void loose(Vec3 at) {
+        this.loose(at, this.p.getYRot());
+    }
+
+    void loose(Vec3 at, float yaw) {
         if (this.p.isPassenger()) {
             this.p.stopRiding();
         }
@@ -276,7 +280,7 @@ final class Scene {
             this.esc = null;
         }
 
-        this.p.teleportTo(this.level, at.x, at.y, at.z, Set.of(), this.p.getYRot(), this.p.getXRot(), true);
+        this.p.teleportTo(this.level, at.x, at.y, at.z, Set.of(), yaw, 0.0F, true);
     }
 
     Scene seat(Vec3 at, float yaw) {

@@ -559,7 +559,7 @@ public final class Custody {
         s.walk(() -> pts(h, above ? join(DOWN, TO_CELL[i]) : TO_CELL[i]), 0.2);
         s.run(() -> {
             s.sound(SoundEvents.CHAIN_BREAK, 1.0F, 1.5F);
-            s.loose(pt(h, 2.9, 1, i == 0 ? 5.4 : 10.5));
+            s.loose(pt(h, 2.9, 1, i == 0 ? 5.4 : 10.5), face(h, Direction.EAST));
             r.stage = LawData.Record.HELD;
             WAIT.put(s.p.getUUID(), HOLD);
             dirty(s.p);
