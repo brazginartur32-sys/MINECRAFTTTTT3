@@ -349,6 +349,10 @@ public final class LawService {
                         }
                     }
 
+                    if (hand == InteractionHand.MAIN_HAND) {
+                        meddle(sp, pos, sp.getItemInHand(hand), !sp.isCrouching() && level.getBlockEntity(pos) instanceof net.minecraft.world.Container);
+                    }
+
                     return InteractionResult.PASS;
                 }
             }
@@ -530,6 +534,9 @@ public final class LawService {
                 }
 
                 speak(p, in, in.bank ? "Посторонним здесь нельзя! Немедленно покиньте объект банка." : pick(p, WARN));
+                if (in.bank) {
+                    siren(p, in);
+                }
             } else if (t.stage == 1 && now - t.since >= 120L) {
                 t.stage = 2;
                 t.since = now;
@@ -596,6 +603,11 @@ public final class LawService {
                 return false;
             }
 
+            if (!sp.isCreative() && level == sp.level().getServer().overworld() && Campus.inside(sp.level().getServer(), pos.getX(), pos.getZ())) {
+                sp.displayClientMessage(Component.literal("Режимный объект: суд и колония. Ломать нельзя.").withStyle(ChatFormatting.RED), true);
+                return false;
+            }
+
             for (LawService.Sold s : sold(sp.level().getServer())) {
                 if (s.level == level && s.area.structure(pos, state)) {
                     if (s.bank) {
@@ -659,11 +671,7 @@ public final class LawService {
 
         a[2]++;
         boolean hit = !what.equals(Crime.BANK);
-        for (int i = 0; i < 4; i++) {
-            p.level().playSound(null, s.area.center, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 2.5F, i % 2 == 0 ? 1.9F : 1.4F);
-        }
-
-        p.level().playSound(null, p.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 2.0F, 1.6F);
+        siren(p, s);
         if (a[2] == 1L && !hit) {
             Scene.title(p, Component.literal("СИГНАЛИЗАЦИЯ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Это дом банка. Отойдите!").withStyle(ChatFormatting.YELLOW), 40);
             speak(p, s, "Сработала сигнализация! Вас видит камера. Ещё один блок — и к вам выедет наряд.");
@@ -685,6 +693,51 @@ public final class LawService {
         LawData.Record rec = LawData.get(server).record(p.getUUID());
         if (!rec.wanted.isEmpty()) {
             rec.damage = Math.min(640, rec.damage + BLOCK_PRICE);
+        }
+    }
+
+    private static void siren(ServerPlayer p, LawService.Sold s) {
+        for (int i = 0; i < 4; i++) {
+            p.level().playSound(null, s.area.center, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 2.5F, i % 2 == 0 ? 1.9F : 1.4F);
+        }
+
+        p.level().playSound(null, p.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 2.0F, 1.6F);
+    }
+
+    private static LawService.Sold soldAt(ServerPlayer p, BlockPos pos) {
+        for (LawService.Sold s : sold(p.level().getServer())) {
+            if (s.level == p.level() && s.area.inBox(pos)) {
+                return s;
+            }
+        }
+
+        return null;
+    }
+
+    /** Чужие сундуки, огонь и лава у чужого дома. */
+    private static void meddle(ServerPlayer p, BlockPos pos, ItemStack held, boolean chest) {
+        boolean fire = held.is(net.minecraft.world.item.Items.FLINT_AND_STEEL) || held.is(net.minecraft.world.item.Items.FIRE_CHARGE) || held.is(net.minecraft.world.item.Items.LAVA_BUCKET);
+        boolean tnt = held.is(net.minecraft.world.item.Items.TNT);
+        if (p.isCreative() || !fire && !chest && !tnt) {
+            return;
+        }
+
+        LawService.Sold s = soldAt(p, pos);
+        if (s == null) {
+            return;
+        }
+
+        String what = fire ? Crime.ARSON : Crime.THEFT;
+        if (tnt && !fire) {
+            if (s.bank) {
+                alarm(p, s, Crime.BANK);
+            } else {
+                speak(p, s, "Это что у вас, динамит?! Уберите немедленно!");
+            }
+        } else if (s.bank) {
+            alarm(p, s, what);
+        } else if (caseOf(p, s.id) == null) {
+            openCase(p, s, what, fire ? 180 : 120, witnessed(p, s));
         }
     }
 
@@ -894,7 +947,9 @@ public final class LawService {
                             r.evacuate(street);
                         }
 
-                        if (suspect != null && openCase(suspect, s, Crime.BLAST, 180, witnessed(suspect, s), true)) {
+                        if (suspect != null && s.bank && !jailed(suspect)) {
+                            alarm(suspect, s, Crime.BLAST);
+                        } else if (suspect != null && openCase(suspect, s, Crime.BLAST, 180, witnessed(suspect, s), true)) {
                             if (suspect.distanceToSqr(s.area.center.getX(), s.area.center.getY(), s.area.center.getZ()) < 9216.0) {
                                 if (r != null) {
                                     r.sayTo(suspect, "Мой дом! Что это было?! Алло, полиция? У меня взрыв!");
@@ -1499,6 +1554,11 @@ public final class LawService {
             sp.displayClientMessage(Component.literal("Под стражей это нельзя.").withStyle(ChatFormatting.RED), true);
             return InteractionResult.FAIL;
         } else {
+            if (player instanceof ServerPlayer sp && !level.isClientSide() && sp.getItemInHand(hand).is(net.minecraft.world.item.Items.LAVA_BUCKET)
+                && sp.pick(5.0, 1.0F, false) instanceof BlockHitResult look && look.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                meddle(sp, look.getBlockPos().relative(look.getDirection()), sp.getItemInHand(hand), false);
+            }
+
             return InteractionResult.PASS;
         }
     }

@@ -265,6 +265,7 @@ public final class PoliceHouse {
             int path = n == null ? 0 : PoliceSite.pave(level, p, n);
             signs(level, d);
             d.hcols = -1;
+            d.look = PoliceStation.LOOK;
             DomKredit.LOGGER.info("Участок полиции построен: ({}, {}, {}), дорожка {}", d.hx, d.hy, d.hz, path);
             for (int cx = d.hx - 4 >> 4; cx <= d.hx + p.sizeX() + 4 >> 4; cx++) {
                 for (int cz = d.hz - 4 >> 4; cz <= d.hz + p.sizeZ() + 4 >> 4; cz++) {
@@ -274,6 +275,32 @@ public final class PoliceHouse {
         }
 
         d.setDirty();
+    }
+
+    /** Участок из старого мира: ситуационный центр становится комнатой допросов, остальное не трогаем. */
+    private static void renew(ServerLevel level, LawData d) {
+        Plot p = plot(d);
+        if (!p.load(level, ticket)) {
+            return;
+        }
+
+        com.mavmavcat.domkredit.house.Blueprint b = PoliceStation.get();
+        for (int u = 8; u <= 14; u++) {
+            for (int t = 3; t <= 7; t++) {
+                for (int y = 6; y <= 8; y++) {
+                    net.minecraft.world.level.block.state.BlockState want = b.get(u, y, t).rotate(p.rotation());
+                    BlockPos at = p.at(u, y, t);
+                    if (level.getBlockState(at) != want) {
+                        level.setBlock(at, want, Plot.FLAGS);
+                    }
+                }
+            }
+        }
+
+        signs(level, d);
+        d.look = PoliceStation.LOOK;
+        d.setDirty();
+        DomKredit.LOGGER.info("Участок полиции: комната допросов готова");
     }
 
     private static void sign(ServerLevel level, Plot p, String tag, String text, double u, double y, double t, Direction face, int bg, int fg, float scale) {
@@ -296,6 +323,7 @@ public final class PoliceHouse {
         sign(level, p, "dkm_police_a", "ПОЛИЦИЯ", 8.5, 5.28, -0.06, Direction.NORTH, 0, -1, 2.2F);
         sign(level, p, "dkm_police_b", "Дежурная часть", 8.5, 3.55, 7.94, Direction.NORTH, 0, -1, 0.7F);
         sign(level, p, "dkm_police_c", "Бюро\nнаходок", 11.94, 3.4, 4.5, Direction.WEST, -15060854, -1, 0.7F);
+        sign(level, p, "dkm_police_e", "Комната допросов", 11.5, 8.4, 8.06, Direction.SOUTH, 0, -1, 0.5F);
         sign(level, p, "dkm_police_d", "Служебный вход", 11.5, 3.2, 7.94, Direction.NORTH, 0, -1, 0.45F);
         poster(level, d);
     }
@@ -605,6 +633,10 @@ public final class PoliceHouse {
         }
 
         int t = server.getTickCount();
+        if (t % 40 == 1 && ready(server) && d.look < PoliceStation.LOOK) {
+            renew(level, d);
+        }
+
         if (t % 40 == 21 && ready(server)) {
             staff(server, level, d);
         }

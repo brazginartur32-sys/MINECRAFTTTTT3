@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
  * Участок полиции Кредитограда: приёмная с дежурным, доска розыска, две камеры, бюро находок; наверху — кабинет начальника,
- * ситуационный центр и оружейная, на крыше — вертолётная площадка. Чертёж: x — вдоль фасада, z=0 — крыльцо.
+ * комната допросов и оружейная, на крыше — вертолётная площадка. Чертёж: x — вдоль фасада, z=0 — крыльцо.
  */
 public final class PoliceStation {
     public static final int W = 17;
@@ -19,6 +19,8 @@ public final class PoliceStation {
     public static final int H = 18;
     static final int DOOR_U = 8;
     static final int DOOR_T = 2;
+    /** Номер чертежа: у старых участков меняется только комната допросов. */
+    static final int LOOK = 1;
     /** Где стоят люди: дежурный за стойкой, начальник, сотрудник бюро находок (u, y, t, куда смотрит). */
     static final int[] DUTY = {8, 1, 7};
     static final int[] CHIEF = {4, 6, 6};
@@ -194,18 +196,19 @@ public final class PoliceStation {
         b.fill(2, 6, 7, 2, 8, 7, Blocks.BOOKSHELF);
         b.fill(3, 6, 7, 3, 7, 7, Blocks.CHISELED_BOOKSHELF);
         b.set(7, 6, 3, Blocks.POTTED_FERN);
-        // ситуационный центр: стол-карта и стена экранов
+        // комната допросов: стол, два стула, лампа и то самое тёмное стекло
         b.fill(9, 5, 3, 14, 5, 7, Blocks.GRAY_CONCRETE);
         b.fill(11, 6, 5, 13, 6, 5, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, true));
-        b.set(11, 7, 5, Blocks.GREEN_CARPET);
-        b.set(12, 7, 5, Blocks.LIME_CARPET);
-        b.set(13, 7, 5, Blocks.LIGHT_BLUE_CARPET);
-        for (int z = 3; z <= 7; z++) {
-            b.set(8, 7, z, z % 2 == 1 ? Blocks.BLACK_STAINED_GLASS : Blocks.CYAN_STAINED_GLASS);
+        b.set(11, 7, 5, Blueprint.lantern(false));
+        b.set(13, 7, 5, Blocks.WHITE_CARPET);
+        b.set(12, 6, 6, Blueprint.stairs(Blocks.DARK_OAK_STAIRS, Direction.SOUTH));
+        for (int z = 4; z <= 6; z++) {
+            b.fill(8, 7, z, 8, 8, z, Blocks.BLACK_STAINED_GLASS);
         }
 
-        b.set(9, 6, 3, Blocks.LECTERN);
-        b.set(14, 6, 7, Blocks.NOTE_BLOCK);
+        b.set(9, 6, 3, Blocks.BARREL);
+        b.set(9, 7, 3, Blocks.POTTED_CACTUS);
+        b.set(14, 6, 7, Blocks.CARTOGRAPHY_TABLE);
         // оружейная
         b.fill(2, 5, 9, 3, 5, 12, Blocks.POLISHED_ANDESITE);
         b.set(2, 6, 12, Blocks.GRINDSTONE);
