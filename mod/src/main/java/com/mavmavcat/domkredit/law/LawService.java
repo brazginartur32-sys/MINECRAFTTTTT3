@@ -1164,6 +1164,23 @@ public final class LawService {
         makeWanted(p, charge, 150, true, evidence, blocks);
     }
 
+    public static void debugFree(ServerPlayer p) {
+        free(p, "Проверка: свободны.", "проверка", null);
+    }
+
+    /** Дом банка глазами проверки: заявления по дому, розыск и ущерб. */
+    public static String debugCase(ServerPlayer p, int houseId) {
+        LawData.Record r = LawData.get(p.level().getServer()).record(p.getUUID());
+        StringBuilder b = new StringBuilder();
+        for (LawService.Case c : CASES) {
+            if (c.houseId == houseId) {
+                b.append(c.player == null ? "[ремонт" : "[дело «" + c.what + "», блоков " + c.blocks).append(", через ").append(c.due - now(p.level().getServer())).append("]");
+            }
+        }
+
+        return "розыск «" + r.wanted + "», улики " + r.evidence + ", ущерб " + r.damage + " " + b;
+    }
+
     /** Сбежал из колонии. */
     static void hunted(ServerPlayer p) {
         makeWanted(p, Crime.ESCAPE, 240, false, 3, 0);

@@ -1,5 +1,14 @@
 package com.mavmavcat.domkredit.test;
 
+import com.mavmavcat.domkredit.ModItems;
+import com.mavmavcat.domkredit.bank.BankData;
+import com.mavmavcat.domkredit.bank.BankService;
+import com.mavmavcat.domkredit.house.BuildManager;
+import com.mavmavcat.domkredit.house.HouseType;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.levelgen.Heightmap.Types;
 import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.client.MenuScreen;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
@@ -197,6 +206,11 @@ public class LawClientGameTest implements FabricClientGameTest {
                 return;
             }
 
+            if (mode.contains("bank")) {
+                this.bank();
+                return;
+            }
+
             this.crime(ready, mode);
         }
 
@@ -246,6 +260,134 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.eye(47, 1.5, 21, 48, 1, 16, "office");
         this.eye(54, 1.5, 21, 57, 1, 16, "medic");
         LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+    }
+
+    /** Дом банка: сигнализация, наряд, ремонт, взрыв. */
+    private void bank() {
+        this.sp.getServer().runCommand("gamemode creative @p");
+        int id = this.on(p -> {
+            Wallet.earn(p, 20000, "проверка");
+            LOG.info("DKM-LAW " + BankService.buy(p, HouseType.byIndex(1), true, 0, 0, -1));
+            List<BankData.OwnedHouse> l = BankData.get(p.level().getServer()).houses;
+            return l.isEmpty() ? -1 : l.get(l.size() - 1).id;
+        });
+        int[] hub = this.on(p -> {
+            RoadNet n = RoadNet.get(p.level().getServer());
+            return new int[]{n.hubX, n.hubY, n.hubZ};
+        });
+        boolean placed = false;
+        for (int i = 0; i < 40 && !placed; i++) {
+            int x = hub[0] + (int)(Math.cos(i * 0.9) * (70 + i * 9));
+            int z = hub[2] + (int)(Math.sin(i * 0.9) * (70 + i * 9));
+            placed = this.on(p -> {
+                p.level().getChunk(x >> 4, z >> 4);
+                BlockPos g = new BlockPos(x, p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+                if (!p.level().getFluidState(g).isEmpty()) {
+                    return false;
+                }
+
+                p.teleportTo(p.level(), x + 0.5, g.getY() + 1, z - 3.5, java.util.Set.of(), 0.0F, 0.0F, false);
+                for (int k = 0; k < p.getInventory().getContainerSize(); k++) {
+                    ItemStack it = p.getInventory().getItem(k);
+                    if (it.is(ModItems.HOUSE_DEED)) {
+                        p.getInventory().setItem(k, ItemStack.EMPTY);
+                        p.setItemInHand(InteractionHand.MAIN_HAND, it);
+                        UseOnContext c = new UseOnContext(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(g), Direction.UP, g, false));
+                        it.useOn(c);
+                        p.getMainHandItem().useOn(c);
+                        break;
+                    }
+                }
+
+                return BankData.get(p.level().getServer()).house(id).placed;
+            });
+            this.ctx.waitTicks(3);
+        }
+
+        this.check("дом стоит", placed);
+        if (!placed) {
+            return;
+        }
+
+        for (int i = 0; i < 150 && this.on(p -> BuildManager.isBuilding(id)); i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        this.on(p -> {
+            BankData.get(p.level().getServer()).house(id).soldTo = "Изумрудный банк";
+            BankData.get(p.level().getServer()).setDirty();
+            return 0;
+        });
+        this.ctx.waitTicks(20);
+        this.check("дом у банка: " + this.on(p -> LawService.debugHouse(p.level().getServer(), id)), this.on(p -> LawService.debugHouse(p.level().getServer(), id)).contains("bank=true"));
+        BlockPos[] door = this.on(p -> LawService.debugDoor(p.level().getServer(), id));
+        BlockPos out = door[1];
+        Direction to = Direction.getApproximateNearest(Vec3.atLowerCornerOf(door[0].subtract(out)));
+        BlockPos stand = out.relative(to.getOpposite(), 3);
+        this.sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.1f %d %.1f %.1f 5", stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, to.toYRot()));
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.ctx.waitTicks(60);
+        // стена над дверью и рядом с ней
+        List<BlockPos> wall = this.on(p -> {
+            List<BlockPos> l = new java.util.ArrayList<>();
+            for (int y = 0; y < 4; y++) {
+                for (int k = -3; k <= 3; k++) {
+                    BlockPos q = door[0].relative(to.getClockWise(), k).above(y);
+                    if (k != 0 && p.level().getBlockState(q).isCollisionShapeFullBlock(p.level(), q)) {
+                        l.add(q);
+                    }
+                }
+            }
+
+            return l;
+        });
+        this.check("есть что ломать: " + wall.size(), wall.size() >= 6);
+        this.smash(wall.get(0));
+        this.snap("alarm");
+        String one = this.on(p -> LawService.debugCase(p, id));
+        this.check("первый блок — предупреждение: " + one, one.contains("розыск «»") && !one.contains("дело"));
+        this.smash(wall.get(1));
+        this.ctx.waitTicks(10);
+        String two = this.on(p -> LawService.debugCase(p, id));
+        this.check("второй блок — дело: " + two, two.contains("дело"));
+        this.smash(wall.get(2));
+        this.until("розыск за дом банка", 200, () -> this.on(LawService::wanted));
+        this.smash(wall.get(3));
+        LOG.info("DKM-LAW банк: " + this.<String>on(p -> LawService.debugCase(p, id)));
+        this.check("статья и ущерб записаны", this.on(p -> this.rec(p).wanted.equals(Crime.BANK) && this.rec(p).damage > 0 && this.rec(p).evidence >= 2));
+        this.until("наряд выехал", 500, () -> this.on(p -> !Custody.debug(p).contains("патруль нет")));
+        this.until("задержан", 2600, () -> this.on(LawService::jailed));
+        this.snap("caught");
+        // дальше — как у всех; проверяем только ремонт дома
+        this.until("в изоляторе", 4000, () -> this.stage() == LawData.Record.HELD && !this.on(Custody::debugBusy));
+        this.on(p -> {
+            LawService.debugFree(p);
+            return 0;
+        });
+        this.sp.getServer().runCommand("gamemode spectator @p");
+        this.sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.1f %d %.1f %.1f 10", stand.getX() + 0.5, stand.getY() + 3, stand.getZ() + 0.5, to.toYRot()));
+        this.until("банк починил стену", 3400, () -> this.on(p -> BuildManager.damage(p.level(), BankData.get(p.level().getServer()).house(id))) == 0);
+        this.snap("repaired");
+        // взрыв
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.1f %d %.1f %.1f 5", stand.relative(to.getOpposite(), 9).getX() + 0.5, stand.getY() + 1, stand.relative(to.getOpposite(), 9).getZ() + 0.5, to.toYRot()));
+        this.ctx.waitTicks(40);
+        this.on(p -> {
+            PrimedTnt t = new PrimedTnt(p.level(), out.getX() + 0.5, out.getY(), out.getZ() + 0.5, p);
+            t.setFuse(30);
+            return p.level().addFreshEntity(t) ? 1 : 0;
+        });
+        this.ctx.waitTicks(20);
+        this.until("взрыв у дома банка — розыск", 700, () -> this.on(LawService::wanted));
+        LOG.info("DKM-LAW банк: " + this.<String>on(p -> LawService.debugCase(p, id)));
+        this.check("статья — взрыв", this.on(p -> this.rec(p).wanted.equals(Crime.BLAST)));
+        this.snap("blast");
+        LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+    }
+
+    private void smash(BlockPos at) {
+        this.on(p -> p.gameMode.destroyBlock(at) ? 1 : 0);
+        this.ctx.waitTicks(12);
     }
 
     private void crime(boolean ready, String mode) {
