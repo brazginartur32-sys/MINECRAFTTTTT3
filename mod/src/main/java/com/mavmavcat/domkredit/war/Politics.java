@@ -303,9 +303,9 @@ final class Politics {
     };
 
     private static final String[] MEET = {
-        "‼ Президенты встретятся сегодня: {pK} и {pS} согласились на личные переговоры. Место — «{place}», на полпути",
-        "‼ Назначена встреча: {pK} и {pS}, один стол, две бутылки воды. Место — «{place}»",
-        "‼ Посредники добились своего: {pK} и {pS} едут на переговоры в «{place}». Каждый на своей машине"
+        "‼ Президенты встретятся сегодня: {pK} и {pS} согласились на личные переговоры. Место — {place}, на полпути",
+        "‼ Назначена встреча: {pK} и {pS}, один стол, две бутылки воды. Место — {place}",
+        "‼ Посредники добились своего: {pK} и {pS} едут на переговоры. Место: {place}. Каждый на своей машине"
     };
     private static final String[] FAIL = {
         "Президенты встретились и разошлись через двенадцать минут. Рукопожатия не было, кофе остался",
@@ -585,8 +585,9 @@ final class Politics {
         }
 
         // перед встречей: кортежи, стол, кофе — и только потом итог
-        if (d.phase == WarData.WAR && d.meetAt > now && d.meetAt - now < 2400L && Math.floorMod(d.meetAt - now, 700L) < 20L) {
-            say(server, d, pick(d, rng, 34, COMING), false);
+        long left = d.meetAt - now;
+        if (d.phase == WarData.WAR && left >= 600L && left < 2400L && Math.floorMod(left, 700L) < 20L) {
+            say(server, d, COMING[left >= 2000L ? 0 : left >= 1300L ? 1 : 2 + rng.nextInt(COMING.length - 2)], false);
         }
 
         if (d.phase == WarData.WAR && d.meetAt > 0L && now >= d.meetAt) {
@@ -673,7 +674,7 @@ final class Politics {
             Random rng = new Random(server.overworld().getGameTime());
             long now = BankService.now(server);
             d.meetAt = now + 3600L + rng.nextInt(2400);
-            say(server, d, "🤝 Собрали на посредников: три нейтральные страны везут переговорщиков, переводчиков и печенье. " + pick(d, rng, 12, MEET).replace("{place}", neutral(server, rng)), true);
+            say(server, d, "🤝 Собрали на посредников: три нейтральные страны везут переговорщиков, переводчиков и печенье. " + pick(d, rng, 12, MEET).replace("{place}", Cases.low(neutral(server, rng))), true);
             return "Фонд собран! Посредники уже едут, встреча — сегодня.";
         }
 
@@ -718,7 +719,7 @@ final class Politics {
         if (late || rng.nextDouble() < talk) {
             d.meetAt = now + 4000L + rng.nextInt(8000);
             d.setDirty();
-            String t = pick(d, rng, 12, MEET).replace("{place}", neutral(server, rng));
+            String t = pick(d, rng, 12, MEET).replace("{place}", Cases.low(neutral(server, rng)));
             say(server, d, t, true);
             return;
         }
@@ -784,6 +785,7 @@ final class Politics {
                 break;
             case 8:
                 d.pauseUntil = now + 24000L;
+                WarService.hush();
                 mood(d, 0, 4);
                 mood(d, 1, 4);
                 say(server, d, pick(d, rng, 32, PAUSE).replace("{days}", days(1)), true);

@@ -93,7 +93,7 @@ final class Reports {
 
     /** Место коротко: без «дорога, район «…»» по два раза. */
     private static String place(Targets.Target t) {
-        return t.foreign() && !t.where().contains("«") && !t.where().contains("площадь") ? t.where() + " (" + WarService.foreign() + ")" : t.where();
+        return t.foreign() && !t.where().contains("«") && !t.where().contains("площадь") && !t.where().contains(WarService.foreign()) ? t.where() + " (" + WarService.foreign() + ")" : t.where();
     }
 
     private static boolean near(MinecraftServer server, Targets.Target t, double r) {
@@ -106,7 +106,7 @@ final class Reports {
         Random rng = rng(server, t.x());
         String w = place(t);
         if (rng.nextInt(100) < 75) {
-            later(server, 30L + rng.nextInt(120), rng.nextInt(3) == 0 ? Messenger.NEIGHBOR : Messenger.PANIC, pick(rng, s == 1 ? EYE_S : EYE, k, w), false);
+            later(server, 30L + rng.nextInt(120), s == 1 && rng.nextInt(2) == 0 ? Messenger.NEIGHBOR : s == 0 && rng.nextInt(3) == 0 ? 1 : Messenger.PANIC, pick(rng, s == 1 ? EYE_S : EYE, k, w), false);
         }
 
         later(server, 60L + rng.nextInt(200), Messenger.SKY, (s == 1 ? WarService.foreign() + ". " : "") + pick(rng, FACT, k, w), near(server, t, 160.0));
@@ -142,6 +142,8 @@ final class Reports {
     static void after(MinecraftServer server, WarData d, int s, int hits) {
         List<String> l = PLACES.get(s);
         Random rng = rng(server, s * 31 + hits);
+        // то, что допишут уже после отбоя, не должно звать в укрытие
+        LATER.replaceAll(q -> new Later(q.at, q.channel, q.text.replace(" Отбоя ещё нет, не подходите смотреть.", " Место оцеплено.").replace(" Держитесь подальше: возможен повторный удар.", " Место оцеплено."), q.loud));
         if (!l.isEmpty()) {
             StringBuilder b = new StringBuilder("🏛 ").append(s == 0 ? WarService.HOME : WarService.foreign()).append(", последствия атаки. Попаданий: ").append(l.size()).append(" — ");
             for (int i = 0; i < Math.min(4, l.size()); i++) {

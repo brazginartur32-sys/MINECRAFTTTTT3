@@ -148,10 +148,10 @@ public final class Relations {
             schedule(server, cold(server) ? pick(co, rng, true) : rng.nextInt(TYPES.size()), rng, true);
         }
 
-        int n = 1 + rng.nextInt(2);
-
-        for (int i = 0; i < n; i++) {
-            Messenger.post(server, 2, fill(PANIC[rng.nextInt(PANIC.length)], 0.0));
+        int first = rng.nextInt(PANIC.length);
+        Messenger.post(server, 2, fill(PANIC[first], 0.0));
+        if (rng.nextBoolean()) {
+            Messenger.post(server, 2, fill(PANIC[(first + 1 + rng.nextInt(PANIC.length - 1)) % PANIC.length], 0.0));
         }
     }
 

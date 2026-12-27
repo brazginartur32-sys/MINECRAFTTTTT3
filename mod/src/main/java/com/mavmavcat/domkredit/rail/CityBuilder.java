@@ -181,7 +181,7 @@ public final class CityBuilder {
         java.util.Set<String> all = new java.util.TreeSet<>(List.of("Сосновка", "Заречье", "Подгорное", "Родники", "Озеро Светлое", "Смотровая «Орлиная»", "Кемпинг «Три берёзы»", "Карьер «Каменный»", "Природная зона", "Полиция", "Кредитоград",
             "район «Центр»", "дорога у Сосновки", "вход в метро «Парк»", "электростанция", "граница, КПП", "окраина Кредитограда", "пути электрички у Родников", "Рыночная площадь", "участок полиции"));
         for (CityPlan.Parcel p : PLAN.parcels) {
-            all.add(p.name().isEmpty() ? PLAN.address(p).replaceAll("\\d+", "7") : p.name());
+            all.add(p.name().isEmpty() ? (PLAN.address(p).startsWith("участок") ? p.type() + " " + p.kind() + " " : "") + PLAN.address(p).replaceAll("\\d+", "7") : p.name());
         }
 
         for (String s : all) {

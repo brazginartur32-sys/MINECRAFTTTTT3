@@ -2,6 +2,7 @@ package com.mavmavcat.domkredit.rail;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -352,6 +353,35 @@ public final class CityPlan {
                 n += 2;
             }
         }
+
+        // дом в глубине двора, дверь не на улицу: номер ближайшего соседа с буквой («Садовая улица, 7а»), чужие номера не сдвигаются
+        Map<Integer, String> yards = new HashMap<>();
+        Set<String> taken = new HashSet<>();
+        for (Parcel p : this.parcels) {
+            if (this.address.containsKey(p.id()) || this.address(p).startsWith("Рыночная") || p.type() == Type.PARK) {
+                continue;
+            }
+
+            Parcel near = null;
+            double bd = 1.0E9;
+            for (Parcel q : this.parcels) {
+                double d = Math.hypot((p.a0() + p.a1() - q.a0() - q.a1()) / 2.0, (p.w0() + p.w1() - q.w0() - q.w1()) / 2.0);
+                if (d < bd && this.address.containsKey(q.id())) {
+                    bd = d;
+                    near = q;
+                }
+            }
+
+            for (int k = 0; near != null && k < 8; k++) {
+                String t = this.address.get(near.id()) + "абвгдежз".charAt(k);
+                if (taken.add(t)) {
+                    yards.put(p.id(), t);
+                    break;
+                }
+            }
+        }
+
+        this.address.putAll(yards);
     }
 
     /** Индекс улицы у двери участка (−1 — площадь или старая планировка). */

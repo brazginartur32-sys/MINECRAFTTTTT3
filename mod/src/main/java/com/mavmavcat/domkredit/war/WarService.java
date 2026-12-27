@@ -672,7 +672,7 @@ public final class WarService {
     }
 
     /** Больше ничего не полетит; что в воздухе — долетит. */
-    private static void hush() {
+    static void hush() {
         QUEUE.clear();
         NOTES.clear();
         REPLIES.clear();
