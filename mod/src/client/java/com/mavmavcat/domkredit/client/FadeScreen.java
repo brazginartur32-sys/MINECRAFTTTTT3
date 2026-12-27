@@ -16,7 +16,7 @@ public class FadeScreen extends Screen {
     private long inAt = -1L;
 
     public FadeScreen(String text) {
-        super(Component.literal("Такси"));
+        super(Component.literal(text));
         this.text = text;
     }
 
@@ -54,8 +54,8 @@ public class FadeScreen extends Screen {
         if (a > 0.6F && this.inAt < 0L && !this.text.isEmpty()) {
             int ta = Math.round((a - 0.6F) / 0.4F * 255.0F);
             int dots = (int)(System.currentTimeMillis() / 400L % 4L);
-            String line = "Такси · " + this.text;
-            String sub = "в пути" + ".".repeat(dots);
+            String line = this.text;
+            String sub = (this.text.startsWith("Такси") ? "в пути" : "") + ".".repeat(dots);
             g.drawCenteredString(this.font, line, this.width / 2, this.height / 2 - 8, ta << 24 | 16237082);
             g.drawCenteredString(this.font, sub, this.width / 2, this.height / 2 + 6, ta << 24 | 12303291);
         }

@@ -259,7 +259,7 @@ public final class TaxiService {
 
             say(p, r, var10002);
             p.level().playSound(null, p.blockPosition(), SoundEvents.MINECART_RIDING, SoundSource.NEUTRAL, 0.6F, 0.6F);
-            ServerPlayNetworking.send(p, new FadePayload(1, (r.place != null ? r.place : DEST[dest]) + "…"));
+            ServerPlayNetworking.send(p, new FadePayload(1, "Такси · " + (r.place != null ? r.place : DEST[dest]) + "…"));
             return null;
         } else {
             return "Сначала сядьте в такси.";
