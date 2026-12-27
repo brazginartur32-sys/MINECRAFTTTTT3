@@ -257,6 +257,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
             mc.options.simulationDistance().set(5);
         });
         ctx.getInput().resizeWindow(256, 144);
+        if (!mode.contains("run")) {
+            com.mavmavcat.domkredit.Safe.off = java.util.Set.of("RoadService", "MetroService", "RailService", "GridService", "Eldaria", "PoliceHouse");
+        }
+
         List<String> plan = CampusPlan.check();
         this.check("чертёж суда и колонии: " + plan, plan.isEmpty());
         try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed("777")).create()) {

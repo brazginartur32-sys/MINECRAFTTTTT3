@@ -389,6 +389,7 @@ public final class Campus {
     /** Проверка: поставить суд и колонию сразу здесь, без поиска места. */
     public static void debugPlace(MinecraftServer server, int x, int y, int z) {
         LawData d = LawData.get(server);
+        wanted = true;
         d.camp = 1;
         d.cx = x;
         d.cy = y;

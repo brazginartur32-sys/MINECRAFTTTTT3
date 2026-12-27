@@ -12,10 +12,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class Safe {
     private static final Map<String, AtomicInteger> ERRORS = new ConcurrentHashMap<>();
 
+    /** Проверка: эти системы молчат (городу незачем строиться, когда смотрим колонию). */
+    public static java.util.Set<String> off = java.util.Set.of();
+
     private Safe() {
     }
 
     public static void run(String name, Runnable r) {
+        if (off.contains(name)) {
+            return;
+        }
+
         try {
             r.run();
         } catch (RuntimeException | LinkageError e) {

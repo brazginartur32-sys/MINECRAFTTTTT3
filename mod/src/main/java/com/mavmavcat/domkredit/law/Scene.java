@@ -73,7 +73,7 @@ class Scene {
     /** Параллельные дела (второй конвоир крутит второго драчуна): каждый тик, пока не вернёт true. */
     private final List<BooleanSupplier> aside = new ArrayList<>();
     /** Ведут под руки: конвоиры по бокам, а не впереди и сзади. */
-    boolean tight;
+    boolean tight = true;
 
     Scene(ServerPlayer p, String title) {
         this.p = p;
@@ -378,11 +378,12 @@ class Scene {
         Vec3 at = this.track.at(s);
         this.esc.place(at, this.track.yaw(s), !end);
         this.open(at);
-        follow(this.front, this.track, this.tight ? s + 0.15 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
-        follow(this.rear, this.track, this.tight ? s + 0.05 : s - 1.3, this.tight ? 0.72 : 0.9, s - 1.3);
+        boolean a = follow(this.front, this.track, this.tight ? s + 0.15 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
+        boolean b = follow(this.rear, this.track, this.tight ? s + 0.05 : s - 1.3, this.tight ? 0.72 : 0.9, s - 1.3);
         if (this.tight) {
-            Grab.act(this.front, com.mavmavcat.domkredit.entity.Act.HOLD_LEFT);
-            Grab.act(this.rear, com.mavmavcat.domkredit.entity.Act.HOLD);
+            // держат под руку, пока идут рядом; дошли или вытянулись в дверях — опустили
+            Grab.act(this.front, a && !end ? com.mavmavcat.domkredit.entity.Act.HOLD_LEFT : com.mavmavcat.domkredit.entity.Act.STAND);
+            Grab.act(this.rear, b && !end ? com.mavmavcat.domkredit.entity.Act.HOLD : com.mavmavcat.domkredit.entity.Act.STAND);
         }
 
         if (this.front != null) {
@@ -394,12 +395,13 @@ class Scene {
         }
     }
 
-    /** Конвоир не прыгает на своё место в строю, а догоняет. */
-    private static void follow(ModNpc npc, Track t, double s, double aside, double alone) {
+    /** Конвоир не прыгает на своё место в строю, а догоняет. true — идёт бок о бок. */
+    private static boolean follow(ModNpc npc, Track t, double s, double aside, double alone) {
         if (npc == null || !npc.isAlive()) {
-            return;
+            return false;
         }
 
+        boolean side = false;
         Vec3 want = t.at(s);
         if (aside != 0.0) {
             // замыкающий идёт сбоку, если там свободно: иначе он закрывает задержанному весь вид
@@ -407,6 +409,7 @@ class Scene {
             Vec3 by = want.add(Math.cos(a) * aside, 0.0, Math.sin(a) * aside);
             if (npc.level().noCollision(npc.getBoundingBox().move(by.subtract(npc.position())).inflate(-0.05, 0.0, -0.05).move(0.0, 0.1, 0.0))) {
                 want = by;
+                side = true;
             } else {
                 // боком не пройти (дверь, лестница): один впереди, другой сзади
                 want = t.at(alone);
@@ -419,6 +422,7 @@ class Scene {
         double dx = next.x - npc.getX();
         double dz = next.z - npc.getZ();
         npc.stand(next, dx * dx + dz * dz > 1.0E-4 ? (float)Math.toDegrees(Math.atan2(-dx, dz)) : npc.getYRot());
+        return side && l < 1.2;
     }
 
     /** Один участник идёт по точкам сам (судья, следователь). */

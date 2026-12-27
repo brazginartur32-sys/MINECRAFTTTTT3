@@ -218,7 +218,6 @@ final class Grab {
         s.run(() -> {
             noise(s.level, s.p.position(), SoundEvents.CHAIN_BREAK, 1.0F, 1.5F);
             act(by.get(), Act.STAND);
-            s.tight = false;
             s.loose(at == null ? Scene.ground(s.level, s.p) : at, yaw);
         });
     }
