@@ -877,6 +877,16 @@ public final class Custody {
         return t == null ? null : t.by;
     }
 
+    public static String debugStep(ServerPlayer p) {
+        Scene s = SCENES.get(p.getUUID());
+        LawData.Record r = rec(p);
+        return r.stage + ":" + (s == null ? Patrol.active(p.getUUID()) ? "патруль" : r.wanted.isEmpty() ? "—" : "розыск" : s.title + "/" + s.step());
+    }
+
+    public static boolean debugBusy(ServerPlayer p) {
+        return SCENES.containsKey(p.getUUID()) || Patrol.active(p.getUUID());
+    }
+
     public static void debugHurry(ServerPlayer p) {
         WAIT.put(p.getUUID(), 1);
     }

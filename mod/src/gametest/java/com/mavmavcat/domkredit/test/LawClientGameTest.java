@@ -1,0 +1,434 @@
+package com.mavmavcat.domkredit.test;
+
+import com.mavmavcat.domkredit.bank.Wallet;
+import com.mavmavcat.domkredit.client.MenuScreen;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import com.mavmavcat.domkredit.grid.Plot;
+import com.mavmavcat.domkredit.law.Campus;
+import com.mavmavcat.domkredit.law.CampusPlan;
+import com.mavmavcat.domkredit.law.Colony;
+import com.mavmavcat.domkredit.law.Crime;
+import com.mavmavcat.domkredit.law.Custody;
+import com.mavmavcat.domkredit.law.LawData;
+import com.mavmavcat.domkredit.law.LawService;
+import com.mavmavcat.domkredit.law.PoliceHouse;
+import com.mavmavcat.domkredit.road.RoadNet;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Полный путь нарушителя: патруль, наручники, участок, допрос, суд, колония, побег (включается -Ddkm.lawTest). */
+public class LawClientGameTest implements FabricClientGameTest {
+    private static final Logger LOG = LoggerFactory.getLogger("DKM-LAW");
+    private int failures;
+    private TestSingleplayerContext sp;
+    private ClientGameTestContext ctx;
+    private int shot;
+    private String last = "";
+
+    private void check(String what, boolean ok) {
+        if (ok) {
+            LOG.info("DKM-LAW OK: {}", what);
+        } else {
+            this.failures++;
+            LOG.error("DKM-LAW FAIL: {}", what);
+        }
+    }
+
+    private <T> T on(Function<ServerPlayer, T> f) {
+        return this.sp.getServer().computeOnServer((MinecraftServer s) -> f.apply(s.getPlayerList().getPlayers().get(0)));
+    }
+
+    private LawData.Record rec(ServerPlayer p) {
+        return LawData.get(p.level().getServer()).record(p.getUUID());
+    }
+
+    private void snap(String name) {
+        this.ctx.takeScreenshot(String.format(Locale.ROOT, "law_%02d_%s", this.shot++, name));
+    }
+
+    private boolean press(String text) {
+        boolean ok = this.ctx.computeOnClient(mc -> {
+            if (mc.screen instanceof MenuScreen s) {
+                for (var w : s.children()) {
+                    if (w instanceof Button b && b.active && b.getMessage().getString().contains(text)) {
+                        b.onPress(null);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        });
+        this.ctx.waitTicks(4);
+        return ok;
+    }
+
+    /** Ждать условия; каждая смена шага — строка в журнал и снимок. */
+    private boolean until(String what, int ticks, BooleanSupplier done) {
+        for (int i = 0; i < ticks; i += 4) {
+            this.ctx.waitTicks(4);
+            String now = this.on(Custody::debugStep);
+            if (!now.equals(this.last)) {
+                this.last = now;
+                LOG.info("DKM-LAW шаг: {} | {}", now, this.on(p -> Custody.debug(p) + " @ " + p.blockPosition().toShortString()));
+                if (!now.endsWith("/—") && !now.endsWith("/")) {
+                    this.snap(now.replaceAll("[^0-9а-яёА-ЯЁ]+", "_"));
+                }
+            } else if (i % 60 == 56) {
+                LOG.info("DKM-LAW …{} | {}", now, this.on(p -> Custody.debug(p) + " @ " + p.blockPosition().toShortString()));
+                this.snap("wait");
+            }
+
+            if (done.getAsBoolean()) {
+                this.check(what + " (" + i + " тиков)", true);
+                return true;
+            }
+        }
+
+        this.check(what + " — не дождались за " + ticks + ": " + this.on(Custody::debug), false);
+        return false;
+    }
+
+    private int stage() {
+        return this.on(p -> this.rec(p).stage);
+    }
+
+    private boolean menu() {
+        return this.ctx.computeOnClient(mc -> mc.screen instanceof MenuScreen);
+    }
+
+    private void use(int u, int y, int t) {
+        this.on(p -> {
+            LawData d = LawData.get(p.level().getServer());
+            BlockPos at = new BlockPos(d.cx + u, d.cy + y, d.cz + t);
+            LawService.onUseBlock(p, p.level(), InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
+            return 0;
+        });
+        this.ctx.waitTicks(8);
+    }
+
+    private void go(double u, double t, float yaw, float pitch) {
+        Vec3 v = this.on(p -> Campus.debugAt(p.level().getServer(), u, 1, t));
+        this.sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.2f %.2f %.2f %.1f %.1f", v.x, v.y, v.z, yaw, pitch));
+        this.ctx.waitTicks(10);
+    }
+
+    private void time(int t) {
+        // только вперёд: назад часы в колонии не ходят
+        this.sp.getServer().runOnServer(s -> {
+            long d = s.overworld().getDayTime();
+            long to = d - Math.floorMod(d, 24000L) + t;
+            s.overworld().setDayTime(to <= d ? to + 24000L : to);
+        });
+        this.ctx.waitTicks(44);
+    }
+
+    private void info(String what) {
+        LOG.info("DKM-LAW колония: {} | {}", what, this.on(Colony::debug));
+    }
+
+    private void talk(int role, String name) {
+        this.on(p -> {
+            List<OfficerEntity> l = p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(9.0), o -> o.role() == role && (name == null || o.getName().getString().contains(name)));
+            if (!l.isEmpty()) {
+                l.get(0).interact(p, InteractionHand.MAIN_HAND);
+            }
+
+            return l.size();
+        });
+        this.ctx.waitTicks(10);
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        String mode = System.getProperty("dkm.lawTest");
+        if (mode == null) {
+            return;
+        }
+
+        this.ctx = ctx;
+        String seed = System.getProperty("dkm.seed", "777");
+        ctx.runOnClient(mc -> {
+            mc.options.renderDistance().set(8);
+            mc.options.simulationDistance().set(6);
+        });
+        List<String> plan = CampusPlan.check();
+        this.check("чертёж суда и колонии: " + plan, plan.isEmpty());
+        try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(seed)).create()) {
+            this.sp = world;
+            ctx.waitTicks(100);
+            world.getServer().runCommand("gamemode spectator @p");
+            world.getServer().runCommand("gamerule advance_time false");
+            world.getServer().runCommand("gamerule spawn_mobs false");
+            world.getServer().runCommand("time set 2000");
+            boolean ready = false;
+            for (int i = 0; i < 160 && !ready; i++) {
+                ctx.waitTicks(60);
+                ready = world.getServer().computeOnServer(PoliceHouse::ready);
+            }
+
+            this.check("участок построен: " + world.getServer().computeOnServer(PoliceHouse::debugBuild), ready);
+            if (!ready) {
+                return;
+            }
+
+            if (mode.contains("campus")) {
+                this.campus();
+                return;
+            }
+
+            this.crime(ready, mode);
+        }
+
+        LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+    }
+
+    private void eye(double u, double y, double t, double lu, double ly, double lt, String name) {
+        Vec3 a = this.on(p -> Campus.debugAt(p.level().getServer(), u, y, t));
+        Vec3 b = this.on(p -> Campus.debugAt(p.level().getServer(), lu, ly, lt));
+        Vec3 d = b.subtract(a.add(0.0, 1.6, 0.0));
+        this.sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.1f %.1f %.1f %.1f %.1f", a.x, a.y, a.z, Math.toDegrees(Math.atan2(-d.x, d.z)), Math.toDegrees(-Math.atan2(d.y, Math.hypot(d.x, d.z)))));
+        this.ctx.waitTicks(30);
+        this.snap(name);
+    }
+
+    /** Только здания: место, стройка, виды. */
+    private void campus() {
+        this.sp.getServer().runOnServer(Campus::want);
+        boolean ok = this.sp.getServer().computeOnServer(Campus::ready);
+        long t0 = System.currentTimeMillis();
+        for (int i = 0; i < 300 && !ok; i++) {
+            this.ctx.waitTicks(20);
+            ok = this.sp.getServer().computeOnServer(Campus::ready);
+        }
+
+        this.check("суд и колония построены за " + (System.currentTimeMillis() - t0) / 1000 + " с: " + this.sp.getServer().computeOnServer(Campus::debug), ok);
+        if (!ok) {
+            return;
+        }
+
+        this.eye(50, 45, -30, 50, 0, 32, "all_north");
+        this.ctx.waitTicks(200);
+        this.eye(50, 45, -30, 50, 0, 32, "all_north");
+        this.eye(110, 40, 80, 60, 0, 35, "all_south");
+        this.eye(17, 4, -10, 17, 5, 12, "court_front");
+        this.eye(17, 1.2, 13.5, 17, 2, 19, "court_hall");
+        this.eye(17, 3, 21, 17, 3, 34, "court_room");
+        this.eye(9, 3, 35, 21, 2, 28, "court_dock");
+        this.eye(67, 3, 5, 67, 3, 12, "gate");
+        this.eye(62, 5, 20, 80, 0, 32, "yard");
+        this.eye(43, 2, 44, 52, 1, 36, "barrack");
+        this.eye(64, 2, 36, 74, 1, 44, "canteen");
+        this.eye(84, 2, 24, 95, 1, 22, "factory");
+        this.eye(85.5, 1.5, 39, 92, 1, 36, "shizo");
+        this.eye(56, 1.5, 51.5, 48, 1, 58, "library");
+        this.eye(62, 5, 48, 74, 1, 57, "sport");
+        this.eye(47, 1.5, 21, 48, 1, 16, "office");
+        this.eye(54, 1.5, 21, 57, 1, 16, "medic");
+        LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+    }
+
+    private void crime(boolean ready, String mode) {
+        // у дороги, в сотне блоков от участка
+        BlockPos at = this.on(p -> {
+            RoadNet net = RoadNet.get(p.level().getServer());
+            RoadNet.Node st = net.nodes.stream().filter(n -> n.type == RoadNet.POLICE).findFirst().orElseThrow();
+            RoadNet.Node best = null;
+            double cost = 1.0E9;
+            for (RoadNet.Node n : net.nodes) {
+                double d = Math.hypot(n.x - st.x, n.z - st.z);
+                if (n != st && d > 70.0 && d < cost) {
+                    cost = d;
+                    best = n;
+                }
+            }
+
+            return best == null ? new BlockPos(st.x + 60, st.y, st.z) : new BlockPos(best.x, best.y, best.z);
+        });
+        this.sp.getServer().runCommand("tp @p " + at.getX() + " " + (at.getY() + 12) + " " + at.getZ());
+        this.ctx.waitTicks(200);
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.sp.getServer().runCommand("effect give @p minecraft:slow_falling 12 0 true");
+        this.ctx.waitTicks(160);
+        this.sp.getServer().runCommand("time set 3000");
+        this.on(p -> {
+            Wallet.earn(p, 600, "проверка");
+            com.mavmavcat.domkredit.bank.BankService.give(p, new net.minecraft.world.item.ItemStack(com.mavmavcat.domkredit.ModItems.PHONE));
+            LawData.Record r = this.rec(p);
+            r.convictions = 4;
+            LawService.debugWanted(p, Crime.BREAKING, 3, 12);
+            return 0;
+        });
+        if (!this.until("наряд выехал", 400, () -> this.on(p -> Custody.debug(p).contains("патруль нет") ? 0 : 1) == 1)) {
+            return;
+        }
+
+        if (!this.until("задержан", 2200, () -> this.on(LawService::jailed))) {
+            return;
+        }
+
+        this.until("в изоляторе", 3600, () -> this.stage() == LawData.Record.HELD && !this.on(Custody::debugBusy));
+        Plot h = this.on(p -> PoliceHouse.plot(LawData.get(p.level().getServer())));
+        BlockPos cell = this.on(p -> p.blockPosition());
+        this.check("камера в здании участка: " + cell.toShortString(), Math.sqrt(cell.distSqr(h.at(3, 1, 6))) < 9.0);
+        this.check("телефон изъят", this.on(p -> this.rec(p).phones) == 1);
+        this.until("следователь спрашивает", 2400, this::menu);
+        this.ctx.waitTicks(6);
+        this.snap("ask1");
+        this.check("ответ 1: не признаёт", this.press("Это не я"));
+        this.ctx.waitTicks(10);
+        this.snap("ask2");
+        this.check("ответ 2: раскаяние", this.press("Не подумал"));
+        this.ctx.waitTicks(10);
+        this.snap("ask3");
+        this.check("ответ 3: платить не будет", this.press("Не буду"));
+        this.until("увезли в суд", 4000, () -> this.stage() == LawData.Record.TRIAL);
+        LOG.info("DKM-LAW {}", this.sp.getServer().computeOnServer(Campus::debug));
+        this.until("судья спрашивает", 6000, this::menu);
+        this.ctx.waitTicks(6);
+        this.snap("judge1");
+        this.check("вину не признаёт", this.press("Нет, не признаю"));
+        this.until("последнее слово", 1200, this::menu);
+        this.snap("judge2");
+        this.check("последнее слово", this.press("невиновен"));
+        this.until("приговор исполнен", 3000, () -> this.stage() != LawData.Record.TRIAL && !this.on(Custody::debugBusy));
+        this.info("после суда");
+        LOG.info("DKM-LAW история: " + this.<String>on(p -> String.join(" / ", this.rec(p).history)));
+        if (this.stage() == LawData.Record.COLONY) {
+            this.colony();
+        } else {
+            this.check("ожидалась колония, стадия " + this.stage(), false);
+        }
+    }
+
+    private void colony() {
+        this.ctx.waitTicks(60);
+        this.snap("arrived");
+        long before = this.on(p -> this.rec(p).termLeft);
+        this.time(4000);
+        this.info("работа");
+        for (int i = 0; i < 4; i++) {
+            this.go(94.0, 22.0, -90, 10);
+            this.use(95, 1, 21);
+            this.go(89.5, 21.7, 180, 20);
+            for (int k = 0; k < 4; k++) {
+                this.use(89, 1, 20);
+            }
+
+            if (i == 0) {
+                this.snap("sewing");
+            }
+
+            this.go(94.0, 27.5, -90, 10);
+            this.use(95, 1, 27);
+        }
+
+        this.info("после смены");
+        this.check("норма сшита, счёт 16, поощрение", this.on(p -> this.rec(p).sewn == 4 && this.rec(p).account == 16 && this.rec(p).goods == 1));
+        this.time(6200);
+        this.go(69.5, 41.3, 0, 5);
+        this.ctx.waitTicks(200);
+        this.snap("lunch");
+        this.talk(OfficerEntity.COOK, null);
+        this.snap("cook");
+        this.check("обед выдан", this.press("Получить порцию"));
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.time(10200);
+        this.go(70.5, 26.5, 180, 0);
+        this.ctx.waitTicks(240);
+        this.snap("roll");
+        this.info("проверка");
+        this.check("на проверке отметили", this.on(p -> (this.rec(p).marks & 2) != 0));
+        this.time(12500);
+        this.go(61.6, 20.5, 90, 10);
+        this.use(60, 2, 20);
+        this.go(51.5, 54.0, 0, 20);
+        this.use(51, 1, 55);
+        this.snap("library_in");
+        this.go(72.5, 53.0, 0, 10);
+        this.use(72, 2, 54);
+        this.snap("gym");
+        this.info("личное время");
+        this.go(48.5, 19.6, 180, 0);
+        this.talk(OfficerEntity.WARDEN, null);
+        this.snap("warden");
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.go(77.5, 41.6, 0, 0);
+        this.talk(OfficerEntity.KEEPER, null);
+        this.snap("shop");
+        this.check("пополнил счёт", this.press("Положить на счёт"));
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.go(52.0, 37.0, -45, 5);
+        this.ctx.waitTicks(100);
+        this.talk(OfficerEntity.INMATE, "Михалыч");
+        this.snap("spoon");
+        this.check("ложка куплена", this.press("Купить ложку") && this.on(p -> this.rec(p).spoon));
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        // ночь: сон до утра
+        this.time(16300);
+        this.go(44.8, 36.5, 90, 20);
+        this.ctx.waitTicks(260);
+        this.snap("night");
+        this.info("ночь");
+        long day = this.on(p -> p.level().getDayTime());
+        this.use(43, 1, 36);
+        this.ctx.waitTicks(120);
+        this.check("проспал до утра: " + day + " → " + this.on(p -> p.level().getDayTime()), this.on(p -> Math.floorMod(p.level().getDayTime(), 24000L)) < 400L);
+        this.info("утро");
+        this.check("срок уменьшается: " + before + " → " + this.on(p -> this.rec(p).termLeft), this.on(p -> this.rec(p).termLeft) < before - 15000L);
+        // подкоп
+        this.time(16300);
+        this.go(43.5, 37.5, 90, 30);
+        for (int i = 0; i < 70 && this.on(p -> this.rec(p).stage) == LawData.Record.COLONY && !this.on(Custody::debugBusy); i++) {
+            this.use(41, 2, 37);
+            if (i == 6) {
+                this.snap("dig");
+            }
+
+            if (this.on(p -> this.rec(p).shizo) > 0L) {
+                this.info("попался на подкопе");
+                this.snap("shizo");
+                this.on(p -> {
+                    this.rec(p).shizo = 0L;
+                    this.rec(p).spoon = true;
+                    this.rec(p).bads = 0;
+                    return 0;
+                });
+                this.ctx.waitTicks(30);
+                this.go(43.5, 37.5, 90, 30);
+                this.time(16400);
+            }
+        }
+
+        this.until("сбежал", 400, () -> !this.on(LawService::jailed) && !this.on(p -> Custody.debugStep(p).contains("побег")));
+        this.ctx.waitTicks(20);
+        this.snap("outside");
+        this.check("в розыске за побег", this.on(LawService::wanted));
+        this.go(40.0, 5.5, 90, 0);
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        this.until("попутка довезла", 600, () -> this.on(p -> this.rec(p).phones) == 0);
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        this.ctx.waitTicks(100);
+        this.snap("home");
+        LOG.info("DKM-LAW история: " + this.<String>on(p -> String.join(" / ", this.rec(p).history)));
+        // и снова поймали: теперь убегает
+        this.until("снова задержан", 4000, () -> this.on(LawService::jailed));
+        this.until("снова в изоляторе", 3600, () -> this.stage() == LawData.Record.HELD && !this.on(Custody::debugBusy));
+        this.info("конец");
+    }
+}

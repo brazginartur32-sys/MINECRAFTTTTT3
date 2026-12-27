@@ -1159,6 +1159,11 @@ public final class LawService {
         }
     }
 
+    /** Проверка: объявить в розыск. */
+    public static void debugWanted(ServerPlayer p, String charge, int evidence, int blocks) {
+        makeWanted(p, charge, 150, true, evidence, blocks);
+    }
+
     /** Сбежал из колонии. */
     static void hunted(ServerPlayer p) {
         makeWanted(p, Crime.ESCAPE, 240, false, 3, 0);
