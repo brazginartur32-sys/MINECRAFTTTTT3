@@ -251,6 +251,22 @@ public class KredoClientGameTest implements FabricClientGameTest {
             return Country.pay(p, 3);
         });
         this.check("пусто — отказ: " + r, r != null);
+        // военная наценка видна в каждой цене города, а доставка считает в талерах
+        double city = this.on(p -> com.mavmavcat.domkredit.war.WarEconomy.cityFactor(p.level().getServer()));
+        int same = 0;
+        for (com.mavmavcat.domkredit.rail.CityService.Menu m : com.mavmavcat.domkredit.rail.CityService.MENU) {
+            for (com.mavmavcat.domkredit.rail.CityService.Offer o : m.offers()) {
+                same += com.mavmavcat.domkredit.war.WarEconomy.city(o.price(), city * 1.29) <= com.mavmavcat.domkredit.war.WarEconomy.city(o.price(), city) ? 1 : 0;
+            }
+        }
+
+        this.check("при +29 % подорожало всё, без изменений: " + same, same == 0);
+        r = this.on(p -> {
+            set(p, 0, 100);
+            return FoodService.place(p, "1,1,1", true);
+        });
+        int bill = FoodService.price(FoodService.menu().get(0), city) + FoodService.price(FoodService.menu().get(1), city) + FoodService.price(FoodService.menu().get(2), city);
+        this.check("доставка в Штайнбурге: " + bill + " ₮, " + r, this.on(p -> Wallet.of(p).taler) == 100 - bill);
         this.on(p -> {
             set(p, 700, 90);
             BankService.sync(p, true, null, "FOOD");
