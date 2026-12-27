@@ -1,0 +1,415 @@
+package com.mavmavcat.domkredit.test;
+
+import com.mavmavcat.domkredit.client.MenuScreen;
+import com.mavmavcat.domkredit.law.Breakout;
+import com.mavmavcat.domkredit.law.Campus;
+import com.mavmavcat.domkredit.law.CampusPlan;
+import com.mavmavcat.domkredit.law.Colony;
+import com.mavmavcat.domkredit.law.Custody;
+import com.mavmavcat.domkredit.law.LawData;
+import com.mavmavcat.domkredit.law.Life;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Жизнь колонии: каждый случай, война и побеги — от начала до конца (включается -Ddkm.lifeTest=life|war|run). */
+public class LifeClientGameTest implements FabricClientGameTest {
+    private static final Logger LOG = LoggerFactory.getLogger("DKM-LIFE");
+    private static final Map<String, Integer> TIME = Map.ofEntries(
+        Map.entry("байка", 13000), Map.entry("станок", 4000), Map.entry("храп", 16300), Map.entry("шмон", 16300), Map.entry("тёмная", 16300), Map.entry("бунт", 6200), Map.entry("прогул", 4000)
+    );
+    private int failures;
+    private TestSingleplayerContext sp;
+    private ClientGameTestContext ctx;
+    private int shot;
+    private int pick;
+
+    private void check(String what, boolean ok) {
+        if (ok) {
+            LOG.info("DKM-LIFE OK: {}", what);
+        } else {
+            this.failures++;
+            LOG.error("DKM-LIFE FAIL: {}", what);
+        }
+    }
+
+    private <T> T on(Function<ServerPlayer, T> f) {
+        return this.sp.getServer().computeOnServer((MinecraftServer s) -> f.apply(s.getPlayerList().getPlayers().get(0)));
+    }
+
+    private LawData.Record rec(ServerPlayer p) {
+        return LawData.get(p.level().getServer()).record(p.getUUID());
+    }
+
+    private void snap(String name) {
+        String file = String.format(Locale.ROOT, "life_%03d", this.shot++);
+        this.ctx.takeScreenshot(TestScreenshotOptions.of(file).withSize(640, 360));
+        LOG.info("DKM-LIFE снимок {} {}", file, name);
+    }
+
+    private void camera(CameraType c) {
+        this.ctx.runOnClient(mc -> mc.options.setCameraType(c));
+    }
+
+    private void go(double u, double y, double t, float yaw) {
+        this.on(p -> {
+            Vec3 v = Campus.debugAt(p.level().getServer(), u, y, t);
+            p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), yaw, 0.0F, true);
+            return 0;
+        });
+        this.ctx.waitTicks(6);
+    }
+
+    private void time(int t) {
+        this.sp.getServer().runOnServer(s -> {
+            long d = s.overworld().getDayTime();
+            long to = d - Math.floorMod(d, 24000L) + t;
+            s.overworld().setDayTime(to < d ? to + 24000L : to);
+        });
+        this.ctx.waitTicks(24);
+    }
+
+    /** Нажать вариант: по характеру игрока; у «последнего» — самый дерзкий. */
+    private String choose() {
+        int n = this.pick;
+        return this.ctx.computeOnClient(mc -> {
+            if (!(mc.screen instanceof MenuScreen s)) {
+                return "";
+            }
+
+            List<Button> l = new ArrayList<>();
+            for (var w : s.children()) {
+                if (w instanceof Button b && b.active) {
+                    l.add(b);
+                }
+            }
+
+            if (l.isEmpty()) {
+                return "";
+            }
+
+            Button b = l.get(n >= 9 ? Math.max(0, l.size() - 2) : Math.min(n, Math.max(0, l.size() - 2)));
+            String text = b.getMessage().getString();
+            b.onPress(null);
+            return text;
+        });
+    }
+
+    private String state() {
+        return this.on(p -> Life.debug(p) + " | " + Custody.debugStep(p) + " | " + Breakout.debug(p));
+    }
+
+    private static String step(String s) {
+        int i = s.indexOf(" уважение");
+        return (i < 0 ? s : s.substring(0, i)).replaceAll("[0-9]+", "#");
+    }
+
+    /** Довести случай до конца, снимая каждый новый шаг. */
+    private void live(String id, int limit, java.util.function.BooleanSupplier done) {
+        String was = "";
+        int since = 0;
+        int still = 0;
+        boolean shift = false;
+        for (int i = 0; i < limit; i += 4) {
+            this.ctx.waitTicks(4);
+            since += 4;
+            String now = this.state();
+            String st = step(now);
+            boolean menu = this.ctx.computeOnClient(mc -> mc.screen instanceof MenuScreen);
+            if (!st.equals(was) && since >= 12 || since >= 60 || menu) {
+                if (!st.equals(was)) {
+                    still = 0;
+                } else {
+                    still += since;
+                }
+
+                was = st;
+                since = 0;
+                LOG.info("DKM-LIFE {} +{}: {}", id, i, now);
+                this.snap(id + " " + st);
+            }
+
+            if (menu) {
+                String b = this.choose();
+                LOG.info("DKM-LIFE {} выбор: {}", id, b);
+                this.ctx.waitTicks(4);
+            }
+
+            // человек: приседает, прыгает и бьёт
+            if (i % 12 == 0) {
+                shift = !shift;
+                if (shift) {
+                    this.ctx.getInput().holdKey(o -> o.keyShift);
+                } else {
+                    this.ctx.getInput().releaseKey(o -> o.keyShift);
+                }
+            }
+
+            if (this.pick % 2 == 1 && i % 8 == 0) {
+                this.on(p -> {
+                    Life.debugPunch(p);
+                    return 0;
+                });
+            }
+
+            if (done.getAsBoolean()) {
+                this.ctx.getInput().releaseKey(o -> o.keyShift);
+                this.check(id + " — закончилось за " + i + " тиков; " + now, true);
+                return;
+            }
+        }
+
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        this.check(id + " — не закончилось за " + limit + ": " + this.state(), false);
+        this.snap(id + "_stuck");
+    }
+
+    private void calm() {
+        this.on(p -> {
+            LawData.Record r = this.rec(p);
+            if (r.stage != LawData.Record.COLONY) {
+                Colony.debugAdmit(p, 60);
+            }
+
+            r.shizo = 0L;
+            r.bads = 0;
+            r.termLeft = r.termAll = 480000L;
+            r.rep = 0;
+            Life.debugRest(p, 9999);
+            p.setHealth(p.getMaxHealth());
+            p.getFoodData().setFoodLevel(20);
+            return 0;
+        });
+    }
+
+
+    private void after(String id) {
+        String bad = this.on(p -> {
+            Vec3 a = Campus.debugAt(p.level().getServer(), 0, 0, 0);
+            double u = p.getX() - a.x;
+            double t = p.getZ() - a.z;
+            StringBuilder b = new StringBuilder();
+            if (p.isPassenger()) {
+                b.append("остался сидеть; ");
+            }
+
+            if (p.isInvisible()) {
+                b.append("невидим; ");
+            }
+
+            if (p.isInWall()) {
+                b.append("в стене; ");
+            }
+
+            if (this.rec(p).stage == LawData.Record.COLONY && (u < 38 || u > 98 || t < 12 || t > 63 || p.getY() < a.y - 6 || p.getY() > a.y + 7)) {
+                b.append("вне колонии; ");
+            }
+
+            int lost = 0;
+            for (var o : p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.OfficerEntity.class, p.getBoundingBox().inflate(90.0))) {
+                if (o.isInWall()) {
+                    lost++;
+                    b.append(o.getName().getString()).append(" в стене ").append(o.blockPosition().subtract(net.minecraft.core.BlockPos.containing(a)).toShortString()).append("; ");
+                }
+            }
+
+            return b.toString();
+        });
+        this.check(id + " потом: " + (bad.isEmpty() ? "всё на местах" : bad) + this.on(p -> " | взысканий " + this.rec(p).bads + ", ШИЗО " + this.rec(p).shizo + ", уважение " + this.rec(p).rep), bad.isEmpty());
+    }
+
+    private double[] spot(String id) {
+        return switch (id) {
+            case "пенальти" -> new double[]{70, 1, 52, 0};
+            case "байка", "храп", "шмон", "тёмная" -> new double[]{50.5, 1, 38.5, 180};
+            case "станок" -> new double[]{89.5, 1, 24, 180};
+            case "бунт" -> new double[]{69.5, 1, 41.5, 0};
+            default -> new double[]{66.5, 1, 29.5, 0};
+        };
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        String mode = System.getProperty("dkm.lifeTest");
+        if (mode == null) {
+            return;
+        }
+
+        this.ctx = ctx;
+        this.pick = Integer.getInteger("dkm.pick", 0);
+        String only = System.getProperty("dkm.only", "");
+        ctx.runOnClient(mc -> {
+            mc.options.renderDistance().set(5);
+            mc.options.simulationDistance().set(5);
+        });
+        ctx.getInput().resizeWindow(256, 144);
+        List<String> plan = CampusPlan.check();
+        this.check("чертёж суда и колонии: " + plan, plan.isEmpty());
+        try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed("777")).create()) {
+            this.sp = world;
+            ctx.waitTicks(40);
+            world.getServer().runCommand("gamerule advance_time false");
+            world.getServer().runCommand("gamerule spawn_mobs false");
+            world.getServer().runCommand("time set 13000");
+            world.getServer().runCommand("gamemode spectator @p");
+            world.getServer().runOnServer(s -> Campus.debugPlace(s, 2837, 71, 31));
+            boolean ok = false;
+            for (int i = 0; i < 400 && !ok; i++) {
+                ctx.waitTicks(20);
+                ok = world.getServer().computeOnServer(Campus::ready);
+            }
+
+            this.check("колония построена", ok);
+            this.go(50.5, 1, 38.5, 0);
+            world.getServer().runCommand("gamemode survival @p");
+            this.on(p -> {
+                Colony.debugAdmit(p, 60);
+                Life.debugRest(p, 9999);
+                return 0;
+            });
+            ctx.waitTicks(80);
+            LOG.info("DKM-LIFE {}", this.on(Colony::debug));
+            if (mode.contains("life")) {
+                this.life(only.isEmpty() ? null : Arrays.asList(only.split(",")));
+            }
+
+            if (mode.contains("war")) {
+                this.war(only);
+            }
+
+            if (mode.contains("run")) {
+                this.run(only.isEmpty() ? null : Arrays.asList(only.split(",")));
+            }
+        }
+
+        LOG.info("DKM-LIFE: ОШИБОК: {}", this.failures);
+    }
+
+    private void life(List<String> only) {
+        List<String> all = new ArrayList<>(List.of("привет", "прогул", "запретка", "шизо"));
+        all.addAll(1, this.on(p -> Life.debugKinds()));
+        for (String id : all) {
+            if (only != null && !only.contains(id)) {
+                continue;
+            }
+
+            this.camera(this.shot % 2 == 0 ? CameraType.THIRD_PERSON_BACK : CameraType.THIRD_PERSON_FRONT);
+            this.calm();
+            this.time(TIME.getOrDefault(id, 13000));
+            this.calm();
+            double[] q = this.spot(id);
+            this.go(q[0], q[1], q[2], (float)q[3]);
+            this.ctx.waitTicks(70);
+            boolean ok = this.on(p -> {
+                LawData.Record r = this.rec(p);
+                r.goods = 2;
+                r.snitch = id.equals("донос") || id.equals("тёмная") ? 2 : 0;
+                r.past = id.equals("привет") ? 0 : 1;
+                return Life.debugStart(p, id);
+            });
+            this.check("случай «" + id + "» начался", ok);
+            if (ok) {
+                this.live(id, 3600, () -> this.on(p -> Life.debugIdle(p)));
+                this.ctx.waitTicks(10);
+                this.after(id);
+            }
+        }
+    }
+
+    private void war(String only) {
+        String[] name = {"барак", "столовая", "цех", "стена", "штаб", "плац"};
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        for (int i = 0; i < 6; i++) {
+            if (!only.isEmpty() && !only.contains("" + i)) {
+                continue;
+            }
+
+            int where = i;
+            this.calm();
+            this.on(p -> {
+                Life.debugWar(false, where);
+                return 0;
+            });
+            if (i == 0) {
+                // подъём и расчёт в подвале, потом ночь внизу
+                this.on(p -> {
+                    Life.debugWar(true, 5);
+                    Life.debugWar(false, 5);
+                    return 0;
+                });
+            }
+
+            this.time(i % 2 == 0 ? 13000 : 16300);
+            this.go(70.5, 1, 27.5, 0);
+            this.ctx.waitTicks(60);
+            this.on(p -> {
+                Life.debugWar(true, where);
+                return 0;
+            });
+            this.ctx.waitTicks(30);
+            this.live("прилёт: " + name[i], 6000, () -> this.on(p -> Life.debugIdle(p)));
+            this.after("прилёт: " + name[i]);
+            this.on(p -> {
+                Life.debugWar(false, -1);
+                return 0;
+            });
+            this.ctx.waitTicks(60);
+            this.live("после: " + name[i], 1200, () -> this.on(p -> Life.debugIdle(p)));
+        }
+    }
+
+    private void run(List<String> only) {
+        for (String how : List.of("лаз", "верёвка", "форма", "фургон", "пролом")) {
+            if (only != null && !only.contains(how)) {
+                continue;
+            }
+
+            this.camera(CameraType.THIRD_PERSON_BACK);
+            this.calm();
+            this.time(how.equals("фургон") ? 6200 : 16300);
+            this.calm();
+            boolean ok;
+            switch (how) {
+                case "верёвка" -> this.go(41.5, 1, 52, 90);
+                case "форма" -> this.go(66.5, 1, 20.5, 180);
+                case "лаз" -> this.go(43.5, 1, 37.5, 90);
+                default -> this.go(75.5, 1, 20.5, 180);
+            }
+
+            this.ctx.waitTicks(how.equals("фургон") ? 500 : 60);
+            if (how.equals("пролом")) {
+                this.on(p -> {
+                    Breakout.debugOut(p, true);
+                    return 0;
+                });
+                ok = true;
+            } else {
+                ok = this.on(p -> Breakout.debugTry(p, how));
+            }
+
+            this.check("побег «" + how + "» начался", ok);
+            if (!ok) {
+                this.snap(how);
+                continue;
+            }
+
+            this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && (!this.rec(p).fugitive || this.pick != 0)));
+            LOG.info("DKM-LIFE после «{}»: {}", how, this.on(p -> "стадия " + this.rec(p).stage + ", в бегах " + this.rec(p).fugitive + " " + p.blockPosition().toShortString()));
+            this.after(how);
+        }
+    }
+}

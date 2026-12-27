@@ -752,6 +752,33 @@ public final class Life {
         return e != null && start(p, e);
     }
 
+    public static void debugWar(boolean on, int where) {
+        LifeWar.debugAlarm(on, where);
+    }
+
+    /** Проверка: ударить или тронуть ближайшего. */
+    public static void debugPunch(ServerPlayer p) {
+        OfficerEntity best = null;
+        for (OfficerEntity o : p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(3.4))) {
+            if (best == null || o.distanceTo(p) < best.distanceTo(p)) {
+                best = o;
+            }
+        }
+
+        if (best != null) {
+            Vec3 v = best.getEyePosition().subtract(p.getEyePosition());
+            p.setYRot((float)Math.toDegrees(Math.atan2(-v.x, v.z)));
+            Event e = NOW.get(p.getUUID());
+            if (e != null && e.onHit != null) {
+                e.onHit.test(best);
+            }
+        }
+    }
+
+    public static boolean debugHeld(ServerPlayer p) {
+        return controls(p);
+    }
+
     public static void debugRest(ServerPlayer p, int seconds) {
         REST.put(p.getUUID(), seconds);
     }

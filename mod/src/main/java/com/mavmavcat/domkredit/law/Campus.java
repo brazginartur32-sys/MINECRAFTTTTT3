@@ -386,6 +386,17 @@ public final class Campus {
         return "кампус " + d.camp + " (" + d.cx + ", " + d.cy + ", " + d.cz + "), столбцов " + d.ccols;
     }
 
+    /** Проверка: поставить суд и колонию сразу здесь, без поиска места. */
+    public static void debugPlace(MinecraftServer server, int x, int y, int z) {
+        LawData d = LawData.get(server);
+        d.camp = 1;
+        d.cx = x;
+        d.cy = y;
+        d.cz = z;
+        d.ccols = 0;
+        d.setDirty();
+    }
+
     public static Vec3 debugAt(MinecraftServer server, double u, double y, double t) {
         return at(server, u, y, t);
     }

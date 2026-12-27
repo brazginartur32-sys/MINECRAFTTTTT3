@@ -1240,6 +1240,25 @@ public final class Colony {
 
     // ------------------------------------------------------------------ для проверки
 
+    /** Проверка: сразу сидит в колонии. */
+    public static void debugAdmit(ServerPlayer p, int hours) {
+        LawData.Record r = Custody.rec(p);
+        r.jailed = true;
+        r.stage = LawData.Record.COLONY;
+        r.charge = Crime.BREAKING;
+        r.termLeft = r.termAll = hours * Crime.HOUR;
+        r.day = -1L;
+        r.fugitive = false;
+        r.shizo = 0L;
+        r.bads = 0;
+        r.moved = false;
+        Life.dress(p, true);
+        CLOCK.remove(p.getUUID());
+        PERIOD.remove(p.getUUID());
+        toBed(p);
+        staff(p.level(), p.level().getServer());
+    }
+
     public static String debug(ServerPlayer p) {
         LawData.Record r = Custody.rec(p);
         int n = 0;

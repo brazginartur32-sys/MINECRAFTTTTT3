@@ -64,7 +64,7 @@ loom {
                 if (System.getenv('DKM_CAR_TEST')) {
                     vmArg '-Ddkm.carTest=1'
                 }
-                for (t in ['grid', 'police', 'war']) {
+                for (t in ['grid', 'police', 'war', 'life']) {
                     if (System.getenv("DKM_${t.toUpperCase()}_TEST")) {
                         vmArg "-Ddkm.${t}Test=${System.getenv("DKM_${t.toUpperCase()}_TEST")}"
                     }
@@ -78,6 +78,11 @@ loom {
                     vmArg "-Ddkm.lawTest=${System.getenv('DKM_LAW_TEST')}"
                     vmArg '-Xmx4G'
                     vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '777'}"
+                }
+                if (System.getenv('DKM_LIFE_TEST')) {
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.pick=${System.getenv('DKM_PICK') ?: '0'}"
+                    vmArg "-Ddkm.only=${System.getenv('DKM_ONLY') ?: ''}"
                 }
                 if (System.getenv('DKM_PERSON_TEST')) {
                     vmArg "-Ddkm.personTest=1"
