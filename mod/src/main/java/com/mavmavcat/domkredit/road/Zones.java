@@ -47,6 +47,9 @@ public final class Zones {
     private static volatile List<int[]> active = List.of();
     private static volatile Long2ObjectOpenHashMap<int[][]> byChunk = new Long2ObjectOpenHashMap<>();
 
+    /** Для ревизии: искать без быстрой отсечки по биому. */
+    public static volatile boolean exact;
+
     private Zones() {
     }
 
@@ -108,7 +111,7 @@ public final class Zones {
             Try q = tries.get(i);
             StructureStart st;
             try {
-                if (!q.pl().isStructureChunk(state, q.c().x, q.c().z) || !biomeMayFit(level, gen, rs, q.entries(), q.c())) {
+                if (!q.pl().isStructureChunk(state, q.c().x, q.c().z) || !exact && !biomeMayFit(level, gen, rs, q.entries(), q.c())) {
                     return;
                 }
 
@@ -141,19 +144,21 @@ public final class Zones {
     }
 
     /**
-     * Быстрая отсечка: хоть в одной точке чанка биом подходит хоть одной постройке набора.
-     * Точную проверку потом делает сама генерация старта (дорогая для деревень).
+     * Быстрая отсечка: подходит ли постройке набора биом хоть где-то вокруг чанка. Игра смотрит биом в середине первого
+     * куска постройки, а он после поворота выходит за край чанка — поэтому берём с запасом: пропустить деревню нельзя,
+     * дорога ляжет прямо сквозь неё. Точную проверку потом делает сама генерация старта.
      */
     private static boolean biomeMayFit(ServerLevel level, ChunkGenerator gen, RandomState rs, List<StructureSelectionEntry> entries, ChunkPos c) {
-        int[][] pts = {{8, 8}, {0, 0}, {15, 0}, {0, 15}, {15, 15}};
-        for (int[] o : pts) {
-            int bx = c.getMinBlockX() + o[0];
-            int bz = c.getMinBlockZ() + o[1];
-            int y = gen.getBaseHeight(bx, bz, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, rs);
-            Holder<Biome> b = gen.getBiomeSource().getNoiseBiome(bx >> 2, y >> 2, bz >> 2, rs.sampler());
-            for (StructureSelectionEntry e : entries) {
-                if (e.structure().value().biomes().contains(b)) {
-                    return true;
+        int y = gen.getBaseHeight(c.getMinBlockX(), c.getMinBlockZ(), net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, rs);
+        for (int up = 0; up <= 24; up += 24) {
+            for (int dx = -24; dx <= 40; dx += 8) {
+                for (int dz = -24; dz <= 40; dz += 8) {
+                    Holder<Biome> b = gen.getBiomeSource().getNoiseBiome(c.getMinBlockX() + dx >> 2, y + up >> 2, c.getMinBlockZ() + dz >> 2, rs.sampler());
+                    for (StructureSelectionEntry e : entries) {
+                        if (e.structure().value().biomes().contains(b)) {
+                            return true;
+                        }
+                    }
                 }
             }
         }

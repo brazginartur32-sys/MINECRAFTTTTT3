@@ -1169,9 +1169,34 @@ public final class Audit {
         say("ПОЛОТНО не ляжет: зоны %d%s; метро %d%s; путь %d%s", n[0], ex[0], n[1], ex[1], n[2], ex[2]);
     }
 
+    /** Все ли деревни и храмы увидел проект: полный поиск против быстрого (там, где идут дороги). */
+    private static void zones(MinecraftServer server, RoadNet net) {
+        int far = com.mavmavcat.domkredit.road.RoadConfig.get().radius + 500;
+        long t0 = System.nanoTime();
+        List<int[]> fast = com.mavmavcat.domkredit.road.Zones.find(server.overworld(), net.hubX, net.hubZ, far);
+        long t1 = System.nanoTime();
+        com.mavmavcat.domkredit.road.Zones.exact = true;
+        List<int[]> full = com.mavmavcat.domkredit.road.Zones.find(server.overworld(), net.hubX, net.hubZ, far);
+        com.mavmavcat.domkredit.road.Zones.exact = false;
+        long t2 = System.nanoTime();
+        int missed = 0;
+        for (int[] a : full) {
+            if (fast.stream().noneMatch(b -> java.util.Arrays.equals(a, b))) {
+                missed++;
+                say("  ЗОНА ПРОПУЩЕНА: вид %d, %d,%d – %d,%d", a[4], a[0], a[1], a[2], a[3]);
+            }
+        }
+
+        say("ЗОНЫ всего %d, быстрый поиск пропустил %d; быстро %d мс, полностью %d мс", full.size(), missed, (t1 - t0) / 1000000L, (t2 - t1) / 1000000L);
+    }
+
     private static void plan(MinecraftServer server, RoadNet net, MetroNet m, RailNet r) {
         long seed = server.overworld().getSeed();
         say("сид %d: дорог %d, узлов %d, знаков %d, время плана %d с", seed, net.edges.size(), net.nodes.size(), net.signs.size(), (System.currentTimeMillis() - since) / 1000L);
+        if (MODE == 1) {
+            zones(server, net);
+        }
+
         List<String> p = RoadJoints.problems(net);
         say("СТЫКИ нестыковок %d", p.size());
         for (String s : p.subList(0, Math.min(12, p.size()))) {
