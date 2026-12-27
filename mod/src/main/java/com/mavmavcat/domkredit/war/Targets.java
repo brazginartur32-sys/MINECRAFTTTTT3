@@ -1,5 +1,8 @@
 package com.mavmavcat.domkredit.war;
 
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import com.mavmavcat.domkredit.rail.RailRoute;
+import com.mavmavcat.domkredit.house.BuildManager;
 import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.grid.GridService;
@@ -20,12 +23,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
 
-/** Куда целятся: электростанция, дороги, вход в метро, участок, пустырь рядом, а в Штайнбурге — дома, улицы и Штадтверке. */
+/** Куда целятся: станция, дороги, рельсы, вход в метро, участок, дома, вышка, озеро, кемпинги, а в Штайнбурге — дома, улицы, площадь и Штадтверке. */
 final class Targets {
     record Target(int kind, int x, int y, int z, boolean foreign, String where, boolean works) {
     }
@@ -56,18 +60,23 @@ final class Targets {
         return d;
     }
 
-    static Target pick(MinecraftServer server, WarData d, Random rng, boolean foreign) {
+    /** crowd — бьют туда, где люди: ближе к игроку и по площади. */
+    static Target pick(MinecraftServer server, WarData d, Random rng, boolean foreign, boolean crowd) {
         List<ServerPlayer> w = watchers(server, foreign);
+        long now = BankService.now(server);
+        boolean energy = d.energyUntil <= now;
         if (foreign) {
             Target best = null;
             double cost = Double.MAX_VALUE;
-            boolean works = d.cityDark < BankService.now(server) && rng.nextInt(3) == 0;
+            boolean works = energy && d.cityDark < now && rng.nextInt(3) == 0;
+            java.util.Set<Integer> homes = now - d.lastHome > HOME_REST ? CityFront.owned(server).keySet() : java.util.Set.of();
+            double like = crowd ? 42.0 : 60.0;
             // из нескольких случайных берём ту, что ближе к игроку, — но не прямо в него
-            for (int i = 0; i < (w.isEmpty() ? 1 : 5); i++) {
-                CityFront.Spot s = CityFront.pick(server.overworld(), rng, works);
+            for (int i = 0; i < (w.isEmpty() ? 1 : 6); i++) {
+                CityFront.Spot s = crowd && i < 3 ? CityFront.crowd(server.overworld(), rng) : CityFront.pick(server.overworld(), rng, works, homes);
                 if (s != null) {
                     double q = near(w, s.x(), s.z());
-                    double c = w.isEmpty() ? 0.0 : Math.abs(q - 60.0) + (q < 16.0 ? 500.0 : 0.0) - (s.kind() == 2 ? 60.0 : 0.0);
+                    double c = w.isEmpty() ? 0.0 : Math.abs(q - like) + (q < 18.0 ? 500.0 : 0.0) - (s.kind() == 2 ? 60.0 : 0.0);
                     if (c < cost) {
                         cost = c;
                         best = new Target(Scar.CITY, s.x(), s.y(), s.z(), true, s.where(), s.kind() == 2);
@@ -78,30 +87,272 @@ final class Targets {
             return best;
         }
 
-        long now = BankService.now(server);
-        for (int tries = 0; tries < 12; tries++) {
+        for (int tries = 0; tries < 16; tries++) {
             int r = rng.nextInt(100);
             Target t;
-            if (r < 16) {
-                t = GridService.on(server) && now - d.lastStation > 28000L ? station(server, rng) : null;
-            } else if (r < 58) {
+            if (r < 13) {
+                t = energy && GridService.on(server) && now - d.lastStation > 28000L ? station(server, rng) : null;
+            } else if (r < 38) {
                 t = road(server, rng, w);
-            } else if (r < 68) {
+            } else if (r < 46) {
                 t = metro(rng, w);
-            } else if (r < 73) {
+            } else if (r < 50) {
                 t = police(server, w);
-            } else if (r < 79) {
+            } else if (r < 55) {
                 t = border(rng, w);
+            } else if (r < 66) {
+                t = home(server, d, rng, w);
+            } else if (r < 76) {
+                t = beside(server, rng, w);
+            } else if (r < 86) {
+                t = place(server, rng, w, RoadNet.CAMP, RoadNet.QUARRY, RoadNet.TRAILHEAD, RoadNet.VILLAGE);
+            } else if (r < 90) {
+                t = place(server, rng, w, RoadNet.LAKE);
+            } else if (r < 94) {
+                t = place(server, rng, w, RoadNet.VIEW);
+            } else if (r < 97) {
+                t = rail(server, rng, w);
             } else {
                 t = yard(server, rng, w);
             }
 
-            if (t != null) {
+            // ждали людей — значит, цель должна быть рядом с ними
+            if (t != null && (!crowd || w.isEmpty() || tries > 10 || near(w, t.x(), t.z()) < 150.0)) {
                 return t;
             }
         }
 
         return road(server, rng, List.of());
+    }
+
+    /** В дом игрока не прилетает чаще: иначе он будет только чинить крышу. */
+    private static final long HOME_REST = 30000L;
+
+    private record House(int[] box, int base, java.util.UUID owner) {
+    }
+
+    /** Дома, которые можно задеть: построенные, не в стройке и не на ремонте по заявлению. */
+    private static List<House> houses(MinecraftServer server, boolean mine) {
+        List<House> out = new ArrayList<>();
+        BankData data = BankData.get(server);
+        for (BankData.OwnedHouse h : data.houses) {
+            boolean own = h.soldTo.isEmpty();
+            if (h.placed && !h.building && h.repairState != 1 && (mine || !own) && h.dimension.equals("minecraft:overworld") && !BuildManager.isBuilding(h.id)) {
+                BoundingBox b = BuildManager.bounds(BuildManager.blueprintOf(server.overworld(), h), h.origin, h.rotation);
+                out.add(new House(new int[]{b.minX(), b.minZ(), b.maxX(), b.maxZ()}, h.origin.getY(), own ? h.owner : null));
+            }
+        }
+
+        for (BankData.SelfBuilt h : data.selfBuilt) {
+            boolean own = h.soldTo.isEmpty();
+            if (h.min != null && h.max != null && h.repairState != 1 && (mine || !own) && h.dimension.equals("minecraft:overworld") && !BuildManager.isBuilding(h.id)) {
+                out.add(new House(new int[]{h.min.getX(), h.min.getZ(), h.max.getX(), h.max.getZ()}, h.min.getY(), own ? h.owner : null));
+            }
+        }
+
+        return out;
+    }
+
+    /** Чей это дом (или null), если точка в доме игрока. */
+    static java.util.UUID owner(MinecraftServer server, int x, int z) {
+        for (House h : houses(server, true)) {
+            if (h.owner != null && x >= h.box[0] && x <= h.box[2] && z >= h.box[1] && z <= h.box[3]) {
+                return h.owner;
+            }
+        }
+
+        return null;
+    }
+
+    /** Хозяин ближайшего дома (не дальше полусотни блоков). */
+    static java.util.UUID neighbour(MinecraftServer server, int x, int z) {
+        java.util.UUID best = null;
+        double bd = 50.0;
+        for (House h : houses(server, true)) {
+            double q = Math.hypot(Math.max(0, Math.max(h.box[0] - x, x - h.box[2])), Math.max(0, Math.max(h.box[1] - z, z - h.box[3])));
+            if (h.owner != null && q < bd) {
+                bd = q;
+                best = h.owner;
+            }
+        }
+
+        return best;
+    }
+
+    /** Середины домов игроков на этой стороне: над ними ракеты любят пролетать. */
+    static List<double[]> roofs(MinecraftServer server, boolean foreign) {
+        List<double[]> out = new ArrayList<>();
+        if (foreign) {
+            out.addAll(CityFront.owned(server).values());
+        } else {
+            for (House h : houses(server, true)) {
+                if (h.owner != null) {
+                    out.add(new double[]{(h.box[0] + h.box[2]) / 2.0, h.base, (h.box[1] + h.box[3]) / 2.0});
+                }
+            }
+        }
+
+        return out;
+    }
+
+    /** Прямо в дом: угол или крыша. */
+    static Target home(MinecraftServer server, WarData d, Random rng, List<ServerPlayer> w) {
+        long now = BankService.now(server);
+        List<House> l = houses(server, d == null || now - d.lastHome > HOME_REST);
+        House h = nearest(l, w, rng);
+        if (h == null) {
+            return null;
+        }
+
+        int[] b = h.box;
+        int x = b[0] + (int)((b[2] - b[0]) * (rng.nextBoolean() ? 0.1 + rng.nextDouble() * 0.2 : 0.7 + rng.nextDouble() * 0.2));
+        int z = b[1] + (int)((b[3] - b[1]) * (rng.nextBoolean() ? 0.1 + rng.nextDouble() * 0.2 : 0.7 + rng.nextDouble() * 0.2));
+        ServerLevel level = server.overworld();
+        int y = h.base + 4;
+        if (level.hasChunk(x >> 4, z >> 4)) {
+            y = Math.max(h.base + 1, Math.min(h.base + 30, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 2));
+        }
+
+        return new Target(Scar.HOME, x, y, z, false, "жилой дом, " + place(server, x, z), false);
+    }
+
+    private static House nearest(List<House> l, List<ServerPlayer> w, Random rng) {
+        House best = null;
+        double cost = w.isEmpty() ? Double.MAX_VALUE : 420.0;
+        for (House h : l) {
+            double q = near(w, (h.box[0] + h.box[2]) / 2.0, (h.box[1] + h.box[3]) / 2.0);
+            double c = w.isEmpty() ? rng.nextDouble() : q * (0.5 + rng.nextDouble());
+            if (c < cost) {
+                cost = c;
+                best = h;
+            }
+        }
+
+        return best;
+    }
+
+    /** Рядом с домом: во двор, на огород, за забор. */
+    static Target beside(MinecraftServer server, Random rng, List<ServerPlayer> w) {
+        House h = nearest(houses(server, true), w, rng);
+        ServerLevel level = server.overworld();
+        List<int[]> homes = RoadService.houseBoxes(server);
+        for (int i = 0; i < 30 && h != null; i++) {
+            double a = rng.nextDouble() * Math.PI * 2.0;
+            double q = Math.hypot(h.box[2] - h.box[0], h.box[3] - h.box[1]) / 2.0 + 13.0 + rng.nextDouble() * 18.0;
+            int x = (int)((h.box[0] + h.box[2]) / 2.0 + Math.cos(a) * q);
+            int z = (int)((h.box[1] + h.box[3]) / 2.0 + Math.sin(a) * q);
+            if (level.hasChunk(x >> 4, z >> 4) && clear(homes, x, z, 9) && near(w, x, z) > 16.0 && !RailService.near(x, z)) {
+                int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+                if (level.getFluidState(new BlockPos(x, y, z)).isEmpty()) {
+                    return new Target(Scar.YARD, x, y, z, false, "двор у жилого дома, " + place(server, x, z), false);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Места на карте: кемпинг, карьер, посёлок, озеро, смотровая вышка. */
+    static Target place(MinecraftServer server, Random rng, List<ServerPlayer> w, int... types) {
+        RoadNet net = RoadService.ready(server);
+        if (net == null) {
+            return null;
+        }
+
+        RoadNet.Node best = null;
+        double cost = Double.MAX_VALUE;
+        for (RoadNet.Node n : net.nodes) {
+            boolean fit = false;
+            for (int t : types) {
+                fit |= n.type == t;
+            }
+
+            if (fit && !Country.foreignAt(n.fx, n.fz)) {
+                double q = near(w, n.fx, n.fz);
+                double c = (w.isEmpty() ? 0.0 : q < 16.0 ? 5000.0 : Math.abs(q - 80.0)) + rng.nextDouble() * 260.0;
+                if (c < cost) {
+                    cost = c;
+                    best = n;
+                }
+            }
+        }
+
+        if (best == null) {
+            return null;
+        }
+
+        String name = best.name == null || best.name.isBlank() ? "" : " «" + best.name + "»";
+        ServerLevel level = server.overworld();
+        int x = best.fx;
+        int z = best.fz;
+        switch (best.type) {
+            case RoadNet.VIEW:
+                return new Target(Scar.TOWER, x, best.fy + 5, z, false, "вышка связи" + name, false);
+            case RoadNet.LAKE:
+                for (int i = 0; i < 60; i++) {
+                    int wx = x + rng.nextInt(33) - 16;
+                    int wz = z + rng.nextInt(33) - 16;
+                    if (level.hasChunk(wx >> 4, wz >> 4)) {
+                        int wy = level.getHeight(Types.WORLD_SURFACE, wx, wz) - 1;
+                        if (level.getFluidState(new BlockPos(wx, wy, wz)).is(FluidTags.WATER) && Math.abs(wy - best.fy) < 6) {
+                            return new Target(Scar.LAKE, wx, wy, wz, false, "озеро" + name, false);
+                        }
+                    }
+                }
+
+                return new Target(Scar.LAKE, x, best.fy - 1, z, false, "озеро" + name, false);
+            case RoadNet.VILLAGE: {
+                x += rng.nextInt(61) - 30;
+                z += rng.nextInt(61) - 30;
+                if (!clear(RoadService.houseBoxes(server), x, z, 14)) {
+                    return null;
+                }
+
+                int y = level.hasChunk(x >> 4, z >> 4) ? level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1 : best.fy;
+                return new Target(Scar.PLACE, x, y, z, false, "посёлок" + name, false);
+            }
+            default:
+                return new Target(Scar.PLACE, x, best.fy - 1, z, false, (best.type == RoadNet.CAMP ? "кемпинг" : best.type == RoadNet.QUARRY ? "карьер" : "природная зона") + name, false);
+        }
+    }
+
+    /** Пути электрички по нашу сторону границы: не мост, не тоннель и не вокзал. */
+    static Target rail(MinecraftServer server, Random rng, List<ServerPlayer> w) {
+        RailLine l = RailService.line();
+        if (l == null) {
+            return null;
+        }
+
+        RailRoute r = l.route;
+        ServerLevel level = server.overworld();
+        double from = r.stops[0].s() + 150.0;
+        double to = RailRoad.barrierS(r) - 130.0;
+        Target best = null;
+        double cost = Double.MAX_VALUE;
+        for (int i = 0; i < 60 && to > from; i++) {
+            double s = from + rng.nextDouble() * (to - from);
+            if (s > r.tunnelFrom - 24 && s < r.tunnelTo + 24 || Math.abs(s - r.river) < r.riverWidth + 24 || Math.abs(s - r.gorge) < r.gorgeWidth + 24) {
+                continue;
+            }
+
+            double[] at = r.at(s);
+            int x = (int)Math.floor(at[0]);
+            int z = (int)Math.floor(at[2]);
+            int y = (int)Math.floor(at[1]);
+            // насыпь, а не эстакада: под рельсами земля
+            if (!level.hasChunk(x >> 4, z >> 4) || Math.abs(level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - y) > 4 || !level.getBlockState(new BlockPos(x, y - 4, z)).isSolidRender()) {
+                continue;
+            }
+
+            double q = near(w, at[0], at[2]);
+            double c = q < 20.0 ? 5000.0 : Math.abs(q - 80.0);
+            if (c < cost) {
+                cost = c;
+                best = new Target(Scar.RAIL, x, y, z, false, "пути электрички, " + place(server, x, z), false);
+            }
+        }
+
+        return best;
     }
 
     static Target station(MinecraftServer server, Random rng) {
@@ -115,7 +366,7 @@ final class Targets {
     }
 
     /** Свободно ли от домов игрока на m блоков вокруг. */
-    private static boolean clear(List<int[]> homes, int x, int z, int m) {
+    static boolean clear(List<int[]> homes, int x, int z, int m) {
         for (int[] b : homes) {
             if (x >= b[0] - m && x <= b[2] + m && z >= b[1] - m && z <= b[3] + m) {
                 return false;
@@ -148,7 +399,7 @@ final class Targets {
             int x = Math.round(e.xs[k]);
             int z = Math.round(e.zs[k]);
             double q = near(w, x, z);
-            double c = w.isEmpty() ? rng.nextDouble() : q < 26.0 ? 5000.0 : Math.abs(q - 90.0) + rng.nextDouble() * 40.0;
+            double c = w.isEmpty() ? rng.nextDouble() : q < 26.0 ? 5000.0 : Math.abs(q - 80.0) + rng.nextDouble() * 40.0;
             if (c < cost && clear(homes, x, z, 14) && !Country.foreignAt(x, z)) {
                 cost = c;
                 best = new Target(Scar.ROAD, x, (int)Math.ceil(e.top(k)) - 1, z, false, "дорога, " + place(server, x, z), false);
@@ -266,9 +517,5 @@ final class Targets {
         }
 
         return best.isEmpty() ? "окраина Кредитограда" : best;
-    }
-
-    static boolean anyHouse(MinecraftServer server) {
-        return !BankData.get(server).houses.isEmpty();
     }
 }

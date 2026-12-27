@@ -1,5 +1,10 @@
 package com.mavmavcat.domkredit.road;
 
+import com.mavmavcat.domkredit.DomKredit;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.BuildCleanup;
 import com.mavmavcat.domkredit.bank.BankData;
@@ -51,8 +56,21 @@ public final class RoadService {
     private static Long2ObjectOpenHashMap<RoadService.Work> footIndex;
     private static RoadNet footNet;
     private static final Set<Integer> STAIRS_CHECKED = new HashSet<>();
+    /** Достройка в фоне: что осталось (ближние к посёлку первыми) и какие чанки сейчас подгружаем. */
+    private static TicketType ticket;
+    private static final LongArrayList ORDER = new LongArrayList();
+    private static int orderPos;
+    private static Object orderOf;
+    private static final LongOpenHashSet LOADING = new LongOpenHashSet();
+    private static int doneCache;
+    private static int doneSize = -1;
+    private static Object doneOf;
 
     private RoadService() {
+    }
+
+    public static void init() {
+        ticket = Registry.register(BuiltInRegistries.TICKET_TYPE, DomKredit.id("road_build"), new TicketType(0L, 2));
     }
 
     /** Сколько наносекунд тика можно тратить на стройку дорог (оригинал 8 мс, на телефоне меньше). */
@@ -92,6 +110,12 @@ public final class RoadService {
         zoning = null;
         Zones.setActive(List.of());
         STAIRS_CHECKED.clear();
+        ORDER.clear();
+        orderPos = 0;
+        orderOf = null;
+        LOADING.clear();
+        doneSize = -1;
+        doneOf = null;
         planning = null;
         upgrading = null;
         upgradeLog = "";
@@ -359,6 +383,10 @@ public final class RoadService {
                 }
 
                 buildQueued(server, net);
+                if (server.getTickCount() % 5 == 2) {
+                    complete(server, net);
+                }
+
                 if (server.getTickCount() % 40 == 11) {
                     sweepLitter(server);
                 }
@@ -571,6 +599,92 @@ public final class RoadService {
                 enqueue(server, k);
             }
         }
+    }
+
+    /** Сколько процентов дорожной сети уже построено. */
+    public static int progress(MinecraftServer server) {
+        if (index == null || index.isEmpty()) {
+            return 0;
+        }
+
+        LongOpenHashSet built = RoadNet.get(server).built;
+        if (doneSize != built.size() || doneOf != index) {
+            int n = 0;
+            for (long k : index.keySet()) {
+                if (built.contains(k)) {
+                    n++;
+                }
+            }
+
+            doneCache = n;
+            doneSize = built.size();
+            doneOf = index;
+        }
+
+        return doneCache >= index.size() ? 100 : (int)Math.min(99L, doneCache * 100L / index.size());
+    }
+
+    /**
+     * Дальние дороги, до которых игрок ещё не доехал, достраиваются сами — понемногу и только после метро и электрички, чтобы
+     * стройки не мешали друг другу. Если сервер телефона и так не успевает, новые куски не берём.
+     */
+    private static void complete(MinecraftServer server, RoadNet net) {
+        ServerLevel level = server.overworld();
+        if (!LOADING.isEmpty()) {
+            for (it.unimi.dsi.fastutil.longs.LongIterator it = LOADING.iterator(); it.hasNext(); ) {
+                long k = it.nextLong();
+                if (net.built.contains(k) || !index.containsKey(k)) {
+                    it.remove();
+                    level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(k), 1);
+                } else if (!QUEUED.contains(k) && ChunkReady.ready(level, k)) {
+                    enqueue(server, k);
+                }
+            }
+        }
+
+        if (progress(server) >= 100 || server.getPlayerList().getPlayers().isEmpty()) {
+            return;
+        }
+
+        boolean others = com.mavmavcat.domkredit.metro.MetroService.finished(server) && com.mavmavcat.domkredit.rail.RailService.finished(server);
+        boolean phone = com.mavmavcat.domkredit.mobile.MobileConfig.get().perfActive();
+        if (!others || LOADING.size() >= (phone ? 1 : 3) || server.getAverageTickTimeNanos() > 42000000L) {
+            return;
+        }
+
+        if (orderOf != index) {
+            orderOf = index;
+            orderPos = 0;
+            ORDER.clear();
+            for (long k : index.keySet()) {
+                if (!net.built.contains(k)) {
+                    ORDER.add(k);
+                }
+            }
+
+            int hx = net.hubX >> 4;
+            int hz = net.hubZ >> 4;
+            ORDER.sort((a, b) -> Long.compare(far(a, hx, hz), far(b, hx, hz)));
+        }
+
+        while (orderPos < ORDER.size()) {
+            long k = ORDER.getLong(orderPos++);
+            if (!net.built.contains(k) && index.containsKey(k) && LOADING.add(k)) {
+                level.getChunkSource().addTicketWithRadius(ticket, new ChunkPos(k), 1);
+                return;
+            }
+        }
+
+        // прошли весь список, а что-то осталось (перестройка вернула чанки) — ещё круг
+        if (LOADING.isEmpty()) {
+            orderOf = null;
+        }
+    }
+
+    private static long far(long k, int hx, int hz) {
+        long dx = ChunkPos.getX(k) - hx;
+        long dz = ChunkPos.getZ(k) - hz;
+        return dx * dx + dz * dz;
     }
 
     private static void applyPlan(MinecraftServer server) {

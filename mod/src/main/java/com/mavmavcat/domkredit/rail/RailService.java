@@ -872,6 +872,11 @@ public final class RailService {
         return index != null && !index.isEmpty() ? (int)Math.min(100L, RailNet.get(server).done.size() * 100L / index.size()) : 0;
     }
 
+    /** Стройка закончена — или её здесь не будет (выключено, маршрут не нашёлся). */
+    public static boolean finished(MinecraftServer server) {
+        return !RailConfig.get().enabled || line == null && !RailNet.get(server).failure.isEmpty() || progress(server) >= 100;
+    }
+
     private static void preload(MinecraftServer server, ServerLevel level, long now) {
         LongOpenHashSet want = new LongOpenHashSet();
         Iterator var5 = riders(server).iterator();

@@ -4,6 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModItems;
+import com.mavmavcat.domkredit.bank.BankData;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import com.mavmavcat.domkredit.house.BuildManager;
+import com.mavmavcat.domkredit.road.RoadService;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.entity.Guide;
@@ -52,34 +57,6 @@ public final class WarService {
     public static final int IGLA_PRICE = 120;
     private static final int REACH = 720;
 
-    /** Поводы для ссоры: новость и как зовут спор потом. */
-    private static final String[][] CAUSES = new String[][]{
-        {"Штайнбург обвинил Кредитоград в занижении курса кредо. Наш Нацбанк ответил: «Считать научитесь»", "курс кредо"},
-        {"На границе пропал вагон с фарфором. Каждая сторона уверена, что его взяла другая", "пропавший вагон"},
-        {"Рыбаки двух стран не поделили реку: порваны сети, сломано два весла", "речные сети"},
-        {"В посольстве Штайнбурга нашли подслушивающее устройство в цветочном горшке", "цветочный горшок"},
-        {"Карикатура на бургомистра Штайнбурга в кредитоградской газете вызвала дипломатический скандал", "карикатура"},
-        {"Штайнбург закрыл транзит товаров. Кредитоград назвал это блокадой", "транзит"},
-        {"Военный патруль зашёл на чужую сторону «по ошибке навигатора»", "заблудившийся патруль"},
-        {"Штайнбург требует вернуть холм у границы. На холме нет ничего, кроме коз", "козий холм"}
-    };
-    private static final String[] BUILDUP = new String[]{
-        "К границе подтягивают колонны. Местные снимают на телефоны, военные просят не снимать",
-        "Послы вызваны в столицы. На вокзале их провожали молча",
-        "%a: «Наше терпение не бесконечно». %b: «Наше тоже»",
-        "Минобороны проводит учения у КПП. «Плановые», — говорят там",
-        "Аналитики: «Пятьдесят на пятьдесят». Спасибо, аналитики",
-        "Жители запасаются свечами, водой и пауэрбанками"
-    };
-    private static final String[] DAILY = new String[]{
-        "День войны №%n. Обе стороны заявляют об успехах. Дороги заявляют об обратном",
-        "Переговоры не начались: стороны не договорились о форме стола",
-        "Волонтёры собирают на ПВО. Помочь можно в приложении «Тревога»",
-        "Ремонтные бригады работают круглосуточно. Спасибо им",
-        "Посредники предложили перемирие. Ответа пока нет",
-        "%a и %b обменялись нотами протеста. Ноты, говорят, были фальшивые"
-    };
-
     /** Что сейчас в воздухе. */
     private static final List<Flight> FLIGHTS = new ArrayList<>();
     private static final Map<Integer, Targets.Target> AIM = new HashMap<>();
@@ -98,7 +75,8 @@ public final class WarService {
     public static boolean testing;
     public static boolean noDefence;
 
-    private record Launch(long at, Kind kind, Targets.Target target, double angle) {
+    /** over — дом, над которым пройдёт путь (или null). */
+    private record Launch(long at, Kind kind, Targets.Target target, double angle, double[] over) {
     }
 
     private WarService() {
@@ -154,6 +132,71 @@ public final class WarService {
         return WarData.get(server).cityDark > BankService.now(server);
     }
 
+    /** Разрушения здесь ещё не заделаны. */
+    public static boolean scarred(ServerLevel level, int x0, int z0, int x1, int z1) {
+        if (level != level.getServer().overworld()) {
+            return false;
+        }
+
+        WarData d = WarData.get(level.getServer());
+        return !d.scars.isEmpty() && Scars.over(d, x0, z0, x1, z1);
+    }
+
+    public static boolean scarred(MinecraftServer server, BankData.OwnedHouse h) {
+        if (!h.dimension.equals("minecraft:overworld") || WarData.get(server).scars.isEmpty()) {
+            return false;
+        }
+
+        BoundingBox b = BuildManager.bounds(BuildManager.blueprintOf(server.overworld(), h), h.origin, h.rotation);
+        return scarred(server.overworld(), b.minX(), b.minZ(), b.maxX(), b.maxZ());
+    }
+
+    /** Здесь начинается большая стройка: сперва вернуть всё, как было до обстрела. */
+    public static void settle(ServerLevel level, int x0, int z0, int x1, int z1) {
+        if (level == level.getServer().overworld()) {
+            WarData d = WarData.get(level.getServer());
+            if (!d.scars.isEmpty()) {
+                Scars.settle(level, d, x0, z0, x1, z1);
+            }
+        }
+    }
+
+    /** Поблизости разбомбили вышку, и её ещё чинят. */
+    public static boolean towerDown(MinecraftServer server, double x, double z, double r) {
+        for (Scar q : WarData.get(server).scars) {
+            if (q.kind == Scar.TOWER && Math.hypot(q.x - x, q.z - z) < r) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Рабочему с кирпичами в руке. null — обычный разговор. */
+    public static String help(ServerPlayer p, OfficerEntity npc) {
+        return Scars.help(p, npc);
+    }
+
+    /** Чего ещё не достроили: пока дороги, метро и электричка не готовы на сто процентов, войны не бывает. null — всё готово. */
+    public static String missing(MinecraftServer server) {
+        if (testing) {
+            return null;
+        }
+
+        int[] q = ready(server);
+        if (q[0] < 100 || q[1] < 100 || q[2] < 100) {
+            return "дороги " + q[0] + " %, метро " + q[1] + " %, электричка " + q[2] + " %";
+        }
+
+        return RailService.line() == null || CityFront.center() == null ? "Штайнбурга в этом мире нет — воевать не с кем" : null;
+    }
+
+    private static int[] ready(MinecraftServer server) {
+        return new int[]{
+            RoadService.progress(server), MetroService.finished(server) ? 100 : Math.min(99, MetroService.progress(server)), RailService.finished(server) ? 100 : Math.min(99, RailService.progress(server))
+        };
+    }
+
     // ------------------------------------------------------------------ такт
 
     public static void tick(MinecraftServer server) {
@@ -202,7 +245,7 @@ public final class WarService {
             }
 
             Targets.Target t = AIM.get(f.id);
-            if (t != null && t.foreign() == (s == 1) && f.down == 0L && f.t1 > now) {
+            if (t != null && f.kind.raid() && t.foreign() == (s == 1) && f.down == 0L && f.t1 > now) {
                 eta = eta == 0L ? f.t1 : Math.min(eta, f.t1);
             }
         }
@@ -220,18 +263,8 @@ public final class WarService {
 
     // ------------------------------------------------------------------ политика
 
-    /** Город в другом падеже: «против Кредитограда», «даёт Штайнбургу». */
-    private static String bent(int s, String tail) {
-        String n = side(s);
-        return n.isEmpty() || "аеёиоуыэюяьй".indexOf(Character.toLowerCase(n.charAt(n.length() - 1))) >= 0 ? n : n + tail;
-    }
-
-    private static String fill(String t, WarData d) {
-        return t.replace("%ofb", bent(1 - d.aggressor, "а")).replace("%tob", bent(1 - d.aggressor, "у")).replace("%a", side(d.aggressor)).replace("%b", side(1 - d.aggressor)).replace("%n", String.valueOf(1L + Math.max(0L, d.day - d.startedAt / 24000L)));
-    }
-
     private static void say(MinecraftServer server, WarData d, String text, boolean loud) {
-        Messenger.post(server, Messenger.POLITICS, fill(text, d), loud);
+        Politics.say(server, d, text, loud);
     }
 
     /** Крупная новость: ещё и в чат. */
@@ -258,12 +291,28 @@ public final class WarService {
         }
 
         // часы мира перевели назад — не ждём вечно
-        if (d.until > now + 24000L * 4L) {
+        if (d.until > now + 24000L * 5L) {
             d.until = now + 24000L;
         }
 
-        if (d.nextWave > now + 24000L) {
+        if (d.nextWave > now + 30000L) {
             d.nextWave = now + 4000L;
+        }
+
+        if (d.ambush > now + 30000L) {
+            d.ambush = now + 4000L;
+        }
+
+        for (long at : new long[]{d.energyUntil, d.nightUntil, d.corridorUntil}) {
+            if (at > now + 72000L) {
+                d.energyUntil = Math.min(d.energyUntil, now);
+                d.nightUntil = Math.min(d.nightUntil, now);
+                d.corridorUntil = Math.min(d.corridorUntil, now);
+            }
+        }
+
+        if (d.lastHome > now) {
+            d.lastHome = now;
         }
 
         if (d.lastStation > now) {
@@ -283,87 +332,110 @@ public final class WarService {
             }
         }
 
-        Random rng = new Random(level.getSeed() ^ day * 6364136223846793005L + d.phase * 77L);
+        Random rng = new Random(level.getSeed() ^ now * 6364136223846793005L + d.phase * 77L);
+        Politics.tick(server, d, now, rng);
         switch (d.phase) {
             case WarData.PEACE:
-                if (fresh && !d.off && day >= d.quietUntil && RailService.line() != null) {
+                if (fresh && !d.off && day >= d.quietUntil && missing(server) == null) {
                     int rel = Country.get(server).relations;
                     // первая ссора приходит скорее: иначе её можно ждать неделями
                     double chance = (d.wars == 0 ? 0.16 : 0.07) + Math.max(0, 55 - rel) * 0.009;
                     if (rng.nextDouble() < chance) {
-                        quarrel(server, d, rng.nextInt(100) < 50 ? 0 : 1, rng.nextInt(CAUSES.length), now + 24000L + rng.nextInt(20000));
+                        quarrel(server, d, rng.nextInt(100) < 50 ? 0 : 1, rng.nextInt(Politics.CAUSES.length), now + 24000L + rng.nextInt(20000));
                     }
                 }
 
                 break;
             case WarData.TENSION:
                 if (d.off) {
-                    calm(server, d, "Кризис улажен: стороны пожали руки", 6L);
+                    calm(server, d, "Кризис улажен: стороны пожали руки", 6L, 45);
                 } else if (now >= d.until) {
                     double peace = 0.12 + Country.get(server).relations * 0.004;
                     if (rng.nextDouble() < peace) {
-                        calm(server, d, "Кризис улажен: послы встретились, поговорили и даже вместе пообедали. Войска отводят от границы", 5L);
+                        calm(server, d, "Кризис улажен: послы встретились, поговорили и даже вместе пообедали. Войска отводят от границы", 5L, 45);
                     } else {
                         ultimatum(server, d, now + 8000L);
                     }
-                } else if (fresh) {
-                    say(server, d, BUILDUP[rng.nextInt(BUILDUP.length)], false);
                 }
 
                 break;
             case WarData.ULTIMATUM:
                 if (now >= d.until) {
                     if (d.off || rng.nextDouble() < 0.12) {
-                        calm(server, d, "В последний час %b принял условия. Ультиматум снят, войны не будет", 6L);
+                        calm(server, d, "В последний час {B} принял условия. Ультиматум снят, войны не будет", 6L, 45);
                     } else {
                         begin(server, d, d.aggressor);
                     }
                 }
 
                 break;
-            case WarData.WAR:
+            case WarData.WAR: {
                 if (d.off) {
-                    truce(server, d);
+                    Politics.finish(server, d, rng, null);
                     break;
                 }
 
                 if (fresh) {
-                    long n = day - d.startedAt / 24000L;
-                    double chance = n < 2L ? 0.0 : Math.min(0.7, (n - 1L) * 0.16) * (d.longWar ? 0.5 : 1.0);
-                    if (rng.nextDouble() < chance) {
-                        truce(server, d);
-                        break;
-                    }
-
-                    say(server, d, DAILY[rng.nextInt(DAILY.length)], false);
                     Country c = Country.get(server);
                     c.relations = Math.max(5, c.relations - 4);
                     c.setDirty();
+                    Politics.day(server, d, now, rng);
+                    if (d.phase != WarData.WAR) {
+                        break;
+                    }
                 }
 
-                if (now >= d.nextWave && QUEUE.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && !server.getPlayerList().getPlayers().isEmpty()) {
+                boolean idle = QUEUE.isEmpty() && FLIGHTS.isEmpty() && !ON[0] && !ON[1] && !server.getPlayerList().getPlayers().isEmpty();
+                if (d.ambush > 0L) {
+                    // затишье: ждут, пока на улицах станет людно
+                    int victim = 1 - Politics.attacker(d);
+                    boolean crowd = crowded(server, level, victim, now);
+                    if (idle && (crowd || now >= d.ambush)) {
+                        d.nextWave = now + 7000L;
+                        Politics.sprung(server, d, victim, rng, crowd);
+                    }
+
+                    break;
+                }
+
+                if (now >= d.nextWave && idle) {
+                    long hour = Math.floorMod(now, 24000L);
+                    boolean night = hour > 12500L;
+                    if (night && d.nightUntil > now) {
+                        // договорились ночью не стрелять
+                        d.nextWave = now + 24000L - hour + 600L + rng.nextInt(1500);
+                        d.setDirty();
+                        break;
+                    }
+
                     wave(server, d, null, -1);
-                    boolean night = Math.floorMod(now, 24000L) > 12500L;
-                    d.nextWave = now + (night ? 4200L : 6000L) + rng.nextInt(3600);
+                    d.nextWave = now + (night ? 4000L : 5600L) + rng.nextInt(3600);
                     d.setDirty();
                 }
 
                 break;
+            }
             case WarData.TRUCE:
-                if (now >= d.until) {
-                    if (!d.off && rng.nextDouble() < 0.22) {
-                        say(server, d, "Перемирие сорвано: у границы снова стреляли. Каждый говорит, что первым был другой", true);
-                        announce(server, "Перемирие сорвано. Война продолжается.", ChatFormatting.RED);
-                        d.phase = WarData.WAR;
-                        d.startedAt = now;
-                        d.nextWave = now + 2400L;
-                    } else {
-                        calm(server, d, "Подписан мир. Войска возвращаются домой, граница открыта для всех", 6L);
-                    }
-
-                    d.setDirty();
+                if (now >= d.until || d.off) {
+                    Politics.expired(server, d, now, rng);
                 }
         }
+    }
+
+    /** Рядом с кем-то из игроков на этой стороне сейчас людно: белый день, вокруг не меньше пяти жителей. */
+    private static boolean crowded(MinecraftServer server, ServerLevel level, int side, long now) {
+        long hour = Math.floorMod(now, 24000L);
+        if (hour < 1500L || hour > 11500L) {
+            return false;
+        }
+
+        for (ServerPlayer p : Targets.watchers(server, side == 1)) {
+            if (level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(48.0, 14.0, 48.0), e -> e instanceof ModNpc || e instanceof AbstractVillager).size() >= 5) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static void quarrel(MinecraftServer server, WarData d, int aggressor, int cause, long until) {
@@ -375,17 +447,17 @@ public final class WarService {
         Country c = Country.get(server);
         c.relations = Math.max(8, c.relations - 18);
         c.setDirty();
-        say(server, d, "⚠ " + CAUSES[cause][0], true);
-        say(server, d, BUILDUP[Math.floorMod(cause * 7 + d.wars, BUILDUP.length)], false);
-        announce(server, "Отношения с соседями накаляются: " + CAUSES[cause][1] + ". К границе стягивают войска.", ChatFormatting.YELLOW);
+        d.nextPost = BankService.now(server) + 1200L;
+        say(server, d, "⚠ " + Politics.CAUSES[cause][0], true);
+        announce(server, "Отношения с соседями накаляются: " + Politics.CAUSES[cause][1] + ". К границе стягивают войска.", ChatFormatting.YELLOW);
     }
 
     static void ultimatum(MinecraftServer server, WarData d, long until) {
         d.phase = WarData.ULTIMATUM;
         d.until = until;
         d.setDirty();
-        say(server, d, "‼ %a выдвинул ультиматум: «" + CAUSES[Math.floorMod(d.cause, CAUSES.length)][1] + "» — или война. На ответ — несколько часов", true);
-        announce(server, "Ультиматум! " + side(d.aggressor) + " даёт " + bent(1 - d.aggressor, "у") + " несколько часов. Поезда через границу отменены.", ChatFormatting.GOLD);
+        say(server, d, "‼ {A} выдвинул ультиматум: «{c}» — или война. На ответ — несколько часов", true);
+        announce(server, "Ультиматум! " + side(d.aggressor) + " даёт " + Politics.bent(1 - d.aggressor, "у") + " несколько часов. Поезда через границу отменены.", ChatFormatting.GOLD);
         RailService.wartime(true);
     }
 
@@ -398,8 +470,11 @@ public final class WarService {
         d.defence = 0;
         d.wars++;
         d.longWar = new Random(now * 31L + d.wars).nextInt(8) == 0;
-        d.lastStation = -1L;
+        d.lastStation = -100000L;
         d.nextWave = now + 1200L;
+        d.nextPost = now + 2600L;
+        d.day = BankService.dayIndex(now);
+        Politics.began(d);
         for (int i = 0; i < 2; i++) {
             d.shot[i] = 0;
             d.hits[i] = 0;
@@ -409,35 +484,70 @@ public final class WarService {
         Country c = Country.get(server);
         c.relations = 8;
         c.setDirty();
-        say(server, d, "🔥 ВОЙНА. %a начал боевые действия против %ofb. Следите за каналом «" + Messenger.channelName(Messenger.SKY) + "»", true);
+        say(server, d, "🔥 ВОЙНА. {A} начал боевые действия против {Bа}. Следите за каналом «" + Messenger.channelName(Messenger.SKY) + "»", true);
         Messenger.post(server, Messenger.SKY, "Канал работает круглосуточно: пишем, что летит, куда и когда. При тревоге — в метро или в подвал.", true);
         announce(server, side(aggressor) + " начал войну. При сирене прячьтесь: метро и подвалы — лучшее укрытие. Подробности — приложение «Тревога».", ChatFormatting.RED);
         RailService.wartime(true);
     }
 
-    static void truce(MinecraftServer server, WarData d) {
+    /** Огонь прекращён (Politics уже решила, на сколько и чем это кончится). */
+    static void ceasefire(MinecraftServer server, WarData d, String text, String days) {
         d.phase = WarData.TRUCE;
-        d.until = BankService.now(server) + 24000L;
         d.passes.clear();
+        d.meetAt = 0L;
+        d.ambush = 0L;
         d.setDirty();
         QUEUE.clear();
-        say(server, d, "🕊 ПЕРЕМИРИЕ. Стороны прекратили огонь. Сбито у нас: " + d.shot[0] + ", попаданий: " + d.hits[0] + "; у соседей: " + d.shot[1] + " и " + d.hits[1] + ". Сутки покажут, надолго ли", true);
-        announce(server, "Перемирие! Поезда снова ходят, граница работает с обычной проверкой.", ChatFormatting.GREEN);
+        say(server, d, text, true);
+        announce(server, "Перемирие на " + days + "! Поезда снова ходят, граница работает с обычной проверкой.", ChatFormatting.GREEN);
+        trains(d, BankService.now(server));
         RailService.wartime(false);
     }
 
-    static void calm(MinecraftServer server, WarData d, String text, long quietDays) {
-        boolean closed = d.phase == WarData.ULTIMATUM || d.phase == WarData.WAR;
-        d.phase = WarData.PEACE;
-        d.quietUntil = BankService.dayIndex(BankService.now(server)) + quietDays;
+    /** Перемирие кончилось войной. Счёт дней продолжается. */
+    static void resume(MinecraftServer server, WarData d, String text) {
+        long now = BankService.now(server);
+        d.phase = WarData.WAR;
         d.passes.clear();
-        d.refused.clear();
+        d.nextWave = now + 6000L;
+        d.nextPost = now + 3000L;
         d.setDirty();
         Country c = Country.get(server);
-        c.relations = Math.max(c.relations, 45);
+        c.relations = Math.max(5, Math.min(c.relations, 20));
+        c.setDirty();
+        announce(server, text, ChatFormatting.RED);
+        RailService.wartime(true);
+    }
+
+    /** Поезда пойдут прямо сейчас — пути чинят в первую очередь. */
+    private static void trains(WarData d, long now) {
+        for (Scar q : d.scars) {
+            if (q.kind == Scar.RAIL) {
+                q.fixAt = Math.min(q.fixAt, now);
+                q.fixEnd = Math.min(q.fixEnd, now + 40L);
+            }
+        }
+    }
+
+    static void calm(MinecraftServer server, WarData d, String text, long quietDays, int relations) {
+        long now = BankService.now(server);
+        boolean closed = d.phase == WarData.ULTIMATUM || d.phase == WarData.WAR;
+        d.phase = WarData.PEACE;
+        d.quietUntil = BankService.dayIndex(now) + quietDays;
+        d.passes.clear();
+        d.refused.clear();
+        d.meetAt = 0L;
+        d.ambush = 0L;
+        d.stock = 0;
+        d.nextPost = now + 5000L;
+        d.setDirty();
+        QUEUE.clear();
+        Country c = Country.get(server);
+        c.relations = Math.max(c.relations, relations);
         c.setDirty();
         say(server, d, "🕊 " + text, true);
-        announce(server, fill(text, d) + ".", ChatFormatting.GREEN);
+        announce(server, Politics.fill(text, d, 0) + ".", ChatFormatting.GREEN);
+        trains(d, now);
         if (closed) {
             RailService.wartime(false);
         }
@@ -445,15 +555,13 @@ public final class WarService {
 
     // ------------------------------------------------------------------ волна
 
-    /** Налёт. only — только этот вид (команда), side — куда (−1 — решить самим). */
+    /** Налёт. only — только этот вид (команда), side — куда (−1 — решить самим). null — полетело. */
     static String wave(MinecraftServer server, WarData d, Kind only, int side) {
         Random rng = new Random(server.overworld().getSeed() + server.getTickCount() * 31L + d.waves * 1009L);
-        List<ServerPlayer> here = Targets.watchers(server, false);
-        List<ServerPlayer> there = Targets.watchers(server, true);
         int s = side;
         if (s < 0) {
             // чаще бьют туда, где есть кому это увидеть
-            boolean abroad = there.size() > here.size();
+            boolean abroad = Targets.watchers(server, true).size() > Targets.watchers(server, false).size();
             s = rng.nextInt(100) < 74 ? (abroad ? 1 : 0) : (abroad ? 0 : 1);
         }
 
@@ -462,42 +570,59 @@ public final class WarService {
         List<Kind> l = new ArrayList<>();
         if (only != null) {
             l.add(only);
-        } else if (d.waves > 2 && rng.nextInt(100) < 16) {
-            // массированный
-            for (int i = 0; i < 4; i++) {
-                l.add(Kind.SHAHED);
-            }
-
-            l.add(Kind.CRUISE);
-            l.add(Kind.CRUISE);
-            l.add(Kind.BALLISTIC);
+        } else if (d.waves > 2 && rng.nextInt(100) < 17) {
+            // массированный: дроны отвлекают ПВО, ракеты идут следом
+            add(l, Kind.SHAHED, 4);
+            add(l, Kind.CRUISE, 2);
+            add(l, Kind.BALLISTIC, 1 + rng.nextInt(2));
         } else {
             int r = rng.nextInt(100);
             int more = (int)Math.min(2L, days / 2L);
-            if (night ? r < 62 : r < 26) {
+            if (night ? r < 56 : r < 24) {
                 add(l, Kind.SHAHED, 2 + rng.nextInt(3) + more);
-            } else if (r < (night ? 74 : 46)) {
+            } else if (r < (night ? 70 : 42)) {
                 add(l, Kind.JET, 1 + rng.nextInt(2) + more / 2);
-            } else if (r < (night ? 88 : 72)) {
+            } else if (r < (night ? 86 : 68)) {
                 add(l, Kind.CRUISE, 1 + rng.nextInt(2) + more / 2);
-            } else if (r < (night ? 96 : 88)) {
+            } else if (r < (night ? 95 : 86)) {
                 add(l, Kind.BALLISTIC, 1 + (rng.nextInt(3) == 0 ? 1 : 0));
             } else {
                 add(l, Kind.GLIDE, 1 + rng.nextInt(2));
             }
         }
 
+        return raid(server, d, l, s, false, only != null, rng);
+    }
+
+    /** Массированный удар накопленным: n баллистических, а вперёд — дроны, чтобы ПВО было чем заняться. */
+    static String salvo(MinecraftServer server, WarData d, int side, int n, boolean crowd) {
+        Random rng = new Random(server.overworld().getSeed() + server.getTickCount() * 37L + d.waves * 2003L);
+        List<Kind> l = new ArrayList<>();
+        add(l, Kind.SHAHED, 2 + rng.nextInt(2));
+        add(l, Kind.CRUISE, Math.min(3, 1 + n / 3));
+        add(l, Kind.BALLISTIC, Math.max(2, Math.min(7, n)));
+        return raid(server, d, l, side, crowd, true, rng);
+    }
+
+    private static String raid(MinecraftServer server, WarData d, List<Kind> l, int s, boolean crowd, boolean soon, Random rng) {
         long now = server.overworld().getGameTime();
         double angle = rng.nextDouble() * 1.0 - 0.5;
-        long at = now + (only != null ? 60L : 160L);
+        long at = now + (soon ? 60L : 160L);
         boolean stationUsed = false;
+        boolean homeUsed = false;
         StringBuilder where = new StringBuilder();
         Map<Kind, Integer> count = new java.util.EnumMap<>(Kind.class);
+        List<double[]> roofs = Targets.roofs(server, s == 1);
         long first = Long.MAX_VALUE;
         for (Kind k : l) {
             Targets.Target t = null;
-            for (int i = 0; i < 6 && (t == null || t.kind() == Scar.STATION && stationUsed || k == Kind.GLIDE && t.kind() == Scar.STATION); i++) {
-                t = Targets.pick(server, d, rng, s == 1);
+            for (int i = 0; i < 8; i++) {
+                t = Targets.pick(server, d, rng, s == 1, crowd);
+                if (t != null && !(t.kind() == Scar.STATION && (stationUsed || k == Kind.GLIDE) || t.kind() == Scar.HOME && homeUsed)) {
+                    break;
+                }
+
+                t = null;
             }
 
             if (t == null) {
@@ -505,10 +630,13 @@ public final class WarService {
             }
 
             stationUsed |= t.kind() == Scar.STATION;
+            homeUsed |= t.kind() == Scar.HOME;
             long when = at + (k == Kind.BALLISTIC ? 120L : k == Kind.CRUISE ? 60L : 0L);
-            QUEUE.add(new Launch(when, k, t, angle + (rng.nextDouble() - 0.5) * 0.5));
+            // часть путей проходит прямо над домом игрока
+            double[] over = rng.nextInt(100) < 38 && !roofs.isEmpty() ? roofs.get(rng.nextInt(roofs.size())) : null;
+            QUEUE.add(new Launch(when, k, t, angle + (rng.nextDouble() - 0.5) * 0.5, over));
             first = Math.min(first, when + Flight.duration(k, distance(k)));
-            at += k == Kind.SHAHED ? 50 + rng.nextInt(60) : 30 + rng.nextInt(50);
+            at += k == Kind.SHAHED ? 50 + rng.nextInt(60) : k == Kind.BALLISTIC ? 14 + rng.nextInt(36) : 30 + rng.nextInt(50);
             count.merge(k, 1, Integer::sum);
             if (where.length() == 0) {
                 where.append(Targets.place(server, t.x(), t.z()));
@@ -531,7 +659,7 @@ public final class WarService {
         WAVE_HIT[s] = 0;
         dirty = true;
         long sec = Math.max(5L, (first - now) / 20L);
-        boolean seen = !(s == 1 ? there : here).isEmpty();
+        boolean seen = !Targets.watchers(server, s == 1).isEmpty();
         Messenger.post(server, Messenger.SKY, "🔴 " + side(s) + ": воздушная тревога! " + what + ". Направление — " + where + ", первые цели через ~" + sec + " с. В укрытие!", seen);
         return null;
     }
@@ -576,6 +704,16 @@ public final class WarService {
         double[] from = enemy(t);
         double a = Math.atan2(from[1], from[0]) + q.angle;
         double dist = distance(k);
+        if (q.over != null) {
+            double ox = q.over[0] - f.x1;
+            double oz = q.over[2] - f.z1;
+            double len = Math.hypot(ox, oz);
+            // дом по дороге (не за спиной) — проходим точно над крышей
+            if (len > 45.0 && len < dist * 0.8 && (ox * from[0] + oz * from[1]) / len > 0.4) {
+                a = Math.atan2(oz, ox);
+            }
+        }
+
         f.x0 = f.x1 + Math.cos(a) * dist;
         f.z0 = f.z1 + Math.sin(a) * dist;
         // над холмами вдоль пути (где чанки в памяти)
@@ -673,7 +811,7 @@ public final class WarService {
             if (f.down > 0L && now >= f.down && f.down < f.t1) {
                 FLIGHTS.remove(i--);
                 AIM.remove(f.id);
-                shot(server, d, f, t);
+                shot(server, level, d, f, t);
             } else if (now >= f.t1 + 3L) {
                 // часы клиента чуть отстают: воронка не должна появиться раньше ракеты
                 FLIGHTS.remove(i--);
@@ -714,8 +852,63 @@ public final class WarService {
         };
     }
 
-    private static void shot(MinecraftServer server, WarData d, Flight f, Targets.Target t) {
+    /** Горящие обломки сбитого: падают там, где их застали. */
+    private static void debris(MinecraftServer server, ServerLevel level, Flight f, boolean foreign) {
+        Vec3 m = f.at(f.down);
+        Vec3 v = f.heading(f.down);
+        double drift = Math.min(26.0, (m.y - f.y1) * 0.35);
+        int x = (int)Math.floor(m.x + v.x * drift + level.random.nextInt(9) - 4.0);
+        int z = (int)Math.floor(m.z + v.z * drift + level.random.nextInt(9) - 4.0);
+        if (!level.hasChunk(x >> 4, z >> 4) || Country.foreignAt(x, z) != foreign || !Targets.clear(RoadService.houseBoxes(server), x, z, 8) || RailService.near(x, z)) {
+            return;
+        }
+
+        int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+        if (m.y - y < 6.0 || !level.getFluidState(new BlockPos(x, y, z)).isEmpty() || !foreign && Targets.near(Targets.watchers(server, false), x, z) < 9.0) {
+            return;
+        }
+
+        Flight q = new Flight();
+        q.id = nextId++;
+        q.kind = Kind.DEBRIS;
+        q.x0 = m.x;
+        q.y0 = m.y;
+        q.z0 = m.z;
+        q.x1 = x + 0.5;
+        q.y1 = y + 0.5;
+        q.z1 = z + 0.5;
+        q.t0 = f.down;
+        q.t1 = f.down + Math.max(14L, Math.round((m.y - y) / Kind.DEBRIS.speed));
+        FLIGHTS.add(q);
+        AIM.put(q.id, new Targets.Target(Scar.DEBRIS, x, y, z, foreign, Targets.place(server, x, z), false));
+        dirty = true;
+    }
+
+    /** Вторичная детонация рядом с местом попадания: газ, топливо, трансформаторы. */
+    private static void burst(ServerLevel level, Flight f, Targets.Target t, long delay) {
+        double a = level.random.nextDouble() * Math.PI * 2.0;
+        double q = f.kind.crater * (0.6 + level.random.nextDouble() * 0.5);
+        int x = (int)Math.floor(f.x1 + Math.cos(a) * q);
+        int z = (int)Math.floor(f.z1 + Math.sin(a) * q);
+        Flight b = new Flight();
+        b.id = nextId++;
+        b.kind = Kind.BURST;
+        b.x0 = b.x1 = x + 0.5;
+        b.y0 = b.y1 = f.y1;
+        b.z0 = b.z1 = z + 0.5;
+        b.t0 = level.getGameTime();
+        b.t1 = b.t0 + delay;
+        FLIGHTS.add(b);
+        AIM.put(b.id, new Targets.Target(Scar.DEBRIS, x, t.y(), z, t.foreign(), t.where(), false));
+        dirty = true;
+    }
+
+    private static void shot(MinecraftServer server, ServerLevel level, WarData d, Flight f, Targets.Target t) {
         int s = t != null && t.foreign() ? 1 : 0;
+        if (!noDefence && level.random.nextInt(100) < 45) {
+            debris(server, level, f, s == 1);
+        }
+
         d.shot[s]++;
         WAVE_SHOT[s]++;
         d.setDirty();
@@ -732,21 +925,69 @@ public final class WarService {
 
     private static void impact(MinecraftServer server, ServerLevel level, WarData d, Flight f, Targets.Target t) {
         int s = t.foreign() ? 1 : 0;
+        if (level.hasChunk(t.x() >> 4, t.z() >> 4)) {
+            blast(level, new Vec3(t.x() + 0.5, t.y() + 1.0, t.z() + 0.5), f.kind.force);
+        }
+
+        Scar scar = Scars.hit(level, d, t.kind(), t.x(), t.y(), t.z(), f.kind.crater, t.foreign(), t.where());
+        d.setDirty();
+        if (!f.kind.raid()) {
+            return;
+        }
+
         d.hits[s]++;
         WAVE_HIT[s]++;
-        Scar scar = Scars.hit(level, d, t.kind(), t.x(), t.y(), t.z(), f.kind.crater, t.foreign(), t.where());
+        long now = BankService.now(server);
+        int again = 0;
         if (t.kind() == Scar.STATION) {
-            d.lastStation = BankService.now(server);
+            again = 2;
+            d.lastStation = now;
             GridService.strike(server, scar.fixEnd);
             Messenger.post(server, Messenger.SKY, "⚡ Попадание по электростанции. В городе нет света. Энергетики обещают вернуть его через " + Math.max(1L, (scar.fixEnd - scar.hitAt) / 1200L) + " мин.", true);
         } else if (t.works()) {
+            again = 1 + level.random.nextInt(2);
             d.cityDark = scar.fixEnd;
             Messenger.post(server, Messenger.SKY, "⚡ " + foreign() + ": попадание по Штадтверке, фонари погасли. Чинят.", s == 1);
+        } else if (t.kind() == Scar.TOWER) {
+            Messenger.post(server, Messenger.SKY, "📡 Прилёт по вышке: связь в округе просела, пока её не поднимут.", true);
+        } else if (t.kind() == Scar.HOME || t.kind() == Scar.CITY && level.random.nextInt(3) == 0) {
+            again = level.random.nextInt(2);
         }
 
-        d.setDirty();
-        if (level.hasChunk(t.x() >> 4, t.z() >> 4)) {
-            blast(level, new Vec3(t.x() + 0.5, t.y() + 1.0, t.z() + 0.5), f.kind.crater);
+        for (int i = 0; i < again && !noDefence; i++) {
+            burst(level, f, t, 26L + i * 34L + level.random.nextInt(24));
+        }
+
+        owners(server, d, t, now);
+    }
+
+    /** Хозяину дома — сразу и лично: что случилось и что делать. */
+    private static void owners(MinecraftServer server, WarData d, Targets.Target t, long now) {
+        if (t.kind() == Scar.HOME) {
+            UUID who = Targets.owner(server, t.x(), t.z());
+            if (who != null) {
+                d.lastHome = now;
+                tell(server, who, "⚠ Прилетело в ваш дом! Сундуки и вещи целы, бригада отстроит всё, как было, — платить не нужно. Принесите рабочим кирпич или доски, и пойдёт быстрее.");
+            }
+        } else if (t.kind() == Scar.CITY) {
+            Integer id = CityFront.ownedAt(server, t.x(), t.z());
+            UUID who = id == null ? null : Country.get(server).owners.get(id);
+            if (who != null) {
+                d.lastHome = now;
+                tell(server, who, "⚠ Прилетело в ваш дом в " + Politics.bent(1, "е") + "! Вещи целы, городская бригада всё восстановит бесплатно.");
+            }
+        } else if (t.kind() == Scar.YARD && t.where().startsWith("двор")) {
+            UUID who = Targets.neighbour(server, t.x(), t.z());
+            if (who != null) {
+                tell(server, who, "⚠ Взрыв совсем рядом с вашим домом. Стёкла вставят, воронку засыплют.");
+            }
+        }
+    }
+
+    private static void tell(MinecraftServer server, UUID who, String text) {
+        ServerPlayer p = server.getPlayerList().getPlayer(who);
+        if (p != null) {
+            ModChat.send(p, Component.literal(text).withStyle(ChatFormatting.RED));
         }
     }
 
@@ -881,26 +1122,10 @@ public final class WarService {
 
     // ------------------------------------------------------------------ разговоры
 
-    private static final String[] SCARED = new String[]{
-        "Тревога! Что вы стоите? В подвал!", "Слышите? Это сирена. Бегом в укрытие!", "Потом поговорим, когда прозвучит отбой!", "Мама звонит, велит сидеть в коридоре. Правило двух стен!",
-        "Опять летят… Берегите себя!"
-    };
-    private static final String[] TIRED = new String[]{
-        "Спим по три часа. Зато все соседи теперь знакомы — в укрытии делать больше нечего.", "Дорогу вчера починили за ночь. Железные люди.", "Политики поссорились, а окна заклеиваем мы.",
-        "Говорят, скоро перемирие. Говорят это каждый день.", "Собрала тревожный чемоданчик: документы, вода и кот.", "У меня брат по ту сторону границы. Созваниваемся после каждого отбоя.",
-        "Подпишитесь на «Монитор неба»: пишут раньше, чем слышно.", "Свечи подорожали. Кофе тоже. Ничего, прорвёмся."
-    };
-
     /** Что скажет житель о войне. null — обычный разговор. */
     public static String phrase(ServerPlayer p, int seed) {
         MinecraftServer server = p.level().getServer();
-        long now = server.overworld().getGameTime();
-        int r = Math.floorMod((int)(seed * 31L + now / 200L), 97);
-        if (alert(p)) {
-            return SCARED[r % SCARED.length];
-        }
-
-        return phase(server) == WarData.WAR && r % 5 < 3 ? TIRED[r % TIRED.length] : null;
+        return Voices.phrase(p, WarData.get(server), seed, Country.away(p));
     }
 
     // ------------------------------------------------------------------ телефон
@@ -950,11 +1175,33 @@ public final class WarService {
         JsonObject o = new JsonObject();
         o.addProperty("phase", d.phase);
         o.addProperty("aggr", side(d.aggressor));
-        o.addProperty("cause", CAUSES[Math.floorMod(d.cause, CAUSES.length)][1]);
+        o.addProperty("cause", Politics.CAUSES[Math.floorMod(d.cause, Politics.CAUSES.length)][1]);
         o.addProperty("left", Math.max(0L, d.until - bank));
         o.addProperty("day", d.phase == WarData.WAR ? 1L + d.day - d.startedAt / 24000L : 0L);
         o.addProperty("rel", Country.get(server).relations);
         o.addProperty("off", d.off);
+        int[] built = ready(server);
+        JsonArray rd = new JsonArray();
+        for (int v : built) {
+            rd.add(v);
+        }
+
+        o.add("ready", rd);
+        o.addProperty("wait", d.phase == WarData.PEACE ? java.util.Objects.requireNonNullElse(missing(server), "") : "");
+        o.addProperty("moodK", d.mood[0]);
+        o.addProperty("moodS", d.mood[1]);
+        o.addProperty("presK", Politics.president(d, 0));
+        o.addProperty("presS", Politics.president(d, 1));
+        o.addProperty("wars", d.wars);
+        JsonArray deals = new JsonArray();
+        Politics.deals(d, bank).forEach(deals::add);
+        o.add("deals", deals);
+        JsonArray past = new JsonArray();
+        for (int i = d.history.size() - 1; i >= 0 && past.size() < 5; i--) {
+            past.add(d.history.get(i));
+        }
+
+        o.add("past", past);
         o.addProperty("shot", d.shot[0]);
         o.addProperty("hits", d.hits[0]);
         o.addProperty("shotF", d.shot[1]);
@@ -979,7 +1226,7 @@ public final class WarService {
         JsonArray fly = new JsonArray();
         for (Flight f : FLIGHTS) {
             Targets.Target t = AIM.get(f.id);
-            if (t != null && t.foreign() == away && f.down == 0L && fly.size() < 8) {
+            if (t != null && f.kind.raid() && t.foreign() == away && f.down == 0L && fly.size() < 8) {
                 JsonObject j = new JsonObject();
                 j.addProperty("what", f.kind.title);
                 j.addProperty("where", Targets.place(server, t.x(), t.z()));
@@ -1007,6 +1254,10 @@ public final class WarService {
         String why = WarBorder.blocker(p);
         o.addProperty("travel", closed(server) ? (why == null ? "Вам можно ехать: на машине через КПП, с фильтрацией." : why) : "Граница открыта.");
         return o;
+    }
+
+    private static int away(ServerPlayer p) {
+        return Country.away(p) ? 1 : 0;
     }
 
     public static String act(ServerPlayer p, int a, int b) {
@@ -1047,7 +1298,7 @@ public final class WarService {
                 c.relations = Math.max(0, Math.min(100, c.relations + (b == 0 ? 5 : -7)));
                 c.setDirty();
                 d.votes.put(p.getUUID(), d.day);
-                d.setDirty();
+                Politics.mood(d, away(p), b == 0 ? 3 : -4);
                 return b == 0 ? "Петиция за мир подписана. Отношения чуть теплее." : "Петиция «Хватит терпеть!» подписана. Отношения стали хуже.";
             }
             case 3: {
@@ -1089,36 +1340,91 @@ public final class WarService {
     static String debug(MinecraftServer server, String op, int side, Kind kind) {
         WarData d = WarData.get(server);
         long now = BankService.now(server);
+        Random rng = new Random(now * 31L + server.getTickCount());
+        String wait = missing(server);
+        boolean event = !op.equals("status") && !op.equals("stop");
+        if (event && wait != null) {
+            return "Рано: сначала должны достроиться все дороги, метро и электричка. Сейчас: " + wait + ". Стройка идёт сама — просто играйте.";
+        }
+
         switch (op) {
             case "quarrel":
-                quarrel(server, d, side, (int)Math.floorMod(now, CAUSES.length), now + 24000L);
-                return "Конфликт начался.";
+                if (d.phase != WarData.PEACE) {
+                    return "Страны и так в ссоре. Как сейчас: " + status(server, d);
+                }
+
+                d.off = false;
+                quarrel(server, d, side, rng.nextInt(Politics.CAUSES.length), now + 24000L);
+                return "Ссора началась: к границе едут войска, примерно через сутки — ультиматум или мир.";
             case "ultimatum":
+                if (d.phase >= WarData.ULTIMATUM) {
+                    return "Поздно для ультиматума. Как сейчас: " + status(server, d);
+                }
+
+                d.off = false;
                 d.aggressor = side;
                 ultimatum(server, d, now + 8000L);
-                return "Ультиматум выдвинут.";
+                return "Ультиматум выдвинут. Через несколько игровых часов — война (или чудо).";
             case "start":
+                if (d.phase == WarData.WAR) {
+                    return "Война уже идёт. Как сейчас: " + status(server, d);
+                }
+
                 d.off = false;
+                if (d.phase == WarData.PEACE) {
+                    d.cause = rng.nextInt(Politics.CAUSES.length);
+                }
+
                 begin(server, d, side);
-                return "Война началась.";
+                return "Война началась. Первый налёт — примерно через минуту. Закончить: /война мир.";
             case "truce":
-                truce(server, d);
-                return "Перемирие.";
+                if (d.phase != WarData.WAR) {
+                    return "Перемирие бывает только во время войны. Как сейчас: " + status(server, d);
+                }
+
+                Politics.truce(server, d, now, 2, rng);
+                return "Перемирие на двое суток. Чем кончится — не знает никто.";
+            case "meet":
+                if (d.phase != WarData.WAR) {
+                    return "Президентам пока не о чем спорить лично. Как сейчас: " + status(server, d);
+                }
+
+                Politics.meeting(server, d, now, rng);
+                return "Президенты встретились — итог в канале «" + Messenger.channelName(Messenger.POLITICS) + "».";
             case "stop":
-                calm(server, d, "Подписан мир. Войска возвращаются домой, граница открыта для всех", 4L);
-                return "Мир.";
-            case "wave": {
-                String why = wave(server, d, kind, side);
-                return why == null ? "Волна пошла." : why;
+                if (d.phase == WarData.PEACE) {
+                    return "И так мир.";
+                } else if (d.phase == WarData.WAR || d.phase == WarData.TRUCE) {
+                    Politics.finish(server, d, rng, null);
+                } else {
+                    calm(server, d, "Кризис улажен: стороны пожали руки", 5L, 45);
+                }
+
+                return "Мир. Разрушенное починят бригады.";
+            case "wave":
+            case "salvo": {
+                if (d.phase != WarData.WAR && !testing) {
+                    return "Налёты бывают только во время войны: /война начать.";
+                }
+
+                int s = side < 0 ? Targets.watchers(server, true).isEmpty() ? 0 : 1 : side;
+                String why = op.equals("salvo") ? salvo(server, d, s, 5, false) : wave(server, d, kind, kind == null ? side : s);
+                return why == null ? "Летят. Слушайте сирену." : why;
             }
             default:
-                return "фаза " + d.phase + ", волн " + d.waves + ", воронок " + d.scars.size() + ", в небе " + FLIGHTS.size() + ", отношения " + Country.get(server).relations;
+                return status(server, d) + (wait == null ? "" : " Для войны ещё не готово: " + wait + ".");
         }
+    }
+
+    private static String status(MinecraftServer server, WarData d) {
+        String[] names = {"мир", "напряжённость", "ультиматум", "война", "перемирие"};
+        return names[Math.floorMod(d.phase, 5)] + (d.phase == WarData.WAR ? ", день " + (1L + d.day - d.startedAt / 24000L) + ", налётов " + d.waves : "") + ", разрушений чинят: " + d.scars.stream().filter(q -> q.kind != Scar.CAMP).count()
+            + ", в небе: " + debugFlying() + ", отношения " + Country.get(server).relations + ".";
     }
 
     /** Автотест: удар в точку. */
     public static void debugStrike(ServerLevel level, Kind k, int scar, int x, int y, int z, String where) {
-        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(scar, x, y, z, Country.foreignAt(x, z), where, scar == Scar.STATION), 0.0);
+        Launch q = new Launch(level.getGameTime(), k, new Targets.Target(scar, x, y, z, Country.foreignAt(x, z), where, false), 0.0, null);
         ON[q.target.foreign() ? 1 : 0] = true;
         ALERT[q.target.foreign() ? 1 : 0] = level.getGameTime();
         TEXT[q.target.foreign() ? 1 : 0] = k.title + " · курс: " + where;
@@ -1132,7 +1438,13 @@ public final class WarService {
             case Scar.STATION -> Targets.station(server, rng);
             case Scar.ROAD -> Targets.road(server, rng, Targets.watchers(server, false));
             case Scar.METRO -> Targets.metro(rng, List.of());
-            default -> Targets.pick(server, WarData.get(server), rng, true);
+            case Scar.HOME -> Targets.home(server, null, rng, Targets.watchers(server, false));
+            case Scar.YARD -> Targets.beside(server, rng, Targets.watchers(server, false));
+            case Scar.LAKE -> Targets.place(server, rng, Targets.watchers(server, false), com.mavmavcat.domkredit.road.RoadNet.LAKE);
+            case Scar.TOWER -> Targets.place(server, rng, Targets.watchers(server, false), com.mavmavcat.domkredit.road.RoadNet.VIEW);
+            case Scar.PLACE -> Targets.place(server, rng, Targets.watchers(server, false), com.mavmavcat.domkredit.road.RoadNet.CAMP);
+            case Scar.RAIL -> Targets.rail(server, rng, Targets.watchers(server, false));
+            default -> Targets.pick(server, WarData.get(server), rng, true, false);
         };
         return t == null ? null : new int[]{t.x(), t.y(), t.z()};
     }

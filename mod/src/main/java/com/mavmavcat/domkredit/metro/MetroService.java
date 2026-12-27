@@ -503,6 +503,12 @@ public final class MetroService {
         return line != null && index != null && !index.isEmpty() ? (int)Math.floor(100.0 * countBuilt(server) / index.size()) : 0;
     }
 
+    /** Стройка закончена — или её здесь не будет (выключено, места не нашлось). */
+    public static boolean finished(MinecraftServer server) {
+        MetroNet net = MetroNet.get(server);
+        return !enabled() || net.planned && line == null && !net.failure.isEmpty() || progress(server) >= 100;
+    }
+
     public static void onChunkLoad(ServerLevel level, LevelChunk chunk) {
         if (index != null && level == level.getServer().overworld()) {
             LongOpenHashSet built = MetroNet.get(level.getServer()).built;

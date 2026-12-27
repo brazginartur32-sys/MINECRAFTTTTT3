@@ -289,6 +289,8 @@ public final class BuildManager {
 
     public static void start(ServerLevel level, int id, Blueprint b, BlockPos origin, int rot, boolean full, Consumer<Integer> onDone) {
         Rotation rotation = rotation(rot);
+        BoundingBox around = bounds(b, origin, rot);
+        com.mavmavcat.domkredit.war.WarService.settle(level, around.minX() - 1, around.minZ() - 1, around.maxX() + 1, around.maxZ() + 1);
         BuildManager.Job job = new BuildManager.Job(level, id, j -> onDone.accept(j.place.size()));
         BankData.OwnedHouse h = new BankData.OwnedHouse();
         h.origin = origin;

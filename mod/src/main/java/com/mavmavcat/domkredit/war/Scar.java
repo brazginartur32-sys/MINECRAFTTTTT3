@@ -30,6 +30,16 @@ public final class Scar {
     public static final int BORDER = 6;
     /** Не воронка: мешки с песком, ежи и палатки у границы. */
     public static final int CAMP = 7;
+    /** Дом в Кредитограде: игрока, соседа или деревенский. */
+    public static final int HOME = 8;
+    /** Кемпинг, карьер, природная зона, посёлок. */
+    public static final int PLACE = 9;
+    public static final int LAKE = 10;
+    /** Смотровая вышка: на ней же антенны связи. */
+    public static final int TOWER = 11;
+    public static final int RAIL = 12;
+    /** Упали обломки сбитой цели. */
+    public static final int DEBRIS = 13;
 
     public int id;
     public int kind;
@@ -45,6 +55,8 @@ public final class Scar {
     public long fixEnd;
     /** Воронка уже вырыта (если там никого не было — выроется, когда чанк загрузится). */
     public boolean open;
+    /** Сколько раз жители помогли бригаде материалами. */
+    public int helped;
     /** Сколько клеток уже восстановлено (снизу вверх). */
     public int next;
     final LongArrayList cells = new LongArrayList();
@@ -83,6 +95,32 @@ public final class Scar {
 
     public int size() {
         return this.cells.size();
+    }
+
+    /** Насколько далеко от центра могли разлететься перемены. */
+    double reach() {
+        return this.kind == CAMP ? this.r : Math.min(24.0, this.r * 2.3) + 1.0;
+    }
+
+    /** Есть ли здесь ещё не восстановленное внутри прямоугольника. */
+    boolean over(int x0, int z0, int x1, int z1) {
+        if (this.kind == CAMP || this.x + this.reach() < x0 || this.x - this.reach() > x1 || this.z + this.reach() < z0 || this.z - this.reach() > z1) {
+            return false;
+        }
+
+        if (!this.open) {
+            return this.x + this.r > x0 && this.x - this.r < x1 && this.z + this.r > z0 && this.z - this.r < z1;
+        }
+
+        for (int i = this.next; i < this.size(); i++) {
+            int cx = BlockPos.getX(this.cells.getLong(i));
+            int cz = BlockPos.getZ(this.cells.getLong(i));
+            if (cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Снизу вверх: опора раньше того, что на ней стоит. */
@@ -125,7 +163,7 @@ public final class Scar {
 
     CompoundTag save() {
         CompoundTag t = new CompoundTag();
-        t.putIntArray("p", new int[]{this.id, this.kind, this.x, this.y, this.z, this.foreign ? 1 : 0, this.open ? 1 : 0, this.next});
+        t.putIntArray("p", new int[]{this.id, this.kind, this.x, this.y, this.z, this.foreign ? 1 : 0, this.open ? 1 : 0, this.next, this.helped});
         t.putDouble("r", this.r);
         t.putString("where", this.where);
         t.putLong("hit", this.hitAt);
@@ -159,6 +197,7 @@ public final class Scar {
         s.foreign = p[5] != 0;
         s.open = p[6] != 0;
         s.next = p[7];
+        s.helped = p.length > 8 ? p[8] : 0;
         s.r = t.getDoubleOr("r", 4.0);
         s.where = t.getStringOr("where", "");
         s.hitAt = t.getLongOr("hit", 0L);

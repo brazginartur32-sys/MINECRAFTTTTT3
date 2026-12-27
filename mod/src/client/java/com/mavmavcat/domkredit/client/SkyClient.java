@@ -241,7 +241,7 @@ public final class SkyClient {
                 it.remove();
                 q.hush();
                 q.ended = t;
-                if (f.kind == Kind.BALLISTIC || f.kind == Kind.SAM || f.kind == Kind.CRUISE) {
+                if (f.kind == Kind.BALLISTIC || f.kind == Kind.SAM || f.kind == Kind.CRUISE || f.kind == Kind.DEBRIS) {
                     GHOSTS.add(q);
                 }
 
@@ -254,7 +254,7 @@ public final class SkyClient {
                 } else {
                     boom(mc, level, f, me);
                 }
-            } else if (t >= f.t0) {
+            } else if (t >= f.t0 && f.kind != Kind.BURST) {
                 voices(mc, q, t, me);
             }
         }
@@ -324,6 +324,22 @@ public final class SkyClient {
             return;
         }
 
+        if (f.kind == Kind.DEBRIS) {
+            // обломки шипят и посвистывают, пока падают
+            double k = Math.max(0.0, 1.0 - dist / 90.0) * (under(mc) ? 0.3 : 1.0);
+            if (q.whistle == null && k > 0.0) {
+                q.whistle = new Voice(WHISTLE, me);
+                mc.getSoundManager().play(q.whistle);
+            }
+
+            if (q.whistle != null) {
+                q.whistle.place(me, real);
+                q.whistle.target(k * 0.6, 0.75);
+            }
+
+            return;
+        }
+
         double reach = switch (f.kind) {
             case SHAHED -> 170.0;
             case JET -> 210.0;
@@ -349,16 +365,25 @@ public final class SkyClient {
         double left = f.t1 - t;
         double target = Math.sqrt(Math.pow(f.x1 - me.x, 2) + Math.pow(f.z1 - me.z, 2));
         boolean whistles = f.kind != Kind.SHAHED && f.kind != Kind.JET;
-        if (whistles && left < 80.0 && target < 110.0) {
-            if (q.whistle == null) {
+        double k = 1.0 - left / 80.0;
+        double fall = whistles && left < 80.0 && target < 110.0 ? (0.25 + 0.75 * k) * (1.0 - target / 130.0) : 0.0;
+        // и когда проходит над самой головой (над домом): налетает высоким свистом, уходит низким
+        double aside = Math.hypot(real.x - me.x, real.z - me.z);
+        double pass = f.kind != Kind.SHAHED && aside < 120.0 ? Math.pow(1.0 - aside / 120.0, 0.8) * Math.max(0.35, 1.0 - Math.abs(real.y - me.y) / 420.0) * 0.9 : 0.0;
+        if (fall > 0.0 || pass > 0.0) {
+            if (q.whistle == null || q.whistle.isStopped()) {
                 q.whistle = new Voice(WHISTLE, me);
                 mc.getSoundManager().play(q.whistle);
             }
 
             q.whistle.place(me, real);
-            double k = 1.0 - left / 80.0;
-            q.whistle.target((0.25 + 0.75 * k) * (1.0 - target / 130.0) * (under(mc) ? 0.3 : 1.0), 1.55 - 0.85 * k);
-        } else if (f.kind == Kind.SHAHED && left < 50.0 && q.engine != null) {
+            q.whistle.target(Math.max(fall, pass) * (under(mc) ? 0.3 : 1.0), fall >= pass ? 1.55 - 0.85 * k : 1.0 * doppler);
+        } else if (q.whistle != null) {
+            q.whistle.end();
+            q.whistle = null;
+        }
+
+        if (f.kind == Kind.SHAHED && left < 50.0 && q.engine != null) {
             q.engine.target(q.engine.want(), 1.05 + (1.0 - left / 50.0) * 0.55);
         }
 
@@ -418,10 +443,10 @@ public final class SkyClient {
         double t = now(mc) + d / SOUND;
         double hit = d < 160.0 ? Math.min(3.2, power * 60.0 / Math.max(12.0, d)) : 0.0;
         if (d < 110.0) {
-            LATER.add(new Later(t, NEAR, at, vol(d, 190.0), (float)(1.1 - power * 0.18), hit));
+            LATER.add(new Later(t, NEAR, at, vol(d, 190.0) * (f.kind == Kind.DEBRIS ? 0.55F : 1.0F), (float)(1.1 - power * 0.18), hit));
         }
 
-        if (d > 60.0) {
+        if (d > 60.0 && f.kind != Kind.DEBRIS) {
             LATER.add(new Later(t, FAR, at, vol(d, 760.0), (float)(1.12 - power * 0.18), d < 160.0 ? hit : 0.0));
         }
 
@@ -517,7 +542,7 @@ public final class SkyClient {
             b.vc = vc;
             for (Fly q : all) {
                 Flight f = q.f;
-                if (t < f.t0 || t >= end(f)) {
+                if (t < f.t0 || t >= end(f) || f.kind == Kind.BURST) {
                     continue;
                 }
 
@@ -577,7 +602,9 @@ public final class SkyClient {
             return;
         }
 
-        int n = MOBILE ? 44 : 84;
+        // большой взрыв — это больше клубов, а не огромные кубы
+        double big = Math.min(q.r, 5.6);
+        int n = (int)((MOBILE ? 44 : 84) * Math.max(0.5, Math.min(1.8, q.r / 5.2)));
         double[][] puff = new double[n][];
         for (int i = 0; i < n; i++) {
             RandomSource rng = RandomSource.create(q.seed * 7919L + i * 104729L);
@@ -596,7 +623,7 @@ public final class SkyClient {
             double out = reach * (1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.2), 3.0));
             double rise = q.air ? -u * u * 1.5 : u * u * q.r * 1.1;
             Vec3 p = q.at.add(Math.cos(a) * flat * out, up * out * (q.air ? 1.0 : 1.25) + rise, Math.sin(a) * flat * out).subtract(cam);
-            double size = q.r * (0.08 + Math.pow(rng.nextDouble(), 1.6) * 0.17) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
+            double size = big * (0.08 + Math.pow(rng.nextDouble(), 1.6) * 0.17) * (0.55 + Math.min(1.0, u * 4.0) * 0.6 + u * 0.5);
             puff[i] = new double[]{p.x, p.y, p.z, size, u, a};
         }
 
@@ -653,6 +680,11 @@ public final class SkyClient {
                 n = 26;
                 step = 1.6;
                 w0 = 0.7;
+                break;
+            case DEBRIS:
+                n = 16;
+                step = 1.2;
+                w0 = 0.3;
                 break;
             case SAM:
                 n = 22;

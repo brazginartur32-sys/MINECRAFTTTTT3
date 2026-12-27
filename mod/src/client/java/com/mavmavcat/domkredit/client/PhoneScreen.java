@@ -4305,6 +4305,28 @@ public class PhoneScreen extends Screen {
             }
         }
 
+        // стройка: пока не готово — войны не будет
+        String wait = str(w, "wait");
+        if (!wait.isEmpty()) {
+            JsonArray rd = w.has("ready") ? w.getAsJsonArray("ready") : new JsonArray();
+            if (rd.size() == 3 && (rd.get(0).getAsInt() < 100 || rd.get(1).getAsInt() < 100 || rd.get(2).getAsInt() < 100)) {
+                String[] names = {"Дороги", "Метро", "Электричка"};
+                round(g, 14, y, 148, 58, -1, 4);
+                this.fit(g, "Страна ещё строится", 20, y + 5, 136, dark);
+                for (int i = 0; i < 3; i++) {
+                    int v = rd.get(i).getAsInt();
+                    int ry = y + 18 + i * 12;
+                    this.fit(g, names[i], 20, ry, 54, grey);
+                    g.fill(78, ry + 2, 128, ry + 6, -2763307);
+                    g.fill(78, ry + 2, 78 + v / 2, ry + 6, v >= 100 ? green : -874240);
+                    this.fit(g, v + "%", 132, ry, 26, v >= 100 ? green : dark);
+                }
+
+                y += 61;
+                y = this.para(g, "Пока всё не достроено, войны не будет.", 16, y, 144, grey, 4) + 3;
+            }
+        }
+
         // политика
         int rel = num(w, "rel");
         round(g, 14, y, 148, 54, -1, 4);
@@ -4316,7 +4338,7 @@ public class PhoneScreen extends Screen {
                 case 1 -> "Повод: " + str(w, "cause");
                 case 2 -> str(w, "aggr") + " грозит войной · " + duration(Math.max(0L, lng(w, "left") - gone));
                 case 3 -> "Начал: " + str(w, "aggr") + " · " + str(w, "cause");
-                default -> "Стороны договорились";
+                default -> "Осталось тишины: " + duration(Math.max(0L, lng(w, "left") - gone));
             },
             20,
             y + 17,
@@ -4327,6 +4349,28 @@ public class PhoneScreen extends Screen {
         g.fill(20, y + 43, 156, y + 47, -2763307);
         g.fill(20, y + 43, 20 + 136 * rel / 100, y + 47, rel < 30 ? red : rel < 60 ? -874240 : green);
         y += 58;
+        // люди и президенты
+        int mk = num(w, "moodK");
+        int ms = num(w, "moodS");
+        round(g, 14, y, 148, 66, -1, 4);
+        this.fit(g, "За мир", 20, y + 5, 136, dark);
+        this.fit(g, "Кредитоград", 20, y + 17, 60, grey);
+        g.fill(84, y + 19, 134, y + 23, -2763307);
+        g.fill(84, y + 19, 84 + mk / 2, y + 23, green);
+        this.fit(g, mk + "%", 138, y + 17, 20, dark);
+        this.fit(g, "Штайнбург", 20, y + 29, 60, grey);
+        g.fill(84, y + 31, 134, y + 35, -2763307);
+        g.fill(84, y + 31, 84 + ms / 2, y + 35, green);
+        this.fit(g, ms + "%", 138, y + 29, 20, dark);
+        this.fit(g, "Президент у нас: " + str(w, "presK"), 20, y + 42, 136, grey);
+        this.fit(g, "Президент у них: " + str(w, "presS"), 20, y + 53, 136, grey);
+        y += 70;
+        for (JsonElement e : w.has("deals") ? w.getAsJsonArray("deals") : new JsonArray()) {
+            round(g, 14, y, 148, 16, -1509911, 4);
+            this.fit(g, e.getAsString(), 20, y + 4, 136, green);
+            y += 19;
+        }
+
         if (phase == 3 || phase == 4) {
             boolean away = flag(w, "away");
             round(g, 14, y, 148, 42, -1, 4);
@@ -4368,6 +4412,21 @@ public class PhoneScreen extends Screen {
                 this.fit(g, str(f, "at"), 20, y + 27, 136, grey);
                 y += 41;
             }
+        }
+
+        JsonArray past = w.has("past") ? w.getAsJsonArray("past") : new JsonArray();
+        if (!past.isEmpty()) {
+            this.fit(g, "Чем кончались войны", 16, y + 2, 144, dark);
+            y += 14;
+            for (JsonElement e : past) {
+                round(g, 14, y, 148, 16, -1, 4);
+                this.fit(g, e.getAsString(), 20, y + 4, 136, grey);
+                y += 19;
+            }
+        }
+
+        if (phase == 0 && wait.isEmpty()) {
+            y = this.para(g, "Хозяин мира может начать войну сам: в чате /война начать. Закончить: /война мир.", 16, y + 2, 144, grey, 9) + 2;
         }
 
         y = this.para(

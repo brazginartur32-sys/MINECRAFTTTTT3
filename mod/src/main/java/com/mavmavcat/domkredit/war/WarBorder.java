@@ -110,10 +110,15 @@ public final class WarBorder {
         } else if (!(p.getVehicle() instanceof CarEntity)) {
             return "Военное положение: пешком нельзя, только на машине.";
         } else {
-            return WarData.get(server).passes.getOrDefault(p.getUUID(), 0L) > BankService.now(server)
+            return corridor(server) || WarData.get(server).passes.getOrDefault(p.getUUID(), 0L) > BankService.now(server)
                 ? null
                 : "Сначала фильтрация: поговорите с офицером у обочины (" + NAMES[0][0] + ").";
         }
+    }
+
+    /** Президенты договорились: сутки своих пропускают без вопросов. */
+    private static boolean corridor(MinecraftServer server) {
+        return WarData.get(server).corridorUntil > BankService.now(server);
     }
 
     static String evacuate(ServerPlayer p) {
@@ -171,6 +176,8 @@ public final class WarBorder {
             m.line("Фильтрация пройдена.").line("Пропуск действует ещё " + Math.max(1L, (d.passes.get(p.getUUID()) - now) / 1000L) + " ч. Подъезжайте к шлагбауму на машине.");
         } else if (why != null) {
             m.line("Не положено.").line(why);
+        } else if (corridor(server)) {
+            m.line("Сегодня открыт гуманитарный коридор.").line("Вопросов не задаём. Подъезжайте к шлагбауму на машине.");
         } else if (wait > 0L) {
             m.line("Ваши ответы проверяют.").line("Подойдите через " + Math.max(1L, wait / 1200L) + " мин.");
         } else if (q == null) {
@@ -311,7 +318,8 @@ public final class WarBorder {
             return;
         }
 
-        boolean troops = d.phase != WarData.PEACE;
+        // «заморозка»: мир подписан не до конца, войска стоят
+        boolean troops = d.phase != WarData.PEACE || d.coldUntil > d.day;
         Scar camp = null;
         for (Scar s : d.scars) {
             camp = s.kind == Scar.CAMP ? s : camp;

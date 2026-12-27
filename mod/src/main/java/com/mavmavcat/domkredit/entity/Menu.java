@@ -53,7 +53,8 @@ public final class Menu {
             WarBorder.talk(p, npc);
             return;
         } else if (npc.role() == OfficerEntity.WORKER) {
-            npc.sayTo(p, WORK[p.getRandom().nextInt(WORK.length)]);
+            String help = com.mavmavcat.domkredit.war.WarService.help(p, npc);
+            npc.sayTo(p, help != null ? help : WORK[p.getRandom().nextInt(WORK.length)]);
             return;
         }
 

@@ -127,6 +127,15 @@ public final class GridService {
         d.setDirty();
     }
 
+    /** Станцию чинят быстрее обещанного: ток вернётся раньше. */
+    public static void sooner(MinecraftServer server, long until) {
+        GridData d = GridData.get(server);
+        if (d.downUntil > until) {
+            d.downUntil = until;
+            d.setDirty();
+        }
+    }
+
     /** Моргает прямо сейчас и в этот миг погасло. */
     private static boolean dark(MinecraftServer server) {
         return flicker > 0 ? flickerOff : !on(server);

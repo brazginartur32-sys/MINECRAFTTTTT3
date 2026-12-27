@@ -45,7 +45,7 @@ public class WarData extends SavedData {
     /** Игровые часы следующей волны. */
     public long nextWave;
     public int waves;
-    public long lastStation = -1L;
+    public long lastStation = -100000L;
     /** Пожертвовано на ПВО (кредо) за эту войну. */
     public int defence;
     /** Сбито и попало за войну: у нас, у них. */
@@ -54,6 +54,39 @@ public class WarData extends SavedData {
     public int wars;
     /** Штайнбург без света (попали в Штадтверке) до этого времени. */
     public long cityDark;
+    /** Когда в последний раз прилетало прямо в дом игрока. */
+    public long lastHome = -100000L;
+
+    // дипломатия (Politics)
+    /** Кто сейчас президент: у нас, у них (номер в списке). */
+    public final int[] leader = new int[2];
+    /** Сколько процентов жителей за мир: у нас, у них. */
+    public final int[] mood = new int[]{58, 60};
+    /** Встреча президентов назначена на это время; 0 — не назначена. */
+    public long meetAt;
+    /** Чем стороны на самом деле закончат перемирие (Politics.PLAN_…). */
+    public int plan;
+    public long truceFrom;
+    /** Кто копит ракеты и ударит первым: 0 — Кредитоград, 1 — Штайнбург. */
+    public int plotter;
+    /** Накоплено ракет за перемирие. */
+    public int stock;
+    /** Ждут, пока соберётся побольше людей: не позже этого времени; 0 — не ждут. */
+    public long ambush;
+    /** До этого времени не бьют по энергетике. */
+    public long energyUntil;
+    /** До этого времени ночью тихо. */
+    public long nightUntil;
+    /** До этого времени открыт гуманитарный коридор: своим — без вопросов. */
+    public long corridorUntil;
+    /** Холодный мир: войска стоят у границы до этого дня. */
+    public long coldUntil;
+    public long nextPost;
+    /** Чем кончилась последняя война (Politics.OUTCOMES), −1 — войн не было. */
+    public int outcome = -1;
+    public final List<String> history = new ArrayList<>();
+    /** Какие фразы недавно звучали — чтобы не повторяться. */
+    public final List<Integer> said = new ArrayList<>();
     /** Хозяин мира выключил войны в приложении «Тревога». */
     public boolean off;
     public int nextScar = 1;
@@ -100,7 +133,7 @@ public class WarData extends SavedData {
         d.longWar = tag.getBooleanOr("long", false);
         d.nextWave = tag.getLongOr("nextWave", 0L);
         d.waves = tag.getIntOr("waves", 0);
-        d.lastStation = tag.getLongOr("lastStation", -1L);
+        d.lastStation = tag.getLongOr("lastStation", -100000L);
         d.defence = tag.getIntOr("defence", 0);
         int[] st = tag.getIntArray("stats").orElse(new int[0]);
         if (st.length >= 5) {
@@ -112,6 +145,39 @@ public class WarData extends SavedData {
         }
 
         d.cityDark = tag.getLongOr("cityDark", 0L);
+        d.lastHome = tag.getLongOr("lastHome", -100000L);
+        int[] pol = tag.getIntArray("politics").orElse(new int[0]);
+        if (pol.length >= 7) {
+            d.leader[0] = pol[0];
+            d.leader[1] = pol[1];
+            d.mood[0] = pol[2];
+            d.mood[1] = pol[3];
+            d.plan = pol[4];
+            d.stock = pol[5];
+            d.outcome = pol[6];
+            d.plotter = pol.length > 7 ? pol[7] : 0;
+        }
+
+        long[] at = tag.getLongArray("politicsAt").orElse(new long[0]);
+        if (at.length >= 8) {
+            d.meetAt = at[0];
+            d.truceFrom = at[1];
+            d.ambush = at[2];
+            d.energyUntil = at[3];
+            d.nightUntil = at[4];
+            d.corridorUntil = at[5];
+            d.coldUntil = at[6];
+            d.nextPost = at[7];
+        }
+
+        for (Tag t : tag.getListOrEmpty("history")) {
+            t.asString().ifPresent(d.history::add);
+        }
+
+        for (int v : tag.getIntArray("said").orElse(new int[0])) {
+            d.said.add(v);
+        }
+
         d.off = tag.getBooleanOr("off", false);
         d.nextScar = tag.getIntOr("nextScar", 1);
         for (Tag t : tag.getListOrEmpty("scars")) {
@@ -147,6 +213,13 @@ public class WarData extends SavedData {
         tag.putInt("defence", this.defence);
         tag.putIntArray("stats", new int[]{this.shot[0], this.shot[1], this.hits[0], this.hits[1], this.wars});
         tag.putLong("cityDark", this.cityDark);
+        tag.putLong("lastHome", this.lastHome);
+        tag.putIntArray("politics", new int[]{this.leader[0], this.leader[1], this.mood[0], this.mood[1], this.plan, this.stock, this.outcome, this.plotter});
+        tag.putLongArray("politicsAt", new long[]{this.meetAt, this.truceFrom, this.ambush, this.energyUntil, this.nightUntil, this.corridorUntil, this.coldUntil, this.nextPost});
+        ListTag past = new ListTag();
+        this.history.forEach(q -> past.add(net.minecraft.nbt.StringTag.valueOf(q)));
+        tag.put("history", past);
+        tag.putIntArray("said", this.said.stream().mapToInt(Integer::intValue).toArray());
         tag.putBoolean("off", this.off);
         tag.putInt("nextScar", this.nextScar);
         ListTag l = new ListTag();

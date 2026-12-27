@@ -60,6 +60,18 @@ public class Messenger extends SavedData {
         return post(server, channel, text, false);
     }
 
+    /** Без уведомления: прочитает тот, кто откроет канал. */
+    public static void quiet(MinecraftServer server, int channel, String text) {
+        silent = true;
+        try {
+            post(server, channel, text, false);
+        } finally {
+            silent = false;
+        }
+    }
+
+    private static boolean silent;
+
     public static Messenger.Post post(MinecraftServer server, int channel, String text, boolean important) {
         Messenger m = get(server);
         Messenger.Post q = new Messenger.Post();
@@ -89,7 +101,7 @@ public class Messenger extends SavedData {
             Messenger.Prefs pr = m.prefs(p.getUUID());
             if (online(p)) {
                 pr.loaded = q.id;
-                if (!pr.unsub.contains(channel) && (important || m.notifies(pr, channel))) {
+                if (!silent && !pr.unsub.contains(channel) && (important || m.notifies(pr, channel))) {
                     ServerPlayNetworking.send(
                         p, new PushPayload(RailConfig.get().messenger + " · " + name, text.length() > 90 ? text.substring(0, 88) + "…" : text)
                     );

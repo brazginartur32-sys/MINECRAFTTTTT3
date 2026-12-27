@@ -49,6 +49,16 @@ public class Country extends SavedData {
     /** На какой стороне границы игрок был секунду назад. */
     private static final Map<UUID, Boolean> SIDE = new HashMap<>();
 
+    /** Политика ударила по курсу: на сколько подорожал (или подешевел) талер. */
+    public static void shock(MinecraftServer server, double part) {
+        Country c = get(server);
+        RailConfig cfg = RailConfig.get();
+        double was = c.rate;
+        c.rate = Math.max(cfg.rate * 0.4, Math.min(cfg.rate * 2.5, c.rate * (1.0 + part)));
+        c.setDirty();
+        Messenger.post(server, Messenger.OFFICIAL, String.format(java.util.Locale.ROOT, "Нацбанк: после новостей курс %s — %.2f ₭ (был %.2f).", cfg.currency + "а", c.rate, was));
+    }
+
     public static Country get(MinecraftServer server) {
         Country c = server.overworld().getDataStorage().computeIfAbsent(TYPE);
         if (Double.isNaN(c.rate)) {

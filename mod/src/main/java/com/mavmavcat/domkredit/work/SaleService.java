@@ -80,7 +80,7 @@ public final class SaleService {
         }
     }
 
-    private static String sellable(SaleService.Home home) {
+    private static String sellable(MinecraftServer server, SaleService.Home home) {
         if (home.bank != null) {
             BankData.OwnedHouse h = home.bank;
             if (!h.placed) {
@@ -94,6 +94,10 @@ public final class SaleService {
             if (h.repairState == 1) {
                 return "Дом на восстановлении в Дії — дождитесь окончания.";
             }
+
+            if (com.mavmavcat.domkredit.war.WarService.scarred(server, h)) {
+                return "Дом чинят после обстрела — дождитесь, пока бригада закончит.";
+            }
         } else {
             BankData.SelfBuilt s = home.own;
             if (s.state != 9) {
@@ -102,6 +106,10 @@ public final class SaleService {
 
             if (s.repairState == 1 || BuildManager.isBuilding(s.id)) {
                 return "Дом на восстановлении в Дії — дождитесь окончания.";
+            }
+
+            if (com.mavmavcat.domkredit.war.WarService.scarred(server.overworld(), s.min.getX(), s.min.getZ(), s.max.getX(), s.max.getZ())) {
+                return "Дом чинят после обстрела — дождитесь, пока бригада закончит.";
             }
         }
 
@@ -144,7 +152,7 @@ public final class SaleService {
             return "Дом не найден.";
         }
 
-        String why = sellable(home);
+        String why = sellable(server, home);
         if (why != null) {
             return why;
         }
@@ -215,7 +223,7 @@ public final class SaleService {
         SaleService.Home home = home(data, p, id);
         BankData.Sale sale = data.sale(id);
         if (home != null && sale != null && sale.state == 2) {
-            String why = sellable(home);
+            String why = sellable(server, home);
             if (why != null) {
                 return why;
             }
@@ -285,7 +293,7 @@ public final class SaleService {
             return "Дом не найден.";
         }
 
-        String why = sellable(home);
+        String why = sellable(server, home);
         if (why != null) {
             return why;
         }
@@ -447,7 +455,7 @@ public final class SaleService {
                 j.addProperty("z", home.center.getZ());
                 j.addProperty("cur", home.currency);
                 j.addProperty("debt", debt(data, home));
-                String why = sellable(home);
+                String why = sellable(server, home);
                 if (why != null) {
                     j.addProperty("blocked", why);
                 }

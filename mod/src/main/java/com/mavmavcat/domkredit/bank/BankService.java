@@ -606,6 +606,10 @@ public final class BankService {
             return "Пошкоджень не виявлено. Будинок цілий!";
         }
 
+        if (com.mavmavcat.domkredit.war.WarService.scarred(server, h)) {
+            return "Це наслідки обстрілу — міська бригада вже відновлює будинок безкоштовно. Заява не потрібна.";
+        }
+
         RandomSource r = p.getRandom();
         h.repairState = 1;
         h.repairNumber = 100000 + r.nextInt(900000);

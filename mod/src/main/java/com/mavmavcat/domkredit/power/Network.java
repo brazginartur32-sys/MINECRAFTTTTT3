@@ -125,7 +125,9 @@ public final class Network {
         }
 
         if (view < Double.MAX_VALUE) {
-            return new Network.Place(4, "Смотровая вышка — отличная связь");
+            return com.mavmavcat.domkredit.war.WarService.towerDown(level.getServer(), x, z, 60.0)
+                ? new Network.Place(1, "Вышка разбита — связь еле дышит")
+                : new Network.Place(4, "Смотровая вышка — отличная связь");
         }
 
         if (com.mavmavcat.domkredit.rail.CityLife.inCity(level, pos)) {
@@ -213,6 +215,11 @@ public final class Network {
         if (lv > 1 && DtekService.outageNow(level.getServer()) && !com.mavmavcat.domkredit.rail.Country.foreignAt(pos.getX() + 0.5, pos.getZ() + 0.5)) {
             lv--;
             where = where + "; отключение света — вышки на резерве";
+        }
+
+        if (lv > 1 && level.dimension() == Level.OVERWORLD && com.mavmavcat.domkredit.war.WarService.towerDown(level.getServer(), pos.getX(), pos.getZ(), 450.0)) {
+            lv--;
+            where = where + "; ближнюю вышку разбомбили";
         }
 
         if (lv > 1 && level.isThundering()) {

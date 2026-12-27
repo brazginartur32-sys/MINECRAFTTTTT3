@@ -1,19 +1,20 @@
 package com.mavmavcat.domkredit.war;
 
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.ItemTags;
+import com.mavmavcat.domkredit.grid.GridService;
+import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.BuildCleanup;
 import com.mavmavcat.domkredit.ChunkReady;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.rail.Messenger;
-import com.mavmavcat.domkredit.road.RoadService;
 import com.mavmavcat.domkredit.road.SignView;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -21,16 +22,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
@@ -39,11 +37,7 @@ import net.minecraft.world.phys.AABB;
 /** Воронки: рвёт землю и стены, помнит каждый блок, потом ремонтная бригада всё возвращает. */
 public final class Scars {
     static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
-    private static final BlockState[] SCORCH = new BlockState[]{
-        Blocks.COARSE_DIRT.defaultBlockState(), Blocks.BLACKSTONE.defaultBlockState(), Blocks.COBBLED_DEEPSLATE.defaultBlockState(),
-        Blocks.BASALT.defaultBlockState(), Blocks.TUFF.defaultBlockState(), Blocks.COARSE_DIRT.defaultBlockState()
-    };
-    private static final int MAX = 48;
+    private static final int MAX = 40;
 
     private Scars() {
     }
@@ -75,13 +69,18 @@ public final class Scars {
         s.foreign = foreign;
         s.where = where;
         s.hitAt = now;
+        // сколько ждать бригаду и сколько она работает (такты)
         long[] t = switch (kind) {
-            case Scar.ROAD -> new long[]{1800L, 2400L};
-            case Scar.STATION -> new long[]{5000L, 9000L};
-            case Scar.CITY -> new long[]{3000L, 4200L};
-            case Scar.METRO -> new long[]{2400L, 3600L};
-            case Scar.POLICE -> new long[]{3000L, 4800L};
-            default -> new long[]{3600L, 3000L};
+            case Scar.ROAD -> new long[]{3000L, 4800L};
+            case Scar.STATION -> new long[]{5000L, 11000L};
+            case Scar.CITY -> new long[]{5400L, 8400L};
+            case Scar.HOME -> new long[]{4200L, 7200L};
+            case Scar.METRO -> new long[]{3000L, 5400L};
+            case Scar.POLICE -> new long[]{4200L, 6600L};
+            case Scar.TOWER -> new long[]{4200L, 7800L};
+            case Scar.RAIL -> new long[]{3000L, 5400L};
+            case Scar.LAKE, Scar.DEBRIS -> new long[]{2400L, 3000L};
+            default -> new long[]{5400L, 5400L};
         };
         s.fixAt = now + t[0];
         s.fixEnd = s.fixAt + t[1];
@@ -95,141 +94,18 @@ public final class Scars {
         }
 
         d.scars.add(s);
-        if (loaded(level, x, z, r)) {
-            carve(level, d, s);
+        if (loaded(level, x, z, s.reach())) {
+            Crater.dig(level, d, s);
         }
 
         d.setDirty();
         return s;
     }
 
-    /** Клетки чужих ещё не заделанных воронок: их снимок уже есть. */
-    private static LongOpenHashSet taken(WarData d, Scar me) {
-        LongOpenHashSet out = new LongOpenHashSet();
+    /** Незаделанные разрушения внутри прямоугольника. */
+    static boolean over(WarData d, int x0, int z0, int x1, int z1) {
         for (Scar s : d.scars) {
-            if (s != me && s.open && Math.abs(s.x - me.x) < 40 && Math.abs(s.z - me.z) < 40) {
-                for (int i = s.next; i < s.size(); i++) {
-                    out.add(s.cells.getLong(i));
-                }
-            }
-        }
-
-        return out;
-    }
-
-    private static double noise(int id, double x, double y, double z) {
-        return 0.5 + 0.25 * Math.sin(x * 0.9 + id) + 0.15 * Math.sin(z * 1.3 + id * 2.1 + y * 0.7) + 0.1 * Math.sin((x + z) * 2.3 + id * 0.7);
-    }
-
-    private static boolean solid(BlockState s) {
-        return !s.isAir() && !(s.getBlock() instanceof LiquidBlock);
-    }
-
-    private static boolean firm(ServerLevel level, BlockPos p, BlockState s) {
-        return s.hasBlockEntity() || s.getDestroySpeed(level, p) < 0.0F || !s.getFluidState().isEmpty();
-    }
-
-    static void carve(ServerLevel level, WarData d, Scar s) {
-        s.open = true;
-        RandomSource rng = RandomSource.create(s.id * 341873128712L + s.x * 31L + s.z);
-        LongOpenHashSet taken = taken(d, s);
-        int R = (int)Math.ceil(s.r) + 2;
-        // картины и рамки держатся за стену — такие стены не трогаем
-        LongOpenHashSet keep = new LongOpenHashSet();
-        for (HangingEntity h : level.getEntitiesOfClass(HangingEntity.class, new AABB(new BlockPos(s.x, s.y, s.z)).inflate(R + 1))) {
-            BlockPos.betweenClosedStream(h.getBoundingBox().inflate(0.6)).forEach(q -> keep.add(q.asLong()));
-        }
-
-        List<int[]> homes = s.foreign ? List.of() : RoadService.houseBoxes(level.getServer());
-        int[] station = com.mavmavcat.domkredit.grid.GridService.box(level.getServer());
-        int[] police = com.mavmavcat.domkredit.law.PoliceHouse.box(level.getServer());
-        MutableBlockPos m = new MutableBlockPos();
-        MutableBlockPos n = new MutableBlockPos();
-        LongOpenHashSet gone = new LongOpenHashSet();
-        List<BlockPos> hole = new ArrayList<>();
-        for (int dx = -R; dx <= R; dx++) {
-            for (int dz = -R; dz <= R; dz++) {
-                int x = s.x + dx;
-                int z = s.z + dz;
-                if (own(homes, station, police, x, z)) {
-                    continue;
-                }
-
-                for (int dy = -R; dy <= R + 2; dy++) {
-                    double e = Math.sqrt(dx * dx + dz * dz + (dy < 0 ? dy * dy * 3.0 : dy * dy * 0.75));
-                    if (e > s.r * (0.72 + 0.4 * noise(s.id, x, s.y + dy, z))) {
-                        continue;
-                    }
-
-                    m.set(x, s.y + dy, z);
-                    BlockState b = level.getBlockState(m);
-                    if (!solid(b) || taken.contains(m.asLong()) || keep.contains(m.asLong()) || firm(level, m, b) || wet(level, m, n)) {
-                        continue;
-                    }
-
-                    gone.add(m.asLong());
-                    hole.add(m.immutable());
-                }
-            }
-        }
-
-        BuildCleanup.run(
-            () -> {
-                for (BlockPos q : hole) {
-                    BlockState b = level.getBlockState(q);
-                    s.add(q.asLong(), b, Blocks.AIR.defaultBlockState());
-                    level.setBlock(q, Blocks.AIR.defaultBlockState(), FLAGS);
-                }
-
-                // края: опалённая земля и сколотый асфальт
-                for (BlockPos q : hole) {
-                    for (Direction dir : Direction.values()) {
-                        n.setWithOffset(q, dir);
-                        if (dir == Direction.UP || !gone.add(n.asLong()) || taken.contains(n.asLong()) || keep.contains(n.asLong())) {
-                            continue;
-                        }
-
-                        BlockState b = level.getBlockState(n);
-                        if (solid(b) && !firm(level, n, b) && b.isCollisionShapeFullBlock(level, n) && !(b.getBlock() instanceof LeavesBlock)
-                            && !own(homes, station, police, n.getX(), n.getZ()) && rng.nextInt(10) < (dir == Direction.DOWN ? 8 : 4)) {
-                            BlockState w = rng.nextInt(26) == 0 ? Blocks.MAGMA_BLOCK.defaultBlockState() : SCORCH[rng.nextInt(SCORCH.length)];
-                            s.add(n.asLong(), b, w);
-                            level.setBlock(n, w, FLAGS);
-                        }
-                    }
-                }
-
-                // что повисло в воздухе: двери, факелы, трава, рельсы
-                for (int pass = 0; pass < 5; pass++) {
-                    boolean any = false;
-                    for (int dy = -R - 1; dy <= R + 4; dy++) {
-                        for (int dx = -R - 1; dx <= R + 1; dx++) {
-                            for (int dz = -R - 1; dz <= R + 1; dz++) {
-                                m.set(s.x + dx, s.y + dy, s.z + dz);
-                                BlockState b = level.getBlockState(m);
-                                if (solid(b) && !b.hasBlockEntity() && !taken.contains(m.asLong()) && !b.isCollisionShapeFullBlock(level, m) && !b.canSurvive(level, m)) {
-                                    s.add(m.asLong(), b, Blocks.AIR.defaultBlockState());
-                                    level.setBlock(m, Blocks.AIR.defaultBlockState(), FLAGS);
-                                    any = true;
-                                }
-                            }
-                        }
-                    }
-
-                    if (!any) {
-                        break;
-                    }
-                }
-            }
-        );
-        s.sort();
-        d.setDirty();
-    }
-
-    /** Дом игрока в Кредитограде: взрыв рядом его не ломает (станция и участок — городские, их чинит город). */
-    private static boolean own(List<int[]> homes, int[] station, int[] police, int x, int z) {
-        for (int[] b : homes) {
-            if (x >= b[0] - 1 && x <= b[2] + 1 && z >= b[1] - 1 && z <= b[3] + 1 && !same(b, station) && !same(b, police)) {
+            if (s.over(x0, z0, x1, z1)) {
                 return true;
             }
         }
@@ -237,22 +113,37 @@ public final class Scars {
         return false;
     }
 
-    private static boolean same(int[] a, int[] b) {
-        return b != null && java.util.Arrays.equals(a, b);
-    }
-
-    /** Рядом вода или лава: стенку не рушим, иначе воронку зальёт. */
-    private static boolean wet(ServerLevel level, BlockPos p, MutableBlockPos n) {
-        for (Direction dir : Direction.values()) {
-            if (dir != Direction.DOWN && !level.getFluidState(n.setWithOffset(p, dir)).isEmpty()) {
-                return true;
+    /** Кто-то начинает здесь большую стройку (или снос): сначала вернуть всё как было, иначе ремонт потом поставит старое. */
+    static void settle(ServerLevel level, WarData d, int x0, int z0, int x1, int z1) {
+        for (Iterator<Scar> it = d.scars.iterator(); it.hasNext(); ) {
+            Scar s = it.next();
+            if (s.over(x0, z0, x1, z1)) {
+                if (!s.open || finish(level, s)) {
+                    it.remove();
+                    d.setDirty();
+                }
             }
         }
-
-        return false;
     }
 
     // ------------------------------------------------------------------ ремонт
+
+    /** Приехала помощь: всё, что осталось, починят в k раз быстрее. */
+    static void hurry(MinecraftServer server, WarData d, double k) {
+        long now = BankService.now(server);
+        for (Scar s : d.scars) {
+            if (s.kind != Scar.CAMP) {
+                s.fixAt = Math.min(s.fixAt, now + (long)(Math.max(0L, s.fixAt - now) / k));
+                s.fixEnd = Math.max(s.fixAt + 100L, now + (long)(Math.max(0L, s.fixEnd - now) / k));
+                if (s.kind == Scar.STATION) {
+                    GridService.sooner(server, s.fixEnd);
+                }
+            }
+        }
+
+        d.cityDark = Math.min(d.cityDark, now + (long)(Math.max(0L, d.cityDark - now) / k));
+        d.setDirty();
+    }
 
     static void tick(MinecraftServer server, ServerLevel level, WarData d) {
         if (d.scars.isEmpty()) {
@@ -274,14 +165,14 @@ public final class Scars {
                     // пока никто не видел — и починили
                     it.remove();
                     d.setDirty();
-                } else if (tick % 20 == s.id % 20 && loaded(level, s.x, s.z, s.r)) {
-                    carve(level, d, s);
+                } else if (tick % 20 == s.id % 20 && loaded(level, s.x, s.z, s.reach())) {
+                    Crater.dig(level, d, s);
                 }
 
                 continue;
             }
 
-            boolean here = loaded(level, s.x, s.z, s.r);
+            boolean here = loaded(level, s.x, s.z, s.reach());
             if (now < s.fixAt) {
                 if (here && tick % 8 == s.id % 8) {
                     smoke(level, s, now);
@@ -330,6 +221,12 @@ public final class Scars {
             case Scar.CITY -> "Разрушения устранены";
             case Scar.METRO -> "Вход в метро починен";
             case Scar.POLICE -> "Участок полиции починен";
+            case Scar.HOME -> "Дом отстроен, стёкла вставлены";
+            case Scar.TOWER -> "Вышка стоит, связь вернулась";
+            case Scar.RAIL -> "Пути уложены заново";
+            case Scar.LAKE -> "Берег и причал починены";
+            case Scar.PLACE -> "Место приведено в порядок";
+            case Scar.DEBRIS -> "Обломки убраны";
             default -> "Воронка засыпана";
         } + ": " + s.where + ".";
     }
@@ -381,7 +278,7 @@ public final class Scars {
             return true;
         }
 
-        if (!loaded(level, s.x, s.z, s.r)) {
+        if (!loaded(level, s.x, s.z, s.reach())) {
             return false;
         }
 
@@ -396,14 +293,28 @@ public final class Scars {
     }
 
     private static void smoke(ServerLevel level, Scar s, long now) {
-        boolean fresh = now - s.hitAt < 1600L;
-        double w = s.r * 0.5;
+        boolean fresh = now - s.hitAt < 2400L;
+        double w = s.r * 0.45;
+        if (s.kind == Scar.LAKE) {
+            level.sendParticles(ParticleTypes.BUBBLE_POP, s.x + 0.5, s.y + 1.1, s.z + 0.5, 8, w, 0.05, w, 0.02);
+            return;
+        }
+
+        // столб дыма видно издалека — по нему и ищут место прилёта
         level.sendParticles(
-            fresh ? ParticleTypes.CAMPFIRE_SIGNAL_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE, true, true, s.x + 0.5, s.y - s.r * 0.3, s.z + 0.5, fresh ? 3 : 1, w, 0.4, w, 0.012
+            fresh ? ParticleTypes.CAMPFIRE_SIGNAL_SMOKE : ParticleTypes.CAMPFIRE_COSY_SMOKE, true, true, s.x + 0.5, s.y - s.r * 0.2, s.z + 0.5, fresh ? 3 : 1, w, 0.4, w, 0.012
         );
-        if (fresh) {
-            level.sendParticles(ParticleTypes.FLAME, s.x + 0.5, s.y - s.r * 0.35, s.z + 0.5, 4, w, 0.3, w, 0.02);
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, s.x + 0.5, s.y, s.z + 0.5, 3, w, 0.5, w, 0.02);
+        if (!fresh || s.size() == 0) {
+            return;
+        }
+
+        // огоньки на выжженных клетках: настоящий огонь пожёг бы то, что потом не восстановить
+        for (int k = 0; k < 7; k++) {
+            int i = level.random.nextInt(s.size());
+            BlockPos p = BlockPos.of(s.cells.getLong(i));
+            if (!s.put(i).isAir() && level.getBlockState(p.above()).isAir()) {
+                level.sendParticles(s.put(i).is(Blocks.MAGMA_BLOCK) || k < 3 ? ParticleTypes.FLAME : ParticleTypes.LARGE_SMOKE, p.getX() + 0.5, p.getY() + 1.05, p.getZ() + 0.5, 3, 0.25, 0.1, 0.25, 0.012);
+            }
         }
     }
 
@@ -432,7 +343,7 @@ public final class Scars {
             level.getEntitiesOfClass(Display.TextDisplay.class, box, e -> e.getTags().contains(tag)).forEach(e -> e.setBillboardConstraints(Display.BillboardConstraints.VERTICAL));
         }
 
-        for (int k = men.size(); k < 2; k++) {
+        for (int k = men.size(); k < (s.r > 7.0 ? 3 : 2); k++) {
             BlockPos at = spot(level, s, k);
             OfficerEntity m = at == null ? null : ModEntities.OFFICER.create(level, EntitySpawnReason.TRIGGERED);
             if (m != null) {
@@ -446,6 +357,42 @@ public final class Scars {
         for (OfficerEntity m : men) {
             m.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         }
+    }
+
+    /** Помощь бригаде: восемь камней, кирпичей или досок — ремонт ближе к концу, а помощнику спасибо и немного кредо. */
+    static String help(ServerPlayer p, OfficerEntity npc) {
+        MinecraftServer server = p.level().getServer();
+        WarData d = WarData.get(server);
+        Scar s = null;
+        for (Scar q : d.scars) {
+            if (npc.getTags().contains("dkm_scar_" + q.id)) {
+                s = q;
+            }
+        }
+
+        ItemStack it = p.getMainHandItem();
+        if (s == null || !(it.is(ItemTags.PLANKS) || it.is(ItemTags.STONE_CRAFTING_MATERIALS) || it.is(ItemTags.STONE_BRICKS) || it.is(Items.STONE) || it.is(Items.BRICK) || it.is(Items.BRICKS) || it.is(Items.IRON_INGOT))) {
+            return null;
+        } else if (s.helped >= 8) {
+            return "Материалов уже с запасом, спасибо! Дальше только руки.";
+        } else if (it.getCount() < 8 && !p.hasInfiniteMaterials()) {
+            return "Нужно хотя бы восемь штук — на одно ведро раствора.";
+        }
+
+        long now = BankService.now(server);
+        it.consume(8, p);
+        s.helped++;
+        s.fixEnd = Math.max(now + 100L, s.fixEnd - Math.max(400L, (s.fixEnd - now) / 8L));
+        d.setDirty();
+        if (s.kind == Scar.STATION) {
+            GridService.sooner(server, s.fixEnd);
+        } else if (d.cityDark > now && s.foreign) {
+            d.cityDark = Math.min(d.cityDark, Math.max(s.fixEnd, now));
+        }
+
+        Wallet.earn(p, 15, "помощь ремонтной бригаде");
+        long min = Math.max(1L, (s.fixEnd - now) / 1200L);
+        return "Вот это дело! Закончим через ~" + min + " мин. Держите за труды " + Wallet.text(p, 15) + ".";
     }
 
     /** Где встать рабочему: на краю воронки, на твёрдом. */

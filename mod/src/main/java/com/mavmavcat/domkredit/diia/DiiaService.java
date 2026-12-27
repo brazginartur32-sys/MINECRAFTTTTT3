@@ -546,6 +546,10 @@ public final class DiiaService {
             return "Пошкоджень не виявлено. Будинок цілий!";
         }
 
+        if (com.mavmavcat.domkredit.war.WarService.scarred(server.overworld(), s.min.getX(), s.min.getZ(), s.max.getX(), s.max.getZ())) {
+            return "Це наслідки обстрілу — міська бригада вже відновлює будинок безкоштовно. Заява не потрібна.";
+        }
+
         s.repairState = 1;
         s.repairNumber = 100000 + p.getRandom().nextInt(900000);
         int days = 3 + p.getRandom().nextInt(3);

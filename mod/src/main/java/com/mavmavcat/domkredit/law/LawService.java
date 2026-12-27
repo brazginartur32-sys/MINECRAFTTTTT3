@@ -728,6 +728,13 @@ public final class LawService {
 
         for (LawService.Sold s : sold) {
             if (all || BLASTS.containsKey(s.id)) {
+                if (shelled(s)) {
+                    // это прилёт, а не вандалы: чинит городская бригада, искать виноватых не надо
+                    DAMAGE.remove(s.id);
+                    BLASTS.remove(s.id);
+                    continue;
+                }
+
                 int dmg = damage(server, s);
                 if (dmg >= 0) {
                     Integer before = DAMAGE.put(s.id, dmg);
@@ -761,8 +768,18 @@ public final class LawService {
         }
     }
 
+    /** Дом задело обстрелом, и ремонт ещё идёт. */
+    private static boolean shelled(LawService.Sold s) {
+        return com.mavmavcat.domkredit.war.WarService.scarred(s.level, s.area.min.getX() - 6, s.area.min.getZ() - 6, s.area.max.getX() + 6, s.area.max.getZ() + 6);
+    }
+
     private static void restore(MinecraftServer server, LawService.Sold s) {
         int id = s.id;
+        if (shelled(s)) {
+            repairLater(id, now(server));
+            return;
+        }
+
         CASES.removeIf(c -> c.houseId == id && c.player == null);
         BlockState dirt = Blocks.DIRT.defaultBlockState();
         BlockState grass = Blocks.GRASS_BLOCK.defaultBlockState();
@@ -840,7 +857,7 @@ public final class LawService {
 
     private static void restoreDamaged(MinecraftServer server) {
         for (LawService.Sold s : sold(server)) {
-            if (!BuildManager.isBuilding(s.id) && damage(server, s) > 0) {
+            if (!BuildManager.isBuilding(s.id) && !shelled(s) && damage(server, s) > 0) {
                 restore(server, s);
             }
         }

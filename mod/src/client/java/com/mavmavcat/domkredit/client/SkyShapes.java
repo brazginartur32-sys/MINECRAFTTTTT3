@@ -148,6 +148,13 @@ final class SkyShapes {
                 this.fin(-2.2, -3.2, -2.9, -3.3, 0.0, -1.05, 1.05, 0x6B7078);
                 break;
             }
+            case DEBRIS: {
+                // обугленный кусок крыла, кувыркается
+                double q = Math.sin(t * 0.9) * 0.4;
+                this.tube(-0.7, 0.2, 0.6, 0.3, q * 0.5, 0x2E2A28);
+                this.wing(0.4, -0.5, 0.1, 0.1 + q, -0.6, 0.9, q, -q, 0x4A443F);
+                break;
+            }
             default: {
                 this.tube(-1.5, 0.15, 1.1, 0.15, 0.0, 0xF0F0F0);
                 this.tube(1.1, 0.15, 1.7, 0.01, 0.0, 0xC03A2B);
@@ -164,6 +171,7 @@ final class SkyShapes {
             case CRUISE -> -2.4;
             case BALLISTIC -> -3.2;
             case SAM -> -1.5;
+            case DEBRIS -> -0.7;
             default -> 0.0;
         };
         if (tail == 0.0) {

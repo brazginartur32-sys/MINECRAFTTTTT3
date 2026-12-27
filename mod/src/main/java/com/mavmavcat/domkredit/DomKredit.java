@@ -83,6 +83,7 @@ public class DomKredit implements ModInitializer {
         ModItems.init();
         ModBlocks.init();
         ModEntities.init();
+        RoadService.init();
         MetroService.init();
         com.mavmavcat.domkredit.grid.GridService.init();
         com.mavmavcat.domkredit.law.PoliceHouse.init();
