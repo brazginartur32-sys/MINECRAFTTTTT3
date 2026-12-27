@@ -155,6 +155,7 @@ public final class Audit {
 
     private static String stage = "";
     private static long stageAt;
+    private static int warTurn;
 
     /** Достроится ли страна сама до ста процентов (от этого зависит, бывает ли война) и за сколько. */
     private static void itself(MinecraftServer server) {
@@ -165,7 +166,22 @@ public final class Audit {
         String left = com.mavmavcat.domkredit.war.WarService.missing(server);
         long now = System.currentTimeMillis();
         if (left == null) {
-            say("ГОТОВО НА СТО: %d с, тактов %d", (now - since) / 1000L, server.getTickCount());
+            // достроилось — значит, война теперь возможна: начинаем её командой, как это сделает игрок
+            if (warTurn == 0) {
+                say("ГОТОВО НА СТО: %d с, тактов %d", (now - since) / 1000L, server.getTickCount());
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "война начать");
+            } else if (warTurn == 1) {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "война налёт массированный");
+            } else if (warTurn == 5) {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "война мир");
+            }
+
+            say("война: фаза %d, готовность %s", com.mavmavcat.domkredit.war.WarService.phase(server), stage);
+            if (++warTurn > 7) {
+                done(server);
+            }
+        } else if (warTurn > 0) {
+            say("ГОТОВНОСТЬ ПРОПАЛА после начала войны: %s", left);
             done(server);
         } else if (!left.equals(stage)) {
             stage = left;
