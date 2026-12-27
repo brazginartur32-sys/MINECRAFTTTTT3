@@ -26,8 +26,10 @@ public class OfficerEntity extends ModNpc {
     /** Солдаты: Кредитоград и Штайнбург; обычные и те, кто ведёт фильтрацию. */
     public static final int SOLDIER = 3;
     public static final int FILTER = 4;
+    /** Ремонтная бригада у воронки. */
+    public static final int WORKER = 5;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(OfficerEntity.class, EntityDataSerializers.INT);
-    /** 0 — полиция, 1 — военные Кредитограда, 2 — военные Штайнбурга. */
+    /** 0 — полиция, 1 — военные Кредитограда, 2 — военные Штайнбурга, 3 — ремонтники. */
     private static final EntityDataAccessor<Integer> SKIN = SynchedEntityData.defineId(OfficerEntity.class, EntityDataSerializers.INT);
     private BlockPos post;
     private float yaw;
@@ -71,6 +73,7 @@ public class OfficerEntity extends ModNpc {
         return switch (this.skin()) {
             case 0 -> ChatFormatting.BLUE;
             case 1 -> ChatFormatting.DARK_GREEN;
+            case 3 -> ChatFormatting.GOLD;
             default -> ChatFormatting.GRAY;
         };
     }

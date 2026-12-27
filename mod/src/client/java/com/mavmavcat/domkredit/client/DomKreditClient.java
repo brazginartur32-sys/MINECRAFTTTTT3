@@ -123,6 +123,7 @@ public class DomKreditClient implements ClientModInitializer {
         });
         ClientPlayNetworking.registerGlobalReceiver(RoadNetPayload.TYPE, (payload, context) -> ClientRoads.accept(payload.data()));
         HudElementRegistry.addLast(DomKredit.id("gps"), Gps::render);
+        SkyClient.init();
         ClientTickEvents.END_CLIENT_TICK.register(Gps::tick);
         ClientPlayNetworking.registerGlobalReceiver(MarketPayload.TYPE, (payload, context) -> ClientState.acceptMarket(payload.json()));
         ClientPlayNetworking.registerGlobalReceiver(SyncPayload.TYPE, (payload, context) -> {

@@ -47,6 +47,10 @@ public class RailTickets extends SavedData {
 
     public static String buy(ServerPlayer p, int type) {
         RailConfig c = RailConfig.get();
+        if (com.mavmavcat.domkredit.war.WarService.closed(p.level().getServer())) {
+            return "Кассы закрыты: рейсы через границу отменены.";
+        }
+
         if (type >= 0 && type <= 3) {
             int price = price(type, c);
             String why = pay(p, price, "билет «" + TITLES[type] + "»");

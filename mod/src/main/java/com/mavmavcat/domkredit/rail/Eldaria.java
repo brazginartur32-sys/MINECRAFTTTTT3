@@ -187,6 +187,29 @@ public class Eldaria extends SavedData {
         }
     }
 
+    /** Что-то держит его в Штайнбурге: дом, работа, ВНЖ или гражданство. */
+    public static boolean tied(ServerPlayer pl) {
+        return ownsHouse(pl) || resident(pl.level().getServer(), pl.getUUID()) || jobOf(pl) != null;
+    }
+
+    /** Должность по контракту или null. */
+    public static String jobOf(ServerPlayer pl) {
+        Eldaria.Person p = get(pl.level().getServer()).people.get(pl.getUUID());
+        return p == null || p.job < 0 || p.job >= JOBS.length ? null : JOBS[p.job].title;
+    }
+
+    /** Название купленного дома или null. */
+    public static String houseOf(ServerPlayer pl) {
+        for (Map.Entry<Integer, UUID> e : Country.get(pl.level().getServer()).owners.entrySet()) {
+            CityPlan.Parcel p = e.getValue().equals(pl.getUUID()) ? CityBuilder.PLAN.byId(e.getKey()) : null;
+            if (p != null) {
+                return CityPlan.title(p);
+            }
+        }
+
+        return null;
+    }
+
     static boolean ownsHouse(ServerPlayer pl) {
         return Country.get(pl.level().getServer()).owners.containsValue(pl.getUUID());
     }

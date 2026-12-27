@@ -88,6 +88,7 @@ public class DomKredit implements ModInitializer {
         com.mavmavcat.domkredit.law.PoliceHouse.init();
         RailService.init();
         RailCommands.register();
+        com.mavmavcat.domkredit.war.WarCommands.register();
         PayloadTypeRegistry.playS2C().register(SyncPayload.TYPE, SyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(StatusPayload.TYPE, StatusPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MarketPayload.TYPE, MarketPayload.CODEC);
@@ -98,6 +99,7 @@ public class DomKredit implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(RailRoutePayload.TYPE, RailRoutePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RailRunsPayload.TYPE, RailRunsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PushPayload.TYPE, PushPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(com.mavmavcat.domkredit.net.SkyPayload.TYPE, com.mavmavcat.domkredit.net.SkyPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(com.mavmavcat.domkredit.net.MenuPayload.TYPE, com.mavmavcat.domkredit.net.MenuPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(ActionPayload.TYPE, ActionPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(MetroWalkPayload.TYPE, MetroWalkPayload.CODEC);
@@ -139,6 +141,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("RoadService", () -> RoadService.tick(server));
             Safe.run("MetroService", () -> MetroService.tick(server));
             Safe.run("RailService", () -> RailService.tick(server));
+            Safe.run("WarService", () -> com.mavmavcat.domkredit.war.WarService.tick(server));
             Safe.run("GridService", () -> com.mavmavcat.domkredit.grid.GridService.tick(server));
             com.mavmavcat.domkredit.debug.Audit.tick(server);
         });
@@ -150,6 +153,8 @@ public class DomKredit implements ModInitializer {
         ServerChunkEvents.CHUNK_LOAD.register(RoadService::onChunkLoad);
         ServerLifecycleEvents.SERVER_STARTED.register(MetroService::onStart);
         ServerLifecycleEvents.SERVER_STARTED.register(RailService::onStart);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> RailService.wartime(com.mavmavcat.domkredit.war.WarService.closed(server)));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> com.mavmavcat.domkredit.war.WarService.onStop());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> RailService.onStop());
         ServerLifecycleEvents.SERVER_STOPPED.register(MetroService::onStop);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> BuildCleanup.reset());
@@ -182,6 +187,7 @@ public class DomKredit implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RoadService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> MetroService.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> RailService.join(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> com.mavmavcat.domkredit.war.WarService.join(handler.getPlayer()));
         UseBlockCallback.EVENT.register(LawService::onUseBlock);
         UseBlockCallback.EVENT.register(UtilityService::onUseBlock);
         AttackBlockCallback.EVENT.register(LawService::onAttackBlock);
@@ -211,6 +217,14 @@ public class DomKredit implements ModInitializer {
                 JobService.onKill(killer, entity);
                 com.mavmavcat.domkredit.rail.Eldaria.onKill(killer, entity);
             }
+        });
+        EntitySleepEvents.ALLOW_SLEEPING.register((player, pos) -> {
+            if (player instanceof ServerPlayer p && com.mavmavcat.domkredit.war.WarService.alert(p)) {
+                p.displayClientMessage(net.minecraft.network.chat.Component.literal("Какой сон? Тревога! Сначала дождитесь отбоя."), true);
+                return net.minecraft.world.entity.player.Player.BedSleepingProblem.OTHER_PROBLEM;
+            }
+
+            return null;
         });
         EntitySleepEvents.START_SLEEPING.register((entity, pos) -> {
             if (entity instanceof ServerPlayer p) {
@@ -275,6 +289,7 @@ public class DomKredit implements ModInitializer {
                     case "sale_decline" -> SaleService.decline(p, a.a());
                     case "sale_bank" -> SaleService.sellToBank(p, a.a());
                     case "furn_buy" -> FurnitureService.buy(p, a.a(), a.b(), a.c() & 0xFF, a.c() >> 8, a.d());
+                    case "war" -> com.mavmavcat.domkredit.war.WarService.act(p, a.a(), a.b());
                     case "taxi_order" -> TaxiService.order(p, a.flag());
                     case "taxi_cancel" -> TaxiService.cancel(p);
                     case "taxi_go" -> TaxiService.go(p, a.a());

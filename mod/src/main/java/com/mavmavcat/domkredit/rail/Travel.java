@@ -262,6 +262,17 @@ public class Travel extends SavedData {
         }
     }
 
+    /** Эвакуация: домой, к вокзалу, с обычным штампом о выезде. */
+    public static void home(ServerPlayer pl) {
+        stamp(pl, 0);
+        RailLine l = RailService.line();
+        if (l != null) {
+            double[] a = l.route.at(l.route.stops[0].s());
+            double[] f = l.route.dir(l.route.stops[0].s());
+            pl.teleportTo(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+        }
+    }
+
     public static void detain(ServerPlayer pl, String why, int fineGold) {
         RailConfig c = RailConfig.get();
         fine(pl, fineGold);

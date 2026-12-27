@@ -13,7 +13,8 @@ import net.minecraft.resources.Identifier;
 @Environment(EnvType.CLIENT)
 public class OfficerRenderer extends NpcRenderer<OfficerEntity> {
     private static final Identifier[] SKINS = new Identifier[]{
-        DomKredit.id("textures/entity/police.png"), DomKredit.id("textures/entity/soldier_0.png"), DomKredit.id("textures/entity/soldier_1.png")
+        DomKredit.id("textures/entity/police.png"), DomKredit.id("textures/entity/soldier_0.png"), DomKredit.id("textures/entity/soldier_1.png"),
+        DomKredit.id("textures/entity/worker.png")
     };
 
     public OfficerRenderer(Context context) {

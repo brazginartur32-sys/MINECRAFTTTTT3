@@ -883,5 +883,95 @@
     "stream": true
    }
   ]
+ },
+ "war.siren": {
+  "sounds": [
+   {
+    "name": "domkredit:war/siren",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war.clear": {
+  "sounds": [
+   {
+    "name": "domkredit:war/clear",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war.shahed": {
+  "sounds": [
+   {
+    "name": "domkredit:war/shahed",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war.jet": {
+  "sounds": [
+   {
+    "name": "domkredit:war/jet",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war.whistle": {
+  "sounds": [
+   {
+    "name": "domkredit:war/whistle",
+    "stream": false,
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "war.boom_near": {
+  "sounds": [
+   {
+    "name": "domkredit:war/boom_near",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.boom_far": {
+  "sounds": [
+   {
+    "name": "domkredit:war/boom_far",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.launch": {
+  "sounds": [
+   {
+    "name": "domkredit:war/launch",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.airburst": {
+  "sounds": [
+   {
+    "name": "domkredit:war/airburst",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
+ },
+ "war.guns": {
+  "sounds": [
+   {
+    "name": "domkredit:war/guns",
+    "stream": false,
+    "attenuation_distance": 96
+   }
+  ]
  }
 }

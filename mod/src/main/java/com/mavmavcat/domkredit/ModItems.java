@@ -59,6 +59,8 @@ public final class ModItems {
     public static final Item KREDO_10 = register("kredo_10", Item::new, new Properties().stacksTo(64));
     public static final Item KREDO_100 = register("kredo_100", Item::new, new Properties().stacksTo(64));
     public static final Item KREDO_1000 = register("kredo_1000", Item::new, new Properties().stacksTo(64));
+    /** Переносной зенитный комплекс: выдают на время войны. */
+    public static final Item IGLA = register("igla", com.mavmavcat.domkredit.item.IglaItem::new, new Properties().stacksTo(1).rarity(Rarity.RARE));
     public static final Item PASSPORT = register("passport", Item::new, new Properties().stacksTo(1));
     public static final CreativeModeTab TAB = Registry.register(
         BuiltInRegistries.CREATIVE_MODE_TAB,
@@ -77,6 +79,7 @@ public final class ModItems {
             output.accept(KREDO_10);
             output.accept(KREDO_100);
             output.accept(KREDO_1000);
+            output.accept(IGLA);
             output.accept(TALER);
             output.accept(PASSPORT);
             output.accept(ModBlocks.ROUTER_ITEM);

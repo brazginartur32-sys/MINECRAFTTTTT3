@@ -30,14 +30,16 @@ public final class RailConfig {
     public String currency = "талер";
     public String currencyShort = "т";
     public String messenger = "Голубятня";
-    public String[] messengerChannels = new String[]{"Вестник Кредитограда", "Шёпот перрона", "ВСЁ ПРОПАЛО", "Вести Эльдарии", "Граница онлайн", "КриптоКуб"};
+    public String[] messengerChannels = new String[]{"Вестник Кредитограда", "Шёпот перрона", "ВСЁ ПРОПАЛО", "Вести Эльдарии", "Граница онлайн", "КриптоКуб", "Политика без галстука", "Монитор неба"};
     public String[] messengerAbout = new String[]{
         "Официально: с задержкой, но правда",
         "Инсайды: раньше всех, но не всегда точно",
         "Громко, слухи и фейки",
         "Новости с той стороны",
         "Проверки, задержки и отмены электричек, правила таможни",
-        "Новости монет биржи"
+        "Новости монет биржи",
+        "Кто с кем поссорился, кто кого простил",
+        "Тревоги: что летит, куда и через сколько секунд"
     };
     public String countryOf = "Эльдарии";
     public int length = 6000;
@@ -193,6 +195,20 @@ public final class RailConfig {
 
         if (c == null || c.version < 6) {
             c = new RailConfig();
+        }
+
+        // настройки сохранены до 1.27 — дописываем новые каналы
+        RailConfig fresh = new RailConfig();
+        if (c.messengerChannels.length < fresh.messengerChannels.length) {
+            String[] names = fresh.messengerChannels.clone();
+            System.arraycopy(c.messengerChannels, 0, names, 0, c.messengerChannels.length);
+            c.messengerChannels = names;
+        }
+
+        if (c.messengerAbout.length < fresh.messengerAbout.length) {
+            String[] about = fresh.messengerAbout.clone();
+            System.arraycopy(c.messengerAbout, 0, about, 0, c.messengerAbout.length);
+            c.messengerAbout = about;
         }
 
         try {

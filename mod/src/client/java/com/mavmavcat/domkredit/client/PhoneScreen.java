@@ -282,6 +282,9 @@ public class PhoneScreen extends Screen {
     private static final String[] ICON_BADGE = new String[]{
         "....WW....", "..WWWWWW..", ".WWWWWWWW.", ".WWWDDWWW.", ".WWDDDDWW.", ".WWWDDWWW.", "..WWWWWW..", "..WWWWWW..", "...WWWW...", "....WW...."
     };
+    private static final String[] ICON_SIREN = new String[]{
+        "....WW....", "W...WW...W", ".W......W.", "...WWWW...", "..WWWWWW..", "..WDDWWW..", "..WDWWWW..", "..WWWWWW..", ".WWWWWWWW.", ".WWWWWWWW."
+    };
     private static final String[] ICON_SOFA = new String[]{
         "..........", "..WWWWWW..", "..WWWWWW..", "WWWWWWWWWW", "WWDDDDDDWW", "WWWWWWWWWW", "WWWWWWWWWW", ".W......W.", ".W......W.", ".........."
     };
@@ -850,6 +853,9 @@ public class PhoneScreen extends Screen {
             case POLICE:
                 this.drawPolice(g);
                 break;
+            case WAR:
+                this.drawWar(g);
+                break;
             case FOOD_CAT:
                 this.drawFoodCat(g);
                 break;
@@ -1258,6 +1264,7 @@ public class PhoneScreen extends Screen {
             case FURN, FURN_CAT, FURN_ITEM, FURN_CART -> -13022805;
             case UTIL -> -1086464;
             case POLICE -> -14931110;
+            case WAR -> obj("war").has("alert") && obj("war").get("alert").getAsBoolean() ? -3790808 : -12166868;
             case HELP -> -12232092;
             case TAXI -> -13948114;
             case DTEK -> -15457987;
@@ -1429,6 +1436,10 @@ public class PhoneScreen extends Screen {
             this.msgChannel = -1;
             this.refresh();
         }, msgUnread(msg, -1) > 0);
+        this.app(g, cols[2], r6, SkyClient.alert() ? -3790808 : -12166868, "Тревога", ICON_SIREN, () -> {
+            this.open(PhoneScreen.Page.WAR);
+            this.refresh();
+        }, SkyClient.alert() || num(obj("war"), "phase") >= 2 && num(obj("war"), "phase") <= 3);
         int bottom = r6 + 46;
         this.contentHeight = Math.max(0, bottom + (int)this.scroll - this.clipBottom);
         if (this.scroll > this.contentHeight) {
@@ -4240,6 +4251,133 @@ public class PhoneScreen extends Screen {
         this.endPage(g, y + 4);
     }
 
+    private int warTicks;
+
+    private static final String[] WAR_PHASE = new String[]{"Мир", "Напряжение", "Ультиматум", "ВОЙНА", "Перемирие"};
+
+    private static boolean flag(JsonObject o, String k) {
+        return o.has(k) && o.get(k).getAsBoolean();
+    }
+
+    private static String str(JsonObject o, String k) {
+        return o.has(k) ? o.get(k).getAsString() : "";
+    }
+
+    private void drawWar(GuiGraphics g) {
+        int y = this.beginPage(g, "Тревога", -920588);
+        JsonObject w = obj("war");
+        int phase = Math.max(0, Math.min(4, num(w, "phase")));
+        boolean alert = flag(w, "alert");
+        long gone = ClientState.elapsed();
+        int red = -2937041;
+        int green = -13730510;
+        int dark = -14671580;
+        int grey = -10525848;
+        round(g, 14, y, 148, 34, alert ? -2937041 : phase == 3 ? -5138 : -1509911, 4);
+        this.fit(g, alert ? "ВОЗДУШНАЯ ТРЕВОГА" : "Небо чистое", 20, y + 6, 136, alert ? -1 : phase == 3 ? -4684277 : green);
+        this.fit(g, alert ? str(w, "text") : phase == 3 ? "Идёт война: держите телефон включённым" : "Угрозы нет", 20, y + 19, 136, alert ? -1 : dark);
+        y += 38;
+        JsonArray fly = w.has("fly") ? w.getAsJsonArray("fly") : new JsonArray();
+        for (JsonElement e : fly) {
+            JsonObject f = e.getAsJsonObject();
+            long sec = Math.max(0L, lng(f, "sec") - gone / 20L);
+            round(g, 14, y, 148, 28, -1, 4);
+            g.fill(14, y + 4, 16, y + 24, red);
+            this.fit(g, str(f, "what"), 21, y + 5, 100, dark);
+            this.fit(g, str(f, "where"), 21, y + 16, 100, grey);
+            this.fit(g, sec > 0L ? "~" + sec + " с" : "сейчас!", 126, y + 10, 32, red);
+            y += 31;
+        }
+
+        if (alert || phase == 3) {
+            boolean safe = flag(w, "safe");
+            round(g, 14, y, 148, 30, safe ? -1509911 : -1, 4);
+            this.fit(g, safe ? "Вы в укрытии" : "Вы не в укрытии", 20, y + 5, 136, safe ? green : red);
+            this.fit(g, safe ? "Ждите отбоя здесь" : w.has("shelter") ? str(w, "shelter") + ": " + str(w, "shelterAt") : "Идите в подвал или под толстую крышу", 20, y + 17, 136, grey);
+            y += 34;
+            if (!safe && w.has("shelter")) {
+                y = this.bigButton(g, y, "Довести до укрытия", -13730510, () -> ClientState.send("war", 5, 0, 0, false));
+            }
+        }
+
+        // политика
+        int rel = num(w, "rel");
+        round(g, 14, y, 148, 54, -1, 4);
+        this.fit(g, phase == 3 ? "ВОЙНА · день " + lng(w, "day") : WAR_PHASE[phase], 20, y + 5, 136, phase == 3 ? red : phase == 0 || phase == 4 ? green : -4684277);
+        this.fit(
+            g,
+            switch (phase) {
+                case 0 -> "Кредитоград и Штайнбург не ссорятся";
+                case 1 -> "Повод: " + str(w, "cause");
+                case 2 -> str(w, "aggr") + " грозит войной · " + duration(Math.max(0L, lng(w, "left") - gone));
+                case 3 -> "Начал: " + str(w, "aggr") + " · " + str(w, "cause");
+                default -> "Стороны договорились";
+            },
+            20,
+            y + 17,
+            136,
+            grey
+        );
+        this.fit(g, "Отношения: " + rel + " из 100", 20, y + 30, 136, dark);
+        g.fill(20, y + 43, 156, y + 47, -2763307);
+        g.fill(20, y + 43, 20 + 136 * rel / 100, y + 47, rel < 30 ? red : rel < 60 ? -874240 : green);
+        y += 58;
+        if (phase == 3 || phase == 4) {
+            boolean away = flag(w, "away");
+            round(g, 14, y, 148, 42, -1, 4);
+            this.fit(g, "Наше ПВО: сбито " + num(w, "shot") + ", попаданий " + num(w, "hits"), 20, y + 5, 136, dark);
+            this.fit(g, "Штайнбург: сбито " + num(w, "shotF") + ", попаданий " + num(w, "hitsF"), 20, y + 17, 136, dark);
+            this.fit(g, "Усиление ПВО +" + num(w, "def") + "%" + (num(w, "kills") > 0 ? " · вы сбили " + num(w, "kills") : ""), 20, y + 29, 136, grey);
+            y += 46;
+        }
+
+        if (phase == 2 || phase == 3) {
+            y = this.bigButton(g, y, "На ПВО: " + Cash.txt(50), -14776091, () -> ClientState.send("war", 0, 50, 0, false));
+            y = this.bigButton(g, y, "ПЗРК «Игла»: " + Cash.txt(num(w, "igla")), -12166868, () -> ClientState.send("war", 3, 0, 0, false));
+        }
+
+        if (!flag(w, "vote") && phase != 4) {
+            this.smallButton(g, 14, y, 72, 16, "За мир", -13730510, () -> ClientState.send("war", 2, 0, 0, false));
+            this.smallButton(g, 90, y, 72, 16, "Хватит терпеть", -3790808, () -> ClientState.send("war", 2, 1, 0, false));
+            y += 20;
+        }
+
+        // граница
+        if (phase == 2 || phase == 3) {
+            y = this.para(g, "Граница: " + str(w, "travel"), 16, y, 144, grey, 9) + 4;
+            if (phase == 3 && flag(w, "away")) {
+                y = this.bigButton(g, y, "Эвакуация домой", -4684277, () -> ClientState.send("war", 4, 0, 0, false));
+            }
+        }
+
+        JsonArray fix = w.has("fix") ? w.getAsJsonArray("fix") : new JsonArray();
+        if (!fix.isEmpty()) {
+            this.fit(g, "Восстанавливают", 16, y + 2, 144, dark);
+            y += 14;
+            for (JsonElement e : fix) {
+                JsonObject f = e.getAsJsonObject();
+                boolean on = flag(f, "on");
+                round(g, 14, y, 148, 28, -1, 4);
+                this.fit(g, str(f, "where"), 20, y + 5, 136, dark);
+                this.fit(g, (on ? "чинят, ещё " : "бригада через ") + duration(Math.max(0L, lng(f, "left") - gone)) + " · " + str(f, "at"), 20, y + 16, 136, on ? green : grey);
+                y += 31;
+            }
+        }
+
+        y = this.para(
+                g,
+                "Сирена — идите в метро, подвал или за толстые стены. Канал «Монитор неба» пишет, что летит, в какой район и когда. Всё разбитое чинят: дороги — за день, электростанцию — дольше.",
+                16,
+                y + 2,
+                144,
+                grey,
+                99
+            )
+            + 4;
+        y = this.bigButton(g, y, flag(w, "off") ? "Войны: выключены" : "Войны: включены", grey, () -> ClientState.send("war", 1, 0, 0, false));
+        this.endPage(g, y + 4);
+    }
+
     private void drawPolice(GuiGraphics g) {
         int y = this.beginPage(g, "Полиция", -920588);
         JsonObject law = obj("law");
@@ -4458,6 +4596,11 @@ public class PhoneScreen extends Screen {
     public void tick() {
         super.tick();
         if ((this.page == PhoneScreen.Page.FURN || this.page == PhoneScreen.Page.HOME) && !furnOrders().isEmpty() && ++this.furnTicks % 40 == 0) {
+            this.refresh();
+        }
+
+        // тревога живая: пока страница открыта, цели и секунды обновляются сами
+        if (this.page == PhoneScreen.Page.WAR && ++this.warTicks % (SkyClient.alert() ? 20 : 60) == 0) {
             this.refresh();
         }
 
@@ -6343,6 +6486,7 @@ public class PhoneScreen extends Screen {
         FURN_ITEM,
         UTIL,
         POLICE,
+        WAR,
         FOOD_CAT,
         HELP,
         TAXI,

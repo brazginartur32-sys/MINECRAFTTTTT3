@@ -887,6 +887,7 @@ public final class BankService {
         o.add("furn", FurnitureService.json(p));
         o.add("util", UtilityService.json(p));
         o.add("law", LawService.json(p));
+        o.add("war", com.mavmavcat.domkredit.war.WarService.json(p));
         o.add("taxi", TaxiService.json(p));
         o.add("dtek", DtekService.json(server));
         o.add("homes", AccessRoads.json(p));

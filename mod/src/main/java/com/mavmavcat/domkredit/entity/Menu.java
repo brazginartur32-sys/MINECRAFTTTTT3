@@ -3,6 +3,7 @@ package com.mavmavcat.domkredit.entity;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.law.PoliceHouse;
+import com.mavmavcat.domkredit.war.WarBorder;
 import com.mavmavcat.domkredit.net.MenuPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,6 +14,8 @@ public final class Menu {
     private final JsonObject o = new JsonObject();
     private final JsonArray lines = new JsonArray();
     private final JsonArray items = new JsonArray();
+
+    private static final String[] WORK = new String[]{"Осторожно, край осыпается.", "К вечеру сделаем. Ну, к утру.", "Блок к блоку — как было.", "Каску бы вам. И нам по второй.", "Не мешай, командир, сами боимся."};
 
     public Menu(OfficerEntity npc) {
         this.o.addProperty("npc", npc.getId());
@@ -46,6 +49,14 @@ public final class Menu {
     }
 
     public static void open(ServerPlayer p, OfficerEntity npc, String toast) {
+        if (npc.role() == OfficerEntity.SOLDIER) {
+            WarBorder.talk(p, npc);
+            return;
+        } else if (npc.role() == OfficerEntity.WORKER) {
+            npc.sayTo(p, WORK[p.getRandom().nextInt(WORK.length)]);
+            return;
+        }
+
         Menu m = build(p, npc);
         if (m != null) {
             m.send(p, toast);
@@ -61,6 +72,7 @@ public final class Menu {
     private static Menu build(ServerPlayer p, OfficerEntity npc) {
         return switch (npc.role()) {
             case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.menu(p, npc);
+            case OfficerEntity.FILTER -> WarBorder.menu(p, npc);
             default -> null;
         };
     }
@@ -71,9 +83,10 @@ public final class Menu {
         if (e instanceof OfficerEntity npc && npc.isAlive() && p.distanceTo(npc) < 8.0F) {
             String toast = switch (npc.role()) {
                 case OfficerEntity.DUTY, OfficerEntity.CHIEF, OfficerEntity.CLERK -> PoliceHouse.act(p, npc, a, b);
+                case OfficerEntity.FILTER -> WarBorder.act(p, npc, a, b);
                 default -> null;
             };
-            if (p.isAlive() && p.distanceTo(npc) < 8.0F) {
+            if (p.isAlive() && p.distanceTo(npc) < 8.0F && !com.mavmavcat.domkredit.law.LawService.jailed(p)) {
                 open(p, npc, toast);
             } else {
                 close(p);

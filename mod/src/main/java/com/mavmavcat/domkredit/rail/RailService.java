@@ -114,6 +114,7 @@ public final class RailService {
         sentVersion = -1;
         dirty = false;
         outage = false;
+        war = false;
         RailNpcs.reset();
         RailBorder.reset();
         RailCrossings.reset();
@@ -975,6 +976,33 @@ public final class RailService {
         return k * i + (dir == 1 ? i / 2L : 0L);
     }
 
+    private static boolean war;
+
+    /** Война: рейсы, что ещё не вышли, отменены; мир — расписание снова живое. */
+    public static void wartime(boolean on) {
+        boolean was = war;
+        war = on;
+        if (line == null || server == null || was == on) {
+            return;
+        }
+
+        long now = server.overworld().getGameTime();
+        if (on) {
+            for (RailRun r : line.runs.values()) {
+                if (!r.cancelled && now < r.appear() - 20.0) {
+                    r.cancelled = true;
+                }
+            }
+
+            Messenger.post(server, Messenger.BORDER, "Рейсы через границу отменены до особого распоряжения. Проезд — только на машине, для жителей и работающих, с фильтрацией.", true);
+        } else {
+            line.runs.values().removeIf(r -> r.cancelled && r.depart > now);
+            Messenger.post(server, Messenger.BORDER, "Электрички снова ходят по расписанию. Счастливого пути!", true);
+        }
+
+        dirty = true;
+    }
+
     private static void schedule(RailConfig c, long now) {
         long interval = c.intervalTicks();
         long trip = 12000L;
@@ -994,7 +1022,7 @@ public final class RailService {
                     } else {
                         line.runs.put(key, r);
                         dirty = true;
-                        if (server != null && (r.cancelled || r.delay > 0) && dep > now) {
+                        if (server != null && !war && (r.cancelled || r.delay > 0) && dep > now) {
                             RailRoute.Stop[] st = line.route.stops(dir);
                             Messenger.post(
                                 server,
@@ -1032,7 +1060,7 @@ public final class RailService {
     static RailRun newRun(int dir, int k, long depart, RailConfig c) {
         RailRun r = new RailRun(k, dir, depart);
         Random rng = new Random(seed ^ k * 1000003L + dir * 7919L);
-        r.cancelled = rng.nextDouble() < c.cancelChance;
+        r.cancelled = rng.nextDouble() < c.cancelChance || war;
         if (!r.cancelled && rng.nextDouble() < c.delayChance) {
             r.delay = c.delayMin + rng.nextInt(Math.max(1, c.delayMax - c.delayMin + 1));
         }

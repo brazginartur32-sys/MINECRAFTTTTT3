@@ -116,6 +116,10 @@ public final class TaxiService {
             return "За границу наше такси не ездит: через КПП — только электричкой или на своей машине.";
         }
 
+        if (com.mavmavcat.domkredit.war.WarService.alert(p)) {
+            return "Воздушная тревога: водители в укрытии. Вызовите после отбоя.";
+        }
+
         if (prepaid) {
             String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "такси");
             if (lack != null) {

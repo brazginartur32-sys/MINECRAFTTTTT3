@@ -69,6 +69,11 @@ public final class RoadBorder {
         return cells;
     }
 
+    /** Пропуск получен: шлагбаум проверит заново. */
+    public static void forget(UUID id) {
+        STATE.remove(id);
+    }
+
     private static double[] RailRoads(RailRoute r, double s, double v) {
         double[] c = r.at(s);
         double[] f = r.dir(s);
@@ -122,7 +127,12 @@ public final class RoadBorder {
                                     )
                                 );
                             } else if (st[1] == 0L && now - st[0] >= 40L) {
-                                boolean ok = RailBorder.roadCheck(p, entering);
+                                String war = com.mavmavcat.domkredit.war.WarBorder.refuse(p, entering);
+                                if (war != null) {
+                                    ModChat.send(p, RailNpcs.tag("Пограничник", war));
+                                }
+
+                                boolean ok = war == null && RailBorder.roadCheck(p, entering);
                                 st[1] = ok ? 1L : 2L;
                                 st[3] = now;
                                 if (ok) {

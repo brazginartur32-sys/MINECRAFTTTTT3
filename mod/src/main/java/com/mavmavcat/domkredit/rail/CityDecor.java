@@ -206,7 +206,7 @@ final class CityDecor {
         this.set(a, 1, w, Blocks.STONE_BRICK_WALL);
         this.set(a, 2, w, Blocks.DARK_OAK_FENCE);
         this.set(a, 3, w, Blocks.DARK_OAK_FENCE);
-        this.set(a, 4, w, Blueprint.lantern(false));
+        this.set(a, 4, w, com.mavmavcat.domkredit.ModBlocks.STREET_LAMP);
     }
 
     /** Скамейка из len ступенек; back — где спинка. */

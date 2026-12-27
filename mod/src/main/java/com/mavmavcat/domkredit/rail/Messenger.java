@@ -32,6 +32,8 @@ public class Messenger extends SavedData {
     public static final int NEIGHBOR = 3;
     public static final int BORDER = 4;
     public static final int CRYPTO = 5;
+    public static final int POLITICS = 6;
+    public static final int SKY = 7;
     public static final int REACTIONS = 3;
     public final List<Messenger.Post> posts = new ArrayList<>();
     public final Map<Integer, Long> pinned = new HashMap<>();
@@ -47,7 +49,7 @@ public class Messenger extends SavedData {
     }
 
     boolean notifies(Messenger.Prefs p, int c) {
-        return p.notify == null ? c == 0 || c == 4 : p.notify.contains(c);
+        return p.notify == null ? c == 0 || c == 4 || c == 6 : p.notify.contains(c);
     }
 
     static boolean online(ServerPlayer p) {
@@ -65,7 +67,7 @@ public class Messenger extends SavedData {
         q.channel = channel;
         q.time = server.overworld().getDayTime();
         q.text = text;
-        int[] audience = new int[]{900, 600, 1500, 400, 700, 1100};
+        int[] audience = new int[]{900, 600, 1500, 400, 700, 1100, 1300, 2600};
         int a = channel >= 0 && channel < audience.length ? audience[channel] : 300;
         q.base = a / 2 + Math.floorMod((int)(q.id * 2654435761L), a);
         int seed = (int)(q.id * 40503L);

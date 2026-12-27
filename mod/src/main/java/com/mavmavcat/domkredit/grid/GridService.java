@@ -167,8 +167,10 @@ public final class GridService {
         }
 
         boolean on = !dark(server);
-        lamps(level, on && night(level), flicker > 0 || on != lastOn);
+        boolean city = !com.mavmavcat.domkredit.war.WarService.cityDark(server);
+        lamps(level, on && night(level), city && night(level), flicker > 0 || on != lastOn || city != lastCity);
         lastOn = on;
+        lastCity = city;
         if (d.station && server.getTickCount() % 40 == 9) {
             smoke(level, d, !broken(server));
         }
@@ -235,7 +237,10 @@ public final class GridService {
     /** Фонарь поставлен. */
     static void lamp(ServerLevel level, BlockPos pos) {
         if (level == level.getServer().overworld()) {
-            LongArrayList l = LAMPS.computeIfAbsent(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), k -> new LongArrayList());
+            LongArrayList l = LAMPS.computeIfAbsent(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), k -> {
+                abroad(k);
+                return new LongArrayList();
+            });
             if (!l.contains(pos.asLong())) {
                 l.add(pos.asLong());
                 orderDirty = true;
@@ -243,14 +248,33 @@ public final class GridService {
         }
     }
 
+    /** Фонари за границей питает Штадтверке, а не наша станция. */
+    private static final LongOpenHashSet CITY = new LongOpenHashSet();
+    private static boolean lastCity = true;
+
+    private static void abroad(long k) {
+        if (com.mavmavcat.domkredit.rail.Country.foreignAt(ChunkPos.getX(k) * 16 + 8.0, ChunkPos.getZ(k) * 16 + 8.0)) {
+            CITY.add(k);
+        } else {
+            CITY.remove(k);
+        }
+    }
+
+    /** Старый фонарь Штайнбурга: кованая лампа на столбе из двух жердей и каменной тумбы. */
+    private static boolean cityLamp(ServerLevel level, BlockPos p) {
+        return level.getBlockState(p.below()).is(Blocks.DARK_OAK_FENCE) && level.getBlockState(p.below(2)).is(Blocks.DARK_OAK_FENCE) && level.getBlockState(p.below(3)).is(Blocks.STONE_BRICK_WALL)
+            && com.mavmavcat.domkredit.rail.CityLife.inCity(level, p);
+    }
+
     /** Собирает фонари чанка; старые (лампа с датчиком света) меняет на новые. */
     private static void scan(ServerLevel level, LevelChunk c, boolean road) {
         LongArrayList found = new LongArrayList();
+        boolean city = com.mavmavcat.domkredit.rail.CityLife.inCity(level, new BlockPos(c.getPos().getMinBlockX() + 8, 64, c.getPos().getMinBlockZ() + 8));
         LevelChunkSection[] secs = c.getSections();
         MutableBlockPos m = new MutableBlockPos();
         for (int i = 0; i < secs.length; i++) {
             LevelChunkSection s = secs[i];
-            if (s.hasOnlyAir() || !s.maybeHas(b -> b.is(ModBlocks.STREET_LAMP) || road && b.is(Blocks.REDSTONE_LAMP))) {
+            if (s.hasOnlyAir() || !s.maybeHas(b -> b.is(ModBlocks.STREET_LAMP) || road && b.is(Blocks.REDSTONE_LAMP) || city && b.is(Blocks.LANTERN))) {
                 continue;
             }
 
@@ -258,6 +282,16 @@ public final class GridService {
             for (int q = 0; q < 4096; q++) {
                 BlockState b = s.getBlockState(q & 15, q >> 8, q >> 4 & 15);
                 boolean mine = b.is(ModBlocks.STREET_LAMP);
+                if (city && b.is(Blocks.LANTERN)) {
+                    m.set(c.getPos().getMinBlockX() + (q & 15), y0 + (q >> 8), c.getPos().getMinBlockZ() + (q >> 4 & 15));
+                    if (cityLamp(level, m)) {
+                        level.setBlock(m, ModBlocks.STREET_LAMP.defaultBlockState(), FLAGS | Block.UPDATE_SKIP_ON_PLACE);
+                        found.add(m.asLong());
+                    }
+
+                    continue;
+                }
+
                 if (!mine && !(road && b.is(Blocks.REDSTONE_LAMP))) {
                     continue;
                 }
@@ -278,6 +312,7 @@ public final class GridService {
 
         long k = c.getPos().toLong();
         if (!found.isEmpty()) {
+            abroad(k);
             LAMPS.put(k, found);
             orderDirty = true;
         } else {
@@ -286,7 +321,7 @@ public final class GridService {
     }
 
     /** Загруженные фонари — по кругу, за две секунды все (при аварии — за пару тактов, волной). */
-    private static void lamps(ServerLevel level, boolean lit, boolean fast) {
+    private static void lamps(ServerLevel level, boolean home, boolean city, boolean fast) {
         if (orderDirty) {
             orderDirty = false;
             ORDER.clear();
@@ -314,6 +349,7 @@ public final class GridService {
             }
 
             BlockState s = c.getBlockState(m);
+            boolean lit = CITY.contains(ChunkPos.asLong(m.getX() >> 4, m.getZ() >> 4)) ? city : home;
             if (s.is(ModBlocks.STREET_LAMP) && s.getValue(StreetLampBlock.LIT) != lit) {
                 level.setBlock(m, s.setValue(StreetLampBlock.LIT, lit), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
