@@ -535,6 +535,7 @@ public final class CityBuilder {
         Map<String, Integer> loose = new TreeMap<>();
         Map<String, String> where = new TreeMap<>();
         int holes = 0;
+        int raw = 0;
         int doors = 0;
         int beds = 0;
         int furniture = 0;
@@ -552,6 +553,11 @@ public final class CityBuilder {
 
                 BlockState g0 = level.getBlockState(base);
                 if (g0.isAir() || !g0.getFluidState().isEmpty() && PLAN.at(a, w) == null && Math.hypot(a, w - 60) > 7) {
+                    if (RailService.debugRaw(level.getServer(), net.minecraft.world.level.ChunkPos.asLong(base))) {
+                        raw++;
+                        continue;
+                    }
+
                     holes++;
                     hole = a + "," + w + " " + g0.getBlock().getName().getString();
                 }
@@ -581,7 +587,7 @@ public final class CityBuilder {
             }
         }
 
-        out.add(String.format("клеток %d, дыр в земле %d %s, дверей %d, кроватей %d, мебели %d, участков %d", cells, holes, hole, doors / 2, beds / 2, furniture, PLAN.parcels.size()));
+        out.add(String.format("клеток %d, дыр в земле %d %s, ещё не построено %d, дверей %d, кроватей %d, мебели %d, участков %d", cells, holes, hole, raw, doors / 2, beds / 2, furniture, PLAN.parcels.size()));
         loose.forEach((k, n) -> out.add("не держится: " + k + " ×" + n + ", например " + where.get(k)));
         out.addAll(walk());
         out.addAll(outskirts(level, f));

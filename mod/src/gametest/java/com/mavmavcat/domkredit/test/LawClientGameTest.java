@@ -557,15 +557,17 @@ public class LawClientGameTest implements FabricClientGameTest {
         });
         this.time(16300);
         this.go(43.5, 37.5, 90, 30);
-        for (int i = 0; i < 70 && this.on(p -> this.rec(p).stage) == LawData.Record.COLONY && !this.on(Custody::debugBusy); i++) {
+        for (int i = 0; i < 70 && this.on(p -> this.rec(p).stage) == LawData.Record.COLONY && !this.on(p -> Custody.debugStep(p).contains("побег")); i++) {
             this.use(41, 2, 37);
             if (i == 6) {
                 this.snap("dig");
             }
 
-            if (this.on(p -> this.rec(p).shizo) > 0L) {
+            if (this.on(p -> this.rec(p).shizo) > 0L || this.on(Custody::debugBusy) && !this.on(p -> Custody.debugStep(p).contains("побег"))) {
                 this.info("попался на подкопе");
                 this.snap("shizo");
+                // сначала пусть доведут до карцера: иначе сцена вернёт срок, который мы тут сбросим
+                this.until("довели до карцера", 1600, () -> !this.on(Custody::debugBusy));
                 this.on(p -> {
                     this.rec(p).shizo = 0L;
                     this.rec(p).spoon = true;

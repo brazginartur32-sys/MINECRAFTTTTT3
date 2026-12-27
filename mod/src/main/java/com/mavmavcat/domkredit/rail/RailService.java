@@ -705,6 +705,11 @@ public final class RailService {
         return left;
     }
 
+    /** Для аудита: этот чанк в плане есть, но ещё не построен. */
+    static boolean debugRaw(MinecraftServer server, long k) {
+        return index != null && index.containsKey(k) && !RailNet.get(server).done.contains(k);
+    }
+
     /** Для аудита: подержать весь город в памяти. */
     public static void debugHoldCity(MinecraftServer server) {
         for (Entry<int[]> e : index.long2ObjectEntrySet()) {
