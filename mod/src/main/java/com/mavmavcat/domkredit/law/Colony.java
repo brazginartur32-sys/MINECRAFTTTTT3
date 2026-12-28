@@ -799,10 +799,9 @@ public final class Colony {
             return false;
         }
 
-        LawData d = LawData.get(level.getServer());
-        double u = o.getX() - d.cx;
-        double t = o.getZ() - d.cz;
-        return u >= 41 && u < 60 && t >= 34 && t < 47;
+        // в подвале под бараком он не услышит: на войне он там и ночует
+        double[] q = local(level.getServer(), o.position());
+        return q[0] >= 41 && q[0] < 60 && q[2] >= 34 && q[2] < 47 && q[1] > -0.6;
     }
 
     private static void dig(ServerPlayer p, LawData.Record r, int part) {

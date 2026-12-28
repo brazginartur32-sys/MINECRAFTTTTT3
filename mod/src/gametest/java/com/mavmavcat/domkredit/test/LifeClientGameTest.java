@@ -612,6 +612,37 @@ public class LifeClientGameTest implements FabricClientGameTest {
             this.calm();
         }
 
+        // война, ночь: охранник спит в подвале ровно под бараком и ковырять стену наверху не мешает
+        this.calm();
+        this.camera(CameraType.FIRST_PERSON);
+        this.on(p -> {
+            Life.debugWar(false, 5);
+            com.mavmavcat.domkredit.law.Plan.debugPlan(p, 1);
+            this.rec(p).spoon = true;
+            this.rec(p).dug = 0;
+            return 0;
+        });
+        this.time(100);
+        this.time(16300);
+        this.go(49.5, -5, 40.5, 90);
+        this.calm();
+        this.ctx.waitTicks(700);
+        this.snap("ночь на войне, план");
+        this.go(52.5, 1, 40.5, 90);
+        this.ctx.waitTicks(900);
+        this.check("наверху с ложкой за прогул не считают: взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
+        this.go(43.5, 1, 37.5, 90);
+        for (int i = 0; i < 6; i++) {
+            this.tap(41, 1, 37);
+            this.ctx.waitTicks(10);
+        }
+
+        this.snap("ковыряет на войне");
+        this.check("на войне лаз ковыряется: " + this.on(p -> this.rec(p).dug) + " %, ложка " + this.on(p -> this.rec(p).spoon), this.on(p -> this.rec(p).dug >= 16 && this.rec(p).spoon));
+        this.on(p -> {
+            Life.debugWar(false, -1);
+            return 0;
+        });
         this.after("план");
     }
 

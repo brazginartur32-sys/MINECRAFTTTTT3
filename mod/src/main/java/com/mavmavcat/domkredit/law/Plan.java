@@ -201,6 +201,11 @@ public final class Plan {
 
     // ------------------------------------------------------------------ подсказки
 
+    /** Всё для ночного шага уже есть: можно вести к нему и мимо общего отбоя. */
+    static boolean tonight(ServerPlayer p, LawData.Record r) {
+        return r.plan == HOLE && (r.spoon || r.dug >= 100) || r.plan == ROPE && r.rope >= Breakout.SHEETS;
+    }
+
     /** Стрелка к следующему шагу: только когда распорядок никуда не зовёт. Раз в секунду. */
     static void guide(ServerPlayer p, LawData.Record r, int part) {
         if (r.plan <= 0 || Life.of(p.getUUID()) != null || Custody.busy(p)) {
@@ -220,7 +225,13 @@ public final class Plan {
             Colony.sound(p, SoundEvents.NOTE_BLOCK_CHIME.value(), 0.7F, 1.6F);
         }
 
-        if ((s.parts & 1 << part) != 0 && s.at != null) {
+        double[] q = Colony.local(p);
+        if ((s.parts & 1 << part) != 0 && s.at != null && q[1] < -0.5 && Colony.box(q, 43, 36, 61, 45)) {
+            // из подвала сначала вверх по лестнице
+            boolean on = Colony.box(q, 49, 44, 56, 45);
+            Vec3 v = on ? Campus.at(p.level().getServer(), 57.0, 1, 44.6) : Campus.at(p.level().getServer(), 49.0, CampusPlan.LOW, 44.6);
+            Guide.point(p, v.x, v.y, v.z, "Наверх: " + s.what.toLowerCase(java.util.Locale.ROOT));
+        } else if ((s.parts & 1 << part) != 0 && s.at != null) {
             Vec3 v = Campus.at(p.level().getServer(), s.at[0], s.at[1], s.at[2]);
             if (v.distanceTo(p.position()) > 2.2) {
                 Guide.point(p, v.x, v.y, v.z, s.what);

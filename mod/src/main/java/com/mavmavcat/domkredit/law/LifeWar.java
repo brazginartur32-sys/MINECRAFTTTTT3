@@ -232,6 +232,10 @@ final class LifeWar {
 
         if (part == Colony.P_NIGHT) {
             Colony.night(p, r, under(q), () -> lead(p, q));
+            if (!alarm() && Plan.tonight(p, r)) {
+                Plan.guide(p, r, part);
+            }
+
             if (under(q) && p.getRandom().nextInt(45) == 0) {
                 OfficerEntity o = Colony.person(Life.DED + p.getRandom().nextInt(6), p.level());
                 if (o != null && !o.borrowed && !o.speaking() && o.distanceTo(p) < 16.0F) {

@@ -165,7 +165,8 @@ public final class Breakout {
             return r.rope >= SHEETS && q[0] < 44.0 && q[2] > 46.0;
         }
 
-        return r.rope >= SHEETS || (r.spoon || r.dug >= 100) && Math.hypot(q[0] - CampusPlan.DIG[0], q[2] - CampusPlan.DIG[2]) < 5.0 && q[1] > 0.0;
+        // на войне спят в подвале, а стена с лазом — наверху, в бараке: по нему и можно красться
+        return r.rope >= SHEETS || (r.spoon || r.dug >= 100) && q[1] > 0.0 && (Math.hypot(q[0] - CampusPlan.DIG[0], q[2] - CampusPlan.DIG[2]) < 5.0 || LifeWar.war(p.level().getServer()) && Colony.inBarrack(p));
     }
 
     // ------------------------------------------------------------------ каждый тик
