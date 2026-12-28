@@ -219,6 +219,18 @@ public final class AccessRoads {
         return false;
     }
 
+    /** Полотно (от середины до края — 3 блока) задевает сам чужой участок, без запаса. */
+    private static boolean touch(List<int[]> boxes, int x, int z) {
+        for (int[] b : boxes) {
+            int m = Math.min(b[5], 3);
+            if (m > -50 && x >= b[0] - m && x <= b[2] + m && z >= b[1] - m && z <= b[3] + m) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Дорога задевает чужое: кемпинг, метро, чужой дом (для старых миров). Первые блоки у своего дома не в счёт. */
     private static boolean trespass(List<int[]> boxes, RoadNet.Edge e, List<int[]> zones) {
         for (int i = 6; i < e.n(); i++) {
@@ -318,7 +330,13 @@ public final class AccessRoads {
                         return true;
                     }
 
-                    if (hit(boxes, x, z, tight) || Zones.near(zones, x, z, tight ? 5 : 10) != null) {
+                    // дом может стоять впритык к чужому участку: у самой двери отступ меньше, иначе не выехать вообще
+                    boolean gate = tight && Math.hypot(x - door.getX(), z - door.getZ()) < 16.0;
+                    if (gate ? touch(boxes, x, z) : hit(boxes, x, z, tight) || Zones.near(zones, x, z, tight ? 5 : 10) != null) {
+                        return true;
+                    }
+
+                    if (gate && Zones.near(zones, x, z, 4) != null) {
                         return true;
                     }
 
@@ -444,7 +462,13 @@ public final class AccessRoads {
         RoadTerrain t = new RoadTerrain(server.overworld());
         double[] c = contact(net, x, z, null);
         StringBuilder b = new StringBuilder("дверь " + door.toShortString() + ", выезд " + x + " " + z + ", земля " + t.roadHeight(x, z) + ", глубина " + t.depth(x, z));
-        b.append(hit(obstacles(server, net, own), x, z, true) ? ", чужой участок" : "").append(Zones.near(Zones.active(), x, z, 5) != null ? ", постройка рядом" : "");
+        for (int[] q : obstacles(server, net, own)) {
+            if (hit(List.of(q), x, z, true)) {
+                b.append(", чужой участок ").append(java.util.Arrays.toString(q));
+            }
+        }
+
+        b.append(Zones.near(Zones.active(), x, z, 5) != null ? ", постройка рядом" : "");
         return b.append(c == null ? ", дорог нет" : ", до дороги " + Math.round(Math.sqrt(c[2]))).toString();
     }
 
@@ -509,6 +533,8 @@ public final class AccessRoads {
                 RoadNet.Edge fresh = err != null || path.isEmpty() ? null : shape(server, net, to, path, e, join);
                 if (fresh != null) {
                     relay(server, net, n, e, fresh, join);
+                } else {
+                    com.mavmavcat.domkredit.DomKredit.LOGGER.info("Подъезд «{}» задевает чужое, но объехать негде: {}", n.name, err != null ? "сбой " + err : path.isEmpty() ? why(server, net, to) : "проект не дотянулся до дороги");
                 }
             }, server);
             return;

@@ -278,8 +278,13 @@ public class HomeClientGameTest implements FabricClientGameTest {
             return l.stream().limit(3).map(n -> net.nodes.indexOf(n)).toList();
         });
         int k = 0;
+        String only = System.getProperty("dkm.only", "");
         for (int id : camps) {
-            this.house(id, k++);
+            if (only.isEmpty() || only.contains("" + k)) {
+                this.house(id, k);
+            }
+
+            k++;
         }
     }
 
@@ -349,7 +354,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
     private int cut(BlockState[] before, BlockState[] after, int[] area, int py, StringBuilder what) {
         int cut = 0;
         for (int i = 0; i < before.length; i++) {
-            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
+            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !(this.relay && (com.mavmavcat.domkredit.road.RoadBuilder.natural(before[i]) || before[i].is(Blocks.RED_MUSHROOM_BLOCK))) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
                 int side = area[3] - area[1] + 1;
                 what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(" @").append(area[0] + i / 13 / side).append(' ').append(py - 3 + i % 13).append(' ').append(area[1] + i / 13 % side).append("; ");
             }
