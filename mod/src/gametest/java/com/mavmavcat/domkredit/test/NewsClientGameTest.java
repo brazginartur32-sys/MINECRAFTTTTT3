@@ -684,6 +684,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.until("высветили", 1200, () -> this.on(p -> Life.debug(p).contains("прогулка")));
         this.until("довели до койки", 2400, () -> this.idle());
         this.check("в бараке у своей койки", this.at(45.5, 37.5, 3.0));
+        this.check("куклу на койке нашли", this.on(p -> !this.rec(p).doll));
+        this.check("встал, а не ползёт: " + this.ctx.computeOnClient(mc -> mc.player.getSwimAmount(1.0F)), this.ctx.computeOnClient(mc -> mc.player.getSwimAmount(1.0F) < 0.05F));
         LOG.info("DKM-NEWS после прогулки: взысканий {}, ШИЗО {}", this.<Integer>on(p -> this.rec(p).bads), this.<Long>on(p -> this.rec(p).shizo));
         this.check("с первого раза — не в ШИЗО", this.on(p -> this.rec(p).shizo == 0L));
         // успел нырнуть в барак

@@ -6,6 +6,7 @@
 	"mixins": [
 		"ItemEntityAccessor",
 		"LeavesBlockMixin",
+		"LivingEntityMixin",
 		"PlayerMixin",
 		"ServerLevelMixin"
 	],

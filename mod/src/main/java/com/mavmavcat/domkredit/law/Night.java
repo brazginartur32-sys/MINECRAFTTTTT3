@@ -416,6 +416,14 @@ final class Night {
                 Grab.off(e, () -> g[0], null, war ? 180.0F : 90.0F);
             }
         });
+        e.split(() -> {
+            if (e.r.doll) {
+                // привели укладывать, а на койке уже кто-то «спит»
+                Plan.undress(e.p, e.r);
+                Plan.sus(e.p, e.r, 8);
+                e.say(() -> g[0], "night.doll", 56);
+            }
+        });
         e.run(() -> {
             Vec3 on = war ? Campus.at(e.server, CampusPlan.LOW_BED[0] + 0.5, CampusPlan.LOW + 0.56, CampusPlan.LOW_BED[2]) : Campus.at(e.server, CampusPlan.BED[0], 1.56, CampusPlan.BED[2] + 0.5);
             e.front = null;
