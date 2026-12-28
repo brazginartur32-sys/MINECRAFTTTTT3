@@ -289,6 +289,11 @@ public final class Relations {
         }
     }
 
+    /** Указ президента: визы вводят и отменяют сразу, без недель согласований. */
+    public static void order(MinecraftServer server, boolean free) {
+        regime(server, Country.get(server), free);
+    }
+
     static void regime(MinecraftServer server, Country co, boolean free) {
         RailConfig c = RailConfig.get();
         if (co.visaFree != free) {

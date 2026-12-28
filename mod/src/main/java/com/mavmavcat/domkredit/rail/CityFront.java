@@ -76,6 +76,95 @@ public final class CityFront {
         return new Spot(x, y, z, kind, name);
     }
 
+    /** Что видно разведке: по одному-два здания каждого рода. group: 0 — энергетика, 1 — казармы, 2 — склады и цеха, 3 — улицы, 4 — жильё. */
+    public record Mark(int x, int y, int z, int group, String where) {
+    }
+
+    public static List<Mark> marks(ServerLevel level) {
+        List<Mark> out = new ArrayList<>();
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return out;
+        }
+
+        java.util.Map<Integer, Integer> had = new java.util.HashMap<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
+            int g = switch (p.type()) {
+                case DEPOT -> 0;
+                case GUARD -> 1;
+                case GOODS, BUILDERS, LABOUR, ARTEL, POST -> 2;
+                case PARKING, YARD, PARK -> 3;
+                case TOWNHOUSE, VILLA, APARTMENTS, WORKERS -> 4;
+                default -> -1;
+            };
+            String name = !p.name().isEmpty() ? p.name() : CityBuilder.PLAN.address(p);
+            if (g < 0 || Country.get(level.getServer()).owners.containsKey(p.id()) || had.getOrDefault(g, 0) >= 6 || !names.add(name)) {
+                continue;
+            }
+
+            had.merge(g, 1, Integer::sum);
+            double[] aw = p.aw(p.width() * 0.5, p.depth() * 0.5);
+            Spot s = spot(level, f, aw[0], aw[1], g == 0 ? 2 : 0, g == 3, name);
+            out.add(new Mark(s.x(), s.y(), s.z(), g, name));
+        }
+
+        return out;
+    }
+
+    /** Кафе, где можно посидеть: номер участка, вывеска, тротуар перед дверью, середина. */
+    public record Cafe(int id, String name, Vec3 door, Vec3 mid) {
+    }
+
+    public static List<Cafe> cafes() {
+        List<Cafe> out = new ArrayList<>();
+        CityLife.Frame f = CityLife.frame();
+        if (f != null) {
+            for (CityPlan.Parcel p : CityBuilder.PLAN.parcels) {
+                if (p.type() == CityPlan.Type.CAFE || p.type() == CityPlan.Type.RESTAURANT) {
+                    double[] d = p.aw(p.width() / 2, -2.0);
+                    out.add(new Cafe(p.id(), p.name(), f.world(d[0], d[1], 0.0), f.world((p.a0() + p.a1() + 1) / 2.0, (p.w0() + p.w1() + 1) / 2.0, 0.0)));
+                }
+            }
+        }
+
+        return out;
+    }
+
+    /** В каком он кафе: номер участка или −1. */
+    public static int cafeAt(double x, double z) {
+        CityLife.Frame f = CityLife.frame();
+        if (f == null) {
+            return -1;
+        }
+
+        double[] aw = f.local(x, z);
+        CityPlan.Parcel p = CityBuilder.PLAN.at((int)Math.floor(aw[0]), (int)Math.floor(aw[1]));
+        return p != null && (p.type() == CityPlan.Type.CAFE || p.type() == CityPlan.Type.RESTAURANT) ? p.id() : -1;
+    }
+
+    /** Свободный пол под крышей этого участка. */
+    public static List<Vec3> room(ServerLevel level, int id) {
+        List<Vec3> out = new ArrayList<>();
+        CityLife.Frame f = CityLife.frame();
+        CityPlan.Parcel p = f == null ? null : CityBuilder.PLAN.byId(id);
+        if (p == null) {
+            return out;
+        }
+
+        for (int t = 2; t < p.depth() - 1; t++) {
+            for (int u = 1; u < p.width() - 1; u++) {
+                double[] aw = p.aw(u, t);
+                net.minecraft.core.BlockPos q = net.minecraft.core.BlockPos.containing(f.world(aw[0], aw[1], 0.0));
+                if (level.hasChunk(q.getX() >> 4, q.getZ() >> 4) && level.getBlockState(q).isAir() && level.getBlockState(q.above()).isAir() && level.getBlockState(q.below()).isSolidRender() && !level.canSeeSky(q)) {
+                    out.add(Vec3.atBottomCenterOf(q));
+                }
+            }
+        }
+
+        return out;
+    }
+
     /** Чей участок здесь: номер, если он куплен. */
     public static Integer ownedAt(net.minecraft.server.MinecraftServer server, int x, int z) {
         for (java.util.Map.Entry<Integer, double[]> e : owned(server).entrySet()) {

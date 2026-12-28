@@ -492,7 +492,7 @@ public final class WarService {
                     // первая ссора приходит скорее: иначе её можно ждать неделями
                     double chance = (d.wars == 0 ? 0.16 : 0.07) + Math.max(0, 55 - rel) * 0.009;
                     if (rng.nextDouble() < chance) {
-                        d.aggressor = rng.nextInt(2);
+                        d.aggressor = com.mavmavcat.domkredit.law.President.name() != null ? 1 : rng.nextInt(2);
                         d.cause = rng.nextInt(Politics.CAUSES.length);
                         d.omenAt = now + 14000L + rng.nextInt(16000);
                         d.step = 0;
@@ -507,7 +507,7 @@ public final class WarService {
                     calm(server, d, "Кризис улажен: стороны пожали руки", 6L, 45);
                 } else if (now >= d.until) {
                     double peace = 0.12 + Country.get(server).relations * 0.004;
-                    if (rng.nextDouble() < peace) {
+                    if (rng.nextDouble() < peace || d.aggressor == 0 && com.mavmavcat.domkredit.law.President.name() != null) {
                         calm(server, d, "Кризис улажен: послы встретились, поговорили и даже вместе пообедали. Войска отводят от границы", 5L, 45);
                     } else {
                         ultimatum(server, d, now + 8000L);
@@ -757,6 +757,10 @@ public final class WarService {
             // чаще первыми под удар попадают там, где есть кому это увидеть; но вторым достаётся тоже
             boolean abroad = Targets.watchers(server, true).size() > Targets.watchers(server, false).size();
             s = rng.nextInt(100) < 62 ? (abroad ? 1 : 0) : (abroad ? 0 : 1);
+            if (com.mavmavcat.domkredit.law.President.orders()) {
+                // наши пусковые молчат, пока не прикажет президент
+                s = 0;
+            }
         }
 
         if (only != null) {
@@ -776,7 +780,7 @@ public final class WarService {
     /** Другая сторона в долгу не остаётся: бьёт одновременно или чуть позже. */
     private static void answer(MinecraftServer server, WarData d, int s, Random rng) {
         int r = rng.nextInt(100);
-        if (testing || r >= 80) {
+        if (testing || r >= 80 || s == 1 && com.mavmavcat.domkredit.law.President.orders()) {
             return;
         }
 
@@ -889,7 +893,7 @@ public final class WarService {
 
     /** Взлетел ракетоносец: тревога по всей стране, а пустит ли он ракету — не знает никто. */
     private static void takeoff(MinecraftServer server, WarData d, Random rng) {
-        int s = rng.nextInt(100) < 65 ? (Targets.watchers(server, true).size() > Targets.watchers(server, false).size() ? 1 : 0) : rng.nextInt(2);
+        int s = com.mavmavcat.domkredit.law.President.orders() ? 0 : rng.nextInt(100) < 65 ? (Targets.watchers(server, true).size() > Targets.watchers(server, false).size() ? 1 : 0) : rng.nextInt(2);
         long now = server.overworld().getGameTime();
         long hold = 1100L + rng.nextInt(1700);
         boolean real = rng.nextInt(100) < 48;
@@ -942,6 +946,34 @@ public final class WarService {
         boolean seen = !Targets.watchers(server, s == 1).isEmpty();
         Messenger.post(server, Messenger.SKY, "🔴 " + side(s) + ": воздушная тревога! " + what + ". Направление — " + where + ", первые цели через ~" + sec + " с. В укрытие!", seen);
         return null;
+    }
+
+    /** Первая волна подождёт: президент сам начал, и отвечать соседям нужно время. */
+    static void pushWave(WarData d, long at) {
+        d.nextWave = Math.max(d.nextWave, at);
+        d.setDirty();
+    }
+
+    /** Приказ президента: n ракет одного вида точно по выбранной цели. */
+    static void order(MinecraftServer server, WarData d, Targets.Target t, Kind k, int n, Random rng) {
+        long now = server.overworld().getGameTime();
+        double angle = rng.nextDouble() - 0.5;
+        long at = now + 40L;
+        long first = 0L;
+        for (int i = 0; i < n; i++) {
+            Targets.Target q = i == 0 ? t : new Targets.Target(t.kind(), t.x() + rng.nextInt(9) - 4, t.y(), t.z() + rng.nextInt(9) - 4, t.foreign(), t.where(), t.works());
+            QUEUE.add(new Launch(at, k, q, angle + (rng.nextDouble() - 0.5) * 0.4, null, (float)(0.85 + rng.nextDouble() * 0.35)));
+            first = first == 0L ? at + Flight.duration(k, distance(k)) : first;
+            at += k == Kind.SHAHED ? 40 + rng.nextInt(40) : 24 + rng.nextInt(30);
+        }
+
+        d.waves++;
+        int s = t.foreign() ? 1 : 0;
+        String what = n == 1 ? k.one() : k.many + " ×" + n;
+        what = Character.toUpperCase(what.charAt(0)) + what.substring(1);
+        sound(server, d, s, now, what + " · курс: " + t.where());
+        Messenger.post(server, Messenger.SKY, "🔴 " + side(s) + ": воздушная тревога! " + what + ". Направление — " + t.where() + ", первые цели через ~" + Math.max(5L, (first - now) / 20L) + " с.", !Targets.watchers(server, s == 1).isEmpty());
+        answer(server, d, 1 - s, rng);
     }
 
     private static final String[] AGAIN = {
@@ -1150,7 +1182,7 @@ public final class WarService {
         }
 
         net.minecraft.util.RandomSource r = level.getRandom();
-        double chance = k.catchChance * (s == 0 ? 1.0 + Math.min(0.6, d.defence / 2500.0) : 1.1) * (1.0 - Math.min(0.32, Math.max(0, busy - 3) * 0.045));
+        double chance = k.catchChance * (s == 0 ? 1.0 + Math.min(0.6, d.defence / 2500.0) + com.mavmavcat.domkredit.law.President.shield() : 1.1) * (1.0 - Math.min(0.32, Math.max(0, busy - 3) * 0.045));
         double u = k.steep() ? 0.62 + r.nextDouble() * 0.22 : 0.52 + r.nextDouble() * 0.34;
         long meet = f.t0 + Math.round((f.t1 - f.t0) * u);
         double bx = f.x1 - Math.cos(a) * 70.0;

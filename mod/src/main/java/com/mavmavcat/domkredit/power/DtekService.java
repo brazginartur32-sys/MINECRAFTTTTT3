@@ -209,6 +209,11 @@ public final class DtekService {
             int shift = r.nextInt(3) - 1;
 
             for (int[] win : templates[r.nextInt(templates.length)]) {
+                if (r.nextInt(100) < com.mavmavcat.domkredit.law.President.light()) {
+                    // новые линии: это окно отключения больше не нужно
+                    continue;
+                }
+
                 int from = Math.max(6, Math.min(28, win[0] + shift));
                 int to = Math.max(from + 2, Math.min(30, win[1] + shift));
                 DtekService.Window w = new DtekService.Window();

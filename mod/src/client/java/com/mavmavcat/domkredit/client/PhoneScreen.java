@@ -286,6 +286,9 @@ public class PhoneScreen extends Screen {
     private static final String[] ICON_SIREN = new String[]{
         "....WW....", "W...WW...W", ".W......W.", "...WWWW...", "..WWWWWW..", "..WDDWWW..", "..WDWWWW..", "..WWWWWW..", ".WWWWWWWW.", ".WWWWWWWW."
     };
+    private static final String[] ICON_CROWN = new String[]{
+        "..........", "W...WW...W", "WW..WW..WW", "WWW.WW.WWW", "WWWWWWWWWW", "WWDWWWWDWW", "WWWWWWWWWW", "..........", "WWWWWWWWWW", ".........."
+    };
     private static final String[] ICON_SOFA = new String[]{
         "..........", "..WWWWWW..", "..WWWWWW..", "WWWWWWWWWW", "WWDDDDDDWW", "WWWWWWWWWW", "WWWWWWWWWW", ".W......W.", ".W......W.", ".........."
     };
@@ -1441,6 +1444,9 @@ public class PhoneScreen extends Screen {
             this.open(PhoneScreen.Page.WAR);
             this.refresh();
         }, SkyClient.alert() || num(obj("war"), "phase") >= 2 && num(obj("war"), "phase") <= 3);
+        JsonObject pres = obj("pres");
+        boolean rules = pres.has("me") && pres.get("me").getAsBoolean();
+        this.app(g, cols[3], r6, rules ? -4684277 : -10453621, rules ? "Президент" : "Выборы", ICON_CROWN, () -> ClientState.send("menu", -2, 0, 0, false), pres.has("alert") && pres.get("alert").getAsBoolean());
         int bottom = r6 + 46;
         this.contentHeight = Math.max(0, bottom + (int)this.scroll - this.clipBottom);
         if (this.scroll > this.contentHeight) {

@@ -356,6 +356,12 @@ public final class LawService {
             } else {
                 BlockPos pos = hit.getBlockPos();
                 BlockState state = level.getBlockState(pos);
+                if (state.is(net.minecraft.world.level.block.Blocks.IRON_DOOR) && President.is(sp) && Campus.inside(server, pos.getX(), pos.getZ()) && level == server.overworld()) {
+                    // президенту открывают все двери
+                    Walk.open(server.overworld(), net.minecraft.world.phys.Vec3.atBottomCenterOf(pos));
+                    return InteractionResult.SUCCESS;
+                }
+
                 if (state.getBlock() instanceof DoorBlock) {
                     LawService.Sold s = soldDoor(server, level, pos);
                     if (s != null && !invited(sp, s.id, now(server)) && !inside(sp, s)) {
@@ -1230,6 +1236,11 @@ public final class LawService {
     /** evidence — сила доказательств 0…3, blocks — сколько блоков сломано (ущерб). */
     private static void makeWanted(ServerPlayer p, String reason, int seconds, boolean hot, int evidence, int blocks) {
         MinecraftServer server = p.level().getServer();
+        if (President.shielded(p, reason)) {
+            // неприкосновенность: дело ляжет в стол и дождётся конца срока
+            return;
+        }
+
         LawData law = LawData.get(server);
         LawData.Record rec = law.record(p.getUUID());
         if (!rec.jailed) {
@@ -1271,6 +1282,11 @@ public final class LawService {
                 Campus.want(server);
             }
         }
+    }
+
+    /** Срок президента кончился — кончилась и неприкосновенность. */
+    static void file(ServerPlayer p, String reason) {
+        makeWanted(p, reason, 180, false, 2, 0);
     }
 
     /** Проверка: объявить в розыск. */

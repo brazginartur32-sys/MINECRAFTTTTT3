@@ -257,6 +257,13 @@ public final class RailBorder {
         Travel.Person tp = Travel.get(s).of(p.getUUID());
         c.stage = 2;
         // на шлагбауме список уже проверили
+        if (com.mavmavcat.domkredit.law.President.is(p)) {
+            Travel.stamp(p, run.dir == 0 ? 1 : 0);
+            c.result = "Дипломатический паспорт. Проверка окончена, счастливого пути!";
+            ModChat.send(p, RailNpcs.tag("Пограничник", com.mavmavcat.domkredit.law.Lines.pick(p, "pres.border")));
+            return;
+        }
+
         String law = c.road ? null : com.mavmavcat.domkredit.law.Abroad.check(p, run.dir == 0);
         if (law != null) {
             refuse(p, run, c, law);

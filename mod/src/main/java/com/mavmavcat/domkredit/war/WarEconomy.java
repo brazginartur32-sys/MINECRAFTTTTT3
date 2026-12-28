@@ -55,7 +55,8 @@ public final class WarEconomy {
     }
 
     public static int price(ServerPlayer p, int base) {
-        return base <= 0 ? base : (int)Math.round(base * prices(p.level().getServer(), Country.away(p)));
+        boolean away = Country.away(p);
+        return base <= 0 ? base : (int)Math.round(base * prices(p.level().getServer(), away) * (away ? 1.0 : com.mavmavcat.domkredit.law.President.prices()));
     }
 
     /** Цена в лавках, кафе и такси Штайнбурга, талеры: базовая с городской и военной наценкой. */
@@ -86,6 +87,11 @@ public final class WarEconomy {
 
     /** Зарплата на руки: надбавка минус военный сбор. Возвращает {на руки, надбавка, сбор}. */
     public static int[] pay(MinecraftServer server, int sum, boolean foreign) {
+        if (!foreign && sum > 0) {
+            // налоги и новые заводы президента
+            sum = Math.max(1, (int)Math.round(sum * com.mavmavcat.domkredit.law.President.wages()));
+        }
+
         double k = wage(server, foreign);
         if (k <= 1.0 || sum <= 0) {
             return new int[]{sum, 0, 0};

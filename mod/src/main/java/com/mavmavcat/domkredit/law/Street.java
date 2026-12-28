@@ -89,7 +89,7 @@ public final class Street {
     }
 
     /** Свободные прохожие вокруг: не в поезде, не в сцене. */
-    private static List<ModNpc> people(ServerPlayer p, double far) {
+    static List<ModNpc> people(ServerPlayer p, double far) {
         return p.level().getEntitiesOfClass(
             ModNpc.class,
             p.getBoundingBox().inflate(far, 5.0, far),
@@ -97,11 +97,11 @@ public final class Street {
         );
     }
 
-    private static boolean quiet(ServerPlayer p, int now) {
+    static boolean quiet(ServerPlayer p, int now) {
         return QUIET.getOrDefault(p.getUUID(), 0) > now;
     }
 
-    private static void say(ServerPlayer p, ModNpc who, String key, int now, int pause, Object... more) {
+    static void say(ServerPlayer p, ModNpc who, String key, int now, int pause, Object... more) {
         String line = Lines.pick(p, key, more);
         who.bubble(line);
         QUIET.put(p.getUUID(), now + line.length() + pause);
@@ -270,6 +270,11 @@ public final class Street {
     /** Игрок идёт мимо: здороваются, шепчутся, встречают. Каждый — раз в день. */
     private static void pass(ServerPlayer p, int now) {
         if (p.isPassenger() || p.isInvisible() || quiet(p, now) || LawService.jailed(p)) {
+            return;
+        }
+
+        if (President.is(p)) {
+            Fame.street(p, now);
             return;
         }
 

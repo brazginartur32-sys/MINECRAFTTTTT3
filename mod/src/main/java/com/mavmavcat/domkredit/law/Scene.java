@@ -174,6 +174,11 @@ class Scene {
         this.cur = null;
     }
 
+    /** Бросить нынешний шаг: вложенные только что шаги идут дальше вместо него. */
+    void hop() {
+        this.cur = null;
+    }
+
     boolean idle() {
         return this.cur == null && this.steps.isEmpty();
     }

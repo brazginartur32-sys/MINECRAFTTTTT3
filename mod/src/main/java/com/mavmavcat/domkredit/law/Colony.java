@@ -1098,6 +1098,11 @@ public final class Colony {
         return npc.slot - 200;
     }
 
+    /** В колонии гость: люди должны быть на местах, хотя сидеть некому. */
+    static void guest(MinecraftServer server) {
+        staff(server.overworld(), server);
+    }
+
     public static Menu menu(ServerPlayer p, OfficerEntity npc) {
         LawData.Record r = Custody.rec(p);
         if (r.stage != LawData.Record.COLONY || Custody.busy(p)) {

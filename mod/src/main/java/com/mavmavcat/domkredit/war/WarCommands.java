@@ -22,7 +22,25 @@ public final class WarCommands {
             d.register(root("война", true));
             d.register(root("war", false));
             d.register(root("dkwar", false));
+            d.register(office("президент", "вкл", "выкл", "статус"));
+            d.register(office("president", "on", "off", "status"));
         });
+    }
+
+    /** /президент вкл — вступить в должность сразу, выкл — уйти с поста. */
+    private static LiteralArgumentBuilder<CommandSourceStack> office(String name, String on, String off, String status) {
+        var root = Commands.literal(name).requires(WarCommands::allowed).executes(c -> rule(c, 0));
+        root.then(Commands.literal(on).executes(c -> rule(c, 1)));
+        root.then(Commands.literal(off).executes(c -> rule(c, 2)));
+        root.then(Commands.literal(status).executes(c -> rule(c, 0)));
+        return root;
+    }
+
+    private static int rule(CommandContext<CommandSourceStack> c, int op) {
+        net.minecraft.server.level.ServerPlayer p = c.getSource().getPlayer();
+        String s = p == null ? "Президентом может стать только игрок." : com.mavmavcat.domkredit.law.President.command(p, op);
+        c.getSource().sendSuccess(() -> Component.literal(s), false);
+        return 1;
     }
 
     private static boolean allowed(CommandSourceStack src) {

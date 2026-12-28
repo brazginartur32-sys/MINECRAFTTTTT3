@@ -22,6 +22,12 @@ public final class Menu {
         this.o.addProperty("title", npc.getCustomName() == null ? "" : npc.getCustomName().getString());
     }
 
+    /** Окно без собеседника со своим номером: кабинет президента. */
+    public Menu(int id, String title) {
+        this.o.addProperty("npc", id);
+        this.o.addProperty("title", title);
+    }
+
     /** Окно без собеседника: своя койка, тайник, план. */
     public Menu(String title) {
         this.o.addProperty("npc", -1);
@@ -48,6 +54,11 @@ public final class Menu {
     public Menu leave(String text) {
         this.o.addProperty("leave", text);
         return this;
+    }
+
+    /** Проверка: какие кнопки в окне. */
+    public JsonArray debugItems() {
+        return this.items;
     }
 
     private void send(ServerPlayer p, String toast) {
@@ -93,6 +104,13 @@ public final class Menu {
             return ask;
         }
 
+        if (com.mavmavcat.domkredit.law.President.is(p)) {
+            Menu visit = com.mavmavcat.domkredit.law.Visit.menu(p, npc);
+            if (visit != null) {
+                return visit;
+            }
+        }
+
         if (com.mavmavcat.domkredit.law.Life.taken(npc)) {
             return null;
         }
@@ -118,9 +136,16 @@ public final class Menu {
         if (entity == -1) {
             com.mavmavcat.domkredit.law.Plan.act(p, a, b);
             return;
+        } else if (entity == com.mavmavcat.domkredit.law.Office.ID) {
+            com.mavmavcat.domkredit.law.Office.act(p, a, b);
+            return;
         }
 
         Entity e = p.level().getEntity(entity);
+        if (a != com.mavmavcat.domkredit.law.Life.CHOICE && e instanceof OfficerEntity npc && com.mavmavcat.domkredit.law.President.is(p) && com.mavmavcat.domkredit.law.Visit.act(p, npc, a, b)) {
+            return;
+        }
+
         if (a == com.mavmavcat.domkredit.law.Life.CHOICE) {
             close(p);
             if (e instanceof OfficerEntity npc) {

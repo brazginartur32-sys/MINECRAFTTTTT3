@@ -673,6 +673,18 @@ public class Travel extends SavedData {
      * Штайнбурге (или обошёл КПП лесом) — въезд отмечается, если на него есть право, иначе везут домой.
      */
     private static void whereabouts(ServerPlayer pl, Travel.Person p) {
+        if (com.mavmavcat.domkredit.law.President.is(pl)) {
+            // дипломатический паспорт: штампы ставит протокол, а не пограничник
+            boolean there = pl.level() == pl.level().getServer().overworld() && Country.foreignAt(pl.getX(), pl.getZ());
+            ASTRAY.remove(pl.getUUID());
+            if (p.abroad != there && !pl.isPassenger() && (there ? CityLife.inCity(pl) : true)) {
+                p.sneak = 0;
+                stamp(pl, there ? 1 : 0);
+            }
+
+            return;
+        }
+
         UUID id = pl.getUUID();
         RailLine l = RailService.line();
         boolean shut = com.mavmavcat.domkredit.war.WarService.closed(pl.level().getServer());

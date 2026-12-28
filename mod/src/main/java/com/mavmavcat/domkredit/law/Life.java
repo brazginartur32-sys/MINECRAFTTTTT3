@@ -200,7 +200,7 @@ public final class Life {
             }
         }
 
-        return false;
+        return Custody.holds(o);
     }
 
     /** Занят всерьёз: случаем, а не болтовнёй с соседом — от той отвлечётся сразу. */

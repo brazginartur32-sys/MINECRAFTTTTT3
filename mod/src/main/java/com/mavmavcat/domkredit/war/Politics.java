@@ -49,11 +49,11 @@ final class Politics {
     private static final int FREEZE = 3;
     private static final int RESIGN = 4;
     private static final int MEDIATOR = 5;
-    private static final int EMPTY = 6;
-    private static final int CAUSE = 7;
-    private static final int PEOPLE = 8;
+    static final int EMPTY = 6;
+    static final int CAUSE = 7;
+    static final int PEOPLE = 8;
     private static final int AIRDEF = 9;
-    private static final int TRADE = 10;
+    static final int TRADE = 10;
     private static final int CUP = 11;
 
     /** Поводы для ссоры: новость, как зовут спор потом и чем он может нелепо закончиться. */
@@ -406,10 +406,19 @@ final class Politics {
     }
 
     static String president(WarData d, int s) {
+        if (s == 0 && com.mavmavcat.domkredit.law.President.name() != null) {
+            // страной правит игрок
+            return com.mavmavcat.domkredit.law.President.name();
+        }
+
         return LEADERS[s][Math.floorMod(d.leader[s], LEADERS[s].length)][0];
     }
 
-    private static boolean woman(WarData d, int s) {
+    static boolean woman(WarData d, int s) {
+        if (s == 0 && com.mavmavcat.domkredit.law.President.name() != null) {
+            return com.mavmavcat.domkredit.law.President.lady();
+        }
+
         return LEADERS[s][Math.floorMod(d.leader[s], LEADERS[s].length)][1].equals("ж");
     }
 
@@ -556,6 +565,11 @@ final class Politics {
 
     /** Коварнее та сторона, где война нужнее людям, — но чаще та, где сейчас нет игрока: иначе всё пройдёт мимо него. */
     private static int plot(MinecraftServer server, WarData d, Random rng) {
+        if (com.mavmavcat.domkredit.law.President.name() != null) {
+            // за Кредитоград решает игрок: исподтишка бьют только соседи
+            return 1;
+        }
+
         boolean abroad = Targets.watchers(server, true).size() > Targets.watchers(server, false).size();
         int far = abroad ? 0 : 1;
         int hawk = d.mood[0] <= d.mood[1] ? 0 : 1;
@@ -590,7 +604,7 @@ final class Politics {
             say(server, d, COMING[left >= 2000L ? 0 : left >= 1300L ? 1 : 2 + rng.nextInt(COMING.length - 2)], false);
         }
 
-        if (d.phase == WarData.WAR && d.meetAt > 0L && now >= d.meetAt) {
+        if (d.phase == WarData.WAR && d.meetAt > 0L && now >= d.meetAt && com.mavmavcat.domkredit.law.President.name() == null) {
             d.meetAt = 0L;
             d.setDirty();
             meeting(server, d, now, rng);
@@ -732,6 +746,12 @@ final class Politics {
 
     /** Где встречаются: место с карты дорог. */
     private static String neutral(MinecraftServer server, Random rng) {
+        String place = com.mavmavcat.domkredit.law.President.venue(server);
+        if (place != null) {
+            // туда и правда можно приехать
+            return place;
+        }
+
         RoadNet net = RoadService.ready(server);
         List<String> l = new ArrayList<>();
         if (net != null) {
@@ -905,6 +925,11 @@ final class Politics {
     }
 
     static void end(MinecraftServer server, WarData d, Random rng, int id) {
+        if (id == RESIGN && d.aggressor == 0 && com.mavmavcat.domkredit.law.President.name() != null) {
+            // в отставку игрока отправляют выборы и парламент, а не случай
+            id = PEOPLE;
+        }
+
         long n = Math.max(1L, 1L + d.day - d.startedAt / 24000L);
         String text = fill(ENDINGS[id][rng.nextInt(2)], d, 0);
         d.outcome = id;

@@ -82,6 +82,7 @@ public final class Custody {
         Abroad.reset();
         Beat.reset();
         Street.reset();
+        President.reset();
     }
 
     public static void onLeave(ServerPlayer p) {
@@ -126,6 +127,17 @@ public final class Custody {
     }
 
     /** Сейчас с ним идёт сцена: задержание, допрос, конвой. */
+    /** Человек колонии занят большой сценой: проверкой президента. */
+    static boolean holds(OfficerEntity o) {
+        for (Scene s : SCENES.values()) {
+            if (s instanceof Event e && e.lent.contains(o)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static boolean busy(ServerPlayer p) {
         return SCENES.containsKey(p.getUUID()) || Life.controls(p);
     }
@@ -176,6 +188,7 @@ public final class Custody {
         Shift.tick(server);
         Walk.tick(server);
         Safe.run("Street", () -> Street.tick(server));
+        Safe.run("President", () -> President.tick(server));
         for (UUID id : new ArrayList<>(SCENES.keySet())) {
             Scene s = SCENES.get(id);
             ServerPlayer p = server.getPlayerList().getPlayer(id);

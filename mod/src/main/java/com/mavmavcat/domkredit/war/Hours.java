@@ -102,7 +102,7 @@ public final class Hours {
 
     public static boolean curfew(MinecraftServer server, boolean foreign) {
         int s = foreign ? 1 : 0;
-        return war(server) && within(hour(server), CURFEW_FROM[s], CURFEW_TO[s]);
+        return war(server) && (foreign || !com.mavmavcat.domkredit.law.President.free()) && within(hour(server), CURFEW_FROM[s], CURFEW_TO[s]);
     }
 
     public static String curfewText(boolean foreign) {
