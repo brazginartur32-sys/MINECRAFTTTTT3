@@ -515,7 +515,8 @@ public class LifeClientGameTest implements FabricClientGameTest {
         this.snap("строй в подвале");
         this.go(47.5, -5, 40.5, 0);
         this.live("проверка на войне", 1600, () -> this.on(p -> (this.rec(p).marks & 2) != 0 && Life.debugIdle(p)));
-        this.check("на проверке без взысканий", this.on(p -> this.rec(p).bads == 0));
+        // номера тут называют наугад: трижды мимо — одно честное взыскание, больше быть не должно
+        this.check("после проверки взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads <= 1));
         this.on(p -> {
             com.mavmavcat.domkredit.law.Plan.debugPlan(p, 1);
             this.rec(p).spoon = true;
