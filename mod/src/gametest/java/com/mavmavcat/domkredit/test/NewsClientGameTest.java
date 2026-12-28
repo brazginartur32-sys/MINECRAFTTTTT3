@@ -329,6 +329,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("тревога", this::alarm);
         this.part("срок", this::out);
         this.part("кабан", this::kaban);
+        this.part("ночь", this::night);
+        this.part("сгущёнка", this::milk);
         LOG.info("DKM-NEWS обходов {}, перестановок {}", Probe.detours(), Probe.jumps());
         this.check("переставлять людей пришлось редко: " + Probe.jumps(), Probe.jumps() < 4);
     }
@@ -646,6 +648,92 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.until("вышел (или вывели)", 1600, () -> this.idle() && !this.inCell());
         this.sp.getServer().runCommand("gamerule advance_time false");
         this.check("срок ШИЗО снят, взысканий 0", this.on(p -> this.rec(p).shizo == 0L && this.rec(p).bads == 0));
+    }
+
+    private boolean at(double u, double t, double far) {
+        return this.on(p -> {
+            Vec3 a = Campus.debugAt(p.level().getServer(), 0, 0, 0);
+            return Math.hypot(p.getX() - a.x - u, p.getZ() - a.z - t) < far;
+        });
+    }
+
+    /** После отбоя во дворе: луч, инспектор, пустая койка — и как из этого выкручиваются. */
+    private void night() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.fresh();
+        this.time(16300);
+        this.fresh();
+        // замер на пути луча — луч проходит мимо
+        this.run(p -> this.rec(p).doll = true);
+        this.go(70.5, 1, 27.5, 67, 18);
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        int[] n = {0};
+        for (int i = 0; i < 75; i++) {
+            this.ctx.waitTicks(10);
+            if (i % 5 == 0) {
+                this.snap("присел " + this.on(p -> Probe.spot()));
+            }
+
+            n[0] += this.on(p -> Life.debug(p).contains("прогулка")) ? 1 : 0;
+        }
+
+        this.check("присел и замер — не тронули: " + this.state(), n[0] == 0);
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        // стоит столбом — высветят
+        this.until("высветили", 1200, () -> this.on(p -> Life.debug(p).contains("прогулка")));
+        this.until("довели до койки", 2400, () -> this.idle());
+        this.check("в бараке у своей койки", this.at(45.5, 37.5, 3.0));
+        LOG.info("DKM-NEWS после прогулки: взысканий {}, ШИЗО {}", this.<Integer>on(p -> this.rec(p).bads), this.<Long>on(p -> this.rec(p).shizo));
+        this.check("с первого раза — не в ШИЗО", this.on(p -> this.rec(p).shizo == 0L));
+        // успел нырнуть в барак
+        this.fresh();
+        this.go(50.5, 1, 32.5, 50.5, 40);
+        this.run(p -> Probe.raise(p, 2));
+        this.ctx.waitTicks(16);
+        this.go(50.5, 1, 38.5, 45, 38);
+        this.until("успел в барак", 600, this::idle);
+        this.check("успел — без взыскания", this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
+        // сам присел: ведут без наручников, без взыскания
+        this.fresh();
+        this.run(p -> this.rec(p).marks = 0);
+        this.go(61.5, 1, 27.5, 50, 30);
+        this.run(p -> Probe.raise(p, 1));
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        this.ctx.waitTicks(40);
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        this.until("сам присел — отвели", 2400, this::idle);
+        this.check("на первый раз простили: взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0));
+        // второй раз за ночь
+        this.fresh();
+        this.go(66.5, 1, 30.5, 50, 30);
+        this.run(p -> Probe.raise(p, 0));
+        this.until("второй раз — в ШИЗО", 2600, () -> this.idle() && this.inCell());
+        this.check("второй раз за ночь — ШИЗО " + this.on(p -> this.rec(p).shizo), this.on(p -> this.rec(p).shizo > 0L));
+    }
+
+    /** Лёха, кладовая, банка, барак. */
+    private void milk() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.go(68.5, 1, 30.5, 60, 30);
+        this.check("Лёха подошёл с делом", this.on(p -> Life.debugStart(p, "сгущёнка")));
+        this.until("договорились", 700, this::idle);
+        this.time(16200);
+        this.go(72.5, 1, 44.5, 72.5, 46);
+        this.run(p -> this.rec(p).doll = true);
+        for (int i = 0; i < 5 && this.on(p -> !Life.debug(p).contains("сгущёнки")); i++) {
+            this.run(p -> Probe.tap(p, 72, 1, 45));
+            this.ctx.waitTicks(20);
+            this.snap("бочка");
+        }
+
+        this.check("банка у игрока: " + this.on(Life::debug), this.on(p -> Life.debug(p).contains("сгущёнки")));
+        this.go(50.5, 1, 38.5, 45, 38);
+        int rep = this.on(p -> this.rec(p).rep);
+        this.until("барак ест сгущёнку", 900, () -> this.idle() && this.on(p -> !Life.debug(p).contains("сгущёнки")));
+        this.check("уважение выросло: " + rep + " → " + this.on(p -> this.rec(p).rep), this.on(p -> this.rec(p).rep > rep));
     }
 
     private void kaban() {

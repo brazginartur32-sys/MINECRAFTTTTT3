@@ -189,6 +189,8 @@ public final class Breakout {
             if (server.getTickCount() % 4 == 0) {
                 light(server);
             }
+
+            Night.tick(server);
         }
     }
 
@@ -416,7 +418,7 @@ public final class Breakout {
     }
 
     /** Прожектор западной стены: где пятно сейчас (t вдоль стены). */
-    private static double spot(MinecraftServer server) {
+    static double spot(MinecraftServer server) {
         return 47.0 + 11.0 * Math.sin(server.getTickCount() * 0.018);
     }
 
@@ -436,12 +438,6 @@ public final class Breakout {
             double[] q = Colony.local(p);
             if (q[0] > 60.0) {
                 continue;
-            }
-
-            for (int i = 0; i < 9; i++) {
-                double a = i * Math.PI * 2.0 / 9.0 + server.getTickCount() * 0.02;
-                Vec3 v = Campus.at(server, 41.0 + Math.cos(a) * 1.7, 1.08, t + Math.sin(a) * 2.2);
-                level.sendParticles(p, ParticleTypes.END_ROD, true, false, v.x, v.y, v.z, 1, 0.0, 0.0, 0.0, 0.0);
             }
 
             boolean in = q[1] > 0.5 && Math.abs(q[2] - t) < 2.4 && q[0] < 43.5 && q[0] > 38.0;

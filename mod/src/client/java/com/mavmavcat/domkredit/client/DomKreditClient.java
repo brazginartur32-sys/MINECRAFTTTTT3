@@ -129,6 +129,7 @@ public class DomKreditClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(RoadNetPayload.TYPE, (payload, context) -> ClientRoads.accept(payload.data()));
         HudElementRegistry.addLast(DomKredit.id("gps"), Gps::render);
         SkyClient.init();
+        Searchlight.init();
         ClientTickEvents.END_CLIENT_TICK.register(Gps::tick);
         ClientPlayNetworking.registerGlobalReceiver(MarketPayload.TYPE, (payload, context) -> ClientState.acceptMarket(payload.json()));
         ClientPlayNetworking.registerGlobalReceiver(SyncPayload.TYPE, (payload, context) -> {
@@ -144,6 +145,11 @@ public class DomKreditClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(FadePayload.TYPE, (payload, context) -> {
             if (payload.mode() == FadePayload.SHAKE) {
                 SkyClient.jolt(payload.text());
+                return;
+            }
+
+            if (payload.mode() == FadePayload.BEAM) {
+                Searchlight.accept(payload.text());
                 return;
             }
 

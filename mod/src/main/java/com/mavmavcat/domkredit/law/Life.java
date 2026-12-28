@@ -48,6 +48,8 @@ public final class Life {
     /** Прочитал кодекс в библиотеке. */
     static final int LAWYER = 16;
     static final int WAVED = 16;
+    /** Банка сгущёнки из кладовой (Record.bag). */
+    static final int MILK = 32;
     // люди: номера в Colony.PEOPLE
     static final int WARDEN = 0;
     static final int ZOYA = 1;
@@ -118,6 +120,7 @@ public final class Life {
         new Kind("комиссия", FREE | WORK, 1.2, p -> (Custody.rec(p).past & BOSS) == 0 && has(p, WARDEN, KABAN, DED, LYOHA), LifeDay::boss),
         new Kind("бунт", MEALS, 0.9, p -> (Custody.rec(p).past & RIOT) == 0 && has(p, KABAN, GREY, TOLIK, LYOHA, ZHORA), LifeFight::riot),
         new Kind("наряд", FREE | MEALS, 1.2, p -> count(p)[IDLE] > 18 && has(p, KABAN) && near(p, KABAN, 40), LifeDay::broom),
+        new Kind("сгущёнка", FREE, 1.7, p -> (Custody.rec(p).marks & (Colony.MILKTIP | Colony.MILKED)) == 0 && Custody.rec(p).rep > -20 && !LifeWar.war(p.level().getServer()) && has(p, LYOHA), Night::tip),
         new Kind("байка", FREE | NIGHT, 1.4, p -> has(p, DED) && Colony.inBarrack(p), LifeDay::story),
         new Kind("станок", WORK, 2.0, p -> has(p, PETROVICH) && Colony.box(Colony.local(p), 83, 19, 95, 29), LifeDay::machine),
         new Kind("храп", NIGHT, 1.2, p -> has(p, LYOHA, GREY) && above(p), LifeDay::snore),
@@ -142,6 +145,7 @@ public final class Life {
         Breakout.reset();
         Plan.reset();
         Habits.reset();
+        Night.reset();
     }
 
     // ------------------------------------------------------------------ что идёт сейчас
@@ -662,6 +666,10 @@ public final class Life {
 
         if ((r.bag & PEPPER) != 0) {
             l.add("Пакет перца");
+        }
+
+        if ((r.bag & MILK) != 0) {
+            l.add("Банка сгущёнки");
         }
 
         return l;

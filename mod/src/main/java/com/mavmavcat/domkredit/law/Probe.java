@@ -108,9 +108,25 @@ public final class Probe {
         return b.toString().strip();
     }
 
+    /** Ночь: где пятно прожектора, держит ли кого-то. */
+    public static String spot() {
+        double[] q = Night.debugSpot();
+        return String.format(java.util.Locale.ROOT, "%.1f %.1f%s", q[0], q[1], Night.debugOn() ? " держит" : "");
+    }
+
+    public static void raise(ServerPlayer p, int why) {
+        Night.raise(p, why);
+    }
+
     public static void bunk(ServerPlayer p, int u, int y, int t) {
         LawData d = LawData.get(p.level().getServer());
         Isolator.tap(p, p.level().getBlockState(new BlockPos(d.cx + u, d.cy + y, d.cz + t)));
+    }
+
+    /** Нажать на блок колонии (координаты чертежа). */
+    public static void tap(ServerPlayer p, int u, int y, int t) {
+        LawData d = LawData.get(p.level().getServer());
+        Colony.use(p, new BlockPos(d.cx + u, d.cy + y, d.cz + t), net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /** Поговорить с человеком колонии: открыть его окно. */

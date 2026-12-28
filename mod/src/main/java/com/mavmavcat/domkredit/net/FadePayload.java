@@ -17,6 +17,8 @@ public record FadePayload(int mode, String text) implements CustomPacketPayload 
     public static final int UNIFORM = 5;
     /** Ударило об землю: насколько вздрогнет взгляд (число в тексте). */
     public static final int SHAKE = 6;
+    /** Прожекторы колонии: откуда и куда светят (числа через запятую, лучи через черту). */
+    public static final int BEAM = 7;
     public static final Type<FadePayload> TYPE = new Type<>(DomKredit.id("fade"));
     public static final StreamCodec<RegistryFriendlyByteBuf, FadePayload> CODEC = StreamCodec.composite(
         ByteBufCodecs.VAR_INT, FadePayload::mode, ByteBufCodecs.stringUtf8(256), FadePayload::text, FadePayload::new

@@ -437,6 +437,12 @@ public final class CampusPlan {
 
         b.set(67, 8, 15, Blocks.SEA_LANTERN);
         b.fill(64, 9, 12, 70, 9, 18, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
+        // дворовый прожектор: ночью ходит по плацу
+        b.fill(66, 9, 18, 68, 9, 18, Blocks.DEEPSLATE_TILES);
+        b.set(67, 10, 18, Blocks.SEA_LANTERN);
+        b.set(66, 10, 18, Blocks.IRON_BARS);
+        b.set(68, 10, 18, Blocks.IRON_BARS);
+        b.set(67, 11, 18, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
         // ворота для машин — на вид
         b.fill(73, 1, 12, 78, 4, 12, Blocks.IRON_BARS);
         for (int x : new int[]{72, 79}) {

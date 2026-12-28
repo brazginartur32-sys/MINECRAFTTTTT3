@@ -72,6 +72,11 @@ public final class Colony {
     /** Сегодня уже отрабатывал взыскание метлой и уже угощал инспектора. */
     static final int WORKED = 524288;
     static final int TREATED = 1048576;
+    /** Ночь: Лёха рассказал про сгущёнку; уже ловили после отбоя; с кладовой покончено; банку сегодня уже унесли. */
+    static final int MILKTIP = 2097152;
+    static final int WALKED = 4194304;
+    static final int MILKED = 8388608;
+    static final int MILKTAKEN = 16777216;
     /** Карцер назначен, но человек занят: сколько часов. */
     private static final Map<UUID, Integer> LATER = new HashMap<>();
     // части дня
@@ -378,6 +383,7 @@ public final class Colony {
                 Plan.guide(p, r, part);
             }
 
+            Night.feast(p, r, inBarrack(p));
             Life.second(p, r, part, q);
             Habits.second(p, r, part);
         }
@@ -476,8 +482,13 @@ public final class Colony {
             }
         } else if (part == P_NIGHT) {
             boolean in = inBarrack(p);
-            night(p, r, in, () -> guide(p, 50.5, 36.5, "Барак, отбой"));
-            return !in && !Breakout.allowed(p, q);
+            boolean errand = Night.guide(p, r, in);
+            night(p, r, in, () -> {
+                if (!errand) {
+                    guide(p, 50.5, 36.5, "Барак, отбой");
+                }
+            });
+            return errand || !in && !Breakout.allowed(p, q);
         }
 
         return false;
@@ -491,13 +502,14 @@ public final class Colony {
         }
 
         show.run();
+        boolean war = LifeWar.war(p.level().getServer());
         int late = LATE.merge(p.getUUID(), 1, Integer::sum);
-        if (late == 16) {
-            tell(p, LifeWar.war(p.level().getServer()) ? "Отбой в подвале! Наверху ночевать нельзя." : "После отбоя по территории не гуляют. Живо в барак!");
-        } else if (late >= 40) {
+        if (late == 12) {
+            tell(p, war ? "Отбой в подвале! Наверху ночевать нельзя: пересчитают — придут." : Lines.pick(p, "night.out"));
+        } else if (late >= (war ? 60 : 170)) {
+            // обычно пустую койку находит инспектор на обходе; если он занят или обход внизу — считает дежурный
             LATE.remove(p.getUUID());
-            toBed(p);
-            bad(p, r, "гулял после отбоя");
+            Night.raise(p, Night.EMPTY);
         }
     }
 
@@ -609,7 +621,7 @@ public final class Colony {
         }
 
         TAP.put(p.getUUID(), now);
-        if (Life.tap(p, r, pos, u, y, t, st) || r.shizo > 0L) {
+        if (Life.tap(p, r, pos, u, y, t, st) || r.shizo > 0L || Night.tap(p, r, u, y, t, st)) {
             return InteractionResult.FAIL;
         }
 
@@ -1044,12 +1056,21 @@ public final class Colony {
         }
 
         boolean night = part == P_NIGHT;
+        o.hold(night ? Items.LANTERN : Items.STICK);
+        if (night && Night.lured(o)) {
+            return;
+        }
+
         int[][] round = night ? ROUND_NIGHT : ROUND_DAY;
         patrolStep %= round.length;
         int[] to = round[patrolStep];
         o.send(post(server, to[0], to[1], to[2]), 0.0F, 0.85, Act.BACK);
         if (o.there()) {
             // у дверей барака постоит подольше: есть время вернуться в койку
+            if (night && patrolStep == 3 && patrolWait == 1) {
+                Night.count(level);
+            }
+
             int stay = night && patrolStep == 1 ? 5 : night && patrolStep == round.length - 1 ? 22 : 3;
             if (++patrolWait >= stay) {
                 patrolWait = 0;
