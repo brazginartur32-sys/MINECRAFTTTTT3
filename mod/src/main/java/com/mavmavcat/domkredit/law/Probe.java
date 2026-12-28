@@ -30,6 +30,11 @@ public final class Probe {
         return s == null ? -1 : s.tugs;
     }
 
+    /** Оборвать всё, что сейчас идёт с игроком. */
+    public static void stop(ServerPlayer p) {
+        Custody.onLeave(p);
+    }
+
     /** Поза игрока под конвоем; −1 — сам на ногах. */
     public static int mode(ServerPlayer p) {
         Scene s = scene(p);

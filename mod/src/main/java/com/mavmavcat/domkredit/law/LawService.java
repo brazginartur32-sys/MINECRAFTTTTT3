@@ -1773,7 +1773,20 @@ public final class LawService {
             return InteractionResult.FAIL;
         }
 
+        if (player instanceof ServerPlayer sp && !level.isClientSide() && hand == InteractionHand.MAIN_HAND) {
+            brawl(sp, entity);
+        }
+
         return InteractionResult.PASS;
+    }
+
+    /** Ударил прохожего или другого игрока: заявления никто не напишет, но на глазах у полиции драться нельзя. */
+    private static void brawl(ServerPlayer p, Entity who) {
+        boolean person = who instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v && v.isAlive() || who instanceof com.mavmavcat.domkredit.entity.CollectorEntity
+            || who instanceof Player q && !q.isCreative() && !q.isSpectator();
+        if (person && !com.mavmavcat.domkredit.rail.Country.away(p) && !Patrol.active(p.getUUID())) {
+            onSight(p, Crime.ASSAULT);
+        }
     }
 
     public static void guardTalk(GuardEntity g) {

@@ -306,8 +306,8 @@ public final class Breakout {
             Colony.info(p, "Не всё сразу: заметят. Подождите немного.", ChatFormatting.GRAY);
         } else {
             SHEET.put(p.getUUID(), now);
-            OfficerEntity k = Colony.person(Life.KABAN, p.level());
-            if (k != null && k.distanceTo(p) < 14.0F && k.hasLineOfSight(p)) {
+            OfficerEntity k = Eyes.guard(p);
+            if (k != null && k.distanceTo(p) < 14.0F) {
                 k.sayTo(p, Lines.pick(p, "search.found", "n", "Простыня"));
                 r.rope = 0;
                 Plan.sus(p, r, 15);
@@ -1252,9 +1252,7 @@ public final class Breakout {
         for (int i = 0; i < 2; i++) {
             OfficerEntity o = ModEntities.OFFICER.create(level, EntitySpawnReason.EVENT);
             if (o != null) {
-                double x = from.x + i * 1.4;
-                BlockPos at = new BlockPos((int)Math.floor(x), level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(x), (int)Math.floor(from.z)), (int)Math.floor(from.z));
-                o.setup(OfficerEntity.WATCH, 16, names[i], at, 0.0F);
+                o.setup(OfficerEntity.WATCH, 16, names[i], ground(p, from.add(i * 1.4, 0.0, 0.0)), 0.0F);
                 o.hold(i == 0 ? Items.STICK : Items.CROSSBOW);
                 o.wild = true;
                 level.addFreshEntity(o);
@@ -1264,7 +1262,7 @@ public final class Breakout {
 
         Wolf w = EntityType.WOLF.create(level, EntitySpawnReason.EVENT);
         if (w != null) {
-            BlockPos at = new BlockPos((int)Math.floor(from.x - 1.5), level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(from.x - 1.5), (int)Math.floor(from.z)), (int)Math.floor(from.z));
+            BlockPos at = ground(p, from.add(-1.5, 0.0, 0.0));
             w.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0.0F, 0.0F);
             w.setTame(true, false);
             w.setInvulnerable(true);
@@ -1278,6 +1276,29 @@ public final class Breakout {
         if (!h.men.isEmpty()) {
             h.men.get(0).sayTo(p, Lines.pick(p, "chase.guard"));
         }
+    }
+
+    /** Земля рядом с этим местом: не крыша, не дерево и не пруд — откуда в самом деле можно прибежать. */
+    private static BlockPos ground(ServerPlayer p, Vec3 from) {
+        ServerLevel level = p.level();
+        LawData d = LawData.get(level.getServer());
+        BlockPos best = BlockPos.containing(from);
+        double cost = 1.0E9;
+        for (int i = 0; i < 25; i++) {
+            double far = i == 0 ? 0.0 : i < 9 ? 2.5 : i < 17 ? 6.0 : 11.0;
+            int x = (int)Math.floor(from.x + Math.cos(i * 0.785) * far);
+            int z = (int)Math.floor(from.z + Math.sin(i * 0.785) * far);
+            int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            BlockPos q = new BlockPos(x, y, z);
+            boolean yard = x >= d.cx && x < d.cx + CampusPlan.W && z >= d.cz && z < d.cz + CampusPlan.D;
+            double c = far * 0.5 + 3.0 * Math.abs(y - (yard ? d.cy + 1 : p.getY())) + (level.getFluidState(q.below()).isEmpty() ? 0.0 : 60.0);
+            if (c < cost) {
+                cost = c;
+                best = q;
+            }
+        }
+
+        return best;
     }
 
     static final String DOG = "domkredit_dog";
@@ -1644,14 +1665,18 @@ public final class Breakout {
         BlockPos back = LawService.home(p);
         if (off > 0) {
             double a = p.getRandom().nextDouble() * Math.PI * 2.0;
-            for (int i = 0; i < 16; i++) {
-                int x = back.getX() + (int)(Math.cos(a + i * 0.4) * off);
-                int z = back.getZ() + (int)(Math.sin(a + i * 0.4) * off);
+            BlockPos home = back;
+            int least = 9;
+            for (int i = 0; i < 16 && least > 1; i++) {
+                int x = home.getX() + (int)(Math.cos(a + i * 0.4) * off);
+                int z = home.getZ() + (int)(Math.sin(a + i * 0.4) * off);
                 level.getChunk(x >> 4, z >> 4);
                 BlockPos q = new BlockPos(x, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
-                if (level.getFluidState(q.below()).isEmpty() && Math.abs(q.getY() - back.getY()) < 9 && level.getBlockState(q.below()).isFaceSturdy(level, q.below(), Direction.UP)) {
+                int up = Math.abs(q.getY() - home.getY());
+                // вровень с домом: на чужую крышу фургон никого не высадит
+                if (up < least && level.getFluidState(q.below()).isEmpty() && level.getBlockState(q.below()).isFaceSturdy(level, q.below(), Direction.UP)) {
+                    least = up;
                     back = q;
-                    break;
                 }
             }
         }

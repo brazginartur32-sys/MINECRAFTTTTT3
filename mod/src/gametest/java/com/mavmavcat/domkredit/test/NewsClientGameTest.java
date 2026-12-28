@@ -698,6 +698,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
     private void clean() {
         this.run(p -> {
+            Probe.stop(p);
             LawService.debugFree(p);
             LawData.Record r = this.rec(p);
             r.convictions = 0;
