@@ -151,6 +151,10 @@ public class ResidentEntity extends ModNpc {
 
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (player instanceof ServerPlayer sp && hand == InteractionHand.MAIN_HAND && com.mavmavcat.domkredit.law.President.meet(sp, this)) {
+            return InteractionResult.SUCCESS;
+        }
+
         if (player instanceof ServerPlayer sp) {
             String war = com.mavmavcat.domkredit.war.WarService.phrase(sp, this.houseId);
             this.say(sp, war != null ? war : LawService.greeting(sp, this.houseId));

@@ -213,6 +213,12 @@ public class DomKredit implements ModInitializer {
         ServerEntityEvents.ENTITY_LOAD.register(com.mavmavcat.domkredit.road.SignView::onLoad);
         UseItemCallback.EVENT.register(LawService::onUseItem);
         AttackEntityCallback.EVENT.register(LawService::onAttackEntity);
+        net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            // кандидат в президенты собирает подписи и у обычных жителей деревень
+            boolean sign = player instanceof ServerPlayer sp && hand == net.minecraft.world.InteractionHand.MAIN_HAND && !sp.isSpectator()
+                && entity instanceof net.minecraft.world.entity.npc.villager.Villager && com.mavmavcat.domkredit.law.President.meet(sp, entity);
+            return sign ? net.minecraft.world.InteractionResult.SUCCESS : net.minecraft.world.InteractionResult.PASS;
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register(LawService::onRespawn);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(LawService::allowHurt);
         UseBlockCallback.EVENT.register(SeatEntity::onUse);

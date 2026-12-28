@@ -261,7 +261,7 @@ public final class Hours {
 
         // дома разыскиваемым занимается наряд, а в Штайнбурге чужая бумага на войне не действует: там он такой же нарушитель режима
         boolean busy = foreign ? LawService.jailed(p) : LawService.busy(p);
-        if (!curfew(server, foreign) || !street(p) || WarService.alert(p) || !foreign && com.mavmavcat.domkredit.law.PoliceHouse.broken(server) || busy) {
+        if (!curfew(server, foreign) || com.mavmavcat.domkredit.law.President.is(p) || !street(p) || WarService.alert(p) || !foreign && com.mavmavcat.domkredit.law.PoliceHouse.broken(server) || busy) {
             OUTSIDE.computeIfPresent(p.getUUID(), (k, v) -> v > 60 ? v - 60 : null);
             return;
         }
