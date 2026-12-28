@@ -1179,7 +1179,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("стойка", this::desk);
         this.part("война", this::wartime);
         this.part("граница", this::border);
-        this.part("без штампа", this::sneak);
+        this.part("штампа", this::sneak);
     }
 
     /** Живой город: у каждого своё занятие, двое рядом болтают, продавцы зазывают. */
