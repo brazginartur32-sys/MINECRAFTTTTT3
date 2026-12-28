@@ -20,6 +20,7 @@ import com.mavmavcat.domkredit.law.Crime;
 import com.mavmavcat.domkredit.law.Custody;
 import com.mavmavcat.domkredit.law.LawData;
 import com.mavmavcat.domkredit.law.LawService;
+import com.mavmavcat.domkredit.law.Life;
 import com.mavmavcat.domkredit.law.PoliceHouse;
 import com.mavmavcat.domkredit.road.RoadNet;
 import java.util.List;
@@ -563,11 +564,12 @@ public class LawClientGameTest implements FabricClientGameTest {
                 this.snap("dig");
             }
 
-            if (this.on(p -> this.rec(p).shizo) > 0L || this.on(Custody::debugBusy) && !this.on(p -> Custody.debugStep(p).contains("побег"))) {
+            if (this.on(p -> this.rec(p).shizo > 0L || Life.debug(p).contains("ШИЗО"))) {
                 this.info("попался на подкопе");
                 this.snap("shizo");
                 // сначала пусть доведут до карцера: иначе сцена вернёт срок, который мы тут сбросим
-                this.until("довели до карцера", 1600, () -> !this.on(Custody::debugBusy));
+                this.ctx.waitTicks(20);
+                this.until("довели до карцера", 1600, () -> this.on(Life::debugIdle));
                 this.on(p -> {
                     this.rec(p).shizo = 0L;
                     this.rec(p).spoon = true;
