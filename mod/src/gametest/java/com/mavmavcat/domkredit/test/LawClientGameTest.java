@@ -218,6 +218,30 @@ public class LawClientGameTest implements FabricClientGameTest {
                 return;
             }
 
+            if (mode.contains("dig")) {
+                // сразу колония и ложка: без задержания и суда
+                world.getServer().runOnServer(Campus::want);
+                boolean stands = false;
+                for (int i = 0; i < 300 && !stands; i++) {
+                    ctx.waitTicks(20);
+                    stands = world.getServer().computeOnServer(Campus::ready);
+                }
+
+                world.getServer().runCommand("gamemode survival @p");
+                this.on(p -> {
+                    this.rec(p).returnPos = p.blockPosition().asLong();
+                    p.getInventory().add(new ItemStack(ModItems.PHONE));
+                    Colony.debugAdmit(p, 60);
+                    this.rec(p).spoon = true;
+                    Life.debugRest(p, 99999);
+                    return 0;
+                });
+                ctx.waitTicks(100);
+                this.dig();
+                LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+                return;
+            }
+
             this.crime(ready, mode);
         }
 
@@ -551,7 +575,12 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.check("проспал до утра: " + day + " → " + this.on(p -> p.level().getDayTime()), this.on(p -> Math.floorMod(p.level().getDayTime(), 24000L)) < 400L);
         this.info("утро");
         this.check("срок уменьшается: " + before + " → " + this.on(p -> this.rec(p).termLeft), this.on(p -> this.rec(p).termLeft) < before - 3000L);
-        // подкоп: срок в проверке прокручен, добавим, чтобы не вышел на свободу раньше
+        this.dig();
+    }
+
+    /** Подкоп, побег, попутка до дома и новое задержание. */
+    private void dig() {
+        // срок в проверке прокручен, добавим, чтобы не вышел на свободу раньше
         this.on(p -> {
             this.rec(p).termLeft += 48000L;
             return 0;
