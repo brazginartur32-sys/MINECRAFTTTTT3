@@ -59,10 +59,15 @@ public final class Watch {
         }
 
         for (ModNpc n : all) {
-            if (n.isAlive() && !(n.getVehicle() instanceof PatrolCarEntity) && !n.isSleeping() && n.act() != Act.SIT && n.act() != Act.EAT && n.act() != Act.READ && n.act() != Act.PULLUP && !(n instanceof OfficerEntity o && o.settled())) {
+            if (n.isAlive() && !(n.getVehicle() instanceof PatrolCarEntity) && !n.isSleeping() && n.act() != Act.SIT && n.act() != Act.EAT && n.act() != Act.READ && n.act() != Act.PULLUP && !(n instanceof OfficerEntity o && o.settled()) && !hops(n)) {
                 place(s, n.getName().getString(), n.position());
             }
         }
+    }
+
+    /** Сам спрыгнул со ступеньки и летит вниз по-настоящему: это не «завис в воздухе». */
+    private static boolean hops(ModNpc n) {
+        return !n.noPhysics && !n.onGround() && n.getDeltaMovement().y < -0.1 && n.fallDistance < 3.3;
     }
 
     private static void place(Scene s, String who, Vec3 v) {
