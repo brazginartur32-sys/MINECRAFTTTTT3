@@ -57,17 +57,39 @@ final class Summit {
         return Math.abs(dx) >= Math.abs(dz) ? new int[]{dx < 0 ? -1 : 1, 0} : new int[]{0, dz < 0 ? -1 : 1};
     }
 
-    /** Где высадить президента: чуть поодаль, со стороны дороги. */
-    static Vec3 arrive(MinecraftServer server, PresidentData d) {
+    /**
+     * Точка на площадке, которую место построило само: по озеру — шаги по мосткам от берега к воде, в кемпинге — от костра к дороге.
+     * Вокруг бывают и скала, и вода, поэтому дальше площадки никого не ставим.
+     */
+    private static Vec3 pad(MinecraftServer server, PresidentData d, double steps) {
         RoadNet.Node n = node(server, d);
         Vec3 c = new Vec3(d.mx + 0.5, d.my, d.mz + 0.5);
         if (n == null) {
             return c;
         }
 
+        if (n.type == RoadNet.LAKE) {
+            int[] u = axis(n);
+            return c.add(u[0] * steps, 0.0, u[1] * steps);
+        }
+
         double l = Math.max(1.0, Math.hypot(n.x - n.fx, n.z - n.fz));
-        double k = Math.min(16.0, l) / l;
-        return c.add((n.x - n.fx) * k, (n.y - n.fy) * k, (n.z - n.fz) * k);
+        return c.add((n.x - n.fx) / l * steps, 0.0, (n.z - n.fz) / l * steps);
+    }
+
+    private static boolean lake(MinecraftServer server, PresidentData d) {
+        RoadNet.Node n = node(server, d);
+        return n != null && n.type == RoadNet.LAKE;
+    }
+
+    /** Где высадить президента: на берегу у мостков или на поляне со стороны дороги. */
+    static Vec3 arrive(MinecraftServer server, PresidentData d) {
+        return pad(server, d, lake(server, d) ? 1.0 : 6.5);
+    }
+
+    /** Где ждёт сосед. */
+    static Vec3 host(MinecraftServer server, PresidentData d) {
+        return pad(server, d, lake(server, d) ? 5.0 : 2.8);
     }
 
     static void second(MinecraftServer server, PresidentData d, long now) {
@@ -93,7 +115,8 @@ final class Summit {
             President.tell(server, d, (d.meetKind == 1 ? "Скоро рыбалка" : "Скоро встреча") + ": «" + d.mname + "». Быстрее всего — кортежем.", true);
         }
 
-        if (p != null && now >= d.meetAt - 2300L && p.level() == server.overworld() && Math.hypot(p.getX() - d.mx, p.getZ() - d.mz) < NEAR && !Custody.busy(p) && !p.isPassenger() && General.loaded(server.overworld(), d.mx, d.mz)) {
+        if (p != null && now >= d.meetAt - 2300L && p.level() == server.overworld() && Math.hypot(p.getX() - d.mx, p.getZ() - d.mz) < NEAR && !Custody.busy(p) && !p.isPassenger() && General.loaded(server.overworld(), d.mx, d.mz)
+            && (Office.free(server.overworld(), net.minecraft.core.BlockPos.containing(arrive(server, d))) || now > d.meetAt + 1500L)) {
             if (d.meetKind == 1) {
                 fishing(p, d);
             } else {
@@ -109,8 +132,7 @@ final class Summit {
         Vec3 c = new Vec3(d.mx + 0.5, d.my, d.mz + 0.5);
         RoadNet.Node n = node(server, d);
         if (n == null || !pier) {
-            Vec3 a = arrive(server, d).subtract(c);
-            return Office.land(server.overworld(), a.lengthSqr() < 1.0 ? c.add(5.0, 0.0, 0.0) : c.add(a.normalize().scale(6.0)));
+            return Office.land(server.overworld(), arrive(server, d));
         }
 
         int[] u = axis(n);
@@ -177,7 +199,7 @@ final class Summit {
         return s.actor(OfficerEntity.PUBLIC, skin, name, v, yaw(v, look));
     }
 
-    private static Table gather(Event s, Vec3 c, Vec3 to, Vec3 boss) {
+    private static Table gather(Event s, Vec3 c, Vec3 to, Vec3 boss, double wide) {
         Table t = new Table();
         t.name = General.enemy(s.server);
         Vec3 dir = new Vec3(to.x - c.x, 0.0, to.z - c.z);
@@ -185,13 +207,13 @@ final class Summit {
         Vec3 side = new Vec3(-dir.z, 0.0, dir.x);
         t.boss = put(s, General.lady(s.server) ? 57 : 56, t.name, boss, to);
         for (int k = -1; k <= 1; k += 2) {
-            OfficerEntity g = put(s, 55, "Охрана Штайнбурга", c.subtract(dir.scale(4.0)).add(side.scale(k * 3.0)), to);
+            OfficerEntity g = put(s, 55, "Охрана Штайнбурга", c.subtract(dir.scale(4.0)).add(side.scale(k * 3.0 * wide)), to);
             if (g != null) {
                 g.act(Act.GUARD);
                 t.guards.add(g);
             }
 
-            OfficerEntity f = put(s, k < 0 ? 27 + s.p.getRandom().nextInt(6) : 33 + s.p.getRandom().nextInt(6), k < 0 ? "Репортёр «Вестника»" : "Репортёр «Штайнбург-ТВ»", c.add(dir.scale(1.5)).add(side.scale(k * 5.0)), c);
+            OfficerEntity f = put(s, k < 0 ? 27 + s.p.getRandom().nextInt(6) : 33 + s.p.getRandom().nextInt(6), k < 0 ? "Репортёр «Вестника»" : "Репортёр «Штайнбург-ТВ»", c.add(dir.scale(1.5)).add(side.scale(k * 5.0 * wide)), c);
             if (f != null) {
                 f.hold(com.mavmavcat.domkredit.ModItems.PHONE);
                 f.act(Act.FILM);
@@ -286,8 +308,9 @@ final class Summit {
     static void talks(ServerPlayer p, PresidentData d) {
         Event s = new Event(p, TALKS);
         MinecraftServer server = s.server;
-        Vec3 c = Office.land(s.level, new Vec3(d.mx + 0.5, d.my, d.mz + 0.5));
-        Table t = gather(s, c, p.position(), c);
+        Vec3 c = host(server, d);
+        // на мостках тесно: охрана остаётся на берегу, пресса — рядом
+        Table t = lake(server, d) ? gather(s, pad(server, d, 0.0), pad(server, d, 2.0), c, 0.24) : gather(s, c, arrive(server, d), c, 1.0);
         if (t.boss == null) {
             return;
         }
@@ -416,7 +439,7 @@ final class Summit {
         int[] u = axis(n);
         Vec3 o = new Vec3(n.fx + 0.5, n.fy, n.fz + 0.5);
         java.util.function.BiFunction<Double, Double, Vec3> at = (a, b) -> o.add(-u[1] * a + u[0] * b, 0.0, u[0] * a + u[1] * b);
-        Table t = gather(s, at.apply(0.0, 0.0), p.position(), at.apply(0.0, 1.0));
+        Table t = gather(s, at.apply(0.0, 0.0), at.apply(0.0, 2.0), at.apply(0.0, 5.0), 0.24);
         if (t.boss == null) {
             return;
         }

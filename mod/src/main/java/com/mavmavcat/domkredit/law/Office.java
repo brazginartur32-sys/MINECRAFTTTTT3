@@ -975,7 +975,11 @@ public final class Office {
                     yaw = (float)Math.toDegrees(Math.atan2(-(c.mid().x - to.x), c.mid().z - to.z));
                 }
             }
-            case 4 -> to = Summit.arrive(server, d);
+            case 4 -> {
+                to = Summit.arrive(server, d);
+                Vec3 h = Summit.host(server, d);
+                yaw = (float)Math.toDegrees(Math.atan2(-(h.x - to.x), h.z - to.z));
+            }
             case 5 -> to = Travel.homeStop();
             default -> {
                 int[] b = PoliceHouse.box(server);
@@ -1009,8 +1013,20 @@ public final class Office {
         return shut(p, null);
     }
 
+    /** Здесь можно стоять: под ногами твёрдо, голова не в стене и не под водой. */
+    static boolean free(ServerLevel level, BlockPos q) {
+        return level.getFluidState(q.below()).isEmpty() && level.getBlockState(q.below()).isFaceSturdy(level, q.below(), net.minecraft.core.Direction.UP) && level.getFluidState(q).isEmpty()
+            && level.getFluidState(q.above()).isEmpty() && level.getBlockState(q).getCollisionShape(level, q).isEmpty() && level.getBlockState(q.above()).getCollisionShape(level, q.above()).isEmpty();
+    }
+
     /** Где стоять в этой точке: улица или тротуар, а не крыша и не вода. */
     static Vec3 land(ServerLevel level, Vec3 at) {
+        BlockPos own = BlockPos.containing(at.x, at.y + 0.01, at.z);
+        level.getChunk(own);
+        if (free(level, own)) {
+            return at;
+        }
+
         for (int r = 0; r < 9; r++) {
             for (int i = 0; i < Math.max(1, r * 6); i++) {
                 // сначала — под открытым небом: рядом бывают пещеры на той же высоте
@@ -1039,6 +1055,19 @@ public final class Office {
                         && level.getFluidState(q).isEmpty()) {
                         return Vec3.atBottomCenterOf(q);
                     }
+                }
+            }
+        }
+
+        for (int r = 10; r < 48; r += 2) {
+            for (int i = 0; i < 24; i++) {
+                // рядом одна вода: до ближайшего берега
+                int x = (int)Math.floor(at.x + Math.cos(i * Math.PI / 12.0) * r);
+                int z = (int)Math.floor(at.z + Math.sin(i * Math.PI / 12.0) * r);
+                level.getChunk(x >> 4, z >> 4);
+                BlockPos q = new BlockPos(x, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+                if (free(level, q)) {
+                    return Vec3.atBottomCenterOf(q);
                 }
             }
         }
