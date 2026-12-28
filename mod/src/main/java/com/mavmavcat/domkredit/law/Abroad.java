@@ -354,7 +354,7 @@ public final class Abroad {
      */
     public static void desk(ServerPlayer p, int chance) {
         LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());
-        if (r == null || r.wanted.isEmpty() || p.isCreative() || WarService.alert(true)) {
+        if (r == null || r.wanted.isEmpty() || p.isCreative() || WarService.alert(true) || Custody.busy(p)) {
             return;
         }
 

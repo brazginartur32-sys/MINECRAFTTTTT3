@@ -1269,7 +1269,6 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.toCity();
         this.run(p -> {
             LawService.debugWanted(p, Crime.BREAKING, 2, 10);
-            Probe.sought(p, -1);
             for (int k = 0; k < 4; k++) {
                 com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(com.mavmavcat.domkredit.ModItems.TALER, 40));
             }
@@ -1278,7 +1277,11 @@ public class NewsClientGameTest implements FabricClientGameTest {
             p.teleportTo(at.x, at.y, at.z);
         });
         this.time(3000);
-        this.ctx.waitTicks(100);
+        this.ctx.waitTicks(60);
+        // приезд за границу уже отмечен — теперь вешаем листовку, но наряд ещё не едет
+        this.run(p -> Probe.sought(p, -1));
+        this.ctx.waitTicks(60);
+        this.check("пока не узнали — никто не едет: " + this.about(), this.about().contains("· нет") && !this.on(Custody::debugBusy));
         String said = "";
         for (int i = 0; i < 20 && !said.contains("«"); i++) {
             String why = this.on(p -> CityLife.exchange(p, 1, true));
@@ -1291,6 +1294,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
         this.snap("за стойкой");
         this.check("служащий узнал: " + said, said.contains("«"));
+        this.check("есть время уйти", this.about().contains("· нет"));
         this.until("за ним пришли", 1300, () -> !this.about().contains("· нет") || this.on(Custody::debugBusy), true, null);
     }
 
