@@ -425,6 +425,7 @@ public final class Court {
         long day = Custody.day(s.server);
         if (v[0] != Crime.FREE) {
             r.convictions++;
+            Convict.sentenced(p, r, v);
             if (r.damage > 0 && !r.paid) {
                 Fines.give(p, r.damage, Fines.COURT, "Відшкодування збитків за рішенням суду: " + r.charge + ".");
                 ModChat.send(p, LawService.police("Ущерб " + Wallet.text(p, r.damage) + " взыскан по решению суда — он в Дії, раздел «Штрафи»."));
@@ -492,6 +493,7 @@ public final class Court {
             Custody.bar(s.p, null, 0.0F, null);
             if (v[0] == Crime.JAIL) {
                 r.convictions++;
+                Convict.sentenced(s.p, r, v);
                 int sec = v[1];
                 s.pause(40).run(() -> LawService.jail(s.p, sec, r.charge));
             } else {

@@ -1355,7 +1355,7 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
-        if (Abroad.second(p, rec, now) || Shift.hold(p, rec, now)) {
+        if (Abroad.second(p, rec, now) || Shift.hold(p, rec, now) || Platform.hold(p, rec, now)) {
             return;
         }
 
@@ -1661,6 +1661,9 @@ public final class LawService {
         rec.fineAmount = 0;
         rec.fugitive = false;
         rec.deeds = 0;
+        rec.bribe = false;
+        rec.deal = false;
+        rec.called = false;
         Abroad.clear(rec);
         if (note != null) {
             rec.note(Custody.day(server), note);
@@ -1992,6 +1995,10 @@ public final class LawService {
 
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 LawData.Record rec = law.records.get(p.getUUID());
+                if (rec != null) {
+                    Convict.second(p, rec, now);
+                }
+
                 if (rec != null && rec.jailed && rec.stage != LawData.Record.JAIL) {
                     // задержание, допрос, суд и колония — в Custody
                     anyJailed = true;
@@ -2225,6 +2232,9 @@ public final class LawService {
             o.addProperty("jailLeft", rec.jailLeft);
             o.addProperty("stage", rec.stage);
             o.addProperty("convictions", rec.convictions);
+            o.addProperty("record", Convict.days(p));
+            o.addProperty("crime", rec.crime);
+            o.addProperty("mug", rec.mug);
             o.addProperty("probation", rec.probation > BankService.now(server) ? (rec.probation - BankService.now(server) + 23999L) / 24000L : 0L);
             o.addProperty("history", String.join("\n", rec.history));
             o.addProperty("arrests", rec.arrests);

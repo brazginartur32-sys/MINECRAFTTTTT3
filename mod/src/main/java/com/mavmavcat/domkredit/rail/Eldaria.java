@@ -258,6 +258,8 @@ public class Eldaria extends SavedData {
             return "Сначала оплатите штрафы в Дії.";
         } else if (LawService.wanted(pl)) {
             return "Вы в розыске.";
+        } else if (com.mavmavcat.domkredit.law.Convict.active(pl)) {
+            return "Судимость не погашена (ещё " + com.mavmavcat.domkredit.law.Convict.days(pl) + " дн.).";
         } else if (tp.banUntil >= today(s)) {
             return "Действует запрет въезда.";
         } else {
@@ -291,6 +293,8 @@ public class Eldaria extends SavedData {
             return "Сначала оплатите штрафы в Дії.";
         } else if (LawService.wanted(pl)) {
             return "Вы в розыске.";
+        } else if (com.mavmavcat.domkredit.law.Convict.active(pl)) {
+            return "Судимость не погашена (ещё " + com.mavmavcat.domkredit.law.Convict.days(pl) + " дн.).";
         } else if (tp.violations > 0 && deportedRecently(s, tp, 60)) {
             return "Нарушения визового режима и депортация за последние 60 дней.";
         } else {

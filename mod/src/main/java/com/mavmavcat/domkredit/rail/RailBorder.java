@@ -281,6 +281,10 @@ public final class RailBorder {
                 : "по безвизу, осталось " + Math.max(0, cfg.visaFreeDays - Travel.daysAbroad(s, tp)) + " из " + cfg.visaFreeDays + " дней";
             c.result = "Въезд разрешён (" + basis + "). Штамп о въезде — в Дії.";
             ModChat.send(p, RailNpcs.tag("Пограничник", (citizen ? "Паспорт Эльдарии" : "Паспорт " + tp.passport) + ": въезд " + basis + ". Добро пожаловать в " + cfg.countryIn + "!"));
+        } else if (!tp.abroad && !Eldaria.hasCitizenPassport(p)) {
+            // уезжает, а въезда не было: перелетел, переплыл или проскочил
+            c.result = Travel.sneaked(p);
+            ModChat.send(p, RailNpcs.tag("Пограничник", c.result));
         } else {
             int over = Travel.overstay(p);
             if (over > cfg.overstayDeportDays) {
@@ -294,7 +298,8 @@ public final class RailBorder {
                     Travel.record(p, "просрочка пребывания " + over + " дн. — штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + "");
                     c.result = "Просрочка " + over + " дн.: штраф " + com.mavmavcat.domkredit.bank.Wallet.text(cfg.overstayFineGold * over * com.mavmavcat.domkredit.bank.Wallet.FINE) + " (в Дії). Штамп о выезде поставлен.";
                 } else {
-                    c.result = "Штамп о выезде поставлен. Счастливого пути!";
+                    boolean paper = Eldaria.hasCitizenPassport(p) || Travel.passportOk(s, tp) && Travel.hasPassportItem(p, tp.passport);
+                    c.result = paper ? "Штамп о выезде поставлен. Счастливого пути!" : "Паспорта при вас нет — личность сверил по Дії, выезд отметил в базе. Новый паспорт оформите в «Подорожах».";
                 }
             }
 

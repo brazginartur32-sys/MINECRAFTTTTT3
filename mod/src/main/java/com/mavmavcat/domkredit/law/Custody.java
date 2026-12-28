@@ -54,6 +54,15 @@ public final class Custody {
         int end;
         OfficerEntity by;
         boolean smiled;
+        /** Что уже просил: вода, звонок, запись, сделка (биты); терпение следователя 0…100; детали для проверки. */
+        int used;
+        int mood = 60;
+        boolean checked;
+        int hour;
+        int coat;
+        /** Что он сейчас делает и до какого такта. */
+        int act;
+        int until;
     }
 
     private Custody() {
@@ -61,6 +70,7 @@ public final class Custody {
 
     public static void reset() {
         SCENES.clear();
+        Platform.reset();
         WAIT.clear();
         TALKS.clear();
         BARS.clear();
@@ -370,7 +380,10 @@ public final class Custody {
             ModChat.send(p, LawService.police(Lines.pick(p, "abroad.deal.done")));
         }
 
-        Scene s = new Scene(p, "задержание");
+        Event s = new Event(p, "задержание");
+        // шаги этой сцены идут в конец, как в обычной; вопросы — через split
+        s.inline = false;
+        s.shy = true;
         s.car = car;
         if (car != null) {
             car.siren(false);
@@ -413,10 +426,12 @@ public final class Custody {
             s.say(b, "И за бег — отдельное спасибо. Впишем в протокол.", 24);
         }
 
-        s.say(b, "Пошли. " + (s.car != null ? "В машину." : "Машина за углом."), 18);
+        OfficerEntity[] o = new OfficerEntity[1];
+        s.split(() -> Booking.chat(s, o, a, b, danger, calmly));
+        s.run(() -> s.speak(o[0] == null ? b : o[0], "Пошли. " + (s.car != null ? "В машину." : "Машина за углом."))).pause(18);
         s.run(() -> {
             // кто крутил — тот слева, у заломленной руки; второй справа
-            s.front = b == a ? null : b;
+            s.front = b == a ? null : o[0] == null ? b : o[0];
             s.rear = a;
         });
         ride(s, r);
@@ -716,6 +731,7 @@ public final class Custody {
         Search.desk(s, () -> duty[0]);
         s.then("слова", 40, () -> s.speak(duty[0], Search.count(s.p) > 0 ? "Вещи — на склад, ремень и шнурки — на стол. Распишитесь." : "Ремень и шнурки — на стол. Распишитесь."), () -> false);
         s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(14);
+        Booking.photo(s, () -> duty[0], face(h, Direction.SOUTH));
         s.then("слова", 24, () -> s.speak(duty[0], r.arrests > 1 ? "Опять к нам. Камера ваша, матрас помнит." : "В камеру. Следователь скоро подойдёт."), () -> false);
         lock(s, h, r, false, false);
     }
@@ -840,6 +856,9 @@ public final class Custody {
 
     private static void talk(Scene s, Talk t) {
         LawData.Record r = rec(s.p);
+        t.hour = 1 + s.p.getRandom().nextInt(5);
+        t.coat = s.p.getRandom().nextInt(4);
+        s.run(() -> Booking.enter(s, t)).pause(10);
         s.run(() -> s.speak(t.by, "Запись пошла. Дело: " + r.charge + "." + Crime.more(r) + " У нас " + Crime.proof(r.evidence) + "."));
         s.pause(16);
         s.run(() -> {
@@ -851,6 +870,7 @@ public final class Custody {
                 return true;
             }
 
+            Booking.mind(s, t);
             int gone = s.total - t.asked;
             if (gone > 0 && gone % 160 == 0) {
                 // закрыл окно — следователь терпеливо спрашивает ещё раз
@@ -878,7 +898,9 @@ public final class Custody {
         LawData.Record r = rec(p);
         Menu m = new Menu(npc).leave("Молчать");
         boolean own = r.lawyer > 0;
-        if (t.q == 0) {
+        if (t.q == Booking.CHECK) {
+            Booking.check(m, t);
+        } else if (t.q == 0) {
             m.line("Вас подозревают: " + r.charge + "." + Crime.more(r)).line("Доказательства: " + Crime.proof(r.evidence) + "." + (own ? " Адвокат рядом." : ""));
             m.item(1, 0, "Признаюсь, это я", "Признание смягчает приговор.", true);
             m.item(1, 1, "Это не я", r.evidence >= 2 ? "Доказательства сильные — ложь запишут в дело." : "Доказательства слабые — могут и отпустить.", true);
@@ -888,7 +910,7 @@ public final class Custody {
             }
         } else if (t.q == 1) {
             String[] e = Crime.excuse(r.charge);
-            m.line(Crime.ask(r.charge));
+            m.line(Crime.ask(r.charge)).line(Booking.detail(t));
             m.item(1, 0, "«" + e[0] + "»", "Раскаяние суд учтёт.", true);
             m.item(1, 1, "«" + e[1] + "»", r.confessed ? "Вы только что признались… Смело." : "Вдруг поверит.", true);
             m.item(1, 2, "«" + e[2] + "»", "Шутить со следователем — на свой риск.", true);
@@ -903,6 +925,7 @@ public final class Custody {
             m.item(1, 1, "Отсидеть вместо штрафа", "Арест на " + LawService.time(Math.max(60, r.sentence)) + ", долг после него списан.", true);
         }
 
+        Booking.asks(p, m, r, t);
         return m;
     }
 
@@ -913,6 +936,12 @@ public final class Custody {
         }
 
         LawData.Record r = rec(p);
+        if (a == 3) {
+            String said = Booking.request(p, r, t, b);
+            dirty(p);
+            return said;
+        }
+
         if (a == 2) {
             if (r.lawyer == 0) {
                 String lack = Wallet.pay(p, LAWYER_PRICE, "адвокат");
@@ -930,13 +959,18 @@ public final class Custody {
         }
 
         String say = null;
-        if (t.q == 0) {
+        if (t.q == Booking.CHECK) {
+            say = Booking.checked(r, t, b);
+        } else if (t.q == 0) {
             if (b == 0) {
                 r.confessed = true;
+                t.mood += 20;
                 say = "Правильное решение. Так и запишем: чистосердечное.";
             } else if (b == 1) {
                 if (r.evidence >= 2) {
                     r.lies++;
+                    t.mood -= 25;
+                    Booking.move(t, Act.SLAM, 34);
                     say = "Не вы? А на записи — ваша куртка, ваша походка и ваше лицо.";
                 } else {
                     say = "Хм. Доказать обратное мне пока нечем…";
@@ -1000,8 +1034,13 @@ public final class Custody {
     private static void next(ServerPlayer p, Talk t, String said) {
         LawData.Record r = rec(p);
         t.asked = SCENES.containsKey(p.getUUID()) ? SCENES.get(p.getUUID()).total : 0;
-        t.q++;
         boolean petty = Crime.petty(r) && r.resisted == 0;
+        if (t.q == 1 && !t.checked && !petty) {
+            t.q = Booking.CHECK;
+            return;
+        }
+
+        t.q = t.q == Booking.CHECK ? 2 : t.q + 1;
         if (t.q == 2 && (r.damage <= 0 || r.paid)) {
             t.q++;
         }

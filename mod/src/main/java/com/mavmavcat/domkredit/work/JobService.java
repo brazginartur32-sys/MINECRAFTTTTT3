@@ -76,6 +76,61 @@ public final class JobService {
         return amount - left;
     }
 
+    // ------------------------------------------------------------------ репутация
+
+    /** На сколько платят больше или меньше: своя репутация у каждого работодателя, а судимость видят все. */
+    private static double share(ServerPlayer p, BankData.Work w) {
+        double k = 0.85 + Math.max(0, Math.min(100, w.rep)) * 0.0035;
+        return Math.round((com.mavmavcat.domkredit.law.Convict.active(p) ? k - 0.15 : k) * 100.0) / 100.0;
+    }
+
+    private static List<JobType.Pay> due(ServerPlayer p, BankData.Work w, List<JobType.Pay> pay) {
+        double k = share(p, w);
+        List<JobType.Pay> l = new java.util.ArrayList<>();
+        for (JobType.Pay x : pay) {
+            l.add(x.item() == ModItems.KREDO ? new JobType.Pay(x.item(), Math.max(1, (int)Math.round(x.count() * k))) : x);
+        }
+
+        return l;
+    }
+
+    private static void rep(ServerPlayer p, BankData.Work w, JobType job, int by) {
+        int was = w.rep;
+        w.rep = Math.max(0, Math.min(100, w.rep + by));
+        BankData.get(p.level().getServer()).setDirty();
+        if (was < 65 && w.rep >= 65) {
+            ModChat.send(p, tag(job.employer + ": «Побольше бы таких работников». Репутация " + w.rep + "/100 — платят больше, а если что, дадут хорошую характеристику."));
+        } else if (was >= 20 && w.rep < 20) {
+            ModChat.send(p, tag(job.employer + ": репутация " + w.rep + "/100. Ещё немного — и вас сюда больше не возьмут.").withStyle(ChatFormatting.RED));
+        }
+    }
+
+    /** Приговор: на всех работах об этом уже знают, а где по закону нельзя — увольняют. */
+    public static void shame(ServerPlayer p) {
+        for (BankData.Work w : BankData.get(p.level().getServer()).work) {
+            if (!w.owner.equals(p.getUUID())) {
+                continue;
+            }
+
+            JobType job = JobType.byId(w.job);
+            rep(p, w, job, -18);
+            if (w.active && picky(job)) {
+                w.active = false;
+                w.strikes = 0;
+                if (job.kind == JobType.Kind.COURIER) {
+                    removeParcel(p, w.parcel);
+                }
+
+                ModChat.send(p, tag(job.employer + ": с судимостью у нас не работают. Вы уволены, вернуться можно после погашения.").withStyle(ChatFormatting.RED));
+            }
+        }
+    }
+
+    /** Куда с судимостью не берут: охрана (оружие) и доставка (чужие посылки). */
+    private static boolean picky(JobType job) {
+        return job == JobType.GUARD || job.kind == JobType.Kind.COURIER;
+    }
+
     /** Выплата. Возвращает приписку для сообщения: военная надбавка и сбор, если они есть. */
     private static String payOut(ServerPlayer p, List<JobType.Pay> pay) {
         String note = "";
@@ -208,6 +263,18 @@ public final class JobService {
             return "Новая заявка появится через " + hours(w.cooldownUntil - t) + ".";
         }
 
+        if (picky(job) && com.mavmavcat.domkredit.law.Convict.active(p)) {
+            return job.employer + ": с судимостью не берём. Погасится через " + com.mavmavcat.domkredit.law.Convict.days(p) + " дн. — приходите.";
+        }
+
+        if (w.rep < 15) {
+            // остынут — и дадут ещё один шанс
+            w.rep = 28;
+            w.cooldownUntil = t + 24000L;
+            data.setDirty();
+            return job.employer + ": вас тут помнят. И не в хорошем смысле. Загляните через день — может, забудут.";
+        }
+
         switch (job.kind) {
             case QUICK:
                 int have = count(p, job);
@@ -216,13 +283,15 @@ public final class JobService {
                 }
 
                 take(p, job, job.quota);
-                String note = payOut(p, job.pay);
+                List<JobType.Pay> pay = due(p, w, job.pay);
+                String note = payOut(p, pay);
                 w.completed++;
+                rep(p, w, job, 4);
                 w.cooldownUntil = t + 12000L;
                 data.setDirty();
                 p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.2F);
-                ModChat.send(p, tag(job.employer + ": заказ принят! Оплата: " + payText(job.pay) + note + "."));
-                return "Готово! Получено: " + payText(job.pay) + note + ".";
+                ModChat.send(p, tag(job.employer + ": заказ принят! Оплата: " + payText(pay) + note + "."));
+                return "Готово! Получено: " + payText(pay) + note + ".";
             case CONTRACT:
                 w.active = true;
                 w.progress = 0;
@@ -246,8 +315,9 @@ public final class JobService {
                             + " ("
                             + job.unit
                             + "). Зарплата: "
-                            + payText(job.pay)
+                            + payText(due(p, w, job.pay))
                             + "."
+                            + (w.rep >= 65 ? " Вас тут ценят." : com.mavmavcat.domkredit.law.Convict.active(p) ? " С судимостью — на 15% меньше." : "")
                     )
                 );
                 return "Вы приняты! Первая зарплата через " + w.periodDays + " дн.";
@@ -337,6 +407,7 @@ public final class JobService {
         }
 
         w.active = false;
+        rep(p, w, job, job.kind == JobType.Kind.COURIER ? -8 : -5);
         w.cooldownUntil = now(server) + 12000L;
         if (job.kind == JobType.Kind.COURIER) {
             removeParcel(p, w.parcel);
@@ -398,9 +469,11 @@ public final class JobService {
             w.shiftsDone++;
             w.completed++;
             w.strikes = 0;
-            String note = payOut(p, job.pay);
+            rep(p, w, job, 7);
+            List<JobType.Pay> pay = due(p, w, job.pay);
+            String note = payOut(p, pay);
             p.level().playSound(null, p.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
-            ModChat.send(p, tag(job.employer + ": зарплата за смену " + w.shiftsDone + "/" + job.shifts + " — " + payText(job.pay) + note + "."));
+            ModChat.send(p, tag(job.employer + ": зарплата за смену " + w.shiftsDone + "/" + job.shifts + " — " + payText(pay) + note + "."));
             if (w.shiftsDone >= job.shifts) {
                 w.active = false;
                 w.cooldownUntil = t + 12000L;
@@ -410,6 +483,7 @@ public final class JobService {
             }
         } else {
             w.strikes++;
+            rep(p, w, job, w.strikes >= 2 ? -22 : -12);
             if (w.strikes >= 2) {
                 w.active = false;
                 w.cooldownUntil = t + 72000L;
@@ -435,6 +509,7 @@ public final class JobService {
         if (t >= w.due) {
             w.active = false;
             w.cooldownUntil = t + 12000L;
+            rep(p, w, job, -14);
             removeParcel(p, w.parcel);
             data.setDirty();
             ModChat.send(p, tag("Срок доставки посылки №" + w.parcel + " истёк. Рейс сорван, посылку вернули на склад.").withStyle(ChatFormatting.RED));
@@ -446,9 +521,11 @@ public final class JobService {
                 w.completed++;
                 w.cooldownUntil = t + 12000L;
                 data.setDirty();
-                String note = payOut(p, job.pay);
+                List<JobType.Pay> pay = due(p, w, job.pay);
+                rep(p, w, job, 7);
+                String note = payOut(p, pay);
                 p.level().playSound(null, p.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.1F);
-                ModChat.send(p, tag("Посылка №" + w.parcel + " доставлена! Оплата: " + payText(job.pay) + note + ". Дякуємо!"));
+                ModChat.send(p, tag("Посылка №" + w.parcel + " доставлена! Оплата: " + payText(pay) + note + ". Дякуємо!"));
             } else {
                 ItemStack main = p.getMainHandItem();
                 ItemStack off = p.getOffhandItem();
@@ -502,6 +579,8 @@ public final class JobService {
             j.addProperty("left", w == null ? 0L : w.due - t);
             j.addProperty("cooldown", w == null ? 0L : Math.max(0L, w.cooldownUntil - t));
             j.addProperty("completed", w == null ? 0 : w.completed);
+            j.addProperty("rep", w == null ? 50 : w.rep);
+            j.addProperty("shut", picky(job) && com.mavmavcat.domkredit.law.Convict.active(p));
             j.addProperty("have", job.handIn() ? count(p, job) : 0);
             if (w != null && job.kind == JobType.Kind.COURIER && w.active) {
                 j.addProperty("tx", w.target.getX());

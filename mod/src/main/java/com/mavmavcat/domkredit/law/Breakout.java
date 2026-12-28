@@ -1515,6 +1515,11 @@ public final class Breakout {
         } else if (Shift.why(server) != Shift.ON) {
             // 102 не отвечает: все в укрытии или участка нет
             Colony.info(p, Lines.pick(p, Shift.alarm() ? "pass.alarm" : "pass.ruins"), ChatFormatting.GOLD);
+        } else if (Platform.aboard(p)) {
+            // в вагоне наряду взяться неоткуда: встретят на станции
+            Platform.call(p);
+            p.level().playSound(null, best.blockPosition(), SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.NEUTRAL, 0.5F, 1.6F);
+            Colony.info(p, (robe ? "Вас узнали по робе." : "Вас узнали.") + " Звонят 102 — встречать будут на станции", ChatFormatting.RED);
         } else {
             r.nextPatrol = Math.min(r.nextPatrol, now + (10 + p.getRandom().nextInt(10)) * 20L);
             p.level().playSound(null, best.blockPosition(), SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.NEUTRAL, 0.5F, 1.6F);

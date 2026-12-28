@@ -191,6 +191,8 @@ public final class Crime {
         s += r.probation > now ? 1.5 : 0.0;
         s += r.resisted > 0 ? 0.7 : 0.0;
         s += Math.min(1.0, r.lies * 0.4);
+        s += r.bribe ? 0.6 : 0.0;
+        s -= r.deal ? 0.7 : 0.0;
         s += carried(r);
         s -= r.confessed ? 0.8 : 0.0;
         s -= r.sorry ? 0.4 : 0.0;

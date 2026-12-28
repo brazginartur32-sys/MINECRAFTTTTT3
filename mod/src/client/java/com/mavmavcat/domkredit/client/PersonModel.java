@@ -439,6 +439,25 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                     this.leg(1, -0.25F, 0.08F, 0.15F);
                 }
             }
+            case Act.LEAN -> {
+                this.bend(0.5F);
+                this.arm(0, -0.78F, 0.1F, 0.12F, 0.08F);
+                this.arm(1, -0.78F, 0.1F, 0.12F, 0.08F);
+                this.head.xRot = 0.1F + 0.04F * Mth.sin(t * 0.2F);
+            }
+            case Act.SLAM -> {
+                // замах — удар — рука остаётся на столе
+                float k = Mth.clamp((t % 40.0F) / 7.0F, 0.0F, 1.0F);
+                float up = k < 0.55F ? k / 0.55F : Math.max(0.0F, 1.0F - (k - 0.55F) / 0.2F);
+                this.bend(0.15F + 0.3F * (1.0F - up));
+                this.arm(0, -0.75F - 1.5F * up, 0.1F, 0.05F, 0.1F + 0.9F * up);
+                this.arm(1, -0.7F, 0.1F, 0.1F, 0.1F);
+                this.head.xRot = 0.05F;
+            }
+            case Act.SHAKE -> {
+                this.arm(0, -1.0F + 0.12F * Mth.sin(t * 0.7F), 0.2F, 0.0F, 0.35F);
+                this.arm(1, 0.0F, 0.0F, 0.08F, 0.2F);
+            }
             case Act.WHISTLE -> {
                 this.arm(0, -1.2F, 0.6F, 0.05F, 1.9F);
                 this.arm(1, -2.35F, 0.0F, 0.25F + 0.3F * Mth.sin(t * 0.6F), 0.35F);

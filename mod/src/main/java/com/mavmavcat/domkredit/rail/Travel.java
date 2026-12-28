@@ -229,7 +229,36 @@ public class Travel extends SavedData {
         }
 
         p.abroad = kind == 1;
+        p.sneak = 0;
         t.setDirty();
+    }
+
+    /** Выезжает, а штампа о въезде нет: что скажет пограничник и чем это кончится. */
+    static String sneaked(ServerPlayer pl) {
+        MinecraftServer s = pl.level().getServer();
+        Travel.Person p = get(s).of(pl.getUUID());
+        RailConfig c = RailConfig.get();
+        boolean war = (p.sneak & 2) != 0;
+        boolean paper = passportOk(s, p) && hasPassportItem(pl, p.passport);
+        String head = (paper ? "Листаю паспорт " + p.passport + "… Штампа о въезде нет. " : "Загранпаспорта при вас нет, штампа о въезде — тоже. ")
+            + (war ? "А граница в те дни была закрыта. Перелетели, что ли? " : "Как вы сюда попали — по воздуху? ");
+        if (pl.isCreative()) {
+            stamp(pl, 0);
+            return head + "Ладно, летающих я ещё не оформлял. На первый раз — предупреждение, штамп о выезде поставлен.";
+        }
+
+        int gold = c.overstayFineGold * (war ? 5 : 3);
+        boolean own = Eldaria.resident(s, pl.getUUID());
+        int ban = own ? 0 : war ? c.deportBanDays : Math.max(1, c.deportBanDays / 2);
+        fine(pl, gold, "Незаконний перетин кордону" + (war ? " під час війни" : "") + " (ст. 332).");
+        p.violations++;
+        if (ban > 0) {
+            p.banUntil = Math.max(p.banUntil, today(s) + ban);
+        }
+
+        record(pl, "незаконный въезд" + (war ? " во время войны" : "") + ", штраф" + (ban > 0 ? ", запрет въезда на " + ban + " дн." : ""));
+        stamp(pl, 0);
+        return head + "Протокол по ст. 332: штраф " + com.mavmavcat.domkredit.bank.Wallet.text(pl, gold * com.mavmavcat.domkredit.bank.Wallet.FINE) + " (в Дії)" + (ban > 0 ? ", въезд закрыт на " + ban + " дн." : ".") + " Домой пропускаю.";
     }
 
     public static void record(ServerPlayer pl, String what) {
@@ -514,6 +543,14 @@ public class Travel extends SavedData {
             why = "мало средств (" + com.mavmavcat.domkredit.bank.Wallet.text(pl, money) + " при нужных " + com.mavmavcat.domkredit.bank.Wallet.text(pl, c.visaMinWealth) + ")";
         }
 
+        if (com.mavmavcat.domkredit.law.Convict.active(pl)) {
+            chance -= 0.3;
+            if (-0.3 < low) {
+                low = -0.3;
+                why = "судимость не погашена";
+            }
+        }
+
         if (bank.fines(pl.getUUID()) > 0) {
             chance -= 0.25;
             if (-0.25 < low) {
@@ -638,6 +675,17 @@ public class Travel extends SavedData {
     private static void whereabouts(ServerPlayer pl, Travel.Person p) {
         UUID id = pl.getUUID();
         RailLine l = RailService.line();
+        boolean shut = com.mavmavcat.domkredit.war.WarService.closed(pl.level().getServer());
+        if (l != null && !p.abroad && !pl.isSpectator() && pl.isAlive() && !pl.isPassenger() && !LawService.jailed(pl) && CityLife.inCity(pl)) {
+            // оказался в чужой стране без штампа: на выезде это увидят
+            int bits = shut ? 3 : 1;
+            if ((p.sneak & bits) != bits) {
+                p.sneak |= bits;
+                get(pl.level().getServer()).setDirty();
+                tell(pl, "Штампа про в'їзд до " + RailConfig.get().city("а") + " немає" + (shut ? ", а кордон закрито" : "") + ". На виїзді прикордонники про це спитають.");
+            }
+        }
+
         if (l == null || pl.isSpectator() || pl.isCreative() || !pl.isAlive() || pl.isPassenger() || LawService.jailed(pl)) {
             ASTRAY.remove(id);
             return;
@@ -659,6 +707,9 @@ public class Travel extends SavedData {
             if (p.abroad) {
                 stamp(pl, 0);
                 tell(pl, "Ви вже вдома — штамп про виїзд поставлено автоматично.");
+            } else if (shut || canEnter(pl) == null && !Eldaria.resident(pl.level().getServer(), id) && Eldaria.houseOf(pl) == null) {
+                // дома здесь нет, а штамп задним числом не ставят: разберутся на границе
+                ASTRAY.remove(id);
             } else if (canEnter(pl) == null) {
                 stamp(pl, 1);
                 tell(pl, "Ви в " + RailConfig.get().city("у") + " — штамп про в'їзд поставлено автоматично.");
@@ -847,6 +898,7 @@ public class Travel extends SavedData {
             p.illegalWork = c.getIntOr("illegalWork", 0);
             p.abroad = c.getBooleanOr("abroad", false);
             p.warned = c.getLongOr("warned", -1L);
+            p.sneak = c.getIntOr("sneak", 0);
 
             for (Tag e : c.getListOrEmpty("visas")) {
                 if (e instanceof CompoundTag v) {
@@ -897,6 +949,7 @@ public class Travel extends SavedData {
             c.putInt("illegalWork", p.illegalWork);
             c.putBoolean("abroad", p.abroad);
             c.putLong("warned", p.warned);
+            c.putInt("sneak", p.sneak);
             ListTag visas = new ListTag();
 
             for (long[] v : p.visas) {
@@ -993,5 +1046,7 @@ public class Travel extends SavedData {
         public int illegalWork;
         public boolean abroad;
         public long warned = -1L;
+        /** Оказался за границей без штампа: 1 — было, 2 — ещё и при закрытой границе. */
+        public int sneak;
     }
 }

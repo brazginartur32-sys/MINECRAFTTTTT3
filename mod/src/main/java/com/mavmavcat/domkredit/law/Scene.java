@@ -83,6 +83,10 @@ class Scene {
     private int pulledAt = -100;
     private int shake;
     private boolean pressed;
+    /** Скрутка с выбором: дают секунду упереться или обмякнуть. */
+    boolean shy;
+    /** Сколько тактов подряд оба конвоира держат под руки. */
+    private int grip;
 
     Scene(ServerPlayer p, String title) {
         this.p = p;
@@ -554,12 +558,21 @@ class Scene {
         this.esc.place(at, turn, !end);
         this.open(at);
         // передний — справа от задержанного, задний — слева: так их и оставляет Grab
-        boolean a = follow(this.front, this.track, this.tight ? s + 0.12 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
-        boolean b = follow(this.rear, this.track, this.tight ? s + 0.05 : s - 1.3, this.tight ? 0.72 : 0.9, s - 1.3);
+        boolean haul = this.tight && this.led == EscortEntity.DRAG;
+        double side = haul ? 0.64 : 0.72;
+        boolean a = follow(this.front, this.track, haul ? s : this.tight ? s + 0.12 : s + 1.5, this.tight ? -side : 0.0, s + 1.4);
+        boolean b = follow(this.rear, this.track, haul ? s : this.tight ? s + 0.05 : s - 1.3, this.tight ? side : 0.9, s - 1.3);
+        if (haul) {
+            // волоком — только когда держат с обеих сторон; в дверях, на лестнице и пока подбегают — на своих ногах
+            this.grip = a && (b || this.rear == null) ? Math.min(12, this.grip + 1) : 0;
+            this.esc.mode(this.grip > 8 ? EscortEntity.DRAG : EscortEntity.BENT);
+        }
+
         if (this.tight) {
             // держат под руку, пока идут рядом; дошли или вытянулись в дверях — опустили
             boolean bent = this.led == EscortEntity.BENT;
-            boolean drag = this.led == EscortEntity.DRAG;
+            boolean drag = haul && this.grip > 8;
+            bent |= haul && !drag;
             Grab.act(this.front, !a || end && !bent ? Act.STAND : bent ? Act.LIFT_LEFT : drag ? Act.HAUL_LEFT : Act.HOLD_LEFT);
             Grab.act(this.rear, !b || end && !bent ? Act.STAND : bent ? Act.LIFT : drag ? Act.HAUL : Act.HOLD);
         }

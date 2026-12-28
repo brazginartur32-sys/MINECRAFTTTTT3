@@ -242,10 +242,10 @@ public final class CustodyClient {
             // подпрыгивает на бегу: ноги не всегда достают до земли
             pose.translate(0.0F, 0.07F * Math.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * state.walkAnimationSpeed, 0.0F);
         } else if (mode == EscortEntity.DRAG) {
-            // под мышки: тело откинуто назад, пятки по земле
+            // под мышки: корпус навалился вперёд, плечи — вровень с конвоем, носки волочатся сзади
             float k = state.getDataOrDefault(EASE, 1.0F);
-            pose.translate(0.0F, -0.1F * k, 0.42F * k);
-            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(34.0F * k));
+            pose.translate(0.0F, 0.03F * k, 0.66F * k);
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-31.0F * k));
         }
     }
 
@@ -396,11 +396,11 @@ public final class CustodyClient {
                 m.leftLeg.zRot = -0.25F;
             }
             case EscortEntity.DRAG -> {
-                arms(m, -0.25F, 0.0F, 1.15F);
-                m.head.xRot = 0.55F;
+                arms(m, -0.1F, 0.0F, 1.25F);
+                m.head.xRot = 0.42F;
                 m.head.zRot = 0.18F * Mth.sin(beat * 1.6F);
-                m.rightLeg.xRot = -0.18F + 0.1F * Mth.sin(beat * 2.2F);
-                m.leftLeg.xRot = -0.05F - 0.1F * Mth.sin(beat * 2.2F);
+                m.rightLeg.xRot = 0.1F + 0.09F * Mth.sin(beat * 2.2F);
+                m.leftLeg.xRot = 0.02F - 0.09F * Mth.sin(beat * 2.2F);
                 m.rightLeg.zRot = 0.08F;
                 m.leftLeg.zRot = -0.05F;
             }

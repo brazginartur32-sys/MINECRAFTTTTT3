@@ -301,6 +301,12 @@ public final class Abroad {
             return;
         }
 
+        if (Platform.aboard(p)) {
+            // за поездом не бегают
+            h.next = now + 200L;
+            return;
+        }
+
         boolean roof = !p.level().canSeeSky(p.blockPosition().above());
         if (!CityLife.inCity(p) && p.getRandom().nextInt(100) < 60) {
             // в лесу и в поездах ищут без азарта

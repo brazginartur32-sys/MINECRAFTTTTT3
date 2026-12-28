@@ -886,9 +886,12 @@ public class BankData extends SavedData {
         public BlockPos target = BlockPos.ZERO;
         public int parcel;
         public int completed;
+        /** Репутация у этого работодателя: 0…100. */
+        public int rep = 50;
 
         CompoundTag save() {
             CompoundTag c = new CompoundTag();
+            c.putInt("rep", this.rep);
             c.putString("owner", this.owner.toString());
             c.putString("job", this.job);
             c.putBoolean("active", this.active);
@@ -918,6 +921,7 @@ public class BankData extends SavedData {
             w.target = BlockPos.of(c.getLongOr("target", 0L));
             w.parcel = c.getIntOr("parcel", 0);
             w.completed = c.getIntOr("completed", 0);
+            w.rep = c.getIntOr("rep", 50 + Math.min(20, w.completed * 4));
             return w;
         }
     }

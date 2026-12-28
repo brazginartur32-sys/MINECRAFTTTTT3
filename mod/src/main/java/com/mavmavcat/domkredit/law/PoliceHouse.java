@@ -812,13 +812,21 @@ public final class PoliceHouse {
             boolean cert = r.certUntil > now;
             m.item(
                 3, 0, "Справка о несудимости — " + Wallet.text(p, CERT_PRICE),
-                cert ? "Действует ещё " + Math.max(1L, (r.certUntil - now) / 24000L) + " дн." : "Нужна на границе во время войны: с ней проверка короче. Действует " + CERT_DAYS + " дней.", clean(p, r) && !cert
+                cert ? "Действует ещё " + Math.max(1L, (r.certUntil - now) / 24000L) + " дн." : "Нужна на границе во время войны: с ней проверка короче. Действует " + CERT_DAYS + " дней.", clean(p, r) && !cert && !Convict.active(p)
             );
             if (com.mavmavcat.domkredit.war.Hours.war(server)) {
                 boolean has = com.mavmavcat.domkredit.war.Hours.pass(p);
                 m.item(
                     5, 0, has ? "Пропуск на ночь — есть" : "Пропуск на комендантский час — " + Wallet.text(p, PASS_PRICE),
                     "С " + com.mavmavcat.domkredit.war.Hours.curfewText(false).replace("–", " до ") + " на улицах города патруль. Пропуск — на 5 дней, действует и в Штайнбурге" + (r.volunteer ? "; дружинникам бесплатно." : "."), clean(p, r) && !has
+                );
+            }
+
+            if (Convict.active(p)) {
+                String no = Convict.early(p, r, now);
+                m.item(
+                    9, 0, "Снять судимость досрочно — " + Wallet.text(p, Convict.fee(p)),
+                    no != null ? no : "Погаснет сама через " + Convict.days(p) + " дн. А можно сегодня" + (Convict.praise(p).isEmpty() ? "." : ": с характеристикой от «" + Convict.praise(p) + "» вдвое дешевле."), no == null
                 );
             }
 
@@ -942,9 +950,11 @@ public final class PoliceHouse {
                     com.mavmavcat.domkredit.war.Hours.grant(p, 5);
                     return "Пропуск выдан на 5 дней. Патрулю покажут его в базе — носить с собой не нужно.";
                 }
+                case 9:
+                    return Convict.remove(p, r, now);
                 case 3: {
-                    if (!clean(p, r)) {
-                        return "Справку не дам: сначала штрафы и розыск.";
+                    if (!clean(p, r) || Convict.active(p)) {
+                        return Convict.active(p) ? "Справку не дам: судимость не погашена." : "Справку не дам: сначала штрафы и розыск.";
                     }
 
                     if (r.certUntil > now) {

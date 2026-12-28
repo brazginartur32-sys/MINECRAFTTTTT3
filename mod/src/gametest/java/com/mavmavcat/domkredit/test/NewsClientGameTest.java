@@ -551,6 +551,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.check("повели в ШИЗО", this.on(p -> Life.debugStart(p, "шизо")));
         int[] most = {0};
         int[] tick = {0};
+        int[] drag = {0};
         java.util.Set<Integer> modes = new java.util.TreeSet<>();
         this.until("рвался по дороге, но довели", 4200, () -> {
             int n = this.on(Probe::tugs);
@@ -558,6 +559,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
                 most[0] = n;
                 LOG.info("DKM-NEWS рывок {}: {}", n, this.state());
                 this.snap("рывок " + n);
+            }
+
+            if (this.on(Probe::mode) == 27 && ++drag[0] % 5 == 0 && drag[0] <= 40) {
+                this.snap("волоком " + drag[0]);
             }
 
             return this.on(p -> this.rec(p).shizo > 0L) && this.idle();
@@ -927,9 +932,86 @@ public class NewsClientGameTest implements FabricClientGameTest {
             });
         }
 
+        this.part("протокол", () -> this.protocol(home));
+        this.part("судимость", this::record);
         this.part("подвал", this::cellar);
         this.part("соседи", this::neighbours);
         this.part("слезай", this::climb);
+    }
+
+    /** Весь путь с новыми мелочами: упёрся, спросил, сфотографировали, вода, звонок, запись, сделка, вопрос на память. */
+    private void protocol(BlockPos home) {
+        this.sp.getServer().runCommand("tp @p " + home.getX() + " " + (home.getY() + 1) + " " + home.getZ());
+        this.clean();
+        this.ctx.waitTicks(60);
+        this.run(p -> {
+            Probe.grab(-1);
+            LawData.Record r = this.rec(p);
+            r.convictions = 0;
+            r.mug = 0;
+            r.cleanFor = r.cleanAt = 0L;
+            com.mavmavcat.domkredit.bank.Wallet.earn(p, 3000, "тест");
+            LawService.debugWanted(p, Crime.BREAKING, 4, 6);
+        });
+        int[] tick = {0};
+        this.until("бежит и упирается", 2600, () -> this.on(LawService::jailed) && this.on(p -> Custody.debugStep(p)).contains("подходят"), false, () -> {
+            String st = this.on(p -> Custody.debugStep(p));
+            this.ctx.getInput().releaseKey(o -> o.keyJump);
+            if (st.contains("реакция") && ++tick[0] % 2 == 0) {
+                this.ctx.getInput().holdKey(o -> o.keyJump);
+            }
+        });
+        this.ctx.getInput().releaseKey(o -> o.keyJump);
+        this.until("разговор у машины", 1800, () -> this.on(p -> Custody.debugStep(p)).contains("едут"), false, () -> {
+            if (this.menu()) {
+                this.snap("окно у машины");
+                String g = this.press("жмут");
+                LOG.info("DKM-NEWS нажали: {}", g.isEmpty() ? this.press("") : g);
+            }
+        });
+        this.until("фото и камера", 4200, () -> !this.on(Custody::debugBusy) && this.on(p -> this.rec(p).stage == LawData.Record.HELD), false, () -> {
+            if (this.menu()) {
+                this.snap("окно фото");
+                String g = this.press("рожу");
+                LOG.info("DKM-NEWS нажали: {}", g.isEmpty() ? this.press("") : g);
+            }
+        });
+        this.check("фото в деле: " + this.<Integer>on(p -> this.rec(p).mug), this.on(p -> this.rec(p).mug == 3));
+        this.run(p -> {
+            this.rec(p).evidence = 2;
+            Custody.debugHurry(p);
+        });
+        java.util.Set<String> asked = new java.util.LinkedHashSet<>();
+        this.until("допрос", 5200, () -> this.on(p -> this.rec(p).heard), false, () -> {
+            if (this.menu() && ++tick[0] % 6 == 0) {
+                String g = "";
+                for (String k : new String[]{"воды", "запись", "звонок", "Помогу", "» ", "«", ""}) {
+                    g = k.equals("» ") ? "" : this.press(k);
+                    if (!g.isEmpty()) {
+                        break;
+                    }
+                }
+
+                asked.add(g);
+                this.snap("допрос: " + g);
+            }
+        });
+        LOG.info("DKM-NEWS допрос: {}", asked);
+        this.check("сделка, звонок и вопрос на память", this.on(p -> this.rec(p).deal && this.rec(p).called) && asked.stream().anyMatch(q -> q.contains("ночи")));
+    }
+
+    private void record() {
+        this.clean();
+        this.run(p -> com.mavmavcat.domkredit.law.Convict.debugSet(p, 60L));
+        this.check("судимость видна: " + this.<String>on(com.mavmavcat.domkredit.law.Convict::debug), this.on(com.mavmavcat.domkredit.law.Convict::active));
+        String no = this.on(p -> com.mavmavcat.domkredit.work.JobService.take(p, com.mavmavcat.domkredit.work.JobType.GUARD));
+        this.check("в охрану не взяли: " + no, no.contains("судим"));
+        this.sp.getServer().runCommand("gamerule advance_time true");
+        this.ctx.waitTicks(160);
+        this.sp.getServer().runCommand("gamerule advance_time false");
+        this.check("погасилась: " + this.<String>on(com.mavmavcat.domkredit.law.Convict::debug), !this.on(com.mavmavcat.domkredit.law.Convict::active));
+        String ok = this.on(p -> com.mavmavcat.domkredit.work.JobService.take(p, com.mavmavcat.domkredit.work.JobType.GUARD));
+        this.check("а теперь взяли: " + ok, ok.contains("приняты"));
     }
 
     /** Поймали на крыше, на заборе и в воде: стаскивают на ровное и только там крутят. */
@@ -1097,6 +1179,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("стойка", this::desk);
         this.part("война", this::wartime);
         this.part("граница", this::border);
+        this.part("без штампа", this::sneak);
     }
 
     /** Живой город: у каждого своё занятие, двое рядом болтают, продавцы зазывают. */
@@ -1386,6 +1469,36 @@ public class NewsClientGameTest implements FabricClientGameTest {
     }
 
     /** Дома: пограничник узнал на выезде. */
+    /** Въехал без штампа, едет домой; и розыск в поезде. */
+    private void sneak() {
+        this.clean();
+        this.run(p -> {
+            com.mavmavcat.domkredit.rail.Travel.Person tp = com.mavmavcat.domkredit.rail.Travel.get(p.level().getServer()).of(p.getUUID());
+            tp.abroad = false;
+            tp.sneak = 3;
+            tp.banUntil = -1L;
+        });
+        int was = this.on(p -> com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).fines(p.getUUID()));
+        this.run(p -> com.mavmavcat.domkredit.rail.RailBorder.roadCheck(p, false));
+        int now = this.on(p -> com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).fines(p.getUUID()));
+        this.ctx.waitTicks(10);
+        this.snap("нет штампа");
+        this.check("без штампа о въезде — штраф: " + was + " → " + now, now > was);
+        this.run(p -> com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).clearFines(p.getUUID(), com.mavmavcat.domkredit.bank.BankData.Fine.PAID));
+        boolean sat = false;
+        for (int i = 0; i < 120 && !sat; i++) {
+            this.ctx.waitTicks(20);
+            sat = this.on(Probe::sit);
+        }
+
+        this.check("сел в поезд", sat);
+        this.run(p -> LawService.debugWanted(p, Crime.BREAKING, 2, 4));
+        this.ctx.waitTicks(400);
+        this.check("за поездом не гонятся: " + this.<String>on(Custody::debugStep), this.on(p -> !Probe.patrol(p) && LawService.wanted(p)));
+        this.snap("едет, наряда нет");
+        this.clean();
+    }
+
     private void border() {
         this.toCity();
         this.street();

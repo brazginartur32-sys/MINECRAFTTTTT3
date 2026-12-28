@@ -89,6 +89,9 @@ final class Grab {
         /** Дальше ведут согнутым, «ласточкой». */
         boolean bent;
         private int style;
+        /** Успел упереться или, наоборот, обмяк. */
+        private boolean brace;
+        private boolean soft;
         /** Капот или стена: где встать и куда смотреть. */
         private Vec3 spot;
         private float yaw;
@@ -141,11 +144,71 @@ final class Grab {
     static void player(Scene s, Supplier<? extends ModNpc> a, Supplier<? extends ModNpc> b, Manner how, String lie, String frisk) {
         s.split(() -> {
             down(s, a::get, how);
+            if (!how.calmly && s.shy) {
+                react(s, a::get, how);
+            }
+
             // приём выбирают на месте: видно, есть ли рядом стена и далеко ли капот
             s.split(() -> {
                 choose(s, how);
                 build(s, a::get, b::get, how, lie, frisk);
             });
+        });
+    }
+
+    /** Схватили за куртку: секунда, чтобы упереться (хуже для протокола, зато честная борьба) или обмякнуть (уложат бережно). */
+    private static void react(Scene s, Supplier<ModNpc> a, Manner how) {
+        boolean[] was = {true};
+        Vec3[] back = new Vec3[1];
+        s.run(() -> {
+            if (s.esc == null) {
+                s.hold(Scene.ground(s.level, s.p), s.p.getYRot(), EscortEntity.STAND);
+            }
+
+            s.esc.stop();
+            back[0] = Walk.beside(s.level, s.esc.position(), forward(s.esc.getYRot()).scale(-0.75));
+        });
+        s.then("хватают", 50, null, () -> near(a.get(), back[0], 0.26, s.esc.position()));
+        s.run(() -> {
+            act(a.get(), Act.HOLD);
+            s.jolt(0.7);
+            noise(s.level, s.esc.position(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.8F);
+            Scene.title(s.p, Component.literal("СХВАТИЛИ!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Прыжок — упереться · Присесть — обмякнуть").withStyle(ChatFormatting.YELLOW), 34);
+        });
+        s.then("реакция", 30, null, () -> {
+            net.minecraft.world.entity.player.Input i = s.p.getLastClientInput();
+            how.brace |= i.jump() && !was[0];
+            how.soft |= i.shift();
+            was[0] = i.jump();
+            return how.brace || how.soft;
+        });
+        s.split(() -> {
+            if (how.brace) {
+                // упёрся: тянут туда-сюда, второй подхватывает
+                for (int i = 0; i < 3; i++) {
+                    int k = i;
+                    s.run(() -> {
+                        Vec3 at = s.esc.position();
+                        Vec3 to = Walk.beside(s.level, at, forward(s.esc.getYRot()).scale(k % 2 == 0 ? 0.45 : -0.4));
+                        s.esc.place(to, s.esc.getYRot(), true);
+                        s.jolt(0.9);
+                        noise(s.level, at, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.6F + k * 0.12F);
+                    }).pause(7);
+                }
+
+                s.run(() -> {
+                    s.esc.stop();
+                    s.speak(a.get(), Lines.pick(s.p, "grab.brace"));
+                    LawData.Record r = Custody.rec(s.p);
+                    r.resisted++;
+                    Custody.dirty(s.p);
+                }).pause(8);
+            } else if (how.soft) {
+                s.run(() -> {
+                    s.speak(a.get(), Lines.pick(s.p, "grab.soft"));
+                    whisper(s, "grab.soft.feel");
+                }).pause(12);
+            }
         });
     }
 
@@ -239,8 +302,8 @@ final class Grab {
         java.util.List<Integer> l = new java.util.ArrayList<>();
         if (how.danger >= 3 && !how.more.isEmpty()) {
             l.add(STORM);
-        } else if (how.calmly) {
-            if (how.danger < 2) {
+        } else if (how.calmly || how.soft) {
+            if (how.danger < 2 || how.soft) {
                 l.add(KNEES);
             }
 
@@ -257,7 +320,10 @@ final class Grab {
             }
         } else {
             l.add(SWEEP);
-            l.add(LOCK);
+            if (!how.brace) {
+                l.add(LOCK);
+            }
+
             l.add(THROW);
             if (spot[0] != null) {
                 l.add(HOOD);

@@ -215,7 +215,14 @@ class Event extends Scene {
             Option o = this.options.get(i);
             this.options = List.of();
             this.asker = null;
-            this.nest(o.then);
+            // продолжение ответа — сразу за вопросом, даже если остальная сцена идёт по порядку
+            boolean was = this.inline;
+            this.inline = true;
+            try {
+                this.nest(o.then);
+            } finally {
+                this.inline = was;
+            }
         } else {
             this.answered = true;
         }

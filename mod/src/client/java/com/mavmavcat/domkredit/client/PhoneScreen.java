@@ -4068,7 +4068,13 @@ public class PhoneScreen extends Screen {
         this.fit(g, job.title, x + 15, ty, 89, -14671580);
         this.fit(g, "★".repeat(job.stars) + "☆".repeat(5 - job.stars), 126, ty, 30, -4684277);
         ty += 11;
-        this.fit(g, job.employer + (num(st, "completed") > 0 ? " · выполнено: " + num(st, "completed") : ""), x, ty, 136, -10525848);
+        boolean shut = st.has("shut") && st.get("shut").getAsBoolean();
+        int rep = st.has("rep") ? num(st, "rep") : 50;
+        this.fit(
+            g,
+            job.employer + (shut ? " · с судимостью не берут" : (num(st, "completed") > 0 ? " · выполнено: " + num(st, "completed") : "") + (rep != 50 ? " · репутация " + rep : "")),
+            x, ty, 136, shut || rep < 25 ? -2937041 : rep >= 65 ? -13730510 : -10525848
+        );
         ty += 10;
 
         for (FormattedCharSequence l : desc) {
@@ -4555,8 +4561,12 @@ public class PhoneScreen extends Screen {
             this.fit(g, wanted, 20, y + 18, 136, -14671580);
         } else {
             int probation = num(law, "probation");
-            this.fit(g, probation > 0 ? "Условный срок" : "Нарушений нет", 20, y + 5, 136, probation > 0 ? -3707136 : -13730510);
-            this.fit(g, probation > 0 ? "Осталось дней: " + probation + ". Не нарушайте!" : "Соблюдайте порядок!", 20, y + 18, 136, -10525848);
+            int record = law.has("record") ? num(law, "record") : 0;
+            this.fit(g, probation > 0 ? "Условный срок" : record > 0 ? "Судимость: " + law.get("crime").getAsString() : "Нарушений нет", 20, y + 5, 136, probation > 0 || record > 0 ? -3707136 : -13730510);
+            this.fit(
+                g,
+                probation > 0 ? "Осталось дней: " + probation + ". Не нарушайте!" : record > 0 ? "Погасится через " + record + " дн. Раньше — в участке" : "Соблюдайте порядок!", 20, y + 18, 136, -10525848
+            );
         }
 
         y += 36;

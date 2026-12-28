@@ -244,4 +244,23 @@ public final class Probe {
     public static int jumps() {
         return OfficerEntity.jumps;
     }
+
+    /** Посадить в любой едущий вагон. */
+    public static boolean sit(ServerPlayer p) {
+        for (com.mavmavcat.domkredit.rail.RailCarEntity c : com.mavmavcat.domkredit.rail.RailService.debugCars().values()) {
+            if (!c.isRemoved() && c.freeSeats() > 0) {
+                p.teleportTo(p.level(), c.getX(), c.getY() + 1.0, c.getZ(), java.util.Set.of(), 0.0F, 0.0F, true);
+                com.mavmavcat.domkredit.metro.TrainBoarding.sit(p, c);
+                if (Platform.aboard(p)) {
+                    return true;
+                }
+            }
+        }
+
+        return Platform.aboard(p);
+    }
+
+    public static boolean patrol(ServerPlayer p) {
+        return Patrol.active(p.getUUID());
+    }
 }

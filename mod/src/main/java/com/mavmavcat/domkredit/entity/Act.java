@@ -112,8 +112,14 @@ public final class Act {
     public static final int FILM = 57;
     /** Удочка перед собой, иногда подсекает. */
     public static final int FISH = 58;
+    /** Опёрся кулаками на стол и навис. */
+    public static final int LEAN = 59;
+    /** Бьёт ладонью по столу. */
+    public static final int SLAM = 60;
+    /** Рукопожатие: правая рука вперёд. */
+    public static final int SHAKE = 61;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = FISH;
+    public static final int LAST = SHAKE;
 
     private Act() {
     }

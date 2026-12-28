@@ -369,6 +369,14 @@ final class Patrol {
             } else if (a.post != null ? a.post.distanceTo(p.position()) > 70.0 : Country.away(p) != a.foreign) {
                 // граница: дальше — не их земля
                 a.border(p);
+            } else if (Platform.aboard(p) && a.post == null) {
+                // сел в поезд: за вагоном не бегут, а звонят на станцию
+                if (!a.cops.isEmpty() && a.out) {
+                    a.cops.get(0).sayTo(p, Lines.pick(p, "patrol.train"));
+                }
+
+                Platform.call(p);
+                a.leave(p, false);
             } else if (a.back > 0 || (a.foreign ? WarService.alert(true) : Shift.why(server) != Shift.ON)) {
                 a.retreat(p);
             } else {

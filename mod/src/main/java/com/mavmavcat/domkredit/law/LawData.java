@@ -186,6 +186,16 @@ public class LawData extends SavedData {
         /** Условный срок действует до этого времени; число приговоров. */
         public long probation;
         public int convictions;
+        /** Судимость (см. Convict): сколько ей осталось, когда погаснет (0 — отсчёт стоит), сколько было всего и за что. */
+        public long cleanFor;
+        public long cleanAt;
+        public long cleanAll;
+        public String crime = "";
+        /** Фото в деле (1 — улыбка, 2 — серьёзное, 3 — рожа), предлагал ли взятку, сдал ли других, потрачен ли звонок. */
+        public int mug;
+        public boolean bribe;
+        public boolean deal;
+        public boolean called;
         /** Колония: сколько игровых тиков осталось и сколько было назначено. */
         public long termLeft;
         public long termAll;
@@ -287,6 +297,9 @@ public class LawData extends SavedData {
             t.putIntArray("plan", new int[]{this.plan, this.sus, this.doll ? 1 : 0, this.password});
             t.putIntArray("search", new int[]{this.searched ? 1 : 0, this.found});
             t.putInt("deeds", this.deeds);
+            t.putLongArray("clean", new long[]{this.cleanFor, this.cleanAt, this.cleanAll});
+            t.putString("crime", this.crime);
+            t.putIntArray("mug", new int[]{this.mug, this.bribe ? 1 : 0, this.deal ? 1 : 0, this.called ? 1 : 0});
             t.putIntArray("hide", new int[]{this.hide, this.hideFor, this.frozen, this.asked});
             t.putString("nick", this.nick);
             t.putIntArray(
@@ -354,6 +367,22 @@ public class LawData extends SavedData {
             }
 
             r.deeds = t.getIntOr("deeds", 0);
+            long[] cl = t.getLongArray("clean").orElse(new long[0]);
+            if (cl.length >= 3) {
+                r.cleanFor = cl[0];
+                r.cleanAt = cl[1];
+                r.cleanAll = cl[2];
+            }
+
+            r.crime = t.getStringOr("crime", "");
+            int[] mg = t.getIntArray("mug").orElse(new int[0]);
+            if (mg.length >= 4) {
+                r.mug = mg[0];
+                r.bribe = mg[1] != 0;
+                r.deal = mg[2] != 0;
+                r.called = mg[3] != 0;
+            }
+
             int[] a = t.getIntArray("hide").orElse(new int[0]);
             if (a.length >= 3) {
                 r.hide = a[0];
