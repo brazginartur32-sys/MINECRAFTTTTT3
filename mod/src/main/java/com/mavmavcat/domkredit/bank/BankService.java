@@ -709,7 +709,7 @@ public final class BankService {
                         }
 
                         // за границу коллектор не ездит: пеня капает, а визит и изъятие — когда должник вернётся
-                        boolean canVisit = p != null && !p.isSpectator() && p.isAlive() && !com.mavmavcat.domkredit.rail.Country.away(p);
+                        boolean canVisit = p != null && !p.isSpectator() && p.isAlive() && !com.mavmavcat.domkredit.rail.Country.away(p) && !com.mavmavcat.domkredit.law.LawService.jailed(p);
                         long seizeAt = Seizure.seizeAt(loan);
                         if (seizeAt != Long.MAX_VALUE && canVisit) {
                             if (loan.warnedAt == Long.MIN_VALUE && t >= seizeAt - 24000L) {

@@ -289,6 +289,18 @@ public final class FoodService {
         }
     }
 
+    /** Заказчика увезли в участок: везти некому. */
+    public static void arrested(ServerPlayer p) {
+        FoodService.Order o = ORDERS.remove(p.getUUID());
+        if (o != null) {
+            if (o.prepaid) {
+                back(p, o);
+            }
+
+            ModChat.send(p, tag("Курьер " + o.courier + " приехал, а вас увезли. Заказ отменён" + (o.prepaid ? ", " + sum(o) + " вернули на карту." : ".")));
+        }
+    }
+
     public static void deliver(ServerPlayer p, FoodService.Order o) {
         for (int i = 0; i < o.qty.length; i++) {
             if (o.qty[i] > 0) {

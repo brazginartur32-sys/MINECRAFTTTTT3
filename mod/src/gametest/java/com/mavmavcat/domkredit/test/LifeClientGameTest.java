@@ -476,6 +476,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
             return 0;
         });
         this.until("колонию перестроили", 2400, () -> this.on(p -> Campus.debugFresh(p.level().getServer())));
+        this.debts();
         int[] shelf = {90, 1, 55};
         int[] peg = {84, 2, 54};
         this.go(43.5, 1, 37.5, 90);
@@ -545,6 +546,36 @@ public class LifeClientGameTest implements FabricClientGameTest {
         }
 
         this.after("план");
+    }
+
+    /** Пока сидит, срок кредита сдвигается вместе с часами: пеня не капает, коллектор не едет. */
+    private void debts() {
+        this.on(p -> {
+            var bank = com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer());
+            var l = new com.mavmavcat.domkredit.bank.BankData.Loan();
+            l.id = bank.newId();
+            l.kind = "cash";
+            l.title = "Проверка срока";
+            l.owner = p.getUUID();
+            l.ownerName = "проверка";
+            l.totalDue = 100;
+            l.perPayment = 25;
+            l.paymentsTotal = 4;
+            l.periodDays = 4;
+            l.nextDue = com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer()) + 300L;
+            bank.loans.add(l);
+            return 0;
+        });
+        this.ctx.waitTicks(30);
+        this.time(15000);
+        this.ctx.waitTicks(60);
+        String now = this.on(p -> {
+            var bank = com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer());
+            var l = bank.loans.get(bank.loans.size() - 1);
+            bank.loans.remove(l);
+            return "до срока " + (l.nextDue - com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer())) + ", пеня " + l.penalty;
+        });
+        this.check("долг ждёт, пока сидит: " + now, now.endsWith("пеня 0") && !now.contains("-"));
     }
 
     private void war(String only) {

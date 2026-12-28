@@ -98,6 +98,14 @@ public final class TaxiService {
         }
     }
 
+    /** Пассажира увезла другая машина. */
+    public static void arrested(ServerPlayer p) {
+        TaxiService.Ride r = RIDES.get(p.getUUID());
+        if (r != null && r.state < 4) {
+            finish(p.level().getServer(), r, true, "Вас увезли без меня — заказ снял" + (r.paid ? ", деньги вернул." : "."));
+        }
+    }
+
     public static void reset() {
         RIDES.clear();
         LAST_TRIP.clear();

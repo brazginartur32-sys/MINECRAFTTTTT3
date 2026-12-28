@@ -3,9 +3,7 @@ package com.mavmavcat.domkredit.law;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModEntities;
 import com.mavmavcat.domkredit.ModItems;
-import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
-import com.mavmavcat.domkredit.bank.UtilityService;
 import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
@@ -294,7 +292,6 @@ public final class Colony {
         Long before = CLOCK.put(p.getUUID(), now);
         long gone = before == null ? 0L : Math.max(0L, Math.min(24000L, now - before));
         if (gone > 0L) {
-            freeze(server, p.getUUID(), gone);
             r.termLeft -= gone;
             if (r.shizo > 0L) {
                 r.shizo -= gone;
@@ -504,19 +501,6 @@ public final class Colony {
         if (Math.hypot(v.x - p.getX(), v.z - p.getZ()) > 3.0) {
             Guide.point(p, v.x, v.y, v.z, what);
         }
-    }
-
-    /** Кредиты и коммуналка на время колонии стоят на месте. */
-    private static void freeze(MinecraftServer server, UUID who, long gone) {
-        BankData bank = BankData.get(server);
-        for (BankData.Loan l : bank.loans) {
-            if (who.equals(l.owner) && !l.closed) {
-                l.nextDue += gone;
-            }
-        }
-
-        UtilityService.postpone(server, who, gone);
-        bank.setDirty();
     }
 
     static void bad(ServerPlayer p, LawData.Record r, String why) {

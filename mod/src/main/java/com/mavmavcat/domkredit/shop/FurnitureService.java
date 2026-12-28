@@ -277,6 +277,19 @@ public final class FurnitureService {
                         }
                     }
 
+                    // хозяина увезли в участок или в колонию: грузчики в камеру не ездят
+                    if (!due.isEmpty() && com.mavmavcat.domkredit.law.LawService.jailed(p)) {
+                        for (FurnitureService.Order o : due) {
+                            o.eta = now + 200L;
+                            if (!o.held) {
+                                o.held = true;
+                                ModChat.send(p, tag("Грузчики узнали, что вы под арестом. Заказ «" + titles(List.of(o)) + "» полежит на складе до вашего возвращения."));
+                            }
+                        }
+
+                        continue;
+                    }
+
                     // под сиреной и ночью на войне грузчики не ездят: заказ подождёт
                     if (!due.isEmpty() && p.level().dimension() == Level.OVERWORLD && !com.mavmavcat.domkredit.rail.Country.away(p)
                         && com.mavmavcat.domkredit.war.Hours.closed(p, com.mavmavcat.domkredit.war.Hours.Place.LOADERS) != null) {

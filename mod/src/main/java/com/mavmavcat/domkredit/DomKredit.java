@@ -118,6 +118,7 @@ public class DomKredit implements ModInitializer {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            Safe.run("Leave", () -> com.mavmavcat.domkredit.law.Leave.tick(server));
             Safe.run("BuildCleanup", () -> BuildCleanup.tick(server));
             Safe.run("MobFence", () -> MobFence.tick(server));
             Safe.run("Country", () -> Country.tick(server));
@@ -174,6 +175,7 @@ public class DomKredit implements ModInitializer {
             BuildManager.reset();
             DiiaService.reset();
             LawService.reset();
+            com.mavmavcat.domkredit.law.Leave.reset();
             com.mavmavcat.domkredit.law.PoliceHouse.reset();
             PhonePower.reset();
             Network.reset();
@@ -181,6 +183,7 @@ public class DomKredit implements ModInitializer {
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             com.mavmavcat.domkredit.law.Custody.onLeave(handler.getPlayer());
+            com.mavmavcat.domkredit.law.Leave.forget(handler.getPlayer());
             FoodService.onLeave(handler.getPlayer());
             TaxiService.onLeave(handler.getPlayer());
             MarketService.onLeave(handler.getPlayer());
