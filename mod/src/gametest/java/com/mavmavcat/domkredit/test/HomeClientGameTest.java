@@ -290,6 +290,18 @@ public class HomeClientGameTest implements FabricClientGameTest {
 
     /** Мир из 1.28: дорога уже лежит сквозь кемпинг. Должна переехать, а кемпинг и земля — вернуться. */
     private void relay(int index, int k, int ref, int[] n, int[] area, int py, BlockState[] before, int hx, int y, int hz) {
+        float[] px = new float[121];
+        float[] pz = new float[121];
+        for (int i = 0; i <= 120; i++) {
+            // дом → кемпинг → парковка
+            double t = i / 60.0;
+            px[i] = (float)(t < 1.0 ? hx + (n[2] - hx) * t : n[2] + (n[0] - n[2]) * (t - 1.0));
+            pz[i] = (float)(t < 1.0 ? hz + (n[3] - hz) * t : n[3] + (n[1] - n[3]) * (t - 1.0));
+        }
+
+        // столбики, которые стояли тут и без подъезда (ограда парковки, чужие фонари)
+        String own = this.on(p -> AccessRoads.debugLeft(p.level().getServer(), px, pz));
+        LOG.info("DKM-HOME до старой дороги: {}", own);
         this.check("старая дорога заказана", this.on(p -> AccessRoads.debugOld(p, ref, n[2], n[3])));
         RoadNet.Edge was = null;
         for (int i = 0; i < 40 && was == null; i++) {
@@ -341,7 +353,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
         int bad = this.cut(before, this.snap(area, py), area, py, what);
         this.check("кемпинг вернулся: отличий " + bad + " " + what, bad == 0);
         String rest = this.on(p -> AccessRoads.debugLeft(p.level().getServer(), xs, zs));
-        this.check("от старой дороги осталось блоков " + rest, rest.startsWith("0"));
+        this.check("от старой дороги осталось блоков " + rest + ", до неё было " + own, rest.startsWith("0") || rest.equals(own));
         this.view(k, "new", n, hx, y, hz);
     }
 
