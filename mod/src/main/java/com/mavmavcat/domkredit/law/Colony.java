@@ -1377,6 +1377,11 @@ public final class Colony {
     }
 
     /** Проверка: двойники и те, кто ночью не на своей койке. Пусто — порядок. */
+    /** Проверка: охранник сейчас в бараке, у стены ковырять нельзя. */
+    public static boolean debugGuard(ServerPlayer p) {
+        return guardInside(p.level());
+    }
+
     /** Проверка: кто из заключённых и охраны ночует выше этой высоты, хотя должен быть в подвале. */
     public static String debugAbove(ServerPlayer p, double y) {
         StringBuilder b = new StringBuilder();

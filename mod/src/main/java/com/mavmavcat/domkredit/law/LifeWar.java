@@ -298,7 +298,14 @@ final class LifeWar {
             return false;
         }
 
-        boolean walk = part == Colony.P_NIGHT && server.getTickCount() / 500 % 2 == 0;
+        int beat = server.getTickCount() / 500;
+        if (part == Colony.P_NIGHT && !on && beat % 6 == 4) {
+            // поднимается проверить пустой барак: у стены с ложкой его лучше не дожидаться
+            o.send(Colony.post(server, 50, 1, 40), 90.0F, 0.9, Act.BACK);
+            return true;
+        }
+
+        boolean walk = part == Colony.P_NIGHT && beat % 2 == 0;
         o.send(low(server, walk ? 58 : 52, 42), 180.0F, on ? 1.4 : 0.9, Act.BACK);
         return true;
     }

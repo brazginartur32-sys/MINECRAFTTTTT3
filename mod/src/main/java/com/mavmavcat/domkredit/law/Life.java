@@ -80,9 +80,9 @@ public final class Life {
     private record Kind(String id, int parts, double weight, Predicate<ServerPlayer> can, Function<ServerPlayer, Event> make) {
     }
 
-    /** В бараке наверху: в подвале коек и проходов из этих случаев нет. */
+    /** В бараке наверху: в подвале коек и проходов из этих случаев нет, а на войне наверху никто и не ночует. */
     private static boolean above(ServerPlayer p) {
-        return Colony.inBarrack(p) && Colony.local(p)[1] > 0.0;
+        return Colony.inBarrack(p) && Colony.local(p)[1] > 0.0 && !LifeWar.war(p.level().getServer());
     }
 
     private static int bits(int... parts) {

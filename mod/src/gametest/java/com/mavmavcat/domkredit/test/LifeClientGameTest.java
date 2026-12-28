@@ -540,6 +540,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
         this.check("наверху с ложкой за прогул не считают: взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
         this.go(43.5, 1, 37.5, 90);
         for (int i = 0; i < 6; i++) {
+            for (int k = 0; k < 60 && this.on(Colony::debugGuard); k++) {
+                this.ctx.waitTicks(20);
+            }
+
             this.tap(41, 1, 37);
             this.ctx.waitTicks(10);
         }
