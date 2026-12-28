@@ -36,6 +36,7 @@ import org.slf4j.LoggerFactory;
 public class HomeClientGameTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("DKM-HOME");
     private int failures;
+    private boolean relay;
     private TestSingleplayerContext sp;
     private ClientGameTestContext ctx;
 
@@ -97,7 +98,8 @@ public class HomeClientGameTest implements FabricClientGameTest {
                 BankService.give(p, new ItemStack(ModItems.PHONE));
                 return 0;
             });
-            if (!mode.equals("roads")) {
+            this.relay = mode.equals("relay");
+            if (!mode.equals("roads") && !this.relay) {
                 this.fines();
                 this.hours();
             }
@@ -281,6 +283,93 @@ public class HomeClientGameTest implements FabricClientGameTest {
         }
     }
 
+    /** Мир из 1.28: дорога уже лежит сквозь кемпинг. Должна переехать, а кемпинг и земля — вернуться. */
+    private void relay(int index, int k, int ref, int[] n, int[] area, int py, BlockState[] before, int hx, int y, int hz) {
+        this.check("старая дорога заказана", this.on(p -> AccessRoads.debugOld(p, ref, n[2], n[3])));
+        RoadNet.Edge was = null;
+        for (int i = 0; i < 40 && was == null; i++) {
+            this.ctx.waitTicks(40);
+            was = this.edge(ref);
+        }
+
+        this.check("старая дорога построена", was != null);
+        if (was == null) {
+            return;
+        }
+
+        this.ctx.waitTicks(60);
+        int cut = this.cut(before, this.snap(area, py), area, py, new StringBuilder());
+        this.check("старая дорога режет кемпинг: блоков " + cut, cut > 10);
+        this.view(k, "old", n, hx, y, hz);
+        float[] xs = was.xs;
+        float[] zs = was.zs;
+        int old = was.id;
+        this.on(p -> {
+            AccessRoads.debugFix(p.level().getServer());
+            return 0;
+        });
+        boolean moved = false;
+        for (int i = 0; i < 60 && !moved; i++) {
+            this.ctx.waitTicks(20);
+            RoadNet.Edge e = this.edge(ref);
+            moved = e != null && (e.id != old || e.xs.length != xs.length || e.xs[e.xs.length / 2] != xs[xs.length / 2]);
+        }
+
+        RoadNet.Edge now = this.edge(ref);
+        this.check("дорога переложена: было " + xs.length + ", стало " + (now == null ? -1 : now.n()), moved);
+        int left = 1;
+        // проехать вдоль старой и новой дороги: куски перестраиваются там, где игрок
+        for (int t = 0; t < 12 && left > 0 && now != null; t++) {
+            RoadNet.Edge e = t % 2 == 0 ? now : was;
+            int i = (int)((t / 2 + 0.5) / 6.0 * e.n());
+            this.cmd(String.format(Locale.ROOT, "tp @p %.1f %d %.1f", e.xs[i], y + 40, e.zs[i]));
+            this.ctx.waitTicks(100);
+            left = this.on(p -> RoadNet.get(p.level().getServer()).legacy.size());
+        }
+
+        this.check("куски перестроены, осталось " + left, left == 0);
+        this.cmd("tp @p " + n[2] + " " + (n[4] + 30) + " " + n[3]);
+        this.ctx.waitTicks(100);
+        StringBuilder what = new StringBuilder();
+        int bad = this.cut(before, this.snap(area, py), area, py, what);
+        this.check("кемпинг вернулся: отличий " + bad + " " + what, bad == 0);
+        String rest = this.on(p -> AccessRoads.debugLeft(p.level().getServer(), xs, zs));
+        this.check("от старой дороги осталось блоков " + rest, rest.startsWith("0"));
+        this.view(k, "new", n, hx, y, hz);
+    }
+
+    private RoadNet.Edge edge(int ref) {
+        return this.on(p -> {
+            RoadNet net = RoadNet.get(p.level().getServer());
+            RoadNet.Node h = AccessRoads.node(net, p.getUUID(), ref);
+            return h == null || net.edgesOf(h.id).isEmpty() ? null : net.edgesOf(h.id).get(0);
+        });
+    }
+
+    private int cut(BlockState[] before, BlockState[] after, int[] area, int py, StringBuilder what) {
+        int cut = 0;
+        for (int i = 0; i < before.length; i++) {
+            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
+                int side = area[3] - area[1] + 1;
+                what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(" @").append(area[0] + i / 13 / side).append(' ').append(py - 3 + i % 13).append(' ').append(area[1] + i / 13 % side).append("; ");
+            }
+        }
+
+        return cut;
+    }
+
+    private void view(int k, String name, int[] n, int hx, int y, int hz) {
+        double dx = hx - n[2];
+        double dz = hz - n[3];
+        double d = Math.hypot(dx, dz);
+        this.look((n[2] + hx) / 2.0 - dz / d * 34.0, y + 34.0, (n[3] + hz) / 2.0 + dx / d * 34.0, (n[2] + hx) / 2.0, y, (n[3] + hz) / 2.0);
+        this.ctx.waitTicks(60);
+        this.ctx.takeScreenshot(TestScreenshotOptions.of("home_relay_" + k + "_" + name).withSize(854, 480));
+        this.look(n[2], y + 26.0, n[3] + 1.0, n[2], y, n[3]);
+        this.ctx.waitTicks(40);
+        this.ctx.takeScreenshot(TestScreenshotOptions.of("home_relay_" + k + "_" + name + "_top").withSize(854, 480));
+    }
+
     private void house(int index, int k) {
         int[] n = this.on(p -> {
             RoadNet net = RoadNet.get(p.level().getServer());
@@ -339,6 +428,11 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(40);
         int py = this.on(p -> p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, n[2], n[3]));
         BlockState[] before = this.snap(area, py);
+        if (this.relay) {
+            this.relay(index, k, ref, n, area, py, before, hx, y, hz);
+            return;
+        }
+
         int rich = this.on(Wallet::have);
         String r = this.on(p -> AccessRoads.apply(p, ref));
         LOG.info("DKM-HOME место {} тип {} дом {} {} {}: {}", index, n[5], hx, y, hz, r);
@@ -394,16 +488,8 @@ public class HomeClientGameTest implements FabricClientGameTest {
 
             return String.format(Locale.ROOT, "длина %d, до кемпинга %.1f", len, min);
         });
-        BlockState[] after = this.snap(area, py);
-        int cut = 0;
         StringBuilder what = new StringBuilder();
-        for (int i = 0; i < before.length; i++) {
-            if (before[i].getBlock() != after[i].getBlock() && !before[i].is(Blocks.GRASS_BLOCK) && !(before[i].is(Blocks.DIRT) && after[i].is(Blocks.GRASS_BLOCK)) && !before[i].is(BlockTags.LEAVES) && !before[i].isAir() && cut++ < 6) {
-                int side = area[3] - area[1] + 1;
-                what.append(before[i].getBlock()).append("→").append(after[i].getBlock()).append(" @").append(area[0] + i / 13 / side).append(' ').append(py - 3 + i % 13).append(' ').append(area[1] + i / 13 % side).append("; ");
-            }
-        }
-
+        int cut = this.cut(before, this.snap(area, py), area, py, what);
         this.check("кемпинг цел: " + way + ", изменено блоков " + cut + " " + what, cut == 0 && !way.contains("до кемпинга 0.0"));
         this.look((n[2] + hx) / 2.0 - dz / d * 34.0, y + 34.0, (n[3] + hz) / 2.0 + dx / d * 34.0, (n[2] + hx) / 2.0, y, (n[3] + hz) / 2.0);
         this.ctx.waitTicks(60);

@@ -473,14 +473,23 @@ public final class AccessRoads {
 
     /** До 1.29 подъезд шёл напрямик через кемпинги и вход в метро. Такие перекладываем бесплатно, по одному. */
     private static void fix(MinecraftServer server, RoadNet net) {
-        if (net.homeFix >= 1 || fixing != null || !net.old.isEmpty() || !net.legacy.isEmpty()) {
+        if (net.homeFix >= 1 || fixing != null || !net.zoned || !net.old.isEmpty() || !net.legacy.isEmpty()) {
             return;
         }
 
+        boolean later = false;
         for (RoadNet.Node n : net.nodes) {
-            if (n.type != 7 || !FIXED.add(n.id)) {
+            if (n.type != 7 || FIXED.contains(n.id)) {
                 continue;
             }
+
+            if (n.house < 0 && !server.overworld().hasChunk(n.x >> 4, n.z >> 4)) {
+                // где у самостроя дверь, видно только вблизи: дорогу переложим, когда хозяин будет рядом
+                later = true;
+                continue;
+            }
+
+            FIXED.add(n.id);
 
             RoadNet.Edge e = net.edgesOf(n.id).isEmpty() ? null : net.edgesOf(n.id).get(0);
             AccessRoads.Home home = null;
@@ -505,8 +514,10 @@ public final class AccessRoads {
             return;
         }
 
-        net.homeFix = 1;
-        net.setDirty();
+        if (!later) {
+            net.homeFix = 1;
+            net.setDirty();
+        }
     }
 
     private static void relay(MinecraftServer server, RoadNet net, RoadNet.Node home, RoadNet.Edge was, RoadNet.Edge now, int[] join) {
@@ -659,6 +670,80 @@ public final class AccessRoads {
         for (RoadNet.Access a : net.access) {
             a.start = a.start - (a.duration + 24000L);
         }
+    }
+
+    /** Проверка: подъезд, каким его строили до 1.29, — напрямик через точку x, z. */
+    public static boolean debugOld(ServerPlayer p, int ref, int x, int z) {
+        MinecraftServer server = p.level().getServer();
+        RoadNet net = RoadNet.get(server);
+        for (AccessRoads.Home h : homes(server, p.getUUID())) {
+            double[] c = contact(net, x, z, null);
+            if (h.ref() == ref && c != null) {
+                RoadNet.Edge to = net.edge((int)c[0]);
+                RoadNet.Access a = new RoadNet.Access();
+                a.id = net.nextAccess++;
+                a.owner = p.getUUID();
+                a.house = ref;
+                a.title = h.title();
+                a.duration = 1L;
+                a.start = BankService.now(server) - 24000L;
+                a.edge = new RoadNet.Edge();
+                a.edge.cls = 1;
+                float[][] line = RoadPath.smooth(List.of(new int[]{h.door().getX(), h.door().getZ()}, new int[]{x, z}, new int[]{Math.round(to.xs[(int)c[1]]), Math.round(to.zs[(int)c[1]])}));
+                a.edge.xs = line[0];
+                a.edge.zs = line[1];
+                RoadPath.profile(new RoadTerrain(server.overworld()), a.edge, server.overworld().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, h.door().getX(), h.door().getZ()), to.top((int)c[1]), 6, 3, 5);
+                net.access.add(a);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Проверка: мир из прошлой версии — подъезды ещё не пересмотрены. */
+    public static void debugFix(MinecraftServer server) {
+        RoadNet.get(server).homeFix = 0;
+        FIXED.clear();
+    }
+
+    /** Проверка: что осталось от старого подъезда вне новых дорог и площадок. */
+    public static String debugLeft(MinecraftServer server, float[] xs, float[] zs) {
+        RoadNet net = RoadNet.get(server);
+        ServerLevel level = server.overworld();
+        java.util.Set<BlockPos> bad = new java.util.TreeSet<>();
+        for (int i = 0; i < xs.length; i++) {
+            for (int dx = -5; dx <= 5; dx++) {
+                for (int dz = -5; dz <= 5; dz++) {
+                    int x = (int)Math.floor(xs[i]) + dx;
+                    int z = (int)Math.floor(zs[i]) + dz;
+                    boolean mine = RoadService.footprint(x, z) >= 0;
+                    for (RoadNet.Edge e : net.edges) {
+                        // фонари новых дорог стоят за обочиной
+                        for (int k = 0; !mine && k < e.n(); k += 2) {
+                            mine = Math.hypot(e.xs[k] - x, e.zs[k] - z) < e.width() / 2.0 + 4.0;
+                        }
+                    }
+
+                    for (RoadNet.Node n : net.nodes) {
+                        int[] b = !mine && n.type >= 2 && n.type <= 6 ? RoadPlaces.bounds(net, n) : null;
+                        mine |= b != null && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+                    }
+
+                    int y = level.getHeight(Types.WORLD_SURFACE, x, z);
+                    for (int k = -4; !mine && k < 2; k++) {
+                        BlockPos q = new BlockPos(x, y + k, z);
+                        if (RoadBuilder.ours(level.getBlockState(q))) {
+                            bad.add(q);
+                        }
+                    }
+                }
+            }
+        }
+
+        StringBuilder b = new StringBuilder("" + bad.size());
+        bad.stream().limit(8).forEach(q -> b.append("; ").append(q.toShortString()).append(' ').append(level.getBlockState(q).getBlock().getName().getString()));
+        return b.toString();
     }
 
     public static String debugState(MinecraftServer server) {
