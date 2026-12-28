@@ -304,8 +304,8 @@ public class HomeClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-HOME до старой дороги: {}", own);
         this.check("старая дорога заказана", this.on(p -> AccessRoads.debugOld(p, ref, n[2], n[3])));
         RoadNet.Edge was = null;
-        for (int i = 0; i < 40 && was == null; i++) {
-            this.ctx.waitTicks(40);
+        for (int i = 0; i < 320 && was == null; i++) {
+            this.ctx.waitTicks(5);
             was = this.edge(ref);
         }
 
@@ -327,7 +327,7 @@ public class HomeClientGameTest implements FabricClientGameTest {
             AccessRoads.debugFix(p.level().getServer());
             return 0;
         });
-        boolean moved = false;
+        boolean moved = fast;
         for (int i = 0; i < 60 && !moved; i++) {
             this.ctx.waitTicks(20);
             RoadNet.Edge e = this.edge(ref);

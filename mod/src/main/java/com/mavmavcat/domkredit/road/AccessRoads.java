@@ -580,6 +580,14 @@ public final class AccessRoads {
         home.dir = RoadPlanner.yaw(now.xs[0] - now.xs[Math.min(3, last)], now.zs[0] - now.zs[Math.min(3, last)]);
         net.addEdge(now, home.id, j.id);
         RoadService.rebuild(net, redo);
+        // подъезд строится сам, до обхода чанков: где обхода ещё не было, старое полотно всё равно надо снять
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet laid = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        for (int i = 0; i < was.n(); i++) {
+            RailRoads.chunksAround(laid, was.xs[i], was.zs[i], was.width() / 2.0 + 3.0);
+        }
+
+        net.legacy.addAll(laid);
+        RoadService.reindex(net);
         RoadSigns.compute(net, RoadConfig.get());
         com.mavmavcat.domkredit.DomKredit.LOGGER.info("Подъезд «{}» переложен в обход: было {} блоков, стало {}", home.name, was.n(), now.n());
         ServerPlayer p = server.getPlayerList().getPlayer(home.owner);
