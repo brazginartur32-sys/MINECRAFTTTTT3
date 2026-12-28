@@ -186,7 +186,15 @@ final class Night {
         for (ServerPlayer p : near) {
             LawData.Record r = LawData.get(server).records.get(p.getUUID());
             if (!out(p, r)) {
-                SEEN.remove(p.getUUID());
+                Seen s = SEEN.get(p.getUUID());
+                if (s != null && PASS.containsKey(p.getUUID())) {
+                    // пока его не ловят, забыть надо только слежку, а не то, сколько бочек он уже открыл
+                    s.lit = 0;
+                    s.eye = 0;
+                } else {
+                    SEEN.remove(p.getUUID());
+                }
+
                 continue;
             }
 
