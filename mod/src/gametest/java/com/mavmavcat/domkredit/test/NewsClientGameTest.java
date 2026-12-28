@@ -97,7 +97,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
             Vec3 best = null;
             for (int k = 0; k < 16 && best == null; k++) {
                 Vec3 v = o.add(Math.cos(k * 0.4) * far, 0.0, Math.sin(k * 0.4) * far);
-                if (p.level().noCollision(p, p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v).deflate(0.02)) && !p.level().getBlockState(BlockPos.containing(v).below()).isAir()) {
+                if (p.level().noCollision(p, p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v).deflate(0.02)) && !p.level().getBlockState(BlockPos.containing(v).below()).isAir()
+                    && p.level().clip(new net.minecraft.world.level.ClipContext(v.add(0.0, 1.5, 0.0), o.add(0.0, 1.5, 0.0), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
                     best = v;
                 }
             }

@@ -18,6 +18,8 @@ public final class Watch {
     static boolean on;
     private static final Map<String, Integer> SEEN = new HashMap<>();
     private static final List<String> BAD = new ArrayList<>();
+    /** Высота в прошлый такт: кто как раз спускается с уступа, тот не «висит». */
+    private static final Map<String, Double> TALL = new HashMap<>();
     private static int ticks;
 
     private Watch() {
@@ -84,7 +86,8 @@ public final class Watch {
             w = "на крыше";
         }
 
-        if (w == null) {
+        Double was = TALL.put(who, v.y);
+        if (w == null || w.equals("в воздухе") && was != null && was - v.y > 0.06 && was - v.y < 1.2) {
             return;
         }
 
