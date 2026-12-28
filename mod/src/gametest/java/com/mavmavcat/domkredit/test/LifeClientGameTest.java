@@ -384,6 +384,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 this.life(only.isEmpty() ? null : Arrays.asList(only.split(",")));
             }
 
+            if (mode.contains("sutki")) {
+                this.wartime();
+            }
+
             if (mode.contains("beds")) {
                 this.beds();
             }
@@ -483,25 +487,81 @@ public class LifeClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(60);
         night = this.on(Colony::debugNight);
         this.check("спящего не столкнуть: " + night, night.isEmpty());
-        this.on(p -> {
-            Life.debugWar(false, 5);
-            return 0;
-        });
-        this.time(100);
-        this.time(16300);
-        this.go(52.5, -5, 40.5, 0);
-        this.ctx.waitTicks(1200);
-        this.snap("подвал ночью");
-        night = this.on(Colony::debugNight);
-        this.check("в подвале все на койках: " + night, night.isEmpty());
-        this.on(p -> {
-            Life.debugWar(false, -1);
-            return 0;
-        });
         this.time(3000);
         this.ctx.waitTicks(900);
         String day = this.on(Colony::debugNight);
         this.check("днём встали, двойников нет: " + day, day.isEmpty());
+    }
+
+    /** Обычные сутки на войне, без сирены: проверка внизу, ночёвка в подвале, лаз наверху, подъём. */
+    private void wartime() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.calm();
+        this.on(p -> {
+            Life.debugWartime(true);
+            return 0;
+        });
+        this.time(3000);
+        this.calm();
+        this.go(50.5, 1, 40.5, 0);
+        this.time(10050);
+        this.ctx.waitTicks(20);
+        this.snap("проверка на войне");
+        this.ctx.waitTicks(160);
+        this.snap("стрелка вниз");
+        LOG.info("DKM-LIFE сутки войны: {}", this.on(Colony::debug));
+        this.go(47.5, -5, 42.5, 0);
+        this.ctx.waitTicks(400);
+        this.snap("строй в подвале");
+        this.go(47.5, -5, 40.5, 0);
+        this.live("проверка на войне", 1600, () -> this.on(p -> (this.rec(p).marks & 2) != 0 && Life.debugIdle(p)));
+        this.check("на проверке без взысканий", this.on(p -> this.rec(p).bads == 0));
+        this.on(p -> {
+            com.mavmavcat.domkredit.law.Plan.debugPlan(p, 1);
+            this.rec(p).spoon = true;
+            this.rec(p).dug = 0;
+            this.rec(p).doll = true;
+            return 0;
+        });
+        this.time(16300);
+        this.calm();
+        this.go(52.5, -5, 40.5, 90);
+        this.ctx.waitTicks(1200);
+        this.calm();
+        this.snap("подвал ночью");
+        String night = this.on(Colony::debugNight);
+        this.check("в подвале все на койках: " + night, night.isEmpty());
+        double low = this.on(p -> Campus.debugAt(p.level().getServer(), 0, 0, 0).y) - 0.6;
+        String up = this.on(p -> Colony.debugAbove(p, low));
+        this.check("наверху никто не спит: " + up, up.isEmpty());
+        this.go(52.5, 1, 40.5, 90);
+        this.ctx.waitTicks(900);
+        this.snap("наверху ночью");
+        this.check("наверху с ложкой за прогул не считают: взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
+        this.go(43.5, 1, 37.5, 90);
+        for (int i = 0; i < 6; i++) {
+            this.tap(41, 1, 37);
+            this.ctx.waitTicks(10);
+        }
+
+        this.snap("ковыряет на войне");
+        this.check("на войне лаз ковыряется: " + this.on(p -> this.rec(p).dug) + " %, ложка " + this.on(p -> this.rec(p).spoon), this.on(p -> this.rec(p).dug >= 16 && this.rec(p).spoon));
+        this.on(p -> {
+            this.rec(p).spoon = false;
+            this.rec(p).plan = 0;
+            return 0;
+        });
+        this.go(45.5, -5, 39.5, 90);
+        this.time(23990);
+        this.ctx.waitTicks(500);
+        String day = this.on(Colony::debugNight);
+        this.snap("подъём на войне");
+        this.check("утром встали, двойников нет: " + day, day.isEmpty());
+        this.on(p -> {
+            Life.debugWartime(false);
+            return 0;
+        });
+        this.after("сутки войны");
     }
 
     private boolean choose(String text) {
@@ -612,37 +672,6 @@ public class LifeClientGameTest implements FabricClientGameTest {
             this.calm();
         }
 
-        // война, ночь: охранник спит в подвале ровно под бараком и ковырять стену наверху не мешает
-        this.calm();
-        this.camera(CameraType.FIRST_PERSON);
-        this.on(p -> {
-            Life.debugWar(false, 5);
-            com.mavmavcat.domkredit.law.Plan.debugPlan(p, 1);
-            this.rec(p).spoon = true;
-            this.rec(p).dug = 0;
-            return 0;
-        });
-        this.time(100);
-        this.time(16300);
-        this.go(49.5, -5, 40.5, 90);
-        this.calm();
-        this.ctx.waitTicks(700);
-        this.snap("ночь на войне, план");
-        this.go(52.5, 1, 40.5, 90);
-        this.ctx.waitTicks(900);
-        this.check("наверху с ложкой за прогул не считают: взысканий " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
-        this.go(43.5, 1, 37.5, 90);
-        for (int i = 0; i < 6; i++) {
-            this.tap(41, 1, 37);
-            this.ctx.waitTicks(10);
-        }
-
-        this.snap("ковыряет на войне");
-        this.check("на войне лаз ковыряется: " + this.on(p -> this.rec(p).dug) + " %, ложка " + this.on(p -> this.rec(p).spoon), this.on(p -> this.rec(p).dug >= 16 && this.rec(p).spoon));
-        this.on(p -> {
-            Life.debugWar(false, -1);
-            return 0;
-        });
         this.after("план");
     }
 

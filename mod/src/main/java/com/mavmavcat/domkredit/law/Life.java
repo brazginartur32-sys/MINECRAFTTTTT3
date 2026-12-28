@@ -797,6 +797,11 @@ public final class Life {
         LifeWar.debugAlarm(on, where);
     }
 
+    /** Проверка: войну объявили, но тревоги сейчас нет. */
+    public static void debugWartime(boolean on) {
+        LifeWar.wartime = on;
+    }
+
     /** Проверка: колонию отстроили. */
     public static void debugHeal(ServerPlayer p) {
         LawData d = LawData.get(p.level().getServer());

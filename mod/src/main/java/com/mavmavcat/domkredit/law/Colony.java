@@ -1377,6 +1377,16 @@ public final class Colony {
     }
 
     /** Проверка: двойники и те, кто ночью не на своей койке. Пусто — порядок. */
+    /** Проверка: кто из заключённых и охраны ночует выше этой высоты, хотя должен быть в подвале. */
+    public static String debugAbove(ServerPlayer p, double y) {
+        StringBuilder b = new StringBuilder();
+        for (OfficerEntity o : p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(140.0), o -> o.slot >= 209 && !o.borrowed && o.getY() > y)) {
+            b.append(o.title()).append("; ");
+        }
+
+        return b.toString();
+    }
+
     public static String debugNight(ServerPlayer p) {
         StringBuilder b = new StringBuilder();
         Map<Integer, Integer> n = new HashMap<>();

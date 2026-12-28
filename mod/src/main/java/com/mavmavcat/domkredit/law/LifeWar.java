@@ -54,6 +54,8 @@ final class LifeWar {
     private static boolean digging;
     /** Проверка: тревога и попадание без настоящей войны. */
     private static boolean drill;
+    /** Проверка: война идёт, но сейчас тихо. */
+    static boolean wartime;
     private static int aim = -1;
 
     private LifeWar() {
@@ -65,6 +67,7 @@ final class LifeWar {
         evacuated = false;
         digging = false;
         drill = false;
+        wartime = false;
         aim = -1;
     }
 
@@ -74,7 +77,7 @@ final class LifeWar {
     }
 
     static boolean war(MinecraftServer server) {
-        return drill || Hours.war(server);
+        return drill || wartime || Hours.war(server);
     }
 
     static boolean alarm() {
