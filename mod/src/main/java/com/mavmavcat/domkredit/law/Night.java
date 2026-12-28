@@ -2,9 +2,9 @@ package com.mavmavcat.domkredit.law;
 
 import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
+import com.mavmavcat.domkredit.entity.Guide;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.net.FadePayload;
-import com.mavmavcat.domkredit.entity.Guide;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

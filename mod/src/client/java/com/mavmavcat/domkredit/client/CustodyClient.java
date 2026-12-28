@@ -144,7 +144,13 @@ public final class CustodyClient {
 
     /** Стоит вплотную к камере, пока игрока ведут. */
     static boolean blocks(Entity npc, double x, double y, double z) {
-        return forced && Math.hypot(npc.getX() - x, npc.getZ() - z) < 1.05 && y > npc.getY() - 0.4 && y < npc.getY() + 2.6;
+        if (!forced) {
+            return false;
+        }
+
+        // спящий сосед — длинный и низкий
+        boolean low = npc.getPose() == net.minecraft.world.entity.Pose.SLEEPING;
+        return Math.hypot(npc.getX() - x, npc.getZ() - z) < (low ? 1.5 : 1.05) && y > npc.getY() - 0.4 && y < npc.getY() + (low ? 1.0 : 2.6);
     }
 
     /** Поза: вызывается из AvatarRendererMixin, когда состояние для отрисовки уже собрано. */

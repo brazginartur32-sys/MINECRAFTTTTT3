@@ -42,6 +42,8 @@ public final class Director {
     private static float ownYaw;
     private static float ownPitch;
     private static int ownAge;
+    /** На каком месте сидел в прошлый раз: сменилось — сцена началась заново. */
+    private static int seat = -1;
     static boolean on = true;
 
     private Director() {
@@ -124,6 +126,18 @@ public final class Director {
             if (m != pickedMode || e.tickCount - pickedAt > 14 || e.tickCount < pickedAt) {
                 pick(mc, e, m, body, new Vec3(ex, ey, ez), far, tilt);
             }
+
+            if (m == EscortEntity.LIE && seat != e.getId()) {
+                // уложили на койку — это новый кадр: монтажная склейка, а не пролёт сквозь соседей
+                yaw = body + side;
+                pitch = tilt;
+                dist = far;
+                x = ex;
+                y = ey;
+                z = ez;
+            }
+
+            seat = e.getId();
 
             glide(body + side + ownYaw, Mth.clamp(tilt + ownPitch, -25.0F, 75.0F), far, dt, 3.1F);
             // за идущим — без отставания, по высоте — мягко
