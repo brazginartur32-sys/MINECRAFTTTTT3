@@ -85,7 +85,6 @@ public final class Breakout {
         int lost;
         int calm;
         int bite;
-        int stuck;
         boolean peppered;
         Vec3 last;
         /** Сирена: сколько тактов погоня бежит обратно в укрытие; сказали ли об этом. */

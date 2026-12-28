@@ -1174,7 +1174,6 @@ final class LifeWar {
             return false;
         }
 
-        MinecraftServer server = p.level().getServer();
         int left = AWAY.merge(p.getUUID(), 80, (a, b) -> a - 1);
         if (r.termLeft <= 0L) {
             r.moved = false;

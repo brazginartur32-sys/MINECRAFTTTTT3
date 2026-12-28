@@ -874,7 +874,6 @@ final class LifeDay {
         int[] goals = {0};
         Snowball[] ball = new Snowball[1];
         boolean[] was = {true};
-        double[] move = {0.0, 0.02};
         e.come(() -> k, 3.0, 1.2, 200);
         e.ask(() -> k, 200, 1, () -> List.of(e.line("ball.start")), () -> List.of(Event.opt("Сыграть", "Пять ударов. Три гола — победа: 5 ₭ и уважение.", () -> shot[0] = 1), Event.opt("В другой раз", "Колено.", () -> {
         })));

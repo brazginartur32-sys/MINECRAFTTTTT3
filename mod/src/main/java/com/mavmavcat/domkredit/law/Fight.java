@@ -44,9 +44,8 @@ final class Fight {
     final List<Foe> foes = new ArrayList<>();
     int age;
     int result = GOING;
-    /** Сколько раз ударил игрок и когда в последний раз. */
+    /** Сколько раз ударил игрок. */
     int hits;
-    int hitAt = -100;
     private int crouchAt = -100;
     private boolean crouched;
 
@@ -192,7 +191,6 @@ final class Fight {
                 }
 
                 this.hits++;
-                this.hitAt = this.age;
                 f.hp -= power;
                 this.e.p.swing(InteractionHand.MAIN_HAND, true);
                 this.e.level.broadcastDamageEvent(o, this.e.level.damageSources().generic());
