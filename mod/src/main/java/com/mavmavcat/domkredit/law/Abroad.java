@@ -605,6 +605,7 @@ public final class Abroad {
 
         h[1] = now;
         who.level().playSound(null, who.blockPosition(), SoundEvents.VILLAGER_HURT, SoundSource.NEUTRAL, 1.0F, 1.0F);
+        Street.fight(p, who);
         if (++h[0] == 1L) {
             who.sayTo(p, Lines.pick(p, "abroad.hit"));
             return;

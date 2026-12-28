@@ -71,6 +71,7 @@ public final class Custody {
         Grab.reset();
         Abroad.reset();
         Beat.reset();
+        Street.reset();
     }
 
     public static void onLeave(ServerPlayer p) {
@@ -164,6 +165,7 @@ public final class Custody {
         Beat.tick(server);
         Shift.tick(server);
         Walk.tick(server);
+        Safe.run("Street", () -> Street.tick(server));
         for (UUID id : new ArrayList<>(SCENES.keySet())) {
             Scene s = SCENES.get(id);
             ServerPlayer p = server.getPlayerList().getPlayer(id);

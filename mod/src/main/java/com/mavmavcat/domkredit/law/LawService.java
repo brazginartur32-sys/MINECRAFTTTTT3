@@ -620,6 +620,7 @@ public final class LawService {
                 r.sayTo(p, "Помогите! Полиция!");
             }
 
+            Street.fight(p, r);
             makeWanted(p, Crime.ASSAULT, 150, true);
             onSight(p, Crime.ASSAULT);
         }
@@ -1619,6 +1620,11 @@ public final class LawService {
         MinecraftServer server = p.level().getServer();
         LawData law = LawData.get(server);
         LawData.Record rec = law.record(p.getUUID());
+        if (rec.stage >= LawData.Record.HELD) {
+            // соседи встретят
+            rec.back = Custody.day(server);
+        }
+
         rec.jailed = false;
         rec.stage = LawData.Record.FREE;
         rec.jailLeft = 0;
@@ -1784,6 +1790,10 @@ public final class LawService {
     private static void brawl(ServerPlayer p, Entity who) {
         boolean person = who instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v && v.isAlive() || who instanceof com.mavmavcat.domkredit.entity.CollectorEntity
             || who instanceof Player q && !q.isCreative() && !q.isSpectator();
+        if (person) {
+            Street.fight(p, who);
+        }
+
         if (person && !com.mavmavcat.domkredit.rail.Country.away(p) && !Patrol.active(p.getUUID())) {
             onSight(p, Crime.ASSAULT);
         }
@@ -1795,7 +1805,7 @@ public final class LawService {
             "Сидите тихо — срок быстрее пройдёт.",
             "Прогулка по камере разрешена. По стенам не лазить.",
             "Вещи получите на выходе, в целости и сохранности.",
-            "Вёл бы себя хорошо — сидел бы сейчас дома.",
+            "Вели бы себя хорошо — сидели бы сейчас дома.",
             "Скоро выйдете. Главное — больше к нам не попадайте."
         };
         long now = g.level().getGameTime();

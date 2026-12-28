@@ -345,6 +345,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
             this.go(table ? 70.5 : night ? 50.5 : id.equals("строчка") ? 89.5 : id.equals("спорт") ? 72.0 : id.equals("на руках") ? 72.0 : 62.5, 1, table ? 31 : night ? 40.5 : id.equals("строчка") ? 24.5 : id.equals("спорт") ? 57.0 : id.equals("на руках") ? 41.5 : 34.0, 70, 40);
             // дать всем дойти до своих мест
             this.ctx.waitTicks(table ? 8 : 460);
+            if (table) {
+                this.time(6012);
+            }
+
             if (id.equals("слух")) {
                 this.run(p -> Probe.rumor(p, "win", 13));
             }
@@ -763,6 +767,56 @@ public class NewsClientGameTest implements FabricClientGameTest {
         }
 
         this.part("подвал", this::cellar);
+        this.part("соседи", this::neighbours);
+    }
+
+    /** Соседи видят, как крутят: здороваются, глазеют, снимают, а потом встречают с отсидки. */
+    private void neighbours() {
+        this.clean();
+        this.street();
+        this.time(3000);
+        this.run(p -> Probe.neighbours(p, 5));
+        int was = this.sp.getServer().computeOnServer(s -> Probe.said());
+        for (int i = 0; i < 20; i++) {
+            this.ctx.waitTicks(10);
+            if (i == 8) {
+                this.snap("соседи");
+            }
+        }
+
+        LOG.info("DKM-NEWS соседи: {}", this.<String>on(p -> Probe.around(p, 16)));
+        this.check("соседи здороваются: " + (this.sp.getServer().computeOnServer(s -> Probe.said()) - was), this.sp.getServer().computeOnServer(s -> Probe.said()) > was);
+        this.run(p -> {
+            Probe.grab(1);
+            LawService.debugWanted(p, Crime.BREAKING, 4, 6);
+        });
+        if (this.until("взяли при соседях", 2600, () -> this.on(LawService::jailed), true, null)) {
+            int most = 0;
+            was = this.sp.getServer().computeOnServer(s -> Probe.said());
+            for (int i = 0; i < 26; i++) {
+                this.ctx.waitTicks(8);
+                most = Math.max(most, this.on(Probe::gaping));
+                if (i % 4 == 2) {
+                    this.snap("глазеют");
+                    LOG.info("DKM-NEWS глазеют: {}", this.<String>on(p -> Probe.around(p, 16)));
+                }
+            }
+
+            this.check("обернулись: " + most, most >= 3);
+            this.check("обсуждают: " + (this.sp.getServer().computeOnServer(s -> Probe.said()) - was), this.sp.getServer().computeOnServer(s -> Probe.said()) > was);
+        }
+
+        this.run(p -> Probe.grab(-1));
+        this.clean();
+        this.street();
+        this.run(p -> {
+            Probe.back(p);
+            Probe.neighbours(p, 3);
+        });
+        this.ctx.waitTicks(90);
+        this.snap("с возвращением");
+        LOG.info("DKM-NEWS вернулся: {}", this.<String>on(p -> Probe.around(p, 16)));
+        this.run(p -> Probe.neighbours(p, 0));
     }
 
     /** Тревога, пока сидит в изоляторе и в камере на сутки. */
@@ -829,6 +883,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.camera(CameraType.THIRD_PERSON_FRONT);
         this.toCity();
         this.check("за границей", this.on(p -> Country.away(p)) && this.on(p -> CityLife.inCity(p)));
+        this.part("город", this::town);
         this.part("прячется", this::hides);
         this.part("выдача", this::extradited);
         this.part("убежище", this::asylum);
@@ -837,6 +892,32 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("прохожий", this::citizen);
         this.part("война", this::wartime);
         this.part("граница", this::border);
+    }
+
+    /** Живой город: у каждого своё занятие, двое рядом болтают, продавцы зазывают. */
+    private void town() {
+        double[][] at = {{0.0, 168.0, 3200}, {0.0, 170.0, 12900}, {0.0, 60.0, 13600}, {0.0, 30.0, 13800}};
+        for (double[] a : at) {
+            this.time((int)a[2]);
+            Vec3 v = this.sp.getServer().computeOnServer(s -> CityLife.point(a[0], a[1], 0.0));
+            this.sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.1f %.1f", v.x, v.y + 1.0, v.z));
+            int was = this.sp.getServer().computeOnServer(s -> Probe.said());
+            java.util.Set<Integer> acts = new java.util.TreeSet<>();
+            int people = 0;
+            for (int i = 0; i < 45; i++) {
+                this.ctx.waitTicks(20);
+                java.util.List<Integer> l = this.on(p -> CityLife.debugActs(p, 40.0));
+                acts.addAll(l);
+                people = Math.max(people, l.size());
+                if (i == 14 || i == 28 || i == 42) {
+                    this.snap("город " + (int)a[1] + " в " + (int)a[2]);
+                    LOG.info("DKM-NEWS город: {}", this.<String>on(p -> Probe.around(p, 14)));
+                }
+            }
+
+            int said = this.sp.getServer().computeOnServer(s -> Probe.said()) - was;
+            this.check("город " + (int)a[1] + " в " + (int)a[2] + ": людей " + people + ", занятий " + acts + ", реплик " + said, people >= 3 && acts.size() >= 4);
+        }
     }
 
     private void toCity() {

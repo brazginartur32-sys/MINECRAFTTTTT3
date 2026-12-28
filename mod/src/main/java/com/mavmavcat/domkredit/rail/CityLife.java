@@ -586,7 +586,16 @@ public final class CityLife {
             if (level.getNearestPlayer(npc, 8.0) == null) {
                 face(npc, f, at);
             }
+
+            if (!npc.gesturing()) {
+                CityManners.post(npc);
+            }
         }
+    }
+
+    /** Для проверки: чем заняты те, кто рядом. */
+    public static List<Integer> debugActs(ServerPlayer p, double far) {
+        return CityManners.acts(p, far);
     }
 
     /** Пост: {a, w, куда смотреть по a, по w}; null — такого места в городе нет. */

@@ -530,6 +530,15 @@ final class Walk {
     /** Шаг к месту: прямо, а если на пути стена — в обход. true — пришёл. */
     static boolean toward(ModNpc n, Vec3 to, double speed) {
         Vec3 pos = n.position();
+        if (!TRIPS.containsKey(n) && wrong((ServerLevel)n.level(), pos) != null) {
+            // застали на прыжке или на полушаге — сперва на ноги
+            Vec3 f = floor((ServerLevel)n.level(), pos);
+            if (Math.abs(f.y - pos.y) < 1.7) {
+                n.setPos(f);
+                pos = f;
+            }
+        }
+
         Vec3 d = to.subtract(pos);
         double l = d.length();
         if (l <= speed) {

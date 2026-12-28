@@ -39,6 +39,15 @@ public class NpcRenderer<T extends ModNpc> extends MobRenderer<T, VillagerRender
         state.isUnhappy = false;
         if (state instanceof NpcState s) {
             s.seated = entity.getVehicle() instanceof PatrolCarEntity;
+            s.speech = Bubble.of(this.getFont(), entity, state.distanceToCameraSq);
+        }
+    }
+
+    @Override
+    public void submit(VillagerRenderState state, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector out, net.minecraft.client.renderer.state.CameraRenderState camera) {
+        super.submit(state, pose, out, camera);
+        if (state instanceof NpcState s) {
+            Bubble.submit(this.getFont(), s.speech, state.nameTag == null ? 2.25 : 2.57, state.lightCoords, pose, out, camera);
         }
     }
 
@@ -76,5 +85,6 @@ public class NpcRenderer<T extends ModNpc> extends MobRenderer<T, VillagerRender
     @Environment(EnvType.CLIENT)
     public static class NpcState extends VillagerRenderState {
         boolean seated;
+        java.util.List<net.minecraft.util.FormattedCharSequence> speech = java.util.List.of();
     }
 }

@@ -116,6 +116,80 @@ public abstract class ModNpc extends PathfinderMob {
         return this.speechLeft > 0;
     }
 
+    // ------------------------------------------------------------------ живой человек
+
+    /** Обычное занятие и вещь в руках: к ним возвращается после жеста. */
+    private int habit = Act.STAND;
+    private net.minecraft.world.item.Item thing;
+    private int gesture;
+    private net.minecraft.world.entity.Entity seen;
+    private int stare;
+
+    /** Чем занят обычно: поза и вещь в руках (null — пусто). */
+    public void habit(int act, net.minecraft.world.item.Item item) {
+        this.habit = act;
+        this.thing = item;
+        if (this.gesture <= 0) {
+            this.show(act, item);
+        }
+    }
+
+    /** Жест на время: помахал, снял на телефон, закрыл лицо. Потом вернётся к своему делу. */
+    public void gesture(int act, int ticks, net.minecraft.world.item.Item item) {
+        this.gesture = ticks;
+        this.show(act, item);
+    }
+
+    public boolean gesturing() {
+        return this.gesture > 0;
+    }
+
+    private void show(int act, net.minecraft.world.item.Item item) {
+        this.act(act);
+        net.minecraft.world.item.ItemStack it = item == null ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(item);
+        if (!net.minecraft.world.item.ItemStack.isSameItem(this.getMainHandItem(), it)) {
+            this.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, it);
+        }
+    }
+
+    /** Остановился и смотрит: крутят кого-то, кричат, собеседник говорит. */
+    public void gape(net.minecraft.world.entity.Entity at, int ticks) {
+        if (this.stare <= 0) {
+            this.getNavigation().stop();
+            this.getMoveControl().setWantedPosition(this.getX(), this.getY(), this.getZ(), 0.0);
+        }
+
+        this.seen = at;
+        this.stare = ticks;
+    }
+
+    public boolean gaping() {
+        return this.stare > 0;
+    }
+
+    private void stares() {
+        this.stare--;
+        if (this.seen == null || this.seen.isRemoved()) {
+            this.stare = 0;
+            return;
+        }
+
+        this.getNavigation().stop();
+        this.getLookControl().setLookAt(this.seen, 14.0F, 30.0F);
+        float yaw = (float)Math.toDegrees(Math.atan2(this.getX() - this.seen.getX(), this.seen.getZ() - this.getZ()));
+        float off = net.minecraft.util.Mth.wrapDegrees(yaw - this.getYRot());
+        if (Math.abs(off) > 20.0F) {
+            float y = this.getYRot() + net.minecraft.util.Mth.clamp(off, -11.0F, 11.0F);
+            this.setYRot(y);
+            this.setYBodyRot(y);
+        }
+    }
+
+    /** Поднять ли глаза на прохожего. */
+    protected boolean notices() {
+        return true;
+    }
+
     public static Builder createAttributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 40.0).add(Attributes.MOVEMENT_SPEED, 0.3).add(Attributes.FOLLOW_RANGE, 64.0);
     }
@@ -128,7 +202,7 @@ public abstract class ModNpc extends PathfinderMob {
         this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 12.0F, 1.0F) {
             @Override
             public boolean canUse() {
-                return !ModNpc.this.steady() && super.canUse();
+                return !ModNpc.this.steady() && ModNpc.this.notices() && super.canUse();
             }
 
             @Override
@@ -294,8 +368,16 @@ public abstract class ModNpc extends PathfinderMob {
         }
 
         if (this.level() instanceof ServerLevel && !this.puppet) {
+            if (this.gesture > 0 && --this.gesture == 0) {
+                this.show(this.habit, this.thing);
+            }
+
             if (!this.follows()) {
-                this.idleTick();
+                if (this.stare > 0) {
+                    this.stares();
+                } else {
+                    this.idleTick();
+                }
             } else {
                 ServerPlayer p = this.targetPlayer();
                 if (p == null || this.distanceTo(p) > 128.0F) {

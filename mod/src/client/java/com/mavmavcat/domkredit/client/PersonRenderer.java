@@ -9,7 +9,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider.Context;
@@ -17,19 +16,26 @@ import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.state.CameraRenderState;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
 
-/** Полиция, конвой, суд, колония: люди с руками, движениями и репликами над головой. */
+/** Все, у кого есть руки: полиция, конвой, суд, колония, соседи и горожане. Движения и реплики над головой. */
 @Environment(EnvType.CLIENT)
 public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState, PersonModel> {
     private static final String[] NAMES = {
         "police", "soldier_0", "soldier_1", "worker", "judge", "prosecutor", "lawyer", "investigator", "clerk", "convoy", "inmate", "cook", "medic", "city_3", "city_7", "resident", "guard", "suspect", "inmate_0",
-        "inmate_1", "inmate_2", "inmate_3", "inmate_4", "inmate_5", "general", "riot", "polizei"
+        "inmate_1", "inmate_2", "inmate_3", "inmate_4", "inmate_5", "general", "riot", "polizei", "folk_0", "folk_1", "folk_2", "folk_3", "folk_4", "folk_5", "folk_6", "folk_7", "folk_8", "folk_9",
+        "folk_10", "folk_11", "resident_0", "resident_1", "resident_2", "resident_3", "city_6", "city_7", "city_8", "city_9", "city_10", "city_11", "city_12", "city_6w", "city_7w", "city_8w", "city_9w",
+        "city_10w", "collector", "inspector", "appraiser"
     };
+    /** Откуда в списке начинаются горожане, соседи, служащие и служащие женщины. */
+    private static final int FOLK = java.util.Arrays.asList(NAMES).indexOf("folk_0");
+    private static final int HOUSE = java.util.Arrays.asList(NAMES).indexOf("resident_0");
+    private static final int STAFF = java.util.Arrays.asList(NAMES).indexOf("city_6");
+    private static final int LADY = java.util.Arrays.asList(NAMES).indexOf("city_6w");
     /** Кому к лицу длинное: мантия судьи, халат врача, пальто. */
-    private static final java.util.Set<String> ROBES = java.util.Set.of("judge", "medic", "clerk", "resident", "city_3", "city_7");
+    private static final java.util.Set<String> ROBES = java.util.Set.of(
+        "judge", "medic", "clerk", "resident", "city_3", "folk_6", "folk_7", "folk_8", "folk_9", "folk_10", "folk_11", "resident_1", "resident_2", "resident_3", "city_6w", "city_7w", "city_8w", "city_9w", "city_10w", "appraiser"
+    );
     private static final Identifier[] SKINS = new Identifier[NAMES.length];
 
     static {
@@ -61,25 +67,53 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
     public void extractRenderState(T e, PersonState s, float partial) {
         super.extractRenderState(e, s, partial);
         ArmedEntityRenderState.extractArmedEntityRenderState(e, s, this.itemModelResolver, partial);
-        s.skin = e instanceof com.mavmavcat.domkredit.entity.PoliceEntity q ? q.skin() : this.fixed >= 0 ? this.fixed : e instanceof OfficerEntity o ? o.skin() : 0;
+        s.skin = this.skin(e);
         s.robe = ROBES.contains(NAMES[Math.floorMod(s.skin, NAMES.length)]);
+        s.speech = e.getVehicle() instanceof PatrolCarEntity ? java.util.List.of() : Bubble.of(this.getFont(), e, s.distanceToCameraSq);
         s.act = e.act();
+        if (s.act == Act.STAND && !s.speech.isEmpty() && s.walkAnimationSpeed < 0.2F) {
+            // говорит — значит, и руками тоже
+            s.act = Act.TALK;
+        }
+
         float k = e.actEase(partial);
         int now = Act.lying(s.act);
         int was = Act.lying(e.actWas());
         s.side = now != 0 ? now : was;
         s.lay = now != 0 ? was == now ? 1.0F : k : was != 0 ? 1.0F - k : 0.0F;
         s.cuffed = Act.cuffed(s.act);
-        s.seated = e.getVehicle() instanceof PatrolCarEntity;
+        s.seated = e.getVehicle() instanceof PatrolCarEntity || e.getVehicle() instanceof com.mavmavcat.domkredit.rail.RailCarEntity;
         s.phase = e.getId() * 37 % 200;
-        String text = s.distanceToCameraSq < 28.0 * 28.0 && !s.seated ? e.speech() : "";
-        s.speech = text.isEmpty() ? java.util.List.of() : this.getFont().split(FormattedText.of(text), 118);
         if (s.bedOrientation != null) {
             s.act = Act.LIE;
             // во сне голову за прохожими не поворачивают
             s.yRot = 0.0F;
             s.xRot = 0.0F;
         }
+    }
+
+    private int skin(T e) {
+        if (e instanceof com.mavmavcat.domkredit.entity.PoliceEntity q) {
+            return q.skin();
+        }
+
+        if (this.fixed >= 0) {
+            return this.fixed;
+        }
+
+        if (e instanceof OfficerEntity o) {
+            return o.skin();
+        }
+
+        if (e instanceof com.mavmavcat.domkredit.rail.CityNpcEntity c) {
+            int k = c.skin() % com.mavmavcat.domkredit.rail.CityNpcEntity.LADY;
+            boolean she = c.skin() >= com.mavmavcat.domkredit.rail.CityNpcEntity.LADY;
+            return k < 6 ? FOLK + k + (she ? 6 : 0) : she && k < 11 ? LADY + k - 6 : STAFF + Math.min(k, 12) - 6;
+        }
+
+        // сосед: у каждого имени — своё лицо
+        String name = e.getCustomName() == null ? "" : e.getCustomName().getString();
+        return HOUSE + (com.mavmavcat.domkredit.rail.CityNpcEntity.lady(name.substring(name.lastIndexOf(' ') + 1)) ? 2 : 0) + (name.hashCode() >> 3 & 1);
     }
 
     @Override
@@ -134,26 +168,9 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
     @Override
     public void submit(PersonState s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
         super.submit(s, pose, out, camera);
-        if (s.speech.isEmpty()) {
-            return;
-        }
-
-        int n = Math.min(4, s.speech.size());
         boolean lying = Act.lying(s.act) != 0 || s.act == Act.PUSHUP;
         boolean low = Act.low(s.act) && s.act != Act.PULLUP;
-        double y = lying ? 0.75 : low ? 1.65 : 2.15;
-        pose.pushPose();
-        pose.translate(0.0, y + (s.nameTag == null ? 0.1 : 0.42), 0.0);
-        pose.mulPose(camera.orientation);
-        pose.scale(0.0225F, -0.0225F, 0.0225F);
-        Font font = this.getFont();
-        for (int i = 0; i < n; i++) {
-            FormattedCharSequence line = s.speech.get(i);
-            float w = font.width(line);
-            out.submitText(pose, -w / 2.0F, (i - n) * 10.0F, line, false, Font.DisplayMode.NORMAL, s.lightCoords, 0xFFFFF3C4, 0xB0101418, 0);
-        }
-
-        pose.popPose();
+        Bubble.submit(this.getFont(), s.speech, (lying ? 0.75 : low ? 1.65 : 2.15) + (s.nameTag == null ? 0.1 : 0.42), s.lightCoords, pose, out, camera);
     }
 
     /** Наручники на запястьях у тех, кого скрутили. */

@@ -31,6 +31,8 @@ public class CityNpcEntity extends ModNpc {
     public static final int BOSS = 8;
     /** Продавец, официант, билетёр, врач: меню — CityService. */
     public static final int SERVICE = 9;
+    /** Прибавка к номеру внешности: женщина. */
+    public static final int LADY = 100;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> SKIN = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> NAME = SynchedEntityData.defineId(CityNpcEntity.class, EntityDataSerializers.STRING);
@@ -71,10 +73,36 @@ public class CityNpcEntity extends ModNpc {
 
     public void setup(int role, int skin, String name) {
         this.entityData.set(ROLE, role);
-        this.entityData.set(SKIN, skin);
+        this.entityData.set(SKIN, skin + (lady(name) ? LADY : 0));
         this.entityData.set(NAME, name);
         this.setCustomName(Component.literal(name));
         this.setCustomNameVisible(false);
+    }
+
+    /** Имя женское: «Грета Фельдгоф», «Фрау Захер», «Провизор Анна». */
+    public static boolean lady(String name) {
+        String[] w = name.split(" ");
+        if (w[0].equals("Дядя") || w[0].equals("Господин")) {
+            return false;
+        }
+
+        if (w[0].equals("Фрау") || w[0].equals("Ингрид") || w[0].equals("Лизель")) {
+            return true;
+        }
+
+        for (int i = 0; i < Math.min(2, w.length); i++) {
+            if (w[i].endsWith("а") || w[i].endsWith("я")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** На каждого прохожего не смотрят: только на того, кто подошёл, и изредка по сторонам. */
+    @Override
+    protected boolean notices() {
+        return this.random.nextInt(70) == 0 || this.level().getNearestPlayer(this, 3.5) != null;
     }
 
     public void setInfo(String info) {

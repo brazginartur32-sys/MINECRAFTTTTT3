@@ -476,6 +476,26 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                 this.arm(1, 0.25F, 0.55F, 0.45F, 1.15F);
                 this.head.xRot -= 0.06F + 0.03F * Mth.sin(t * 0.5F);
             }
+            case Act.PHONE -> {
+                this.arm(0, -0.62F, 0.42F, 0.0F, 1.5F + 0.05F * Mth.sin(t * 0.8F));
+                this.head.xRot = 0.5F + 0.06F * Mth.sin(t * 0.05F);
+                this.head.yRot *= 0.25F;
+            }
+            case Act.FILM -> {
+                this.arm(0, -1.3F + this.head.xRot * 0.6F, 0.38F, 0.0F, 0.5F);
+                this.arm(1, -1.3F + this.head.xRot * 0.6F, 0.42F, 0.0F, 0.5F);
+                this.head.zRot = 0.05F * Mth.sin(t * 0.07F);
+            }
+            case Act.FISH -> {
+                float k = 9.0F * Math.max(0.0F, Mth.sin(t * 0.021F) - 0.89F);
+                this.arm(0, -0.72F - 0.75F * k, 0.2F, 0.0F, 0.42F);
+                this.arm(1, -0.55F - 0.45F * k, 0.5F, 0.0F, 0.95F);
+                this.head.xRot = 0.22F - 0.3F * k;
+                if (still) {
+                    this.leg(0, 0.14F, 0.08F, 0.08F);
+                    this.leg(1, -0.18F, 0.08F, 0.12F);
+                }
+            }
             case Act.HAUL -> this.haul(0, walk * speed);
             case Act.HAUL_LEFT -> this.haul(1, walk * speed);
             default -> {

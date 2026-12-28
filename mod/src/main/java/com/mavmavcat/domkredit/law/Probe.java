@@ -163,6 +163,36 @@ public final class Probe {
         return best == null ? "" : best.getName().getString();
     }
 
+    /** Поставить рядом соседей: кто-то же должен это видеть. */
+    public static void neighbours(ServerPlayer p, int n) {
+        for (com.mavmavcat.domkredit.entity.ResidentEntity r : p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.ResidentEntity.class, p.getBoundingBox().inflate(40.0), r -> r.houseId() < 0)) {
+            r.discard();
+        }
+
+        String[] names = com.mavmavcat.domkredit.work.SaleService.BUYERS;
+        for (int i = 0; i < n; i++) {
+            com.mavmavcat.domkredit.entity.ResidentEntity r = com.mavmavcat.domkredit.ModEntities.RESIDENT.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+            double a = Math.PI * 2.0 * (i + 0.3) / n;
+            net.minecraft.world.phys.Vec3 at = Walk.floor(p.level(), p.position().add(Math.cos(a) * 5.0, 0.0, Math.sin(a) * 5.0));
+            r.setPos(at);
+            r.setup(-1, names[(i * 3 + p.tickCount) % names.length], BlockPos.containing(at), 5);
+            p.level().addFreshEntity(r);
+        }
+    }
+
+    /** Как будто вчера вышел. */
+    public static void back(ServerPlayer p) {
+        LawData.get(p.level().getServer()).record(p.getUUID()).back = Custody.day(p.level().getServer());
+    }
+
+    public static int said() {
+        return Street.said;
+    }
+
+    public static int gaping(ServerPlayer p) {
+        return Street.debugGaping(p);
+    }
+
     public static int detours() {
         return OfficerEntity.detours;
     }

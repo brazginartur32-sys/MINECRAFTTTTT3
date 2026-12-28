@@ -106,8 +106,14 @@ public final class Act {
     /** Тащит под мышки: правой и левой. */
     public static final int HAUL = 54;
     public static final int HAUL_LEFT = 55;
+    /** Уткнулся в телефон: можно и на ходу. */
+    public static final int PHONE = 56;
+    /** Снимает на телефон: держит перед собой двумя руками. */
+    public static final int FILM = 57;
+    /** Удочка перед собой, иногда подсекает. */
+    public static final int FISH = 58;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = HAUL_LEFT;
+    public static final int LAST = FISH;
 
     private Act() {
     }

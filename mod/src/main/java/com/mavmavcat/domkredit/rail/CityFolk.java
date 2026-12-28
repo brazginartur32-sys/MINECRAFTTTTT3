@@ -659,6 +659,14 @@ final class CityFolk {
 
         Trip t = k.trip;
         double[] me = f.local(npc.getX(), npc.getZ());
+        if (!npc.gesturing()) {
+            if (k.stage >= 3) {
+                CityManners.stand(npc, t.to.what);
+            } else if (npc.tickCount % 20 == 0) {
+                CityManners.walk(npc, i);
+            }
+        }
+
         switch (k.stage) {
             case 0 -> {
                 if (t.in0 < 0.01 || Math.hypot(me[0] - t.from.front[0], me[1] - t.from.front[1]) < 1.1) {

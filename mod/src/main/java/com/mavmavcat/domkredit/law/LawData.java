@@ -194,6 +194,8 @@ public class LawData extends SavedData {
         public int bads;
         public long shizo;
         public int account;
+        /** В какой день вернулся с отсидки (0 — не сидел): соседи встречают. */
+        public long back;
         /** Распорядок одного дня: номер дня, сшито рукавиц, что уже отмечено (биты Colony). */
         public long day = -1L;
         public int sewn;
@@ -290,7 +292,7 @@ public class LawData extends SavedData {
             t.putIntArray(
                 "life", new int[]{this.rep, this.snitch, this.bag, this.rope, this.stash, this.heat, this.runs, this.moved ? 1 : 0, this.fights, this.wins, this.past}
             );
-            t.putLongArray("terms", new long[]{this.probation, this.termLeft, this.termAll, this.shizo, this.day});
+            t.putLongArray("terms", new long[]{this.probation, this.termLeft, this.termAll, this.shizo, this.day, this.back});
             t.putString("history", String.join("\n", this.history));
             return t;
         }
@@ -397,6 +399,7 @@ public class LawData extends SavedData {
                 r.termAll = q[2];
                 r.shizo = q[3];
                 r.day = q[4];
+                r.back = q.length > 5 ? q[5] : 0L;
             }
 
             for (String h : t.getStringOr("history", "").split("\n")) {

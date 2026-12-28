@@ -131,6 +131,31 @@ def nocap(px):
             px[x, y] = (0, 0, 0, 0)
 
 
+def mane(px, c, lips=(170, 70, 74)):
+    """Длинные волосы: лоб, виски и вся спина головы; брови порознь, губы."""
+    hair(px, c, 2)
+    for x in range(32):
+        for y in range(8, 18):
+            side = x < 5 or 19 <= x < 24
+            if x >= 24 or side or (x in (5, 6, 17, 18) and y < 14):
+                px[x, y] = shade(c, 0.86 + (x * 5 + y * 2) % 5 * 0.06) + (255,)
+    for x in range(9, 15):
+        px[x, 13] = (shade(c, 0.75) if x not in (11, 12) else SKIN[x % 4]) + (255,)
+    for x in range(10, 14):
+        px[x, 16] = lips + (255,)
+
+
+def recolor(px, c, light=(238, 232, 214)):
+    """Пальто другого цвета: ткань — всё, что не лицо, — по яркости."""
+    for (x0, y0, x1, y1) in ((16, 20, 43, 37), (0, 38, 27, 63), (44, 22, 59, 33), (64, 0, 79, 9), (64, 16, 79, 23)):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                r, g, b, a = px[x, y]
+                if a and g > r and g > b:
+                    k = g / 110.0
+                    px[x, y] = shade(c, k) + (255,)
+
+
 def main():
     out = T + "person/"
     os.makedirs(out, exist_ok=True)
@@ -166,6 +191,57 @@ def main():
             for x in (65, 69, 73, 77):
                 px[x, 24] = (52, 66, 92, 255)
         im.save(out + "inmate_" + str(i) + ".png")
+
+    # горожане Штайнбурга: 0–5 — мужчины в куртках, 6–11 — женщины в пальто; у каждого своя голова
+    denim, stone, umber = (58, 70, 98), (78, 78, 84), (72, 58, 48)
+    legs = [denim, umber, stone, (54, 66, 58), (52, 48, 60), denim]
+    locks = [(60, 40, 26), (156, 116, 62), (36, 32, 32), (170, 92, 44), (128, 124, 118), (92, 64, 42)]
+    long = [(172, 128, 66), (50, 34, 26), (150, 70, 36), (110, 76, 48), (40, 36, 40), (196, 190, 180)]
+    for i in range(6):
+        im, px = body("folk_" + str(i), legs[i], (brown, black)[i % 2], src="city_" + str(i))
+        hair(px, locks[i], 1 + i % 2, i != 4)
+        brow(px, shade(locks[i], 0.7))
+        if i in (1, 4):
+            beard(px, locks[i], i == 4)
+        elif i == 2:
+            stubble(px)
+        elif i == 5:
+            glasses(px, (60, 46, 34))
+        im.save(out + "folk_" + str(i) + ".png")
+        im, px = body("folk_" + str(i + 6), (50, 44, 48), (brown, black)[i % 2], src="city_" + str(i))
+        mane(px, long[i])
+        im.save(out + "folk_" + str(i + 6) + ".png")
+
+    # соседи в нашем городе: прежнее зелёное пальто и ещё три цвета; 0–1 мужчины, 2–3 женщины
+    coats = [None, (96, 74, 50), (134, 66, 74), None]
+    for i, c in enumerate(coats):
+        im, px = body("resident_" + str(i), (66, 58, 48), brown, src="resident")
+        if c:
+            recolor(px, c)
+        if i < 2:
+            hair(px, ((74, 52, 34), (140, 136, 130))[i], 1 + i % 2)
+            brow(px, ((56, 38, 26), (120, 116, 110))[i])
+        else:
+            mane(px, ((92, 58, 34), (60, 44, 36))[i - 2])
+        im.save(out + "resident_" + str(i) + ".png")
+
+    # служащие города: костюмы; w — женщины. Пограничник и таможенник — в форме
+    for i in range(6, 13):
+        tr = {6: (26, 34, 56), 7: (44, 36, 28), 8: (32, 44, 40), 9: (40, 40, 44), 10: (70, 60, 30), 11: (34, 48, 38), 12: (28, 62, 46)}[i]
+        im, px = body("city_" + str(i), tr, black)
+        if i in (6, 9, 10):
+            hair(px, ((52, 40, 32), (120, 116, 112), (150, 104, 56))[(6, 9, 10).index(i)], 1)
+        im.save(out + "city_" + str(i) + ".png")
+        if i < 11:
+            im, px = body("city_" + str(i) + "w", shade(tr, 0.9), black, src="city_" + str(i))
+            face(px, (70, 96, 120))
+            mane(px, long[(i * 5 + 2) % 6])
+            im.save(out + "city_" + str(i) + "w.png")
+
+    # коллектор, инспектор, оценщик
+    for name, tr in (("collector", (34, 32, 38)), ("inspector", (46, 52, 70)), ("appraiser", (58, 50, 44))):
+        im, px = body(name, tr, black)
+        im.save(out + name + ".png")
 
     # генерал: лампасы, погоны, ордена
     im, px = body("general", (52, 62, 42), black, src="soldier_0", stripe=(176, 30, 36))

@@ -101,9 +101,24 @@ public final class CustodyClient {
         if (!(v instanceof EscortEntity e)) {
             mode = -1;
             turning = 0;
+            setYaw = Float.NaN;
             return;
         }
 
+        if (!Float.isNaN(setYaw)) {
+            // что игрок довернул сам с прошлого такта
+            Director.look(Mth.wrapDegrees(mc.player.getYRot() - setYaw), mc.player.getXRot() - setPitch);
+        }
+
+        turn(mc, e);
+        setYaw = mc.player.getYRot();
+        setPitch = mc.player.getXRot();
+    }
+
+    private static float setYaw = Float.NaN;
+    private static float setPitch;
+
+    private static void turn(Minecraft mc, EscortEntity e) {
         if (e.mode() != mode) {
             mode = e.mode();
             turning = 24;

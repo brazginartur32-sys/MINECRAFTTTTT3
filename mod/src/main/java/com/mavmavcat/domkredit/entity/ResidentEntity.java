@@ -71,6 +71,11 @@ public class ResidentEntity extends ModNpc {
     }
 
     @Override
+    protected boolean notices() {
+        return this.random.nextInt(70) == 0 || this.level().getNearestPlayer(this, 4.5) != null;
+    }
+
+    @Override
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(4, new MoveTowardsRestrictionGoal(this, 0.6));
@@ -92,6 +97,31 @@ public class ResidentEntity extends ModNpc {
                 || this.getY() < anchor.getY() - 1.5) {
                 this.getNavigation().stop();
                 this.teleportTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5);
+            }
+        }
+
+        if (this.houseId >= 0 && this.tickCount % 200 == 40 && !this.gesturing()) {
+            this.habits();
+        }
+    }
+
+    /** У калитки не стоят столбом: телефон, цветы, руки за спину, зевнул. */
+    private void habits() {
+        int k = this.random.nextInt(10);
+        net.minecraft.world.item.Item phone = com.mavmavcat.domkredit.ModItems.PHONE;
+        if (this.street != null) {
+            // дома нет: стоят с узелком и смотрят туда, где была крыша
+            this.habit(k < 4 ? Act.CROSSED : k < 6 ? Act.LOOKOUT : k < 8 ? Act.PHONE : Act.STAND, k >= 6 && k < 8 ? phone : null);
+        } else if (k < 3) {
+            this.habit(Act.PHONE, phone);
+        } else if (k < 5) {
+            this.habit(Act.BACK, null);
+        } else if (k == 5) {
+            this.habit(Act.CROSSED, null);
+        } else {
+            this.habit(Act.STAND, null);
+            if (k == 6) {
+                this.gesture(Act.YAWN, 62, null);
             }
         }
     }
