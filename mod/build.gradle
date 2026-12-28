@@ -59,7 +59,7 @@ loom {
                     vmArg "-XX:StartFlightRecording=filename=${System.getenv('DKM_JFR')},settings=profile,dumponexit=true"
                 }
                 if (System.getenv('DKM_SWEEP_TEST')) {
-                    vmArg '-Ddkm.sweepTest=1'
+                    vmArg "-Ddkm.sweepTest=${System.getenv('DKM_SWEEP_TEST')}"
                 }
                 if (System.getenv('DKM_CAR_TEST')) {
                     vmArg '-Ddkm.carTest=1'

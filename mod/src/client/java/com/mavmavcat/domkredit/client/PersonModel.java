@@ -407,7 +407,7 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                 float k = Mth.sin(t * 0.55F);
                 this.legs(-1.45F, 0.1F, 1.4F);
                 this.leg(0, -1.55F, 0.12F, 1.5F);
-                this.arm(0, -0.45F + 0.1F * k, 0.55F, 0.12F, 1.15F + 0.22F * k);
+                this.arm(0, -0.32F + 0.08F * k, 0.6F, 0.12F, 1.05F + 0.24F * k);
                 this.arm(1, -0.85F, 0.1F, 0.35F, 1.05F + 0.06F * Mth.sin(t * 0.14F));
                 this.head.xRot = 0.16F + 0.08F * Mth.sin(t * 0.275F);
                 this.head.zRot = 0.07F * Mth.sin(t * 0.14F);

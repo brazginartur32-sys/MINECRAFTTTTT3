@@ -365,14 +365,14 @@
   },
   "thirdperson_lefthand": {
    "rotation": [
-    0,
-    0,
-    0
+    -12.6,
+    2.4,
+    -81.6
    ],
    "translation": [
-    0,
-    0,
-    0
+    -2.97,
+    -3.39,
+    3.24
    ],
    "scale": [
     0.85,

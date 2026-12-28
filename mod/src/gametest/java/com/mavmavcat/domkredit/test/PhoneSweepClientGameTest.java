@@ -39,7 +39,8 @@ public class PhoneSweepClientGameTest implements FabricClientGameTest {
                 }
             });
             int taps = 0;
-            for (String page : PAGES) {
+            this.code(ctx, sp);
+            for (String page : System.getProperty("dkm.sweepTest").equals("police") ? new String[0] : PAGES) {
                 open(ctx, sp, page);
                 ctx.waitTicks(4);
                 // листаем вниз и обратно
@@ -74,6 +75,37 @@ public class PhoneSweepClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(5);
             LOG.info("DKM-SWEEP: ГОТОВО, нажатий {}", taps);
         }
+    }
+
+    /** Кодекс и права в «Полиции»: снимки развёрнутых списков. */
+    private void code(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        for (int what = 0; what <= 2; what++) {
+            int k = what;
+            open(ctx, sp, "POLICE");
+            ctx.waitTicks(4);
+            ctx.runOnClient(mc -> {
+                try {
+                    var f = mc.screen.getClass().getDeclaredField("code");
+                    f.setAccessible(true);
+                    f.setInt(mc.screen, k);
+                } catch (ReflectiveOperationException e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            for (int i = 0; i < (k == 0 ? 2 : 6); i++) {
+                ctx.waitTicks(4);
+                ctx.takeScreenshot("police_" + k + "_" + i);
+                int[] size = ctx.computeOnClient(mc -> new int[]{mc.getWindow().getWidth(), mc.getWindow().getHeight()});
+                ctx.getInput().setCursorPos(size[0] * 0.5, size[1] * 0.5);
+                ctx.waitTick();
+                for (int q = 0; q < 8; q++) {
+                    ctx.getInput().scroll(-1);
+                    ctx.waitTick();
+                }
+            }
+        }
+
+        LOG.info("DKM-SWEEP: кодекс снят");
     }
 
     private static void open(ClientGameTestContext ctx, TestSingleplayerContext sp, String page) {
