@@ -67,7 +67,7 @@ final class Summit {
 
         double l = Math.max(1.0, Math.hypot(n.x - n.fx, n.z - n.fz));
         double k = Math.min(16.0, l) / l;
-        return c.add((n.x - n.fx) * k, 0.0, (n.z - n.fz) * k);
+        return c.add((n.x - n.fx) * k, (n.y - n.fy) * k, (n.z - n.fz) * k);
     }
 
     static void second(MinecraftServer server, PresidentData d, long now) {

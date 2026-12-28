@@ -1486,6 +1486,11 @@ public class NewsClientGameTest implements FabricClientGameTest {
             this.ctx.waitTicks(10);
             String now = this.<String>on(Custody::debugStep).replaceAll("[0-9]+", "#");
             boolean ask = this.on(Office::debugAsked);
+            if (i % 120 == 60) {
+                this.run(Probe::face);
+                this.ctx.waitTicks(3);
+            }
+
             if (!now.equals(was) && !now.contains("слова") || ask || i % 120 == 0) {
                 was = now;
                 this.snap(what + ": " + now + (ask ? " — вопрос" : ""));
@@ -1555,6 +1560,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         }
 
         this.stop();
+        this.camera(CameraType.THIRD_PERSON_BACK);
         for (int k = 0; k < 2; k++) {
             int nth = k;
             this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, nth == 0 ? 70 : 5));

@@ -260,6 +260,12 @@ public final class Probe {
         return Platform.aboard(p);
     }
 
+    /** Повернуться к ближайшему человеку: чтобы на снимке было видно, с кем говорят. */
+    public static void face(ServerPlayer p) {
+        p.level().getEntitiesOfClass(ModNpc.class, p.getBoundingBox().inflate(12.0)).stream().min(java.util.Comparator.comparingDouble(n -> n.distanceTo(p))).ifPresent(n ->
+            p.teleportTo(p.level(), p.getX(), p.getY(), p.getZ(), java.util.Set.of(), (float)Math.toDegrees(Math.atan2(p.getX() - n.getX(), n.getZ() - p.getZ())), 6.0F, true));
+    }
+
     public static boolean patrol(ServerPlayer p) {
         return Patrol.active(p.getUUID());
     }

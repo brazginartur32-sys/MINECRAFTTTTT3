@@ -1013,6 +1013,21 @@ public final class Office {
     static Vec3 land(ServerLevel level, Vec3 at) {
         for (int r = 0; r < 9; r++) {
             for (int i = 0; i < Math.max(1, r * 6); i++) {
+                // сначала — под открытым небом: рядом бывают пещеры на той же высоте
+                double a = i * Math.PI * 2.0 / Math.max(1, r * 6);
+                int x = (int)Math.floor(at.x + Math.cos(a) * r);
+                int z = (int)Math.floor(at.z + Math.sin(a) * r);
+                level.getChunk(x >> 4, z >> 4);
+                BlockPos q = new BlockPos(x, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+                if (Math.abs(q.getY() - at.y) < 5.0 && level.getFluidState(q.below()).isEmpty() && level.getBlockState(q.below()).isFaceSturdy(level, q.below(), net.minecraft.core.Direction.UP)
+                    && level.getBlockState(q).getCollisionShape(level, q).isEmpty() && level.getBlockState(q.above()).getCollisionShape(level, q.above()).isEmpty()) {
+                    return Vec3.atBottomCenterOf(q);
+                }
+            }
+        }
+
+        for (int r = 0; r < 9; r++) {
+            for (int i = 0; i < Math.max(1, r * 6); i++) {
                 double a = i * Math.PI * 2.0 / Math.max(1, r * 6);
                 int x = (int)Math.floor(at.x + Math.cos(a) * r);
                 int z = (int)Math.floor(at.z + Math.sin(a) * r);
