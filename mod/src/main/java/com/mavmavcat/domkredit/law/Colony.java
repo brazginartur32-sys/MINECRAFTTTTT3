@@ -66,6 +66,11 @@ public final class Colony {
     static final int PEGGED = 16384;
     /** Сегодня уже просил у медика справку. */
     static final int BEGGED = 32768;
+    /** Сегодня отряд уже прикрыл прогул проверки. */
+    static final int COVERED = 65536;
+    /** Сегодня уже подпевал Лёхе и уже сделал зарядку: второй раз срок не скостят. */
+    static final int SANG = 131072;
+    static final int TRAINED = 262144;
     /** Карцер назначен, но человек занят: сколько часов. */
     private static final Map<UUID, Integer> LATER = new HashMap<>();
     // части дня
@@ -406,7 +411,15 @@ public final class Colony {
         }
 
         if (was == P_ROLL1 && part == P_FOOD1 && (r.marks & ROLL1) == 0 || was == P_ROLL2 && part == P_FOOD3 && (r.marks & ROLL2) == 0) {
-            bad(p, r, "не пришёл на проверку");
+            if (Life.firm(p) || Custody.busy(p)) {
+                // вас в это время вели, обыскивали или чинили — не прогул
+                r.marks |= was == P_ROLL1 ? ROLL1 : ROLL2;
+            } else if (r.rep >= Life.HEARD && (r.marks & COVERED) == 0) {
+                r.marks |= COVERED;
+                tell(p, Lines.pick(p, "cover") + " Отряд прикрыл вас на проверке — раз в день так можно.");
+            } else {
+                bad(p, r, "не пришёл на проверку");
+            }
         }
 
         boolean war = LifeWar.war(p.level().getServer());
@@ -1122,17 +1135,24 @@ public final class Colony {
         boolean free = part == P_FREE && Life.debugIdle(p);
         switch (i) {
             case 9 -> {
-                m.item(1, 0, r.spoon ? "Ложка уже у вас" : "Купить ложку — " + SPOON + " ₭", r.spoon ? "Стенка слева от вашей койки, после отбоя. Слушайте шаги." : "«Кашу есть», — подмигивает дед.", !r.spoon && r.account >= SPOON);
+                int spoon = Life.price(r, SPOON);
+                m.item(1, 0, r.spoon ? "Ложка уже у вас" : "Купить ложку — " + spoon + " ₭", r.spoon ? "Стенка слева от вашей койки, после отбоя. Слушайте шаги." : "«Кашу есть», — подмигивает дед.", !r.spoon && r.account >= spoon);
                 int next = r.stash + 1;
-                m.item(1, 2, r.stash >= 3 ? "Тайник: лучше уже некуда" : "Тайник " + Life.STASH[next] + " — " + STASH_PRICE[next] + " ₭", "Сейчас прячете " + Life.STASH[Math.floorMod(r.stash, 4)] + ". На шмоне находят всё реже.", r.stash < 3 && r.account >= STASH_PRICE[next]);
+                int hole = r.stash >= 3 ? 0 : Life.price(r, STASH_PRICE[next]);
+                m.item(1, 2, r.stash >= 3 ? "Тайник: лучше уже некуда" : "Тайник " + Life.STASH[next] + " — " + hole + " ₭", "Сейчас прячете " + Life.STASH[Math.floorMod(r.stash, 4)] + ". На шмоне находят всё реже.", r.stash < 3 && r.account >= hole);
+                m.item(1, 3, "Сыграть в двадцать одно", "Ставка 2 ₭. Личное время. Охрана карты не любит.", free && r.account >= 4);
             }
-            case 10 -> m.item(1, 0, "Пробить пенальти", "Пять ударов. Личное время, спортгородок.", free);
+            case 10 -> {
+                m.item(1, 0, "Пробить пенальти", "Пять ударов. Личное время, спортгородок.", free);
+                m.item(1, 1, "Побороться на руках", "Личное время, стол в столовой. Победа — 4 ₭.", free);
+                m.item(1, 2, "«Спой что-нибудь»", (r.marks & SANG) != 0 ? "Сегодня уже пел, связки берегёт." : "Личное время, лавка у клумбы. Срок −25 минут, если подпеть.", free && (r.marks & SANG) == 0);
+            }
             case 11 -> m.item(1, 0, "«Профессор, а как отсюда выходят?»", "Чисто теоретически.", true);
             case 12 -> {
                 m.item(1, 1, "Сыграть в кости на 4 ₭", "Шанс — половина. Если Толик не мухлюет.", r.account >= 4 && part == P_FREE);
-                m.item(1, 3, (r.bag & Life.CARDS) != 0 ? "Карты уже у вас" : "Колода карт — 6 ₭", "С ней у вас играют другие: +2 ₭ каждый вечер.", (r.bag & Life.CARDS) == 0 && r.account >= 6);
-                m.item(1, 4, (r.bag & Life.PEPPER) != 0 ? "Перец уже у вас" : "Пакет перца — 5 ₭", "«Собачки чихают», — шепчет Толик.", (r.bag & Life.PEPPER) == 0 && r.account >= 5);
-                m.item(1, 5, (r.bag & Life.UNIFORM) != 0 ? "Форма уже у вас" : "Форма охранника — 45 ₭", "«Нашёл. В прачечной». К ней нужен пароль дня.", (r.bag & Life.UNIFORM) == 0 && r.account >= 45);
+                m.item(1, 3, (r.bag & Life.CARDS) != 0 ? "Карты уже у вас" : "Колода карт — " + Life.price(r, 6) + " ₭", "С ней у вас играют другие: +2 ₭ каждый вечер.", (r.bag & Life.CARDS) == 0 && r.account >= Life.price(r, 6));
+                m.item(1, 4, (r.bag & Life.PEPPER) != 0 ? "Перец уже у вас" : "Пакет перца — " + Life.price(r, 5) + " ₭", "«Собачки чихают», — шепчет Толик.", (r.bag & Life.PEPPER) == 0 && r.account >= Life.price(r, 5));
+                m.item(1, 5, (r.bag & Life.UNIFORM) != 0 ? "Форма уже у вас" : "Форма охранника — " + Life.price(r, 45) + " ₭", "«Нашёл. В прачечной». К ней нужен пароль дня.", (r.bag & Life.UNIFORM) == 0 && r.account >= Life.price(r, 45));
             }
             case 13 -> {
                 m.item(1, 0, "«Выйдем?»", "Драка. Охрана прибежит минуты через полторы.", Life.debugIdle(p) && part != P_ROLL1 && part != P_ROLL2);
@@ -1206,10 +1226,12 @@ public final class Colony {
             return "Картошка кончилась, иди отдыхай.";
         }
 
+        if (part == P_NIGHT || !Life.start(p, LifeFun.potato(p))) {
+            return "Сейчас не до картошки. Зайди попозже.";
+        }
+
         r.marks |= DUTY;
-        less(p, r, 30);
-        BankService.give(p, new ItemStack(Items.BAKED_POTATO, 2));
-        return "Молодец! Тридцать минут скостим, и картошки возьми.";
+        return "Вот мешок, вот нож. Нож верни. Мешок тоже.";
     }
 
     private static String shop(ServerPlayer p, LawData.Record r, int a, int b) {
@@ -1263,6 +1285,13 @@ public final class Colony {
         return Lines.pick(p, "sick.fake");
     }
 
+    /** Попросили сами: окно закрыть и начинать. */
+    private static String play(ServerPlayer p, String what) {
+        Menu.close(p);
+        Life.debugStart(p, what);
+        return null;
+    }
+
     private static String inmate(ServerPlayer p, LawData.Record r, int i, int b, int part) {
         if (r.snitch > 1 && r.rep < 40) {
             return null;
@@ -1271,24 +1300,29 @@ public final class Colony {
         switch (i) {
             case 9 -> {
                 if (b == 0) {
-                    if (r.spoon || r.account < SPOON) {
+                    int spoon = Life.price(r, SPOON);
+                    if (r.spoon || r.account < spoon) {
                         return "Нет денег — нет ложки.";
                     }
 
-                    r.account -= SPOON;
+                    r.account -= spoon;
                     r.spoon = true;
                     return "Держи. Стенка слева от твоей койки, ночью. Меня ты не знаешь.";
                 }
 
-                if (b == 2 && r.stash < 3 && r.account >= STASH_PRICE[r.stash + 1]) {
+                if (b == 3 && part == P_FREE && Life.debugIdle(p)) {
+                    return play(p, "двадцать одно");
+                }
+
+                if (b == 2 && r.stash < 3 && r.account >= Life.price(r, STASH_PRICE[r.stash + 1])) {
                     r.stash++;
-                    r.account -= STASH_PRICE[r.stash];
+                    r.account -= Life.price(r, STASH_PRICE[r.stash]);
                     return "Готово. Теперь твоё добро " + Life.STASH[r.stash] + ". Я этого не говорил, ты не слышал.";
                 }
             }
             case 10 -> {
-                if (part == P_FREE) {
-                    Life.debugStart(p, "пенальти");
+                if (part == P_FREE && Life.debugIdle(p) && b >= 0 && b <= 2 && (b != 2 || (r.marks & SANG) == 0)) {
+                    return play(p, b == 0 ? "пенальти" : b == 1 ? "армрестлинг" : "концерт");
                 }
 
                 return null;
@@ -1309,8 +1343,8 @@ public final class Colony {
 
                 int[] price = {0, 0, 0, 6, 5, 45};
                 int[] what = {0, 0, 0, Life.CARDS, Life.PEPPER, Life.UNIFORM};
-                if (b >= 3 && b <= 5 && (r.bag & what[b]) == 0 && r.account >= price[b]) {
-                    r.account -= price[b];
+                if (b >= 3 && b <= 5 && (r.bag & what[b]) == 0 && r.account >= Life.price(r, price[b])) {
+                    r.account -= Life.price(r, price[b]);
                     r.bag |= what[b];
                     return b == 5 ? "Размер твой. Надевай у КПП, не раньше. Железная дверь на плацу — нажми на неё. Пароль слушай у охраны!" : b == 4 ? "Под нос собачке — и она забудет, куда бежала." : "Краплёная? Обижаешь. Чуть-чуть.";
                 }

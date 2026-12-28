@@ -470,15 +470,17 @@ final class LifeFun {
                     o.act(Act.STAND);
                 }
 
-                if (s[2] >= 8) {
-                    e.speak(b, e.line("drill.good"));
-                    Colony.less(p, e.r, 25);
-                    Life.rep(p, e.r, 3);
-                    Colony.tell(p, "Зарядка: " + s[2] + " из 10. Срок −25 минут.");
-                } else if (s[2] >= 5) {
-                    e.speak(b, e.line("drill.so"));
-                    Colony.less(p, e.r, 10);
-                    Colony.tell(p, "Зарядка: " + s[2] + " из 10. Срок −10 минут.");
+                if (s[2] >= 5) {
+                    boolean good = s[2] >= 8;
+                    boolean again = (e.r.marks & Colony.TRAINED) != 0;
+                    e.speak(b, e.line(good ? "drill.good" : "drill.so"));
+                    Life.rep(p, e.r, good ? 3 : 1);
+                    if (!again) {
+                        e.r.marks |= Colony.TRAINED;
+                        Colony.less(p, e.r, good ? 25 : 10);
+                    }
+
+                    Colony.tell(p, "Зарядка: " + s[2] + " из 10." + (again ? " Второй раз за день срок не скашивают." : " Срок −" + (good ? 25 : 10) + " минут."));
                 } else {
                     e.speak(b, e.line("drill.bad"));
                     LifeDay.pushups(e, 8, () -> b);
@@ -548,6 +550,71 @@ final class LifeFun {
         s[2] += ok ? 1 : 0;
         e.sound(ok ? SoundEvents.EXPERIENCE_ORB_PICKUP : SoundEvents.VILLAGER_NO, 0.5F, ok ? 1.4F : 1.0F);
         Colony.info(e.p, (ok ? "Есть! " : "Мимо. ") + s[2] + " из " + s[3], ok ? ChatFormatting.GREEN : ChatFormatting.RED);
+    }
+
+    // ------------------------------------------------------------------ картошка
+
+    /** Наряд по кухне: шесть картофелин, на каждую — четыре движения ножом. */
+    static Event potato(ServerPlayer p) {
+        Event e = new Event(p, "картошка");
+        OfficerEntity z = Colony.person(Life.ZHORA, e.level);
+        int[] box = {63, 35, 78, 42};
+        int[] s = {0, 0, 0};
+        boolean[] held = {true};
+        reach(e, "Наряд по кухне: садитесь за стол", "Картошка", 67.5, 36.5, box);
+        e.run(() -> {
+            if (!in(e, box)) {
+                e.goal = null;
+                e.r.marks &= ~Colony.DUTY;
+                Colony.tell(p, "Картошка вас не дождалась.");
+                return;
+            }
+
+            e.run(() -> {
+                e.pose(bench(e, 67, true), 0.0F, EscortEntity.EAT);
+                e.goal = "Картошка: жмите ПРЫЖОК · 0 из 6";
+                Colony.info(p, "Каждое нажатие — одно движение ножом", ChatFormatting.AQUA);
+            }).pause(20);
+            e.then("чистит", 1200, null, () -> {
+                boolean now = e.jump() || p.swinging && p.swingTime <= 1;
+                boolean cut = now && !held[0];
+                held[0] = now;
+                s[2]++;
+                if (!cut) {
+                    return e.crouch() && s[2] > 60 || s[0] >= 6;
+                }
+
+                Vec3 v = bench(e, 67, true).add(0.0, 1.05, 0.85);
+                e.level.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new ItemStack(Items.POTATO)), v.x, v.y, v.z, 5, 0.12, 0.05, 0.12, 0.03);
+                e.sound(SoundEvents.PUMPKIN_CARVE, 0.6F, 1.3F + 0.1F * s[1]);
+                if (++s[1] >= 4) {
+                    s[1] = 0;
+                    s[0]++;
+                    e.goal = "Картошка: жмите ПРЫЖОК · " + s[0] + " из 6";
+                    e.sound(SoundEvents.ITEM_PICKUP, 0.6F, 0.8F);
+                    if (z != null && s[0] % 2 == 0) {
+                        e.mutter(z, "potato.zhora");
+                    }
+                }
+
+                Colony.info(p, "Картошка " + Math.min(6, s[0] + 1) + " из 6  " + "▰".repeat(s[1]) + "▱".repeat(4 - s[1]), ChatFormatting.GREEN);
+                return s[0] >= 6;
+            });
+            e.run(() -> {
+                e.goal = null;
+                rise(e, 67, true);
+                if (s[0] >= 6) {
+                    Colony.less(p, e.r, 30);
+                    com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(Items.BAKED_POTATO, 2));
+                    e.speak(z, e.line("potato.end"));
+                    Colony.tell(p, "Наряд выполнен: срок −30 минут и две печёные картошки.");
+                } else {
+                    Colony.tell(p, "Мешок не дочищен — не засчитано. До вечера можно вернуться.");
+                    e.r.marks &= ~Colony.DUTY;
+                }
+            });
+        });
+        return e;
     }
 
     // ------------------------------------------------------------------ концерт
@@ -626,9 +693,12 @@ final class LifeFun {
                 }
 
                 e.speak(l, e.line(good ? "song.good" : "song.end"));
-                Colony.less(p, e.r, good ? 25 : 10);
                 Life.rep(p, e.r, good ? 5 : 1);
-                Colony.tell(p, (good ? "Подпели: " + s[1] + " из " + all + ". " : "") + "Срок −" + (good ? 25 : 10) + " минут: время пролетело.");
+                if ((e.r.marks & Colony.SANG) == 0) {
+                    e.r.marks |= Colony.SANG;
+                    Colony.less(p, e.r, good ? 25 : 10);
+                    Colony.tell(p, (good ? "Подпели: " + s[1] + " из " + all + ". " : "") + "Срок −" + (good ? 25 : 10) + " минут: время пролетело.");
+                }
             }).pause(46);
             e.run(() -> {
                 if (e.esc != null) {

@@ -334,7 +334,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
     }
 
     private void life(List<String> only) {
-        List<String> all = new ArrayList<>(List.of("привет", "прогул", "запретка", "шизо"));
+        List<String> all = new ArrayList<>(List.of("привет", "прогул", "запретка", "шизо", "картошка"));
         all.addAll(1, this.on(p -> Life.debugKinds()));
         for (String id : all) {
             // по названию или по номеру: русские буквы до игры доходят не всегда

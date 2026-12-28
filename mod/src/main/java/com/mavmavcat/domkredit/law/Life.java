@@ -571,6 +571,10 @@ public final class Life {
 
     // ------------------------------------------------------------------ общее для случаев
 
+    /** С какого уважения к вам прислушиваются и с какого — слушают. */
+    static final int KNOWN = 25;
+    static final int HEARD = 60;
+
     static void rep(ServerPlayer p, LawData.Record r, int d) {
         int was = r.rep;
         r.rep = Math.max(-100, Math.min(100, r.rep + d));
@@ -578,10 +582,25 @@ public final class Life {
         if (d != 0 && was != r.rep) {
             Colony.info(p, (d > 0 ? "Уважение +" : "Уважение −") + Math.abs(d) + " · " + standing(r.rep), d > 0 ? ChatFormatting.GREEN : ChatFormatting.RED);
         }
+
+        if (was < HEARD && r.rep >= HEARD) {
+            Colony.tell(p, "Вас слушают! Отряд прикроет один прогул проверки в день, а Толик и Дед берут на четверть меньше.");
+            Colony.sound(p, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.5F, 1.2F);
+        } else if (was < KNOWN && r.rep >= KNOWN) {
+            Colony.tell(p, "Вас уважают! Толик и Дед берут на четверть меньше, Серый реже лезет.");
+            Colony.sound(p, SoundEvents.PLAYER_LEVELUP, 0.6F, 1.2F);
+        } else if (was >= KNOWN && r.rep < KNOWN) {
+            Colony.tell(p, "Уважения поубавилось: скидок больше нет.");
+        }
+    }
+
+    /** Цена у своих: уважаемым — на четверть дешевле. */
+    static int price(LawData.Record r, int full) {
+        return r.rep >= KNOWN ? Math.max(1, full - (full + 3) / 4) : full;
     }
 
     static String standing(int rep) {
-        return rep >= 60 ? "вас слушают" : rep >= 25 ? "вас уважают" : rep > -10 ? "вы как все" : rep > -40 ? "на вас косятся" : "с вами не разговаривают";
+        return rep >= HEARD ? "вас слушают" : rep >= KNOWN ? "вас уважают" : rep > -10 ? "вы как все" : rep > -40 ? "на вас косятся" : "с вами не разговаривают";
     }
 
     /** Что запретного у игрока сейчас. */
@@ -768,6 +787,7 @@ public final class Life {
             case "прогул" -> LifeDay.refuse(p);
             case "запретка" -> LifeFight.shot(p);
             case "шизо" -> cell(p, 1, true);
+            case "картошка" -> LifeFun.potato(p);
             default -> null;
         };
         return e != null && start(p, e);

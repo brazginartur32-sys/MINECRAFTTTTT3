@@ -797,6 +797,10 @@ public final class PoliceHouse {
                         return "Вы не в розыске.";
                     }
 
+                    if (Shift.why(server) == Shift.ALARM) {
+                        return "Похвально, но сейчас тревога: никого не оформляем. Марш в укрытие, приходите после отбоя.";
+                    }
+
                     if (r.fugitive && Campus.ready(server)) {
                         Breakout.surrender(p, npc);
                         return null;

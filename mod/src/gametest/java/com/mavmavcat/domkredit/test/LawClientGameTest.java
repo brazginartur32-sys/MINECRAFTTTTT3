@@ -491,6 +491,7 @@ public class LawClientGameTest implements FabricClientGameTest {
 
         this.until("наряд уехал в укрытие", 400, () -> this.patrol().contains("нет"));
         this.check("не задержан", !this.on(LawService::jailed));
+        this.ctx.waitTicks(130);
         this.check("полицейских рядом нет: " + this.cops(), this.cops() == 0);
         boolean came = false;
         for (int i = 0; i < 40; i++) {

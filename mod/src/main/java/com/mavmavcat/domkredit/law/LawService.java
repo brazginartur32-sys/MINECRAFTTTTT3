@@ -1565,16 +1565,22 @@ public final class LawService {
                     {pos.getX(), s.area.max.getZ() + 3}
                 };
 
+                // не на дерево, не на соседскую крышу и не в пруд: из четырёх сторон — та, где земля ближе всего к порогу
+                BlockPos best = null;
+                int cost = Integer.MAX_VALUE;
                 for (int[] c : spots) {
                     level.getChunk(c[0] >> 4, c[1] >> 4);
                     int y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, c[0], c[1]);
                     BlockPos out = new BlockPos(c[0], y, c[1]);
-                    if (all.stream().noneMatch(o -> o.level == level && o.area.inBox(out))) {
-                        return out;
+                    BlockState under = level.getBlockState(out.below());
+                    int bad = Math.abs(y - s.area.min.getY() - 1) + (under.getFluidState().isEmpty() ? 0 : 60) + (under.is(net.minecraft.tags.BlockTags.LOGS) ? 40 : 0);
+                    if (bad < cost && all.stream().noneMatch(o -> o.level == level && o.area.inBox(out))) {
+                        cost = bad;
+                        best = out;
                     }
                 }
 
-                return level.getRespawnData().pos();
+                return best != null ? best : level.getRespawnData().pos();
             }
         }
 
