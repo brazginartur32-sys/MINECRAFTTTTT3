@@ -139,6 +139,12 @@ public final class Abroad {
             Custody.dirty(p);
         }
 
+        if (was == null && r.hide > 0) {
+            // только зашёл в мир: наряд не стоит на пороге с первой секунды
+            Hunt h = hunt(p);
+            h.next = Math.max(h.next, now + (50 + p.getRandom().nextInt(40)) * 20L);
+        }
+
         r.hide += step;
         if (r.hide >= limit(server, r)) {
             LawService.drop(p, r, Lines.pick(p, "abroad.old", "статья", r.wanted), "дело списано за давностью — пересидел в Штайнбурге");
