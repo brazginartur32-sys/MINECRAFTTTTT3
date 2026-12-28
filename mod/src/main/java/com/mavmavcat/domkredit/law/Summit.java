@@ -104,6 +104,19 @@ final class Summit {
         }
     }
 
+    static Vec3 debugSeat(MinecraftServer server, boolean pier) {
+        PresidentData d = PresidentData.get(server);
+        Vec3 c = new Vec3(d.mx + 0.5, d.my, d.mz + 0.5);
+        RoadNet.Node n = node(server, d);
+        if (n == null || !pier) {
+            Vec3 a = arrive(server, d).subtract(c);
+            return Office.land(server.overworld(), a.lengthSqr() < 1.0 ? c.add(5.0, 0.0, 0.0) : c.add(a.normalize().scale(6.0)));
+        }
+
+        int[] u = axis(n);
+        return c.add(u[1] * 1.0 + u[0] * 11.0, 0.0, -u[0] * 1.0 + u[1] * 11.0);
+    }
+
     private static void miss(MinecraftServer server, PresidentData d) {
         boolean war = d.auto;
         boolean fish = d.meetKind == 1;

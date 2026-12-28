@@ -10,7 +10,9 @@ import com.mavmavcat.domkredit.law.Custody;
 import com.mavmavcat.domkredit.law.LawData;
 import com.mavmavcat.domkredit.law.LawService;
 import com.mavmavcat.domkredit.law.Life;
+import com.mavmavcat.domkredit.law.Office;
 import com.mavmavcat.domkredit.law.PoliceHouse;
+import com.mavmavcat.domkredit.law.President;
 import com.mavmavcat.domkredit.law.Probe;
 import com.mavmavcat.domkredit.law.Watch;
 import com.mavmavcat.domkredit.rail.CityLife;
@@ -332,6 +334,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("кабан", this::kaban);
         this.part("ночь", this::night);
         this.part("сгущёнка", this::milk);
+        this.part("визит", this::visit);
         LOG.info("DKM-NEWS обходов {}, перестановок {}", Probe.detours(), Probe.jumps());
         this.check("переставлять людей пришлось редко: " + Probe.jumps(), Probe.jumps() < 4);
     }
@@ -1178,6 +1181,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("прохожий", this::citizen);
         this.part("стойка", this::desk);
         this.part("война", this::wartime);
+        this.part("президент", this::president);
         this.part("граница", this::border);
         this.part("штампа", this::sneak);
     }
@@ -1468,6 +1472,272 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.check("тяжёлое дело осталось: " + this.about(), this.on(LawService::wanted));
     }
 
+    private String pr(String page, String text) {
+        String s = this.on(p -> Office.debugPress(p, page, text));
+        LOG.info("DKM-NEWS кабинет «{}» → «{}»: {}", page, text, s);
+        return s;
+    }
+
+    /** Смотреть сцену президента до конца и отвечать на вопросы вариантом answer. */
+    private boolean show(String what, int limit, int answer, Runnable each) {
+        String was = "";
+        int asked = 0;
+        for (int i = 0; i < limit; i += 10) {
+            this.ctx.waitTicks(10);
+            String now = this.<String>on(Custody::debugStep).replaceAll("[0-9]+", "#");
+            boolean ask = this.on(Office::debugAsked);
+            if (!now.equals(was) && !now.contains("слова") || ask || i % 120 == 0) {
+                was = now;
+                this.snap(what + ": " + now + (ask ? " — вопрос" : ""));
+            }
+
+            if (ask) {
+                LOG.info("DKM-NEWS {} ответ: {}", what, this.<String>on(p -> Office.debugAsk(p, answer)));
+                asked++;
+            }
+
+            if (each != null) {
+                each.run();
+            }
+
+            if (i > 40 && !this.on(Custody::debugBusy)) {
+                LOG.info("DKM-NEWS {} кончилось за {}, вопросов {}: {}", what, i, asked, this.<String>on(p -> President.debug(p.level().getServer())));
+                return true;
+            }
+        }
+
+        LOG.info("DKM-NEWS {} не кончилось: {}", what, this.<String>on(Custody::debugStep));
+        return false;
+    }
+
+    private void shut() {
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.ctx.waitTicks(3);
+    }
+
+    private void stop() {
+        for (int i = 0; i < 20 && this.on(Custody::debugBusy); i++) {
+            this.run(Probe::stop);
+            this.ctx.waitTicks(5);
+        }
+    }
+
+    /** Президент Кредитограда: кабинет, люди в Штайнбурге, кафе, пуск, встреча, рыбалка, выборы. */
+    private void president() {
+        this.toCity();
+        LOG.info("DKM-NEWS {}", this.<String>on(p -> President.command(p, 1)));
+        this.ctx.waitTicks(30);
+        this.check("вступил в должность: " + this.<String>on(p -> President.debug(p.level().getServer())), this.on(President::is));
+        this.snap("присяга");
+        for (String page : new String[]{"", "книга", "сосед", "война", "цели", "оружие", "склад", "казна", "стройки", "указы", "кортеж", "пресса", "колония", "отставка"}) {
+            int n = this.on(p -> Office.debugPage(p, page));
+            this.ctx.waitTicks(6);
+            boolean open = this.menu();
+            this.check("страница «" + page + "»: кнопок " + n, n > 1 && open);
+            this.snap("кабинет «" + page + "»");
+        }
+
+        this.shut();
+        this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, 70));
+        this.time(3200);
+        for (int i = 0; i < 6; i++) {
+            this.ctx.waitTicks(50);
+            LOG.info("DKM-NEWS улица: {}", this.<String>on(p -> Probe.around(p, 12)));
+            if (i % 2 == 0) {
+                this.snap("узнают на улице");
+            }
+        }
+
+        this.stop();
+        for (int k = 0; k < 2; k++) {
+            int nth = k;
+            this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, nth == 0 ? 70 : 5));
+            boolean in = this.on(p -> {
+                List<com.mavmavcat.domkredit.rail.CityFront.Cafe> l = com.mavmavcat.domkredit.rail.CityFront.cafes();
+                List<Vec3> r = com.mavmavcat.domkredit.rail.CityFront.room(p.level().getServer().overworld(), l.get(Math.min(nth, l.size() - 1)).id());
+                LOG.info("DKM-NEWS кафе {} из {}: мест {}", l.get(Math.min(nth, l.size() - 1)).name(), l.size(), r.size());
+                if (!r.isEmpty()) {
+                    p.teleportTo(p.level(), r.get(0).x, r.get(0).y, r.get(0).z, java.util.Set.of(), 0.0F, 5.0F, true);
+                }
+
+                return !r.isEmpty();
+            });
+            this.ctx.waitTicks(20);
+            this.check("в кафе началась сцена: " + this.<String>on(Custody::debugStep), in && this.on(Custody::debugBusy));
+            this.show("кафе " + (k == 0 ? "рады" : "не рады"), 700, k == 0 ? 0 : 1, null);
+            LOG.info("DKM-NEWS в зале: {}", this.<String>on(p -> Probe.around(p, 12)));
+            this.stop();
+        }
+
+        // война: цель и пуск
+        this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, 70));
+        String began = this.pr("война", "Объявить войну");
+        if (!began.contains("объявлена")) {
+            this.sp.getServer().runCommand("war start");
+        }
+
+        this.ctx.waitTicks(60);
+        this.check("идёт война: " + this.<String>on(p -> com.mavmavcat.domkredit.war.General.status(p.level().getServer())), this.on(p -> com.mavmavcat.domkredit.war.General.phase(p.level().getServer())) == com.mavmavcat.domkredit.war.WarData.WAR);
+        this.run(p -> Office.debugPage(p, "цели"));
+        this.ctx.waitTicks(4);
+        this.snap("карта целей");
+        this.pr("цели", "Энергетика");
+        this.run(p -> Office.debugPage(p, "цель"));
+        this.ctx.waitTicks(4);
+        this.snap("выбор цели");
+        this.pr("цель", "");
+        this.run(p -> Office.debugPage(p, "оружие"));
+        this.ctx.waitTicks(4);
+        this.snap("чем бить");
+        int had = this.on(p -> President.debugAmmo(p.level().getServer())[2]);
+        String shot = this.pr("оружие", "Крылатые");
+        int left = this.on(p -> President.debugAmmo(p.level().getServer())[2]);
+        this.check("пуск по выбранной цели: " + shot + " · " + had + " → " + left, shot.contains("Приказ принят") && left < had);
+        this.shut();
+        this.ctx.waitTicks(400);
+        this.snap("после пуска");
+        this.pr("война", "Кто отдаёт приказ");
+        // встреча и рыбалка
+        for (int kind = 0; kind < 2; kind++) {
+            int k = kind;
+            int[] at = this.on(p -> President.debugMeet(p, k));
+            this.check((k == 0 ? "место встречи" : "озеро") + ": " + (at == null ? "нет" : at[0] + " " + at[1] + " " + at[2]), at != null);
+            if (at == null) {
+                continue;
+            }
+
+            this.sp.getServer().runCommand("gamemode spectator @p");
+            this.sp.getServer().runCommand("tp @p " + (at[0] + 60) + " " + (at[1] + 20) + " " + at[2]);
+            this.ctx.waitTicks(400);
+            this.run(p -> {
+                President.debugSet(p.level().getServer(), 70, 3000, 70);
+                President.debugMeet(p, k);
+                Vec3 v = President.debugSeat(p, false);
+                p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), 0.0F, 5.0F, true);
+            });
+            this.sp.getServer().runCommand("gamemode survival @p");
+            this.time(4000);
+            this.run(p -> President.debugMeet(p, k));
+            this.ctx.waitTicks(40);
+            this.check((k == 0 ? "встреча" : "рыбалка") + " началась: " + this.<String>on(Custody::debugStep), this.on(Custody::debugBusy));
+            boolean[] moved = new boolean[1];
+            boolean done = this.show(k == 0 ? "встреча" : "рыбалка", 4200, 0, () -> {
+                String step = this.on(Custody::debugStep);
+                if (k == 1 && !moved[0] && step.contains("ждёт на мостках")) {
+                    moved[0] = true;
+                    this.run(p -> {
+                        Vec3 v = President.debugSeat(p, true);
+                        p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), p.getYRot(), 5.0F, true);
+                    });
+                } else if (step.contains("клюёт")) {
+                    this.ctx.getInput().holdKeyFor(o -> o.keyJump, 3);
+                }
+            });
+            this.check((k == 0 ? "встреча" : "рыбалка") + " дошла до конца: " + this.<String>on(p -> com.mavmavcat.domkredit.war.General.status(p.level().getServer())), done);
+            this.stop();
+        }
+
+        this.sp.getServer().runCommand("war stop");
+        this.ctx.waitTicks(40);
+        Vec3 was = this.on(p -> p.position());
+        this.pr("кортеж", "Кафе");
+        this.ctx.waitTicks(160);
+        Vec3 now = this.on(p -> p.position());
+        this.check("кортеж довёз: " + was + " → " + now + ", охраны " + this.on(p -> President.debugGuards()), was.distanceTo(now) > 60.0 && this.on(p -> President.debugGuards()) == 2);
+        this.snap("у кафе с охраной");
+        this.stop();
+        LOG.info("DKM-NEWS {}", this.<String>on(p -> President.command(p, 2)));
+        this.check("ушёл с поста", !this.on(President::is));
+        this.run(p -> President.debugVote(p, 5));
+        this.ctx.waitTicks(50);
+        this.check("с пятью процентами не выбирают", !this.on(President::is));
+        this.run(p -> President.debugVote(p, 75));
+        this.ctx.waitTicks(50);
+        this.check("победил на выборах: " + this.<String>on(p -> President.debug(p.level().getServer())), this.on(President::is));
+        this.run(p -> President.command(p, 2));
+        this.run(p -> Office.debugPage(p, ""));
+        this.ctx.waitTicks(6);
+        this.snap("условия кандидата");
+        this.shut();
+    }
+
+    /** Президент приехал в колонию без предупреждения. */
+    private void visit() {
+        this.stop();
+        this.run(p -> LawService.debugFree(p));
+        this.time(3000);
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.run(p -> President.command(p, 1));
+        this.run(p -> President.debugSet(p.level().getServer(), 60, 3000, 45));
+        this.pr("кортеж", "Колония");
+        this.ctx.waitTicks(90);
+        this.check("у ворот, проверка началась: " + this.<String>on(Custody::debugStep), this.on(p -> Custody.debugStep(p).contains("визит")));
+        boolean met = false;
+        for (int i = 0; i < 40 && !met; i++) {
+            this.ctx.waitTicks(15);
+            met = this.<String>on(Custody::debugStep).contains("обход");
+            if (i % 4 == 0) {
+                this.snap("начальник бежит");
+            }
+        }
+
+        this.check("начальник встретил: " + this.<String>on(p -> Probe.around(p, 6)), met);
+        double[][] at = {{70.5, 27.0}, {71.0, 40.0}, {50.0, 40.0}, {88.0, 24.0}};
+        String[] name = {"плац", "столовая", "барак", "цех"};
+        for (int i = 0; i < at.length; i++) {
+            this.go(at[i][0], 1.0, at[i][1], at[i][0], at[i][1] + 5.0);
+            this.ctx.waitTicks(170);
+            LOG.info("DKM-NEWS {}: {}", name[i], this.<String>on(p -> Probe.around(p, 9)));
+            this.snap("обход: " + name[i]);
+        }
+
+        for (int who : new int[]{9, 10}) {
+            this.beside(who, 2.0);
+            this.run(p -> Probe.talk(p, who));
+            this.ctx.waitTicks(6);
+            String a = this.press("отойдите");
+            this.ctx.waitTicks(6);
+            String b = this.press("Как вам тут");
+            this.ctx.waitTicks(8);
+            this.snap("разговор с заключённым");
+            String c = this.press(who == 9 ? "отопление" : "Кабаном");
+            this.ctx.waitTicks(6);
+            this.snap("исправить");
+            LOG.info("DKM-NEWS заключённый {}: «{}», «{}», «{}», жалобы {}", who, a, b, c, this.on(p -> President.debugCare(p.level().getServer())));
+            this.shut();
+        }
+
+        this.check("жалоба услышана и исправлена: " + this.on(p -> President.debugCare(p.level().getServer())), (this.on(p -> President.debugCare(p.level().getServer())) & 0x101) == 0x101);
+        this.go(70.5, 1.0, 30.0, 70.5, 25.0);
+        this.beside(0, 2.0);
+        this.run(p -> Probe.talk(p, 0));
+        this.ctx.waitTicks(6);
+        this.snap("разговор с начальником");
+        this.press("Построить");
+        this.go(70.5, 1.0, 30.0, 70.5, 25.0);
+        boolean spoke = false;
+        for (int i = 0; i < 60 && !spoke; i++) {
+            this.ctx.waitTicks(15);
+            if (this.on(Office::debugAsked)) {
+                this.snap("слово президента");
+                LOG.info("DKM-NEWS слово: {}", this.<String>on(p -> Office.debugAsk(p, 2)));
+                this.ctx.waitTicks(20);
+                this.snap("люди рады");
+                spoke = true;
+            }
+        }
+
+        this.check("построились и выслушали", spoke);
+        this.ctx.waitTicks(120);
+        this.run(p -> {
+            Vec3 v = Campus.debugAt(p.level().getServer(), 67.5, 1.0, -30.0);
+            p.teleportTo(v.x, v.y + 2.0, v.z);
+        });
+        this.ctx.waitTicks(80);
+        this.check("проверка окончена: " + this.<String>on(p -> President.debug(p.level().getServer())), !this.on(Custody::debugBusy));
+        this.run(p -> President.command(p, 2));
+    }
+
     /** Дома: пограничник узнал на выезде. */
     /** Въехал без штампа, едет домой; и розыск в поезде. */
     private void sneak() {
@@ -1485,6 +1755,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.snap("нет штампа");
         this.check("без штампа о въезде — штраф: " + was + " → " + now, now > was);
         this.run(p -> com.mavmavcat.domkredit.bank.BankData.get(p.level().getServer()).clearFines(p.getUUID(), com.mavmavcat.domkredit.bank.BankData.Fine.PAID));
+        this.run(p -> {
+            Vec3 v = Travel.homeStop();
+            p.teleportTo(v.x, v.y, v.z);
+        });
         boolean sat = false;
         for (int i = 0; i < 120 && !sat; i++) {
             this.ctx.waitTicks(20);

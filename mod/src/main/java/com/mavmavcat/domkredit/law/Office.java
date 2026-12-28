@@ -179,6 +179,12 @@ public final class Office {
         Menu.open(p, m.leave("Промолчать"), null);
     }
 
+    /** Проверка: вопрос на экране. */
+    public static boolean debugAsked(ServerPlayer p) {
+        Ask a = ASKS.get(p.getUUID());
+        return a != null && !a.done && a.s.age > 20;
+    }
+
     /** Проверка: какой вопрос сейчас задан и ответ на него. */
     public static String debugAsk(ServerPlayer p, int i) {
         Ask a = ASKS.get(p.getUUID());

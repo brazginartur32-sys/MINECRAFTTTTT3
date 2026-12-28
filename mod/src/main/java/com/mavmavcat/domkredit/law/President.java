@@ -25,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Президент Кредитограда — сам игрок. Стать им можно честно (условия, подписи, кампания, выборы) или командой /президент вкл.
@@ -641,6 +642,23 @@ public final class President {
         d.support = support;
         d.voteAt = now(p.level().getServer());
         d.setDirty();
+    }
+
+    public static int debugGuards() {
+        return Fame.debugGuards();
+    }
+
+    /** Проверка: место рядом с соседом на встрече; pier — у воды. */
+    public static Vec3 debugSeat(ServerPlayer p, boolean pier) {
+        return Summit.debugSeat(p.level().getServer(), pier);
+    }
+
+    public static int debugCare(MinecraftServer server) {
+        return PresidentData.get(server).care;
+    }
+
+    public static int[] debugAmmo(MinecraftServer server) {
+        return PresidentData.get(server).ammo.clone();
     }
 
     /** Проверка: назначить встречу здесь и сейчас. */
