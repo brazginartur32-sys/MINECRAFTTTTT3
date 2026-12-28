@@ -256,11 +256,23 @@ public final class JobService {
                     return "Посылки выдают только в обычном мире.";
                 }
 
+                if (com.mavmavcat.domkredit.rail.Country.away(p)) {
+                    return "Склад — в Кредитограде: посылку выдадут, когда вернётесь домой.";
+                }
+
                 RandomSource r = p.getRandom();
-                double angle = r.nextDouble() * Math.PI * 2.0;
-                int dist = 1500 + r.nextInt(1001);
                 BlockPos pos = p.blockPosition();
-                w.target = new BlockPos(pos.getX() + (int)(Math.cos(angle) * dist), 64, pos.getZ() + (int)(Math.sin(angle) * dist));
+                int dist = 0;
+                for (int i = 0; i < 40; i++) {
+                    double angle = r.nextDouble() * Math.PI * 2.0;
+                    dist = 1500 + r.nextInt(1001);
+                    w.target = new BlockPos(pos.getX() + (int)(Math.cos(angle) * dist), 64, pos.getZ() + (int)(Math.sin(angle) * dist));
+                    // за границу с чужой посылкой не пустят, а в колонию — пустят, но не выпустят
+                    if (!com.mavmavcat.domkredit.rail.Country.foreignAt(w.target.getX(), w.target.getZ()) && !com.mavmavcat.domkredit.law.Campus.inside(server, w.target.getX(), w.target.getZ())) {
+                        break;
+                    }
+                }
+
                 w.parcel = 1000 + r.nextInt(9000);
                 w.active = true;
                 w.due = t + 72000L;

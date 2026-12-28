@@ -119,6 +119,10 @@ public final class DiiaService {
                 + ". Дія реєструє тільки будинки вдома; за кордоном житло можна лише купити в ратуші.";
         }
 
+        if (level == server.overworld() && city(server, pos)) {
+            return "Відмовлено: це міська будівля. Дія реєструє тільки ваш власний дім.";
+        }
+
         if (insideBankHouse(data, level, pos)) {
             return "Цей будинок куплено в банку — він уже зареєстрований.";
         }
@@ -421,6 +425,17 @@ public final class DiiaService {
     /** Заглушка: пристройка к дому из банка. */
     private static final BankData.SelfBuilt BANK = new BankData.SelfBuilt();
 
+    /** Городское здание: участок, электростанция, суд с колонией. Хозяин у них один — Кредитоград. */
+    private static boolean city(MinecraftServer server, BlockPos pos) {
+        for (int[] b : new int[][]{com.mavmavcat.domkredit.law.PoliceHouse.box(server), com.mavmavcat.domkredit.grid.GridService.box(server)}) {
+            if (b != null && pos.getX() >= b[0] && pos.getX() <= b[2] && pos.getZ() >= b[1] && pos.getZ() <= b[3]) {
+                return true;
+            }
+        }
+
+        return com.mavmavcat.domkredit.law.Campus.inside(server, pos.getX(), pos.getZ());
+    }
+
     /** Чужое здание: за границей, в деревне или руинах мира, в участке или на электростанции. Самобудом игрока оно не бывает. */
     private static boolean alien(ServerLevel level, BlockPos pos) {
         MinecraftServer server = level.getServer();
@@ -429,10 +444,8 @@ public final class DiiaService {
                 return true;
             }
 
-            for (int[] b : new int[][]{com.mavmavcat.domkredit.law.PoliceHouse.box(server), com.mavmavcat.domkredit.grid.GridService.box(server)}) {
-                if (b != null && pos.getX() >= b[0] && pos.getX() <= b[2] && pos.getZ() >= b[1] && pos.getZ() <= b[3]) {
-                    return true;
-                }
+            if (city(server, pos)) {
+                return true;
             }
         }
 
