@@ -193,6 +193,10 @@ public final class CustodyClient {
             pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees((-66.0F - 15.0F * wave) * Math.abs(lay)));
         } else if (lay != 0.0F) {
             lay(pose, Math.abs(lay), lay < 0.0F ? -1 : 1);
+        } else if (mode == EscortEntity.JACK) {
+            pose.translate(0.0F, 0.16F * Math.abs(Mth.sin(state.getDataOrDefault(BEAT, 0.0F) * 1.8F)), 0.0F);
+        } else if (mode == EscortEntity.SQUAT) {
+            pose.translate(0.0F, -0.34F, 0.0F);
         } else if (mode == EscortEntity.PULLUP) {
             pose.translate(0.0F, 0.12F + 0.52F * (1.0F - wave), 0.0F);
         }
@@ -239,6 +243,29 @@ public final class CustodyClient {
                 arms(m, -0.1F, 0.0F, 0.12F);
                 m.rightLeg.xRot = 0.0F;
                 m.leftLeg.xRot = 0.0F;
+            }
+            case EscortEntity.ARM, EscortEntity.ARM_UP, EscortEntity.ARM_DOWN -> {
+                float lean = mode == EscortEntity.ARM_UP ? 0.5F : mode == EscortEntity.ARM_DOWN ? -0.55F : 0.0F;
+                arms(m, -0.75F, 0.35F, 0.0F);
+                m.rightArm.xRot = -1.45F + 0.04F * Mth.sin(beat * 9.0F);
+                m.rightArm.yRot = -0.45F - lean;
+                m.head.xRot = 0.2F;
+                m.head.zRot = -lean * 0.4F;
+            }
+            case EscortEntity.JACK -> {
+                float k = 0.5F - 0.5F * Mth.cos(beat * 3.6F);
+                arms(m, 0.0F, 0.0F, 0.15F + 2.5F * k);
+                m.rightLeg.xRot = 0.0F;
+                m.leftLeg.xRot = 0.0F;
+                m.rightLeg.zRot = 0.04F + 0.4F * k;
+                m.leftLeg.zRot = -0.04F - 0.4F * k;
+            }
+            case EscortEntity.SQUAT -> {
+                arms(m, -1.45F, 0.1F, 0.0F);
+                m.rightLeg.xRot = -1.05F;
+                m.leftLeg.xRot = -1.05F;
+                m.rightLeg.yRot = 0.3F;
+                m.leftLeg.yRot = -0.3F;
             }
             case EscortEntity.SPREAD -> arms(m, 0.0F, 0.0F, 1.5F);
             case EscortEntity.LINE -> arms(m, 0.62F, 0.0F, -0.42F);

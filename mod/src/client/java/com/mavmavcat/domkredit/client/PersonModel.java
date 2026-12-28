@@ -386,6 +386,32 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                     this.leg(1, -0.35F, 0.08F, 0.45F);
                 }
             }
+            case Act.ARM, Act.ARM_UP, Act.ARM_DOWN -> {
+                float lean = s.act == Act.ARM_UP ? 0.55F : s.act == Act.ARM_DOWN ? -0.6F : 0.0F;
+                float shake = 0.05F * Mth.sin(t * 1.7F);
+                this.legs(-1.45F, 0.12F, 1.4F);
+                // локоть на столе, кисть поднята; кто одолевает — валит внутрь
+                this.arm(0, -0.95F, 0.35F + lean * 0.35F, 0.0F, 1.15F);
+                this.fore[0].zRot = -lean * 0.9F + shake;
+                this.arm(1, -0.8F, 0.35F, 0.0F, 0.6F);
+                this.body.xRot = 0.1F;
+                this.head.xRot = 0.18F + shake;
+                this.head.zRot = -lean * 0.35F;
+            }
+            case Act.JACK -> {
+                float k = 0.5F - 0.5F * Mth.cos(t * 0.3F * 2.0F);
+                this.arms(0.0F, 0.0F, 0.15F + 2.5F * k, 0.1F);
+                this.legs(0.0F, 0.04F + 0.42F * k, 0.08F);
+            }
+            case Act.GUITAR -> {
+                float k = Mth.sin(t * 0.55F);
+                this.legs(-1.45F, 0.1F, 1.4F);
+                this.leg(0, -1.55F, 0.12F, 1.5F);
+                this.arm(0, -0.45F + 0.1F * k, 0.55F, 0.12F, 1.15F + 0.22F * k);
+                this.arm(1, -0.85F, 0.1F, 0.35F, 1.05F + 0.06F * Mth.sin(t * 0.14F));
+                this.head.xRot = 0.16F + 0.08F * Mth.sin(t * 0.275F);
+                this.head.zRot = 0.07F * Mth.sin(t * 0.14F);
+            }
             case Act.GUARD -> {
                 this.arm(0, -0.6F, 0.45F, 0.05F, 0.9F);
                 this.arm(1, -0.85F, 0.35F, 0.0F, 0.95F);

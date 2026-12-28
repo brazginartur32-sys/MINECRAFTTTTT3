@@ -118,7 +118,8 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
                 pose.mulPose(Axis.XP.rotationDegrees(-66.0F - 15.0F * k));
             }
             case Act.PULLUP -> pose.translate(0.0F, 0.12F + 0.52F * (1.0F - PersonModel.wave(t)), 0.0F);
-            case Act.SIT, Act.EAT, Act.READ -> pose.translate(0.0F, -0.14F, 0.0F);
+            case Act.JACK -> pose.translate(0.0F, 0.16F * Math.abs(net.minecraft.util.Mth.sin(t * 0.3F)), 0.0F);
+            case Act.SIT, Act.EAT, Act.READ, Act.ARM, Act.ARM_UP, Act.ARM_DOWN, Act.GUITAR -> pose.translate(0.0F, -0.14F, 0.0F);
             case Act.SQUAT -> pose.translate(0.0F, -0.42F, 0.0F);
             case Act.COWER -> pose.translate(0.0F, -0.4F, 0.0F);
             case Act.PIN -> pose.translate(0.0F, -0.34F, 0.0F);

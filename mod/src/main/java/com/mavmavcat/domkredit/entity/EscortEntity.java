@@ -54,8 +54,19 @@ public class EscortEntity extends Entity {
 
     /** Лицом вниз, руки на затылке: ещё без наручников. */
     public static final int PRONE = 15;
+    /** За столом, руки сцеплены: борются, вы одолеваете, вас одолевают. */
+    public static final int ARM = 16;
+    public static final int ARM_UP = 17;
+    public static final int ARM_DOWN = 18;
+    /** Зарядка: прыжки и приседания. */
+    public static final int JACK = 19;
+    public static final int SQUAT = 20;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = PRONE;
+    public static final int LAST = SQUAT;
+
+    public static boolean arm(int m) {
+        return m >= ARM && m <= ARM_DOWN;
+    }
 
     /** Лежит: −1 — лицом вниз, 1 — на спине, 0 — нет. */
     public static int lying(int m) {
@@ -86,7 +97,7 @@ public class EscortEntity extends Entity {
 
     /** Сидит: точка опоры ниже. */
     public static boolean seated(int m) {
-        return m == SIT || m == REST || m == EAT;
+        return m == SIT || m == REST || m == EAT || arm(m);
     }
     private static final EntityDataAccessor<Integer> MODE = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> MOVING = SynchedEntityData.defineId(EscortEntity.class, EntityDataSerializers.BOOLEAN);

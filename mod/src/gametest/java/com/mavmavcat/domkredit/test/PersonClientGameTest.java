@@ -75,7 +75,7 @@ public class PersonClientGameTest implements FabricClientGameTest {
             sp.getServer().runCommand("fill 0 200 35 40 205 35 minecraft:light_gray_concrete");
             sp.getServer().runCommand("tp @p 20 201 5");
             int[] skins = {18, 19, 20, 21, 22, 23, 24, 25, 0, 9, 16, 4, 7, 11, 12, 3};
-            Item[] held = new Item[40];
+            Item[] held = new Item[Act.LAST + 1];
             held[Act.SWEEP] = Items.BRUSH;
             held[Act.EAT] = Items.WOODEN_SHOVEL;
             held[Act.READ] = Items.BOOK;
@@ -94,6 +94,12 @@ public class PersonClientGameTest implements FabricClientGameTest {
                     o.puppet();
                     o.act(a);
                     o.hold(held[a], a == Act.SHIELD ? Items.SHIELD : null);
+                    if (a == Act.GUITAR) {
+                        net.minecraft.world.item.ItemStack g = new net.minecraft.world.item.ItemStack(Items.STICK);
+                        g.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, net.minecraft.resources.Identifier.fromNamespaceAndPath("domkredit", "guitar"));
+                        o.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, g);
+                    }
+
                     if (a % 5 == 0) {
                         o.bubble("Стоять! Руки за голову, лицом к стене, и чтобы ни звука!", 4000);
                     }
@@ -101,7 +107,7 @@ public class PersonClientGameTest implements FabricClientGameTest {
                     l.addFreshEntity(o);
                 }
             });
-            for (int row = 0; row < 3; row++) {
+            for (int row = Integer.getInteger("dkm.pick", 0); row < 3; row++) {
                 for (int k = 0; k < 4; k++) {
                     sp.getServer().runCommand(String.format(Locale.ROOT, "tp @p %.1f 200 %.1f 0 8", 6.0 + k * 8, 4.4 + row * 12));
                     ctx.waitTicks(14);
@@ -117,7 +123,7 @@ public class PersonClientGameTest implements FabricClientGameTest {
                 s.overworld().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(60.0)).forEach(e -> e.discard());
             });
             this.stops(ctx, sp);
-            for (int m = 0; m <= EscortEntity.LAST; m++) {
+            for (int m = Integer.getInteger("dkm.pick", 0) * 8; m <= EscortEntity.LAST; m++) {
                 int mode = m;
                 sp.getServer().runOnServer(s -> {
                     ServerPlayer p = s.getPlayerList().getPlayers().get(0);

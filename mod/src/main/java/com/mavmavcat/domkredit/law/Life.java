@@ -98,12 +98,17 @@ public final class Life {
     private static final int MEALS = bits(Colony.P_FOOD1, Colony.P_FOOD2, Colony.P_FOOD3);
     private static final int WORK = bits(Colony.P_WORK1, Colony.P_WORK2);
     private static final int NIGHT = bits(Colony.P_NIGHT);
+    private static final int MORNING = bits(Colony.P_FOOD1);
 
     private static final List<Kind> KINDS = List.of(
         new Kind("наезд", FREE | MEALS, 3.0, p -> Custody.rec(p).rep < 45 && (Custody.rec(p).marks & Colony.SAFE) == 0 && has(p, GREY) && near(p, GREY, 45), LifeFight::rob),
         new Kind("чужая драка", FREE | MEALS | WORK, 2.0, p -> has(p, TOLIK, ARKADY, DED) && near(p, ARKADY, 34), LifeFight::brawl),
         new Kind("поручение", FREE | MEALS, 2.0, p -> has(p, TOLIK, ARKADY, PROF, DED), LifeDay::errand),
         new Kind("пенальти", FREE, 2.0, p -> has(p, LYOHA) && Colony.box(Colony.local(p), 60, 47, 82, 61), LifeDay::ball),
+        new Kind("армрестлинг", FREE, 1.9, p -> has(p, LYOHA, GREY), LifeFun::arm),
+        new Kind("двадцать одно", FREE, 1.8, p -> Custody.rec(p).account >= 4 && has(p, DED, ARKADY), LifeFun::cards),
+        new Kind("зарядка", FREE | MORNING, 1.5, p -> has(p, BOYKO, LYOHA, TOLIK), LifeFun::drill),
+        new Kind("концерт", FREE, 1.7, p -> has(p, LYOHA), LifeFun::song),
         new Kind("кино", FREE, 1.6, p -> has(p, DED, LYOHA, PROF, TOLIK, ARKADY), LifeDay::movie),
         new Kind("посылка", FREE | MEALS, 1.6, p -> has(p, KABAN), LifeDay::parcel),
         new Kind("свидание", FREE | WORK, 1.6, p -> has(p, BOYKO), LifeDay::visit),
@@ -199,6 +204,10 @@ public final class Life {
         o.wild = false;
         if (o.isPuppet()) {
             o.free();
+        }
+
+        if (LifeFun.guitar(o.getOffhandItem())) {
+            o.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
         }
 
         o.act(Act.STAND);

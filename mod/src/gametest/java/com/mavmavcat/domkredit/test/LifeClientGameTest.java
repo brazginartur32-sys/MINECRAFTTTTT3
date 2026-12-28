@@ -251,6 +251,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
         return switch (id) {
             case "пенальти" -> new double[]{70, 1, 52, 0};
             case "байка", "храп", "шмон", "тёмная" -> new double[]{50.5, 1, 38.5, 180};
+            case "концерт" -> new double[]{56.5, 1, 23.5, 0};
             case "станок" -> new double[]{89.5, 1, 24, 180};
             case "бунт" -> new double[]{69.5, 1, 41.5, 0};
             default -> new double[]{66.5, 1, 29.5, 0};

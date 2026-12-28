@@ -74,8 +74,16 @@ public final class Act {
     public static final int SWING = 36;
     /** На коленях, руки за голову. */
     public static final int KNEEL = 37;
+    /** Армрестлинг: руки сцеплены, он одолевает, его одолевают. */
+    public static final int ARM = 38;
+    public static final int ARM_UP = 39;
+    public static final int ARM_DOWN = 40;
+    /** Прыжки «ноги врозь, руки вверх». */
+    public static final int JACK = 41;
+    /** Сидит с гитарой: левая на грифе, правая бьёт по струнам. */
+    public static final int GUITAR = 42;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = KNEEL;
+    public static final int LAST = GUITAR;
 
     private Act() {
     }
@@ -90,8 +98,13 @@ public final class Act {
         return a == DOWN || a == CUFFED;
     }
 
+    /** Сидит за столом и борется на руках. */
+    public static boolean arm(int a) {
+        return a >= ARM && a <= ARM_DOWN;
+    }
+
     /** Поза, в которой человек не ходит и не поворачивается к игроку. */
     public static boolean low(int a) {
-        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE || a == PRONE || a == PIN || a == KNEEL;
+        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE || a == PRONE || a == PIN || a == KNEEL || arm(a) || a == JACK || a == GUITAR;
     }
 }
