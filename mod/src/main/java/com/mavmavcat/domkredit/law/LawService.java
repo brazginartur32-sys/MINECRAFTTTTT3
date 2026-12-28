@@ -711,6 +711,10 @@ public final class LawService {
         }
 
         c.blocks++;
+        if (c.blocks % 4 == 2) {
+            Street.vandal(p);
+        }
+
         if (c.blocks == 1) {
             ModNpc cop = Shift.alarm() || p.isCreative() ? null : Eyes.cop(p, 26.0);
             if (cop != null) {
@@ -840,6 +844,10 @@ public final class LawService {
         }
 
         a[2]++;
+        if (a[2] == 2L || a[2] == 7L) {
+            Street.vandal(p);
+        }
+
         if (a[2] == 3L) {
             ModChat.send(p, com.mavmavcat.domkredit.rail.Country.tag("Полиция Штайнбурга", "Halt! Это городское имущество. Продолжите — выпишем штраф, а город всё равно всё починит."));
         } else if (a[2] == 10L) {
@@ -1028,6 +1036,7 @@ public final class LawService {
                         if (suspect != null && s.bank && !jailed(suspect)) {
                             alarm(suspect, s, Crime.BLAST);
                         } else if (suspect != null && openCase(suspect, s, Crime.BLAST, 180, witnessed(suspect, s), true)) {
+                            onSight(suspect, Crime.BLAST);
                             if (suspect.distanceToSqr(s.area.center.getX(), s.area.center.getY(), s.area.center.getZ()) < 9216.0) {
                                 if (r != null) {
                                     r.sayTo(suspect, "Мой дом! Что это было?! Алло, полиция? У меня взрыв!");

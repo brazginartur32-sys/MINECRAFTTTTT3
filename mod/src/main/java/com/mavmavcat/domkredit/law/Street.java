@@ -217,12 +217,21 @@ public final class Street {
     /** Игрок кого-то ударил: пострадавший закрывается, остальные кричат, снимают и зовут полицию. */
     static void fight(ServerPlayer p, Entity victim) {
         int now = p.level().getServer().getTickCount();
-        RandomSource r = p.getRandom();
         if (victim instanceof ModNpc v && !v.isPuppet() && (v instanceof CityNpcEntity || v instanceof ResidentEntity)) {
             v.gape(p, 60);
             v.gesture(Act.COWER, 36, null);
         }
 
+        crowd(p, victim, "street.fight", now);
+    }
+
+    /** Ломает чужое или городское среди бела дня: оборачиваются, снимают, стыдят и зовут полицию. */
+    static void vandal(ServerPlayer p) {
+        crowd(p, null, Country.away(p) ? "street.vandal.de" : "street.vandal", p.level().getServer().getTickCount());
+    }
+
+    private static void crowd(ServerPlayer p, Entity victim, String key, int now) {
+        RandomSource r = p.getRandom();
         ModNpc loud = null;
         for (ModNpc n : people(p, 13.0)) {
             if (n == victim || !n.hasLineOfSight(p)) {
@@ -247,7 +256,7 @@ public final class Street {
         }
 
         if (loud != null && !quiet(p, now)) {
-            say(p, loud, "street.fight", now, 30);
+            say(p, loud, key, now, 30);
         }
     }
 
