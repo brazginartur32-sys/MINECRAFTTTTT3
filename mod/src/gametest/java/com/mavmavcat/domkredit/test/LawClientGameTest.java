@@ -517,10 +517,10 @@ public class LawClientGameTest implements FabricClientGameTest {
             int[] b = PoliceHouse.box(p.level().getServer());
             int x = (b[0] + b[2]) / 2;
             int z = (b[1] + b[3]) / 2;
-            com.mavmavcat.domkredit.war.WarService.debugStrike(p.level(), com.mavmavcat.domkredit.war.Kind.BALLISTIC, com.mavmavcat.domkredit.war.Scar.POLICE, x, p.level().getHeight(Types.MOTION_BLOCKING, x, z), z, "участок");
+            com.mavmavcat.domkredit.war.WarService.debugScar(p.level(), com.mavmavcat.domkredit.war.Scar.POLICE, x, PoliceHouse.debugFloor(p.level().getServer()) + 4, z, "участок");
             return 0;
         });
-        this.until("участок разбит", 2400, () -> this.on(p -> PoliceHouse.broken(p.level().getServer())));
+        this.until("участок разбит", 200, () -> this.on(p -> PoliceHouse.broken(p.level().getServer())));
         this.on(p -> {
             Life.debugWar(false, -1);
             com.mavmavcat.domkredit.war.WarService.debugSky();
