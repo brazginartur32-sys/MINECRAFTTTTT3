@@ -777,6 +777,19 @@ public final class AccessRoads {
 
         StringBuilder b = new StringBuilder("" + bad.size());
         bad.stream().limit(8).forEach(q -> b.append("; ").append(q.toShortString()).append(' ').append(level.getBlockState(q).getBlock().getName().getString()));
+        bad.stream().limit(1).forEach(q -> {
+            double far = 1.0E9;
+            int at = 0;
+            for (int i = 0; i < xs.length; i++) {
+                double d = Math.hypot(xs[i] - q.getX() - 0.5, zs[i] - q.getZ() - 0.5);
+                if (d < far) {
+                    far = d;
+                    at = i;
+                }
+            }
+
+            b.append(String.format(java.util.Locale.ROOT, " (до старой оси %.1f у точки %d из %d; рядом%s; запрет %s; ниже %s)", far, at, xs.length, RoadBuilder.debugCell(net, q.getX(), q.getZ()), Zones.near(Zones.active(), q.getX(), q.getZ(), 5) != null, level.getBlockState(q.below())));
+        });
         return b.toString();
     }
 

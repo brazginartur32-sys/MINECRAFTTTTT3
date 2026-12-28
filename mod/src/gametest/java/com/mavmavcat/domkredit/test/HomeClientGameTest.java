@@ -355,6 +355,15 @@ public class HomeClientGameTest implements FabricClientGameTest {
         String rest = this.on(p -> AccessRoads.debugLeft(p.level().getServer(), xs, zs));
         this.check("от старой дороги осталось блоков " + rest + ", до неё было " + own, rest.startsWith("0") || rest.equals(own));
         this.view(k, "new", n, hx, y, hz);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("; (-?\\d+), (-?\\d+), (-?\\d+)").matcher(rest);
+        if (m.find()) {
+            double bx = Double.parseDouble(m.group(1)) + 0.5;
+            double by = Double.parseDouble(m.group(2));
+            double bz = Double.parseDouble(m.group(3)) + 0.5;
+            this.look(bx + 9.0, by + 9.0, bz + 9.0, bx, by, bz);
+            this.ctx.waitTicks(60);
+            this.ctx.takeScreenshot(TestScreenshotOptions.of("home_relay_" + k + "_left").withSize(854, 480));
+        }
     }
 
     private RoadNet.Edge edge(int ref) {
