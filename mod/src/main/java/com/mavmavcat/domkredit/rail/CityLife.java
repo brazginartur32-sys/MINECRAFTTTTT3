@@ -1058,6 +1058,18 @@ public final class CityLife {
     }
 
     /** Для автотеста: где дверь купленного игроком дома. */
+    /** Проверка: в трёх шагах за дверью своего дома. */
+    public static Vec3 debugHomeInside(ServerPlayer p) {
+        CityPlan.Parcel h = ownHome(p);
+        CityLife.Frame f = frame();
+        if (h == null || f == null) {
+            return null;
+        }
+
+        double[] d = door(h, true);
+        return f.world(d[0], d[1], 0.0);
+    }
+
     public static Vec3 debugHomeDoor(ServerPlayer p) {
         CityPlan.Parcel h = ownHome(p);
         CityLife.Frame f = frame();

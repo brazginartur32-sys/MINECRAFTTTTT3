@@ -676,6 +676,20 @@ public class Travel extends SavedData {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
         RailConfig c = RailConfig.get();
+        if (p.abroad && LawService.jailed(pl)) {
+            // под стражей он уже на своей земле: штамп о выезде ставят сами, за «просрочку» из камеры не вывозят
+            if (!Country.away(pl)) {
+                stamp(pl, 0);
+            }
+
+            return false;
+        }
+
+        if (com.mavmavcat.domkredit.law.Custody.busy(pl)) {
+            // его уже кто-то держит: одно задержание за раз
+            return false;
+        }
+
         int over = overstay(pl);
         if (p.abroad && over > c.overstayDeportDays) {
             detain(pl, "нарушение срока пребывания на " + over + " дн.", c.overstayFineGold * over);

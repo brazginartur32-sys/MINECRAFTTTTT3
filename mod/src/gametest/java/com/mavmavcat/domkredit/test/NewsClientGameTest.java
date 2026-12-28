@@ -1,6 +1,7 @@
 package com.mavmavcat.domkredit.test;
 
 import com.mavmavcat.domkredit.client.MenuScreen;
+import com.mavmavcat.domkredit.law.Abroad;
 import com.mavmavcat.domkredit.law.Campus;
 import com.mavmavcat.domkredit.law.CampusPlan;
 import com.mavmavcat.domkredit.law.Colony;
@@ -12,6 +13,11 @@ import com.mavmavcat.domkredit.law.Life;
 import com.mavmavcat.domkredit.law.PoliceHouse;
 import com.mavmavcat.domkredit.law.Probe;
 import com.mavmavcat.domkredit.law.Watch;
+import com.mavmavcat.domkredit.rail.CityLife;
+import com.mavmavcat.domkredit.rail.Country;
+import com.mavmavcat.domkredit.rail.RailNet;
+import com.mavmavcat.domkredit.rail.RailService;
+import com.mavmavcat.domkredit.rail.Travel;
 import com.mavmavcat.domkredit.road.RoadNet;
 import java.util.List;
 import java.util.Locale;
@@ -256,6 +262,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
             if (mode.contains("city")) {
                 this.city();
+            }
+
+            if (mode.contains("abroad")) {
+                this.abroad();
             }
         }
 
@@ -793,5 +803,281 @@ public class NewsClientGameTest implements FabricClientGameTest {
             int st = this.on(p -> this.rec(p).stage);
             this.check("сидит дальше: стадия " + st, st == (held ? LawData.Record.HELD : LawData.Record.JAIL) || held && st == LawData.Record.ASKED);
         }
+    }
+
+    // ------------------------------------------------------------------ Штайнбург
+
+    private Vec3 square;
+
+    private void abroad() {
+        boolean planned = false;
+        for (int i = 0; i < 300 && !planned; i++) {
+            this.ctx.waitTicks(40);
+            planned = this.sp.getServer().computeOnServer(s -> RailNet.get(s).planned && RailService.line() != null);
+        }
+
+        this.check("электричка спроектирована", planned);
+        if (!planned) {
+            return;
+        }
+
+        this.square = this.sp.getServer().computeOnServer(s -> CityLife.point(0.0, 70.0, 0.0));
+        int built = this.sp.getServer().computeOnServer(s -> RailService.debugBuildAround(s, (int)this.square.x, (int)this.square.z, 7));
+        LOG.info("DKM-NEWS Штайнбург: построено чанков {}, площадь {}", built, this.square);
+        this.sp.getServer().runCommand("gamerule keep_inventory true");
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.toCity();
+        this.check("за границей", this.on(p -> Country.away(p)) && this.on(p -> CityLife.inCity(p)));
+        this.part("прячется", this::hides);
+        this.part("выдача", this::extradited);
+        this.part("убежище", this::asylum);
+        this.part("взятка", this::bribe);
+        this.part("дверь", this::door);
+        this.part("прохожий", this::citizen);
+        this.part("война", this::wartime);
+        this.part("граница", this::border);
+    }
+
+    private void toCity() {
+        for (int i = 0; i < 80 && this.on(Custody::debugBusy); i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        this.sp.getServer().runCommand("gamemode spectator @p");
+        this.run(p -> {
+            LawService.debugFree(p);
+            Travel.debugReset(p);
+            Travel.debugGrant(p, 0);
+            Travel.stamp(p, 1);
+            p.teleportTo(this.square.x, this.square.y + 6.0, this.square.z);
+        });
+        this.ctx.waitTicks(120);
+        this.run(p -> {
+            // на мостовую, под открытым небом
+            int y = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ());
+            p.teleportTo(p.getX(), y, p.getZ());
+            p.setHealth(p.getMaxHealth());
+            p.getFoodData().setFoodLevel(20);
+        });
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.sp.getServer().runCommand("time set 3000");
+        this.ctx.waitTicks(40);
+    }
+
+    private String about() {
+        return this.on(p -> "этап " + Abroad.debugStage(p) + " · " + Abroad.debugStatus(p));
+    }
+
+    private void hides() {
+        this.toCity();
+        this.run(p -> LawService.debugWanted(p, Crime.BREAKING, 3, 12));
+        this.ctx.waitTicks(700);
+        String s = this.about();
+        this.snap("прячется");
+        this.check("наш наряд за границу не едет: " + s, s.contains("· нет") && !this.on(LawService::jailed));
+        this.check("запрос отправлен", this.on(Abroad::debugStage) == 1);
+        this.run(p -> Abroad.debugHide(p, 20000));
+        this.ctx.waitTicks(60);
+        this.check("запрос приняли: " + this.about(), this.on(Abroad::debugStage) == 2);
+        // бегать от вахмистров трижды — бумагу вернут
+        int left = this.on(Abroad::debugLeft);
+        this.run(p -> Abroad.debugHide(p, left - 200));
+        this.ctx.waitTicks(20);
+        this.check("ещё не списали: " + this.about(), this.on(LawService::wanted));
+        this.run(p -> Abroad.debugHide(p, 400));
+        this.ctx.waitTicks(60);
+        this.snap("дело списано");
+        this.check("срок давности вышел — дело списано", !this.on(LawService::wanted));
+        // мелочь за границей не ищут
+        this.run(p -> LawService.debugWanted(p, Crime.TRESPASS, 1, 0));
+        this.ctx.waitTicks(80);
+        this.check("мелочь: " + this.about(), this.on(Abroad::debugStage) == 3);
+    }
+
+    /** Вахмистры пришли; answer — что сказать в наручниках. Возвращает, чем кончилось. */
+    private String taken(String what, String answer, String charge) {
+        this.toCity();
+        this.run(p -> {
+            LawService.debugWanted(p, charge, 3, 12);
+            for (int i = 0; i < 4; i++) {
+                com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(com.mavmavcat.domkredit.ModItems.TALER, 40));
+            }
+
+            Probe.sought(p, 3);
+        });
+        boolean came = false;
+        for (int i = 0; i < 60 && !came; i++) {
+            this.ctx.waitTicks(20);
+            came = !this.on(p -> Abroad.debugStatus(p)).contains("· нет");
+        }
+
+        this.check(what + ": вахмистры пришли — " + this.about(), came);
+        this.ctx.waitTicks(30);
+        this.snap(what + ": идут");
+        LOG.info("DKM-NEWS {}: рядом {}", what, this.<String>on(p -> Probe.around(p, 40)));
+        boolean asks = false;
+        for (int i = 0; i < 400 && !asks; i++) {
+            this.ctx.waitTicks(5);
+            asks = this.menu();
+            if (i % 24 == 12) {
+                this.snap(what + ": берут");
+            }
+        }
+
+        this.check(what + ": дали сказать — " + this.state(), asks);
+        this.snap(what + ": окно");
+        LOG.info("DKM-NEWS {} ответ: {}", what, this.press(answer));
+        this.until(what + ": развязка", 3600, () -> !this.on(Custody::debugBusy), true, null);
+        boolean jailed = this.on(LawService::jailed);
+        boolean away = this.on(p -> Country.away(p));
+        LOG.info("DKM-NEWS {}: под стражей {}, за границей {}, {}", what, jailed, away, this.about());
+        this.check(what + ": либо дома под стражей, либо отпустили там", jailed != away);
+        return jailed ? "выдали" : "отпустили";
+    }
+
+    private void extradited() {
+        String end = this.taken("выдача", "Молчать", Crime.BREAKING);
+        this.check("промолчал — выдали", end.equals("выдали"));
+        this.check("сопротивление записано, штамп дома", this.on(p -> this.rec(p).resisted >= 1 && !Travel.get(p.level().getServer()).of(p.getUUID()).abroad));
+        this.check("в участке: стадия " + this.on(p -> this.rec(p).stage), this.on(p -> this.rec(p).stage >= LawData.Record.HELD));
+    }
+
+    private void asylum() {
+        java.util.Set<String> ends = new java.util.TreeSet<>();
+        for (int i = 0; i < 5 && ends.size() < 2; i++) {
+            ends.add(this.taken("убежище " + i, "убежища", Crime.BREAKING));
+            if (ends.contains("отпустили") && i > 1) {
+                break;
+            }
+        }
+
+        LOG.info("DKM-NEWS убежище кончалось: {}", ends);
+    }
+
+    private void bribe() {
+        java.util.Set<String> ends = new java.util.TreeSet<>();
+        for (int i = 0; i < 4 && ends.size() < 2; i++) {
+            ends.add(this.taken("взятка " + i, "договоримся", Crime.BREAKING));
+        }
+
+        LOG.info("DKM-NEWS взятка кончалась: {}", ends);
+    }
+
+    /** Свой дом в Штайнбурге: дважды стучат, потом приходят с ордером. */
+    private void door() {
+        this.toCity();
+        this.run(p -> {
+            Travel.debugGrant(p, 1);
+            for (int k = 0; k < 22; k++) {
+                com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(com.mavmavcat.domkredit.ModItems.TALER, 64));
+            }
+
+            Vec3 hall = com.mavmavcat.domkredit.rail.Eldaria.debugClerk();
+            p.teleportTo(hall.x, hall.y, hall.z);
+        });
+        this.ctx.waitTicks(100);
+        int house = this.sp.getServer().computeOnServer(s -> com.mavmavcat.domkredit.rail.CityBuilder.forSaleIds()[0]);
+        String bought = this.on(p -> CityLife.clerk(p, 1, house));
+        this.check("дом куплен (" + bought + ")", bought == null);
+        if (bought != null) {
+            return;
+        }
+
+        Vec3 in = this.on(p -> CityLife.debugHomeInside(p));
+        this.run(p -> p.teleportTo(in.x, in.y, in.z));
+        this.ctx.waitTicks(100);
+        this.check("дома", this.on(p -> CityLife.atHome(p, 0)));
+        this.run(p -> {
+            LawService.debugWanted(p, Crime.BREAKING, 3, 12);
+            Probe.sought(p, 0);
+        });
+        this.ctx.waitTicks(60);
+        String s = this.about();
+        this.check("первый раз только стучат: " + s, s.contains("· нет"));
+        this.snap("стучат");
+        this.run(p -> Probe.sought(p, 1));
+        this.ctx.waitTicks(40);
+        this.check("второй раз — тоже", this.about().contains("· нет"));
+        this.run(p -> Probe.sought(p, 2));
+        boolean came = false;
+        for (int i = 0; i < 60 && !came; i++) {
+            this.ctx.waitTicks(20);
+            came = !this.about().contains("· нет");
+        }
+
+        this.check("третий раз — с ордером: " + this.about(), came);
+        this.ctx.waitTicks(100);
+        this.snap("с ордером");
+        LOG.info("DKM-NEWS с ордером: {}", this.<String>on(p -> Probe.around(p, 40)));
+        boolean asks = false;
+        for (int i = 0; i < 300 && !asks; i++) {
+            this.ctx.waitTicks(5);
+            asks = this.menu();
+        }
+
+        this.check("вошли в дом и взяли: " + this.state(), asks || this.on(Custody::debugBusy));
+        this.press("Молчать");
+        this.until("из дома — домой", 3600, () -> !this.on(Custody::debugBusy), true, null);
+    }
+
+    private void citizen() {
+        this.toCity();
+        for (int i = 0; i < 30 && this.on(p -> p.level().getEntitiesOfClass(com.mavmavcat.domkredit.rail.CityNpcEntity.class, p.getBoundingBox().inflate(40.0)).isEmpty()); i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        String who = this.on(Probe::hitCitizen);
+        this.ctx.waitTicks(30);
+        this.check("первый удар по «" + who + "» — только крик", !this.on(Custody::debugBusy) && this.on(p -> Country.away(p)));
+        this.on(Probe::hitCitizen);
+        this.ctx.waitTicks(20);
+        this.check("второй — полиция: " + this.state(), this.on(Custody::debugBusy));
+        this.until("высылка", 2400, () -> !this.on(Custody::debugBusy), true, null);
+        this.check("дома, на свободе, въезд закрыт", !this.on(p -> Country.away(p)) && !this.on(LawService::jailed) && this.on(p -> Travel.canEnter(p)) != null);
+    }
+
+    private void wartime() {
+        // запрос принят, но началась война — искать перестали; мир — амнистия
+        this.toCity();
+        this.run(p -> {
+            LawService.debugWanted(p, Crime.BREAKING, 2, 10);
+            Probe.sought(p, 3);
+        });
+        this.sp.getServer().runCommand("war start");
+        this.ctx.waitTicks(100);
+        LOG.info("DKM-NEWS война, фаза {}: {}", this.<Integer>on(p -> com.mavmavcat.domkredit.war.WarService.phase(p.level().getServer())), this.about());
+        this.snap("война");
+        this.check("на войне запрос заморожен", this.on(p -> Abroad.debugStatus(p)).contains("заморожен") && this.on(p -> Abroad.debugStatus(p)).contains("· нет"));
+        int left = this.on(Abroad::debugLeft);
+        this.ctx.waitTicks(40);
+        this.sp.getServer().runCommand("war stop");
+        this.ctx.waitTicks(80);
+        LOG.info("DKM-NEWS мир: осталось было {}, {}", left, this.about());
+        this.snap("мир");
+        this.check("мир — амнистия по лёгкому делу", !this.on(LawService::wanted));
+        // тяжёлое дело мир не прощает
+        this.run(p -> LawService.debugWanted(p, Crime.BLAST, 3, 60));
+        this.sp.getServer().runCommand("war start");
+        this.ctx.waitTicks(80);
+        this.sp.getServer().runCommand("war stop");
+        this.ctx.waitTicks(80);
+        this.check("тяжёлое дело осталось: " + this.about(), this.on(LawService::wanted));
+    }
+
+    /** Дома: пограничник узнал на выезде. */
+    private void border() {
+        this.toCity();
+        this.street();
+        this.clean();
+        this.run(p -> LawService.debugWanted(p, Crime.BLAST, 3, 60));
+        String said = null;
+        for (int i = 0; i < 12 && said == null; i++) {
+            said = this.on(p -> Abroad.check(p, true));
+        }
+
+        String text = said;
+        this.check("на паспортном контроле узнали: " + text, text != null);
+        this.until("взяли у шлагбаума", 1600, () -> this.on(LawService::jailed), true, null);
+        this.until("увезли", 2600, () -> !this.on(Custody::debugBusy), true, null);
     }
 }

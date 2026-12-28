@@ -114,7 +114,8 @@ public final class Custody {
         return SCENES.get(p.getUUID()) instanceof Event e && !e.over() ? e : null;
     }
 
-    static boolean busy(ServerPlayer p) {
+    /** Сейчас с ним идёт сцена: задержание, допрос, конвой. */
+    public static boolean busy(ServerPlayer p) {
         return SCENES.containsKey(p.getUUID()) || Life.controls(p);
     }
 

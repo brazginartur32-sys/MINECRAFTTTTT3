@@ -674,6 +674,18 @@ public final class Abroad {
         hunt(p).knocks = 3;
     }
 
+    static void debugSought(ServerPlayer p, int knocks) {
+        Custody.rec(p).hideFor = SOUGHT;
+        hunt(p).next = 0L;
+        hunt(p).knocks = knocks;
+    }
+
+    /** Сколько ещё ждать, пока дело спишут. */
+    public static int debugLeft(ServerPlayer p) {
+        LawData.Record r = Custody.rec(p);
+        return limit(p.level().getServer(), r) - r.hide;
+    }
+
     public static void debugHide(ServerPlayer p, int ticks) {
         Custody.rec(p).hide += ticks;
     }

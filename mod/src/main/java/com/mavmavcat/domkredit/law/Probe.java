@@ -137,6 +137,27 @@ public final class Probe {
         }
     }
 
+    /** Запрос о выдаче принят: придут сейчас; knocks — сколько раз уже стучали в дверь. */
+    public static void sought(ServerPlayer p, int knocks) {
+        Abroad.debugSought(p, knocks);
+    }
+
+    /** Ударить ближайшего жителя Штайнбурга. */
+    public static String hitCitizen(ServerPlayer p) {
+        com.mavmavcat.domkredit.rail.CityNpcEntity best = null;
+        for (com.mavmavcat.domkredit.rail.CityNpcEntity n : p.level().getEntitiesOfClass(com.mavmavcat.domkredit.rail.CityNpcEntity.class, p.getBoundingBox().inflate(40.0))) {
+            if (best == null || n.distanceTo(p) < best.distanceTo(p)) {
+                best = n;
+            }
+        }
+
+        if (best != null) {
+            Abroad.hit(p, best);
+        }
+
+        return best == null ? "" : best.getName().getString();
+    }
+
     public static int detours() {
         return OfficerEntity.detours;
     }
