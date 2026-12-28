@@ -119,6 +119,47 @@ public class LifeClientGameTest implements FabricClientGameTest {
         return (i < 0 ? s : s.substring(0, i)).replaceAll("[0-9]+", "#");
     }
 
+    /** Прогружен ли мир вокруг игрока у сервера и у клиента; пусто — всё в порядке. */
+    private String world() {
+        String server = this.on(p -> {
+            var src = p.level().getChunkSource();
+            var c = p.chunkPosition();
+            int have = 0;
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    have += src.getChunkNow(c.x + dx, c.z + dz) != null ? 1 : 0;
+                }
+            }
+
+            String sender = "";
+            try {
+                for (var q : p.connection.chunkSender.getClass().getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(q.getModifiers())) {
+                        q.setAccessible(true);
+                        Object v = q.get(p.connection.chunkSender);
+                        sender += " " + q.getName() + "=" + (v instanceof java.util.Collection<?> l ? l.size() : v);
+                    }
+                }
+            } catch (ReflectiveOperationException x) {
+                sender = " " + x;
+            }
+
+            return have + " из 49;" + sender + "; ждут генерации " + src.getPendingTasksCount() + ", загружено " + src.getLoadedChunksCount();
+        });
+        int client = this.ctx.computeOnClient(mc -> {
+            int have = 0;
+            var c = mc.player.chunkPosition();
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    have += mc.level.getChunkSource().hasChunk(c.x + dx, c.z + dz) ? 1 : 0;
+                }
+            }
+
+            return have;
+        });
+        return server.startsWith("49 ") && client == 49 ? "" : "сервер " + server + "; клиент " + client + " из 49";
+    }
+
     /** Довести случай до конца, снимая каждый новый шаг. */
     private void live(String id, int limit, java.util.function.BooleanSupplier done) {
         String was = "";
@@ -141,6 +182,11 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 was = st;
                 since = 0;
                 LOG.info("DKM-LIFE {} +{}: {}", id, i, now);
+                String world = this.world();
+                if (!world.isEmpty()) {
+                    LOG.info("DKM-LIFE {} мир не прогружен: {}", id, world);
+                }
+
                 this.snap(id + " " + st);
             }
 
@@ -747,7 +793,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
 
     private void run(List<String> only) {
         for (String how : List.of("лаз", "верёвка", "форма", "фургон", "пролом")) {
-            if (only != null && !only.contains(how)) {
+            if (only != null && !only.contains(how) && !only.contains("" + List.of("лаз", "верёвка", "форма", "фургон", "пролом").indexOf(how))) {
                 continue;
             }
 
