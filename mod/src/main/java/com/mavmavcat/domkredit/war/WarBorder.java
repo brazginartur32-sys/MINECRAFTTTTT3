@@ -88,7 +88,9 @@ public final class WarBorder {
 
     /** Что мешает въехать в Штайнбург во время войны (кроме машины и фильтрации). */
     static String blocker(ServerPlayer p) {
-        if (!Eldaria.tied(p)) {
+        if (com.mavmavcat.domkredit.law.President.is(p)) {
+            return null;
+        } else if (!Eldaria.tied(p)) {
             return "Туризм закрыт: пропускают только тех, у кого в Штайнбурге дом, работа, ВНЖ или гражданство.";
         } else if (LawService.wanted(p)) {
             return "Вы в розыске — на границе вас просто задержат.";
@@ -100,7 +102,8 @@ public final class WarBorder {
     /** Шлагбаум спрашивает: пускать ли. null — обычная проверка документов. */
     public static String refuse(ServerPlayer p, boolean entering) {
         MinecraftServer server = p.level().getServer();
-        if (!WarService.closed(server) || !entering) {
+        if (!WarService.closed(server) || !entering || com.mavmavcat.domkredit.law.President.is(p)) {
+            // у президента дипломатический паспорт: ни фильтрации, ни вопросов о соседях
             return null;
         }
 
@@ -166,6 +169,11 @@ public final class WarBorder {
 
         if (!home || Country.away(p)) {
             m.line("Возвращаетесь домой? Правильно.").line("Своих выпускаем без вопросов: к шлагбауму, штамп — и вперёд.");
+            return m;
+        }
+
+        if (com.mavmavcat.domkredit.law.President.is(p)) {
+            m.line("Ой. Это же вы.").line("Вопросов нет. То есть есть, но я их себе оставлю. Проезжайте!");
             return m;
         }
 
