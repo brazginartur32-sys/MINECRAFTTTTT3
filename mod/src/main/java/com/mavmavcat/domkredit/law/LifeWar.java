@@ -316,7 +316,7 @@ final class LifeWar {
         e.run(() -> {
             for (int i = Life.DED; i <= Life.ARKADY; i++) {
                 OfficerEntity o = Colony.person(i, e.level);
-                if (o != null && (!o.borrowed || e.lent.contains(o))) {
+                if (o != null && (!Life.taken(o) || e.lent.contains(o))) {
                     e.lend(i);
                     o.hold(null);
                     men.add(o);
@@ -436,7 +436,7 @@ final class LifeWar {
             WarService.hold(e.level, false, 1300L);
             for (int i = Life.DED; i <= Life.ARKADY; i++) {
                 OfficerEntity o = Colony.person(i, e.level);
-                if (o != null && !o.borrowed && o.distanceTo(p) < 14.0F && p.getRandom().nextBoolean()) {
+                if (o != null && !Life.taken(o) && o.distanceTo(p) < 14.0F && p.getRandom().nextBoolean()) {
                     o.bubble(e.line("siren"));
                 }
             }

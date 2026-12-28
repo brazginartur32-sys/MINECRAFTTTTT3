@@ -50,7 +50,7 @@ final class LifeFun {
         List<OfficerEntity> l = new ArrayList<>();
         for (int i = Life.DED; i <= Life.ARKADY && l.size() < most; i++) {
             OfficerEntity o = Colony.person(i, e.level);
-            if (o != null && !o.borrowed && !e.lent.contains(o) && o.position().y > LawData.get(e.server).cy) {
+            if (o != null && !Life.taken(o) && !e.lent.contains(o) && o.position().y > LawData.get(e.server).cy) {
                 l.add(e.lend(i));
             }
         }
@@ -160,6 +160,7 @@ final class LifeFun {
                     e.speak(o, e.line(win ? "arm.win" : "arm.lose"));
                     if (win) {
                         e.r.account += 4;
+                        Habits.rumor(p, "arm", o);
                     }
 
                     // проигравшего, который бился честно, тоже уважают
@@ -298,7 +299,7 @@ final class LifeFun {
         g.sum = draw(e, g.hand) + draw(e, g.hand);
         g.bank.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         OfficerEntity k = Colony.person(Life.KABAN, e.level);
-        if (!g.raided && g.round > 1 && k != null && !k.borrowed && e.p.getRandom().nextInt(100) < (g.round == 2 ? 45 : 80)) {
+        if (!g.raided && g.round > 1 && k != null && !Life.taken(k) && e.p.getRandom().nextInt(100) < (g.round == 2 ? 45 : 80)) {
             g.raided = true;
             raid(e, g, e.lend(Life.KABAN));
         }

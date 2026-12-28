@@ -464,7 +464,7 @@ public final class Breakout {
                 Plan.sus(p, r, 25);
                 OfficerEntity w = Colony.person(6, level);
                 if (w != null) {
-                    w.act(Act.AIM);
+                    w.quirk(Act.AIM, 120);
                     w.sayTo(p, Lines.pick(p, "seen"));
                 }
 
@@ -796,7 +796,7 @@ public final class Breakout {
                 vanAt = 0;
                 gate(level, true);
                 OfficerEntity z = Colony.person(Life.ZHORA, level);
-                if (z != null && !z.borrowed) {
+                if (z != null && !Life.taken(z)) {
                     z.bubble(any(server, "truck.come"));
                 }
             }

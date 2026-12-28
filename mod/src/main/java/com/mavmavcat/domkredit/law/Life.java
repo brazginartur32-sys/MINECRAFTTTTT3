@@ -141,6 +141,7 @@ public final class Life {
         Isolator.reset();
         Breakout.reset();
         Plan.reset();
+        Habits.reset();
     }
 
     // ------------------------------------------------------------------ что идёт сейчас
@@ -196,6 +197,18 @@ public final class Life {
         }
 
         return false;
+    }
+
+    /** Занят всерьёз: случаем, а не болтовнёй с соседом — от той отвлечётся сразу. */
+    public static boolean taken(OfficerEntity o) {
+        return o.borrowed && !Habits.busy(o);
+    }
+
+    /** Игрок подошёл поговорить: сценка подождёт. */
+    public static void talked(ServerPlayer p, OfficerEntity o) {
+        if (o.slot >= 200) {
+            Habits.talked(p, o);
+        }
     }
 
     static void release(OfficerEntity o) {
@@ -289,6 +302,7 @@ public final class Life {
 
         LifeWar.tick(server);
         Breakout.tick(server);
+        Habits.tick(server);
     }
 
     // ------------------------------------------------------------------ касания, удары, ответы
@@ -340,7 +354,7 @@ public final class Life {
             return;
         }
 
-        if (o.borrowed && (e == null || !e.lent.contains(o))) {
+        if (taken(o) && (e == null || !e.lent.contains(o))) {
             // занят чужим случаем
             return;
         }
@@ -398,7 +412,7 @@ public final class Life {
     static boolean has(ServerPlayer p, int... who) {
         for (int i : who) {
             OfficerEntity o = Colony.person(i, p.level());
-            if (o == null || o.borrowed) {
+            if (o == null || taken(o)) {
                 return false;
             }
         }
@@ -555,7 +569,8 @@ public final class Life {
             OfficerEntity o = Colony.person(i, p.level());
             String s = Lines.pick(p, shot ? "wall.shot" : "wall.warn");
             if (o != null) {
-                o.act(Act.AIM);
+                o.quirk(Act.AIM, 90);
+                o.watch(p, 90, true);
                 o.sayTo(p, s);
             } else {
                 Colony.tell(p, "С вышки: «" + s + "»");
@@ -722,6 +737,7 @@ public final class Life {
             }
 
             e.r.shizo = Math.max(e.r.shizo, hours * Crime.HOUR);
+            Habits.rumor(e.p, "taken", null);
             Custody.dirty(e.p);
             if (!held && calmly) {
                 e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.HANDS);
@@ -899,6 +915,23 @@ public final class Life {
     }
 
     // ------------------------------------------------------------------ для проверки
+
+    /** Проверка: сценки между людьми — какие бывают, сыграть одну, что идёт сейчас и сколько уже было. */
+    public static List<String> debugSkits() {
+        return Habits.ids();
+    }
+
+    public static boolean debugSkit(ServerPlayer p, String id) {
+        return Habits.force(p, id);
+    }
+
+    public static String debugPlaying() {
+        return Habits.playing();
+    }
+
+    public static int debugPlayed() {
+        return Habits.played;
+    }
 
     public static String debug(ServerPlayer p) {
         Event e = NOW.get(p.getUUID());

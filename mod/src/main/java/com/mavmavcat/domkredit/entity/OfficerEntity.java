@@ -12,7 +12,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
@@ -128,20 +130,64 @@ public class OfficerEntity extends ModNpc {
     /** Мелочь между делом — зевнул, завязал шнурок, помахал: что и до какого такта. */
     private int quirk;
     private int quirkUntil;
+    private int before;
+    /** На кого смотрит сам — на собеседника, на шум; до какого такта и всем ли телом поворачивается. */
+    private Entity seen;
+    private int seenUntil;
+    private boolean turns;
+    /** Кто из игроков стоит рядом и на виду. */
+    private Player close;
     /** Сколько раз пришлось обходить и сколько — переносить: для проверки. */
     public static int detours;
     public static int jumps;
 
     /** Сделать что-то на пару секунд, не сходя с места; потом сам вернётся к своему делу. */
     public void quirk(int act, int ticks) {
+        if (this.tickCount >= this.quirkUntil) {
+            this.before = this.act();
+        }
+
         this.quirk = act;
         this.quirkUntil = this.tickCount + ticks;
         this.act(act);
     }
 
+    /** Мелочи — в сторону: началось что-то поважнее. */
+    public void calm() {
+        this.quirkUntil = 0;
+        this.seenUntil = 0;
+    }
+
+    /** Смотреть на собеседника; turns — повернуться к нему целиком, иначе только головой. */
+    public void watch(Entity e, int ticks, boolean turns) {
+        this.seen = e;
+        this.seenUntil = this.tickCount + ticks;
+        this.turns = turns;
+    }
+
+    private Entity eyes() {
+        return this.tickCount < this.seenUntil && this.seen != null && this.seen.isAlive() ? this.seen : null;
+    }
+
     /** Стоит без дела на своём посту: можно зевнуть, поздороваться, поболтать. */
     public boolean idle() {
-        return !this.borrowed && !this.wild && !this.isPuppet() && !this.isSleeping() && !this.settled && this.roams && this.there() && this.tickCount >= this.quirkUntil;
+        return !this.borrowed && this.vacant();
+    }
+
+    /** Стоит на посту, не спит, не дерётся и не занят другой мелочью. */
+    public boolean vacant() {
+        return !this.wild && !this.isPuppet() && !this.isSleeping() && !this.settled && this.post != null && this.there() && this.getNavigation().isDone() && this.tickCount >= this.quirkUntil;
+    }
+
+    @Override
+    protected boolean steady() {
+        // в драке и на бегу за игроком следит сама драка; на посту — glance()
+        return !this.wild;
+    }
+
+    @Override
+    protected boolean square() {
+        return true;
     }
 
     public boolean detouring() {
@@ -151,6 +197,7 @@ public class OfficerEntity extends ModNpc {
     @Override
     public void puppet() {
         this.detour = 0;
+        this.calm();
         super.puppet();
     }
 
@@ -165,7 +212,18 @@ public class OfficerEntity extends ModNpc {
     @Override
     public void tick() {
         super.tick();
-        if (this.detour <= 0 || this.level().isClientSide()) {
+        if (this.level().isClientSide()) {
+            return;
+        }
+
+        if (this.quirkUntil != 0 && this.tickCount >= this.quirkUntil) {
+            this.quirkUntil = 0;
+            if (this.act() == this.quirk) {
+                this.act(this.before);
+            }
+        }
+
+        if (this.detour <= 0) {
             return;
         }
 
@@ -364,12 +422,62 @@ public class OfficerEntity extends ModNpc {
         return this.personName;
     }
 
-    /** Голова сидящего поворачивается к тому, кто подошёл; тело остаётся на месте. */
+    /** Куда смотрит, сидя или стоя на посту: на собеседника, на подошедшего, а так — прямо перед собой. Плавно, без рывков. */
     private void glance() {
-        net.minecraft.world.entity.player.Player p = this.tickCount % 4 == 0 && this.spotAct != Act.EAT && this.spotAct != Act.PUSHUP && this.spotAct != Act.PULLUP ? this.level().getNearestPlayer(this, 5.0) : null;
-        if (p != null) {
-            float want = (float)Math.toDegrees(Math.atan2(this.getX() - p.getX(), p.getZ() - this.getZ()));
-            this.setYHeadRot(this.spotYaw + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(want - this.spotYaw), -65.0F, 65.0F));
+        float body = this.settled ? this.spotYaw : this.yaw;
+        int does = this.settled ? this.spotAct : this.tickCount < this.quirkUntil ? this.quirk : this.postAct;
+        boolean free = !this.settled && this.postAct == Act.STAND;
+        Entity to = this.eyes();
+        boolean whole = to != null ? this.turns && !this.settled : free;
+        if (to == null) {
+            if (this.tickCount % 8 == 0 || this.close != null && !this.close.isAlive()) {
+                Player p = does == Act.EAT || does == Act.PUSHUP || does == Act.PULLUP || does == Act.YAWN || does == Act.LACE ? null : this.level().getNearestPlayer(this, free ? 6.0 : 4.5);
+                this.close = p != null && this.hasLineOfSight(p) ? p : null;
+            }
+
+            to = this.close;
+        }
+
+        float head = body;
+        float pitch = 0.0F;
+        if (to != null) {
+            double dx = to.getX() - this.getX();
+            double dz = to.getZ() - this.getZ();
+            if (dx * dx + dz * dz > 0.04) {
+                float want = (float)Math.toDegrees(Math.atan2(-dx, dz));
+                body = whole ? want : body;
+                head = body + Mth.clamp(Mth.wrapDegrees(want - body), -65.0F, 65.0F);
+                pitch = Mth.clamp((float)Math.toDegrees(Math.atan2(this.getEyeY() - to.getEyeY(), Math.hypot(dx, dz))), -35.0F, 35.0F);
+            }
+        }
+
+        float y = Mth.approachDegrees(this.getYRot(), body, 11.0F);
+        this.setYRot(y);
+        this.setYBodyRot(y);
+        this.setYHeadRot(Mth.approachDegrees(this.getYHeadRot(), head, 13.0F));
+        this.setXRot(Mth.approachDegrees(this.getXRot(), pitch, 6.0F));
+    }
+
+    /** Что делает между делом: по должности. */
+    private void fidget() {
+        if (this.tickCount % 20 != 7 || this.random.nextInt(24) != 0 || !this.idle() || this.postAct == Act.EAT || this.level().getNearestPlayer(this, 36.0) == null) {
+            return;
+        }
+
+        boolean night = Math.floorMod(this.level().getDayTime(), 24000L) > 15000L;
+        int[] a = switch (this.role()) {
+            case WATCH, SOLDIER, FILTER, CONVOY -> new int[]{Act.RADIO, Act.LOOKOUT, Act.LOOKOUT, night ? Act.YAWN : Act.LACE};
+            case INMATE, PUBLIC -> new int[]{Act.YAWN, Act.LACE, Act.CROSSED, Act.SQUAT, Act.LOOKOUT};
+            case COOK -> new int[]{Act.SEW, Act.SEW, Act.CROSSED, Act.YAWN};
+            case MEDIC, SECRETARY, CLERK, KEEPER -> new int[]{Act.WRITE, Act.WRITE, Act.CROSSED, Act.YAWN};
+            case WARDEN, CHIEF -> new int[]{Act.CROSSED, Act.RADIO, Act.WRITE, Act.BACK};
+            case DUTY -> new int[]{Act.WRITE, Act.RADIO, Act.YAWN, Act.CROSSED};
+            case MASTER, WORKER -> new int[]{Act.CROSSED, Act.LOOKOUT, Act.POINT, Act.LACE};
+            default -> new int[0];
+        };
+        if (a.length > 0) {
+            int k = a[this.random.nextInt(a.length)];
+            this.quirk(k, k == Act.YAWN ? 70 : k == Act.LACE ? 60 : 50 + this.random.nextInt(50));
         }
     }
 
@@ -394,12 +502,22 @@ public class OfficerEntity extends ModNpc {
         }
 
         if (this.wild) {
+            if (this.getNavigation().isDone()) {
+                // корпус — туда же, куда смотрит: дерётся лицом к противнику
+                this.setYRot(Mth.approachDegrees(this.getYRot(), this.getYHeadRot(), 24.0F));
+            }
+
             return;
         }
 
         if (this.settled) {
             this.glance();
             return;
+        }
+
+        if (this.post != null && this.getNavigation().isDone() && this.distanceToSqr(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5) <= 0.75) {
+            this.glance();
+            this.fidget();
         }
 
         if (this.roams && this.post != null) {
@@ -441,11 +559,6 @@ public class OfficerEntity extends ModNpc {
                     this.act(this.postAct);
                 }
 
-                if (this.postAct != Act.STAND || this.level().getNearestPlayer(this, 4.0) == null) {
-                    this.setYBodyRot(this.yaw);
-                    this.setYHeadRot(this.yaw);
-                }
-
                 return;
             }
 
@@ -464,15 +577,22 @@ public class OfficerEntity extends ModNpc {
                 this.snapTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.yaw, 0.0F);
             } else if (d > 0.6) {
                 this.getNavigation().moveTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, 0.9);
-            } else if (this.level().getNearestPlayer(this, 12.0) == null) {
-                this.setYBodyRot(this.yaw);
-                this.setYHeadRot(this.yaw);
             }
         }
     }
 
     @Override
     protected void serverTick(ServerPlayer p, double dist) {
+    }
+
+    /** Кому говорит, на того и смотрит. */
+    @Override
+    public void sayTo(ServerPlayer p, String line) {
+        if (!this.isPuppet()) {
+            this.watch(p, 60, this.postAct != Act.SEW);
+        }
+
+        super.sayTo(p, line);
     }
 
     @Override

@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
@@ -27,6 +28,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -75,6 +77,12 @@ class Scene {
     boolean tight = true;
     /** В какой позе ведут: в наручниках, согнутым «ласточкой», волоком. */
     int led = EscortEntity.CUFFED;
+    /** Сколько раз задержанный рвался из рук: каждый раз держат крепче. */
+    int tugs;
+    private int pulls;
+    private int pulledAt = -100;
+    private int shake;
+    private boolean pressed;
 
     Scene(ServerPlayer p, String title) {
         this.p = p;
@@ -402,7 +410,119 @@ class Scene {
             this.track = new Track(l);
             this.gone = 0.0;
             this.pace = speed;
-        }, () -> this.track == null);
+        }, () -> {
+            if (this.track != null && this.tug()) {
+                List<Vec3> rest = this.track.rest(this.gone);
+                this.track = null;
+                this.split(() -> this.hush(rest, speed), true);
+            }
+
+            return this.track == null;
+        });
+    }
+
+    // ------------------------------------------------------------------ рывок
+
+    /** Под конвоем можно рвануться: прыжок три раза подряд. true — рванулся всерьёз. */
+    private boolean tug() {
+        boolean jump = this.p.getLastClientInput().jump();
+        boolean now = jump && !this.pressed;
+        this.pressed = jump;
+        if (!now || this.esc == null || !this.tight || this.front == null && this.rear == null || this.led != EscortEntity.CUFFED && this.led != EscortEntity.BENT) {
+            return false;
+        }
+
+        if (this.pace > 0.26 || this.tugs > 2) {
+            // бегут в укрытие или уже несут: не до того
+            return false;
+        }
+
+        this.pulls = this.total - this.pulledAt > 50 ? 1 : this.pulls + 1;
+        this.pulledAt = this.total;
+        this.shake = 9;
+        this.jolt(0.4 + this.pulls * 0.2);
+        this.sound(SoundEvents.ARMOR_EQUIP_CHAIN.value(), 0.8F, 1.3F);
+        if (this.pulls < 3) {
+            Scene.title(this.p, Component.empty(), Component.literal(Lines.pick(this.p, "tug.feel") + (this.pulls == 1 ? " (ещё два прыжка — рвануться всерьёз)" : "")).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC), 30);
+            return false;
+        }
+
+        this.pulls = 0;
+        this.tugs++;
+        return true;
+    }
+
+    /** Чем кончился рывок: придержали и согнули; уложили заново; дальше понесли. */
+    private void hush(List<Vec3> rest, double speed) {
+        if (this.rear == null) {
+            this.rear = this.front;
+            this.front = null;
+        }
+
+        ModNpc a = this.rear;
+        ModNpc b = this.front;
+        LawData.Record r = Custody.rec(this.p);
+        if (this.tugs == 1) {
+            this.run(() -> {
+                this.esc.stop();
+                this.esc.mode(EscortEntity.LOCK);
+                Grab.act(a, Act.LIFT);
+                Grab.act(b, Act.LIFT_LEFT);
+                this.jolt(1.6);
+                this.sound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 0.8F, 0.8F);
+                this.speak(a, Lines.pick(this.p, "tug.hold"));
+            }).pause(26);
+            this.run(() -> {
+                this.led = EscortEntity.BENT;
+                this.mode(this.led);
+            }).pause(8);
+        } else if (this.tugs == 2) {
+            this.run(() -> {
+                this.esc.stop();
+                this.esc.mode(EscortEntity.STAND);
+            });
+            Grab.player(this, () -> a, () -> b, new Grab.Manner(false, 2), Lines.pick(this.p, "tug.down"), null);
+            this.run(() -> {
+                if (r.stage == LawData.Record.COLONY) {
+                    Plan.sus(this.p, r, 10);
+                    Colony.info(this.p, "Рвались из рук: подозрений больше", ChatFormatting.RED);
+                } else {
+                    r.resisted++;
+                    Custody.dirty(this.p);
+                    Grab.note(this, "В протокол записано сопротивление: рвался из рук конвоя. Суд это учтёт");
+                }
+            });
+        } else {
+            this.run(() -> {
+                this.esc.stop();
+                this.speak(b == null ? a : b, Lines.pick(this.p, "tug.drag"));
+            }).pause(16);
+            this.run(() -> {
+                this.led = EscortEntity.DRAG;
+                this.mode(this.led);
+                this.sound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.7F);
+            }).pause(8);
+        }
+
+        if (!rest.isEmpty()) {
+            this.walk(() -> rest, speed);
+        }
+
+        if (this.tugs > 2) {
+            // донесли — поставили на ноги
+            this.run(() -> this.led = EscortEntity.BENT);
+        }
+    }
+
+    /** То же, что split, но прямо сейчас, изнутри идущего шага. */
+    private void split(Runnable what, boolean here) {
+        boolean was = this.inline;
+        this.inline = here;
+        try {
+            this.nest(what);
+        } finally {
+            this.inline = was;
+        }
     }
 
     private void lead() {
@@ -411,12 +531,22 @@ class Scene {
             return;
         }
 
-        this.gone += this.pace;
+        this.gone += this.shake > 0 ? this.pace * 0.25 : this.pace;
         double len = this.track.length();
         boolean end = this.gone >= len;
         double s = Math.min(len, this.gone);
         Vec3 at = this.track.at(s);
-        this.esc.place(at, this.track.yaw(s), !end);
+        float turn = this.track.yaw(s);
+        if (this.shake > 0) {
+            // рвётся: тело бросает из стороны в сторону, конвой держит
+            double w = Math.sin(this.shake * 1.4) * 0.15;
+            double a = Math.toRadians(turn);
+            at = at.add(Math.cos(a) * w, 0.0, Math.sin(a) * w);
+            turn += (float)(w * 90.0);
+            this.shake--;
+        }
+
+        this.esc.place(at, turn, !end);
         this.open(at);
         // передний — справа от задержанного, задний — слева: так их и оставляет Grab
         boolean a = follow(this.front, this.track, this.tight ? s + 0.12 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);

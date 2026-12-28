@@ -68,7 +68,9 @@ class Event extends Scene {
             o.free();
         }
 
+        Habits.drop(o);
         o.borrowed = true;
+        o.calm();
         if (o.isSleeping()) {
             o.stopSleeping();
         }

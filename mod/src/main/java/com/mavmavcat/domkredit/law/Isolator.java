@@ -301,6 +301,7 @@ final class Isolator {
             e.open(at(e, DOOR));
             e.sound(SoundEvents.IRON_DOOR_OPEN, 1.2F, 0.8F);
             Colony.tell(p, "Взыскания сняты, начните с чистого листа.");
+            Habits.rumor(p, "back", null);
             e.goal = "Дверь открыта — выходите";
         });
         e.then("выходит", 560, null, () -> {

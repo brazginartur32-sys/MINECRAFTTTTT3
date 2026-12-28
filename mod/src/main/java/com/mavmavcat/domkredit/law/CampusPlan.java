@@ -646,7 +646,8 @@ public final class CampusPlan {
         }
 
         // раздача
-        b.fill(63, 1, 43, 73, 1, 43, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, true));
+        b.fill(63, 1, 43, 72, 1, 43, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, true));
+        // откидная доска: через неё повар выходит в зал
         b.set(65, 2, 43, Blocks.CAKE);
         b.set(72, 2, 43, Blocks.POTTED_FERN);
         b.set(64, 2, 38, Blocks.POTTED_DANDELION);
@@ -657,9 +658,9 @@ public final class CampusPlan {
         b.set(66, 1, 45, Blueprint.waterCauldron());
         b.fill(71, 1, 45, 73, 1, 45, Blocks.BARREL);
         // ларёк
-        b.fill(75, 1, 43, 78, 1, 43, Blueprint.slab(Blocks.DARK_OAK_SLAB, true));
+        b.fill(76, 1, 43, 78, 1, 43, Blueprint.slab(Blocks.DARK_OAK_SLAB, true));
         b.fill(75, 1, 45, 78, 2, 45, Blocks.BARREL);
-        b.set(75, 2, 43, Blueprint.lantern(false));
+        b.set(78, 2, 43, Blueprint.lantern(false));
         lights(b, new int[]{66, 36}, new int[]{75, 36}, new int[]{66, 41}, new int[]{75, 41}, new int[]{69, 44}, new int[]{77, 44});
     }
 

@@ -69,6 +69,9 @@ public final class Colony {
     /** Сегодня уже подпевал Лёхе и уже сделал зарядку: второй раз срок не скостят. */
     static final int SANG = 131072;
     static final int TRAINED = 262144;
+    /** Сегодня уже отрабатывал взыскание метлой и уже угощал инспектора. */
+    static final int WORKED = 524288;
+    static final int TREATED = 1048576;
     /** Карцер назначен, но человек занят: сколько часов. */
     private static final Map<UUID, Integer> LATER = new HashMap<>();
     // части дня
@@ -225,6 +228,7 @@ public final class Colony {
                 // своих помнят: кличка и уважение остались
                 r.past &= Life.HELLO;
                 r.rep = Math.min(100, r.rep + 10);
+                Habits.rumor(s.p, "run", null);
             } else {
                 r.past = 0;
                 r.rep = 0;
@@ -375,6 +379,7 @@ public final class Colony {
             }
 
             Life.second(p, r, part, q);
+            Habits.second(p, r, part);
         }
 
         String goal = Life.goal(p);
@@ -734,6 +739,7 @@ public final class Colony {
         info(p, "+" + PAY + " ₭ на счёт, срок −20 минут. Сшито " + r.sewn + (r.sewn <= QUOTA ? " из " + QUOTA : " (норма перевыполнена)"), ChatFormatting.GREEN);
         if (r.sewn >= QUOTA && (r.marks & NORM) == 0) {
             r.marks |= NORM;
+            Habits.rumor(p, "norm", null);
             good(p, r, "выполнена норма в цехе");
         }
     }
@@ -926,7 +932,7 @@ public final class Colony {
         // случай закончился, а человека не отпустил — отпускаем сами
         for (int i = 0; i < STAFF.length; i++) {
             OfficerEntity o = person(i, level);
-            if (o != null && o.borrowed && !Life.lent(o)) {
+            if (o != null && Life.taken(o) && !Life.lent(o)) {
                 Life.release(o);
             }
         }
@@ -936,14 +942,6 @@ public final class Colony {
             OfficerEntity o = person(9 + k, level);
             if (o != null && !o.borrowed && !LifeWar.inmate(server, o, k, part)) {
                 inmate(server, o, k, part);
-            }
-        }
-
-        for (int i = 5; i < 8; i++) {
-            OfficerEntity o = person(i, level);
-            // целился с вышки — опустил
-            if (o != null && !o.borrowed && o.there() && o.act() != Act.GUARD && (o.act() != Act.AIM || server.getTickCount() % 80 == 15)) {
-                o.act(Act.GUARD);
             }
         }
 
@@ -1121,7 +1119,19 @@ public final class Colony {
             }
             case OfficerEntity.MASTER -> m.line("Ткань — в углу, белые тюки. Четыре строчки на одной машинке, потом — в бочку.").line("Норма " + QUOTA + " пары, сегодня у вас " + r.sewn + ". Больше " + MOST + " не выдам.").leave("Понял");
             case OfficerEntity.INMATE -> talk(p, r, m, index(npc), part);
-            default -> m.line(new String[]{"Не положено.", "Проходим, не задерживаемся.", "До проверки ещё есть время. Займитесь делом.", "На вышке не разговаривают. Но погода хорошая."}[Math.floorMod(npc.slot + part, 4)]).leave("Ясно");
+            case OfficerEntity.WATCH -> {
+                if (index(npc) != Life.KABAN) {
+                    m.line(new String[]{"Не положено.", "Проходим, не задерживаемся.", "На посту не разговаривают. Но погода хорошая."}[Math.floorMod(npc.slot + part, 3)]).leave("Ясно");
+                    break;
+                }
+
+                boolean time = (part == P_FREE || part == P_WORK1 || part == P_WORK2) && Life.debugIdle(p);
+                m.line(Lines.pick(p, r.sus >= 50 ? "kaban.sus" : "kaban"));
+                m.item(1, 0, r.bads == 0 ? "Взысканий нет — отрабатывать нечего" : (r.marks & WORKED) != 0 ? "Сегодня уже отрабатывали" : "Отработать взыскание", "Метла, плац, пять куч: одно взыскание снимут. Раз в день.", time && r.bads > 0 && (r.marks & WORKED) == 0);
+                boolean food = p.getInventory().hasAnyMatching(s -> s.is(Items.COOKIE) || s.is(Items.PUMPKIN_PIE));
+                m.item(1, 1, "Угостить печеньем", (r.marks & TREATED) != 0 ? "Сегодня уже угощали. Дальше — это взятка." : food ? "Подобреет: подозрений станет меньше." : "Печенье продаёт Люба в ларьке.", food && (r.marks & TREATED) == 0);
+            }
+            default -> m.line("Не положено.").leave("Ясно");
         }
 
         return m;
@@ -1179,6 +1189,7 @@ public final class Colony {
             case OfficerEntity.KEEPER -> shop(p, r, a, b);
             case OfficerEntity.MEDIC -> medic(p, r, b);
             case OfficerEntity.INMATE -> inmate(p, r, index(npc), b, part);
+            case OfficerEntity.WATCH -> index(npc) == Life.KABAN ? kaban(p, r, npc, b, part) : null;
             default -> null;
         };
         Custody.dirty(p);
@@ -1260,6 +1271,41 @@ public final class Colony {
             default -> new ItemStack(Items.HONEY_BOTTLE);
         });
         return "Кушайте на здоровье. Чек не дам, касса сломана.";
+    }
+
+    private static String kaban(ServerPlayer p, LawData.Record r, OfficerEntity npc, int b, int part) {
+        if (b == 0) {
+            if (r.bads == 0 || (r.marks & WORKED) != 0 || part != P_FREE && part != P_WORK1 && part != P_WORK2 || !Life.debugIdle(p)) {
+                return "Не сейчас.";
+            }
+
+            Menu.close(p);
+            if (Life.start(p, LifeDay.broom(p, true))) {
+                r.marks |= WORKED;
+            }
+
+            return null;
+        }
+
+        if ((r.marks & TREATED) != 0) {
+            return "Хорош. Я на службе, а не на диете.";
+        }
+
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (s.is(Items.COOKIE) || s.is(Items.PUMPKIN_PIE)) {
+                int less = s.is(Items.PUMPKIN_PIE) ? 22 : 12;
+                npc.hold(Items.STICK, s.getItem());
+                s.shrink(1);
+                r.marks |= TREATED;
+                r.sus = Math.max(0, r.sus - less);
+                npc.quirk(com.mavmavcat.domkredit.entity.Act.LOUD, 50);
+                sound(p, SoundEvents.GENERIC_EAT.value(), 0.8F, 0.9F);
+                return Lines.pick(p, "kaban.treat");
+            }
+        }
+
+        return "Чем угощать-то собрался? Воздухом?";
     }
 
     private static String medic(ServerPlayer p, LawData.Record r, int b) {

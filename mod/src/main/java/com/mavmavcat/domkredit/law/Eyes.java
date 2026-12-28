@@ -64,7 +64,7 @@ final class Eyes {
     static OfficerEntity staff(ServerPlayer p) {
         for (int i : STAFF) {
             OfficerEntity o = Colony.person(i, p.level());
-            if (o != null && !o.borrowed && sees(o, p, 16.0)) {
+            if (o != null && !Life.taken(o) && sees(o, p, 16.0)) {
                 return o;
             }
         }

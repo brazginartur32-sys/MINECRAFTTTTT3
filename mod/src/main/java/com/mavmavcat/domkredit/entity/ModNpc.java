@@ -25,6 +25,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
@@ -124,7 +125,42 @@ public abstract class ModNpc extends PathfinderMob {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
         this.goalSelector.addGoal(2, new ModNpc.ApproachGoal());
-        this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 12.0F, 1.0F));
+        this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 12.0F, 1.0F) {
+            @Override
+            public boolean canUse() {
+                return !ModNpc.this.steady() && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return !ModNpc.this.steady() && super.canContinueToUse();
+            }
+        });
+    }
+
+    /** Сам решает, куда смотреть: взгляд за каждым прохожим не водит. */
+    protected boolean steady() {
+        return false;
+    }
+
+    /** Корпус стоит туда, куда поставили, а не тянется за головой: сидящий не поворачивается вместе со стулом. */
+    protected boolean square() {
+        return this.isNoAi();
+    }
+
+    @Override
+    protected BodyRotationControl createBodyControl() {
+        return new BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                if (ModNpc.this.square()) {
+                    ModNpc.this.yBodyRot = ModNpc.this.getYRot();
+                    ModNpc.this.yHeadRot = net.minecraft.util.Mth.rotateIfNecessary(ModNpc.this.yHeadRot, ModNpc.this.yBodyRot, 75.0F);
+                } else {
+                    super.clientTick();
+                }
+            }
+        };
     }
 
     protected double stopDistance() {

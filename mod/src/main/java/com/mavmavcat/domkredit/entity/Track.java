@@ -32,6 +32,18 @@ public final class Track {
         return this.p[this.p.length - 1];
     }
 
+    /** Точки, до которых ещё не дошли. */
+    public List<Vec3> rest(double s) {
+        List<Vec3> l = new ArrayList<>();
+        for (int i = 0; i < this.p.length; i++) {
+            if (this.mark[i] > s + 0.05) {
+                l.add(this.p[i]);
+            }
+        }
+
+        return l;
+    }
+
     /** До начала и за концом — продолжение крайних отрезков (не дальше двух блоков). */
     public Vec3 at(double s) {
         int n = this.p.length;

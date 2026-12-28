@@ -226,7 +226,7 @@ final class LifeFight {
         List<OfficerEntity> l = new ArrayList<>();
         for (int i = Life.DED; i <= Life.ARKADY; i++) {
             OfficerEntity o = Colony.person(i, e.level);
-            boolean out = o == null || o.borrowed || o.isSleeping() || o.position().distanceTo(at) > 38.0;
+            boolean out = o == null || Life.taken(o) || o.isSleeping() || o.position().distanceTo(at) > 38.0;
             for (int k : not) {
                 out |= i == k;
             }
@@ -428,7 +428,7 @@ final class LifeFight {
                 o = Colony.person(p.getRandom().nextBoolean() ? Life.KABAN : Life.BOYKO, e.level);
             }
 
-            if (o != null && (!o.borrowed || e.lent.contains(o))) {
+            if (o != null && (!Life.taken(o) || e.lent.contains(o))) {
                 w.nosy = e.lend(o.slot - 200);
                 w.nosy.stay();
                 w.nosy.lookAt(p.position());
@@ -487,8 +487,8 @@ final class LifeFight {
         }
 
         if (Eyes.tower(by)) {
-            by.act(Act.AIM);
-            by.lookAt(p.position());
+            by.quirk(Act.AIM, 100);
+            by.watch(p, 100, true);
             by.sayTo(p, e.line("fight.tower"));
             e.level.playSound(null, by.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, net.minecraft.sounds.SoundSource.HOSTILE, 3.0F, 0.6F);
         } else if (eyes) {
@@ -511,8 +511,10 @@ final class LifeFight {
         // второй раз за день того же самого — уже не подвиг
         Life.rep(e.p, e.r, (t[1] & bit) != 0L ? 3 : 14);
         t[1] |= bit;
+        Habits.rumor(e.p, "win", o);
         if (e.p.getRandom().nextInt(100) < 70) {
             EYE.put(e.p.getUUID(), o.slot - 200);
+            Habits.rumor(e.p, "bruise", o);
         }
 
         e.pause(50);
@@ -524,6 +526,7 @@ final class LifeFight {
 
     /** Нокаут: темнота и медчасть. */
     private static void lost(Event e, Fight f) {
+        Habits.rumor(e.p, "lost", f.foes.get(0).o);
         Life.rep(e.p, e.r, f.hits > 3 ? 3 : -5);
         e.run(() -> {
             OfficerEntity o = f.foes.get(0).o;
@@ -538,6 +541,7 @@ final class LifeFight {
     /** Лежите, а рядом крутят того, кто вас уложил. */
     private static void floored(Event e, Fight f, Heat w) {
         OfficerEntity foe = f.foes.get(0).o;
+        Habits.rumor(e.p, "lost", foe);
         Life.rep(e.p, e.r, f.hits > 3 ? 3 : -5);
         e.run(() -> {
             e.goal = null;
@@ -1382,6 +1386,7 @@ final class LifeFight {
             e.go(k, 70, 23, Direction.SOUTH, 1.3, Act.RADIO);
             if (way[0] == 1) {
                 e.mutter(g, "riot.join");
+                Habits.rumor(p, "riot", null);
                 Life.rep(p, e.r, 25);
                 e.pose(Campus.at(e.server, 71.5, 1, 27.5), 180.0F, EscortEntity.STAND);
             } else if (way[0] == 2) {

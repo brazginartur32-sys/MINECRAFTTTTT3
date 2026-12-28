@@ -76,6 +76,7 @@ public final class Menu {
 
         Menu m = build(p, npc);
         if (m != null) {
+            com.mavmavcat.domkredit.law.Life.talked(p, npc);
             m.send(p, toast);
         } else if (toast != null) {
             npc.sayTo(p, toast);
@@ -92,7 +93,7 @@ public final class Menu {
             return ask;
         }
 
-        if (npc.borrowed) {
+        if (com.mavmavcat.domkredit.law.Life.taken(npc)) {
             return null;
         }
 

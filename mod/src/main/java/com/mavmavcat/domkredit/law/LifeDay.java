@@ -288,7 +288,10 @@ final class LifeDay {
             Life.rep(p, e.r, -6);
             e.say(() -> d, "hello.rude", 44);
         })));
-        e.run(() -> e.r.nick = nick(p, e.r));
+        e.run(() -> {
+            e.r.nick = nick(p, e.r);
+            Habits.rumor(p, "new", null);
+        });
         e.say(() -> t, "hello.nick", 44);
         e.run(() -> {
             laugh(e, 2);
@@ -345,12 +348,17 @@ final class LifeDay {
     }
 
     static Event broom(ServerPlayer p) {
+        return broom(p, false);
+    }
+
+    /** Наряд вне очереди. off — сам попросил, чтобы сняли взыскание. */
+    static Event broom(ServerPlayer p, boolean off) {
         Event e = new Event(p, "наряд");
         OfficerEntity k = e.lend(Life.KABAN);
         int[] left = {0};
         List<Vec3> spots = new ArrayList<>();
         e.come(() -> k, 2.4, 1.2, 240);
-        e.ask(() -> k, 200, 0, () -> List.of(e.line("broom.order")), () -> List.of(Event.opt("Взять метлу", "Пять куч на плацу. Срок −25 минут.", () -> {
+        e.ask(() -> k, 200, 0, () -> List.of(e.line(off ? "broom.off" : "broom.order")), () -> List.of(Event.opt("Взять метлу", off ? "Пять куч на плацу — и взыскание снимут." : "Пять куч на плацу. Срок −25 минут.", () -> {
             e.run(() -> {
                 for (int i = 0; i < 5; i++) {
                     spots.add(Campus.at(e.server, 64.5 + p.getRandom().nextInt(13), 1, 22.5 + p.getRandom().nextInt(8)));
@@ -394,7 +402,12 @@ final class LifeDay {
             e.run(() -> {
                 e.letGo();
                 e.goal = null;
-                if (spots.isEmpty()) {
+                if (spots.isEmpty() && off) {
+                    e.r.bads = Math.max(0, e.r.bads - 1);
+                    Custody.dirty(p);
+                    Colony.sound(p, SoundEvents.PLAYER_LEVELUP, 0.5F, 1.2F);
+                    Colony.tell(p, "«" + e.line("broom.end") + "» Одно взыскание снято" + (e.r.bads > 0 ? ", осталось " + e.r.bads : "") + ".");
+                } else if (spots.isEmpty()) {
                     Colony.less(p, e.r, 25);
                     Colony.tell(p, "«" + e.line("broom.end") + "» Срок −25 минут.");
                 } else {
@@ -485,7 +498,7 @@ final class LifeDay {
                 Life.rep(p, e.r, 12);
                 for (int i = Life.DED; i <= Life.ARKADY; i++) {
                     OfficerEntity o = Colony.person(i, e.level);
-                    if (o != null && !o.borrowed && o.distanceTo(p) < 40.0F && !o.isSleeping()) {
+                    if (o != null && !Life.taken(o) && o.distanceTo(p) < 40.0F && !o.isSleeping()) {
                         e.lend(i);
                         Vec3 v = p.position().add(Math.cos(i * 1.1) * 2.4, 0.0, Math.sin(i * 1.1) * 2.4);
                         o.hold(Items.PUMPKIN_PIE);
@@ -557,7 +570,7 @@ final class LifeDay {
                 OfficerEntity k = Colony.person(Life.KABAN, e.level);
                 if (e.total % 20 == 0 && x != null) {
                     Guide.point(p, x.getX(), x.getY(), x.getZ(), name);
-                    if (k != null && !k.borrowed && k.distanceTo(p) < 6.0F && k.hasLineOfSight(p) && !p.isCrouching() && p.getRandom().nextInt(100) < 22) {
+                    if (k != null && !Life.taken(k) && k.distanceTo(p) < 6.0F && k.hasLineOfSight(p) && !p.isCrouching() && p.getRandom().nextInt(100) < 22) {
                         state[0] = 3;
                         e.lend(Life.KABAN);
                         return true;
@@ -1043,7 +1056,7 @@ final class LifeDay {
             int n = 0;
             for (int i = Life.LYOHA; i <= Life.ARKADY; i++) {
                 OfficerEntity o = Colony.person(i, e.level);
-                if (o != null && !o.borrowed && o.distanceTo(d) < 22.0F && !o.isSleeping() && n < 3) {
+                if (o != null && !Life.taken(o) && o.distanceTo(d) < 22.0F && !o.isSleeping() && n < 3) {
                     e.lend(i);
                     double a = 0.9 + n++ * 1.2;
                     o.send(BlockPos.containing(d.position().add(Math.cos(a) * 2.6, 0.0, Math.sin(a) * 2.6)), 0.0F, 1.1, Act.SQUAT);
