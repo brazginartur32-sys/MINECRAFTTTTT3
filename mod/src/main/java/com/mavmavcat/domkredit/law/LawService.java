@@ -1602,6 +1602,18 @@ public final class LawService {
         return false;
     }
 
+    /**
+     * В сцене — в наручниках, в машине, в лазе — человек не может ни отойти, ни закрыться, поэтому посторонний урон (зомби, стрела,
+     * стена, взрыв) его не трогает. Удары самой сцены идут отдельно и насмерть не бьют.
+     */
+    public static boolean allowHurt(net.minecraft.world.entity.LivingEntity e, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (e instanceof ServerPlayer p && (p.getVehicle() instanceof com.mavmavcat.domkredit.entity.EscortEntity || p.getVehicle() instanceof com.mavmavcat.domkredit.entity.PatrolCarEntity)) {
+            return source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC) || source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY);
+        }
+
+        return true;
+    }
+
     public static void onRespawn(ServerPlayer oldPlayer, ServerPlayer p, boolean alive) {
         if (jailed(p)) {
             if (LawData.get(p.level().getServer()).record(p.getUUID()).stage == LawData.Record.COLONY) {

@@ -241,6 +241,15 @@ public class LifeClientGameTest implements FabricClientGameTest {
     }
 
     private void calm() {
+        if (this.on(p -> p.isDeadOrDying())) {
+            this.check("жив перед следующей проверкой", false);
+            this.ctx.runOnClient(mc -> {
+                mc.player.respawn();
+                mc.setScreen(null);
+            });
+            this.ctx.waitTicks(40);
+        }
+
         this.on(p -> {
             LawData.Record r = this.rec(p);
             if (r.stage != LawData.Record.COLONY) {

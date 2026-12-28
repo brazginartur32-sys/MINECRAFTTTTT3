@@ -214,6 +214,7 @@ public class DomKredit implements ModInitializer {
         UseItemCallback.EVENT.register(LawService::onUseItem);
         AttackEntityCallback.EVENT.register(LawService::onAttackEntity);
         ServerPlayerEvents.AFTER_RESPAWN.register(LawService::onRespawn);
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register(LawService::allowHurt);
         UseBlockCallback.EVENT.register(SeatEntity::onUse);
         UseBlockCallback.EVENT.register(MetroService::onUseBlock);
         UseBlockCallback.EVENT.register(RailService::onUseBlock);
