@@ -301,6 +301,11 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.eye(62, 5, 48, 74, 1, 57, "sport");
         this.eye(47, 1.5, 21, 48, 1, 16, "office");
         this.eye(54, 1.5, 21, 57, 1, 16, "medic");
+        this.eye(84, 2, 56.5, 90, 1, 50, "laundry");
+        this.eye(43, -3.2, 44, 52, -4.5, 36, "shelter");
+        this.eye(58, 2.5, 47, 53, -1, 44.5, "stairs");
+        this.eye(76, 2, 45, 66, 1, 36, "canteen2");
+        this.eye(42, 14, 64, 80, 0, 26, "corner");
         LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
     }
 
