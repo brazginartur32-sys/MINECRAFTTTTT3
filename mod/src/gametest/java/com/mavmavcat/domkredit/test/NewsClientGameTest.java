@@ -662,7 +662,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
     private void night() {
         this.camera(CameraType.THIRD_PERSON_BACK);
         this.fresh();
-        this.time(16300);
+        this.time(16700);
         this.fresh();
         // замер на пути луча — луч проходит мимо
         this.run(p -> this.rec(p).doll = true);
@@ -721,7 +721,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.go(68.5, 1, 30.5, 60, 30);
         this.check("Лёха подошёл с делом", this.on(p -> Life.debugStart(p, "сгущёнка")));
         this.until("договорились", 700, this::idle);
-        this.time(16200);
+        this.time(16700);
         this.go(72.5, 1, 44.5, 72.5, 46);
         this.run(p -> this.rec(p).doll = true);
         for (int i = 0; i < 5 && this.on(p -> !Life.debug(p).contains("сгущёнки")); i++) {

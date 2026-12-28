@@ -148,8 +148,15 @@ final class Night {
                 continue;
             }
 
-            watch(p, r, level, lamp, yard.getLocation(), now);
+            // первые полминуты после отбоя люди ещё идут с площадки: их не трогают
+            if (!early(server)) {
+                watch(p, r, level, lamp, yard.getLocation(), now);
+            }
         }
+    }
+
+    private static boolean early(MinecraftServer server) {
+        return Math.floorMod(server.overworld().getDayTime(), 24000L) < Colony.ENDS[Colony.P_NIGHT - 1] + 600L;
     }
 
     private static BlockHitResult ray(ServerLevel level, Vec3 from, Vec3 to, ServerPlayer p) {
@@ -214,6 +221,10 @@ final class Night {
 
     /** Инспектор в бараке пересчитал койки: чья пустая — за тем пойдут. */
     static void count(ServerLevel level) {
+        if (early(level.getServer())) {
+            return;
+        }
+
         for (ServerPlayer p : level.players()) {
             LawData.Record r = LawData.get(level.getServer()).records.get(p.getUUID());
             if (!out(p, r)) {

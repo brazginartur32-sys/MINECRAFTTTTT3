@@ -64,7 +64,7 @@ public final class Plan {
     }
 
     private static Step doll(LawData.Record r) {
-        return new Step("Кукла на койку", "Нужна лишняя простыня. Пока на койке кто-то «спит», хватятся намного позже.", r.doll, DAY | NIGHT, null, true);
+        return new Step("Кукла на койку", "Нужна лишняя простыня. Ночью инспектор считает койки: с куклой вы «спите», и хватятся намного позже.", r.doll, DAY | NIGHT, null, true);
     }
 
     private static List<Step> steps(ServerPlayer p, LawData.Record r) {
@@ -81,7 +81,7 @@ public final class Plan {
                 boolean shelf = part != Colony.P_NIGHT;
                 l.add(new Step("Простыни · " + Math.min(r.rope, Breakout.SHEETS) + " из " + Breakout.SHEETS, "С полки в прачечной или с чужих коек, пока охрана не смотрит.", r.rope >= Breakout.SHEETS, DAY, shelf ? spot(CampusPlan.SHELF) : null, false));
                 l.add(doll(r));
-                l.add(new Step("На западную стену", "За библиотекой. Пятно света рядом — замрите, ушло — к стене и нажмите на неё. Прыжок — лезть быстрее.", false, NIGHT, new double[]{40.0, 1, 52.5}, false));
+                l.add(new Step("На западную стену", "За библиотекой. По двору ходят два луча и Кабан с фонарём: свет рядом — присядьте и замрите, ушло — к стене и нажмите на неё. Прыжок — лезть быстрее.", false, NIGHT, new double[]{40.0, 1, 52.5}, false));
             }
             case UNIFORM -> {
                 boolean word = r.password == (int)Custody.day(p.level().getServer());
