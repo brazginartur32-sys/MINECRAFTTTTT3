@@ -22,6 +22,8 @@ public final class Director {
     /** Стороны по предпочтению: угол между взглядом камеры и взглядом задержанного. */
     private static final float[] FACE = {150.0F, -150.0F, 122.0F, -122.0F, 95.0F, -95.0F, 60.0F, -60.0F, 28.0F, -28.0F};
     private static final float[] SIDE = {105.0F, -105.0F, 78.0F, -78.0F, 135.0F, -135.0F, 50.0F, -50.0F, 165.0F, 20.0F};
+    /** На койке — от ног: сбоку соседи, сверху второй ярус. */
+    private static final float[] BED = {155.0F, -155.0F, 180.0F, 128.0F, -128.0F, 104.0F, -104.0F, 78.0F, -78.0F, 40.0F, -40.0F};
     private static final float[] BACK = {38.0F, -38.0F, 62.0F, -62.0F, 100.0F, -100.0F, 140.0F, -140.0F, 12.0F, 170.0F};
 
     /** Доля режиссёрской камеры: 0 — обычная. */
@@ -65,14 +67,14 @@ public final class Director {
     private static boolean worth(EscortEntity e) {
         return switch (e.mode()) {
             case EscortEntity.DOWN, EscortEntity.PRONE, EscortEntity.KNEEL, EscortEntity.SPREAD, EscortEntity.HOOD, EscortEntity.HOODED, EscortEntity.WALL, EscortEntity.LOCK, EscortEntity.THROWN, EscortEntity.DRAG,
-                EscortEntity.RUSH, EscortEntity.BENT -> true;
+                EscortEntity.RUSH, EscortEntity.BENT, EscortEntity.LIE -> true;
             case EscortEntity.HANDS, EscortEntity.CUFFED -> !e.moving();
             default -> false;
         };
     }
 
     private static boolean lying(int m) {
-        return m == EscortEntity.DOWN || m == EscortEntity.PRONE || m == EscortEntity.THROWN;
+        return m == EscortEntity.DOWN || m == EscortEntity.PRONE || m == EscortEntity.THROWN || m == EscortEntity.LIE;
     }
 
     /** {поворот, наклон, расстояние, x, y, z} — куда поставить камеру; null — оставить обычную. */
@@ -113,6 +115,12 @@ public final class Director {
             double ez = Mth.lerp(partial, e.zo, e.getZ());
             float far = lying(m) ? 3.7F : m == EscortEntity.HANDS ? 4.9F : e.moving() ? 4.6F : 3.9F;
             float tilt = lying(m) ? 27.0F : m == EscortEntity.KNEEL ? 20.0F : m == EscortEntity.HANDS ? 11.0F : 13.0F;
+            if (m == EscortEntity.LIE && !mc.level.getBlockState(net.minecraft.core.BlockPos.containing(ex, ey + 0.75, ez)).isAir()) {
+                // над головой второй ярус: смотрим из прохода, почти с уровня матраса
+                tilt = 4.0F;
+                far = 3.3F;
+            }
+
             if (m != pickedMode || e.tickCount - pickedAt > 14 || e.tickCount < pickedAt) {
                 pick(mc, e, m, body, new Vec3(ex, ey, ez), far, tilt);
             }
@@ -155,7 +163,7 @@ public final class Director {
 
     /** Выбрать сторону: ближе к любимой, без стен и чужих спин между камерой и задержанным, без резких скачков. */
     private static void pick(Minecraft mc, EscortEntity e, int m, float body, Vec3 focus, float far, float tilt) {
-        float[] l = m == EscortEntity.HANDS || e.moving() || m == EscortEntity.CUFFED ? FACE : m == EscortEntity.WALL || m == EscortEntity.HOOD || m == EscortEntity.HOODED ? BACK : SIDE;
+        float[] l = m == EscortEntity.LIE ? BED : m == EscortEntity.HANDS || e.moving() || m == EscortEntity.CUFFED ? FACE : m == EscortEntity.WALL || m == EscortEntity.HOOD || m == EscortEntity.HOODED ? BACK : SIDE;
         List<ModNpc> near = mc.level.getEntitiesOfClass(ModNpc.class, e.getBoundingBox().inflate(6.0), n -> !n.isInvisible());
         boolean fresh = m != pickedMode;
         double best = Double.MAX_VALUE;
