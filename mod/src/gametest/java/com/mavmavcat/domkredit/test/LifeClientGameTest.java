@@ -36,6 +36,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
     private TestSingleplayerContext sp;
     private ClientGameTestContext ctx;
     private int shot;
+    private int deaths;
     private int pick;
 
     private void check(String what, boolean ok) {
@@ -220,6 +221,17 @@ public class LifeClientGameTest implements FabricClientGameTest {
             StringBuilder b = new StringBuilder();
             if (p.isPassenger()) {
                 b.append("остался сидеть; ");
+            }
+
+            // война и драки убивать не должны: смерть здесь — всегда чья-то ошибка
+            int died = p.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.DEATHS));
+            if (died > this.deaths) {
+                this.deaths = died;
+                b.append("умер; ");
+            }
+
+            if (p.getHealth() < 7.0F) {
+                b.append("здоровья ").append(Math.round(p.getHealth())).append("; ");
             }
 
             if (p.isInvisible()) {
@@ -770,6 +782,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
 
             this.live(how, 3000, () -> this.on(p -> Life.debugIdle(p) && !Breakout.debug(p).startsWith("погоня") && !Custody.debugBusy(p) && (!this.rec(p).fugitive || this.pick != 0 || how.equals("фургон"))));
             LOG.info("DKM-LIFE после «{}»: {}", how, this.on(p -> "стадия " + this.rec(p).stage + ", в бегах " + this.rec(p).fugitive + " " + p.blockPosition().toShortString()));
+            this.check(how + ": выбрался наружу", this.on(p -> this.rec(p).fugitive || this.rec(p).stage != LawData.Record.COLONY || this.rec(p).termAll > 480000L));
             // поймали у стен (срок прибавили) — должен сидеть в карцере, а не гулять по двору
             if (this.on(p -> this.rec(p).stage == LawData.Record.COLONY && this.rec(p).termAll > 480000L)) {
                 this.check(how + ": пойман и доведён до карцера", this.on(p -> this.rec(p).shizo > 0L && this.rec(p).bads == 0));

@@ -228,8 +228,10 @@ public class EscortEntity extends Entity {
 
     @Override
     protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) {
-        // у игрока точка «сиденья» на 0,6 выше ног
-        return new Vec3(0.0, seated(this.mode()) ? 0.5 : this.mode() == KNEEL ? 0.3 : this.mode() == COWER ? 0.35 : 0.6, 0.0);
+        // точка «сиденья» у стоящего на 0,6 выше ног, у лежащего — прямо у земли
+        int m = this.mode();
+        double low = seated(m) ? 0.1 : m == KNEEL ? 0.3 : m == COWER ? 0.25 : 0.0;
+        return new Vec3(0.0, passenger.getVehicleAttachmentPoint(this).y - low, 0.0);
     }
 
     @Override
