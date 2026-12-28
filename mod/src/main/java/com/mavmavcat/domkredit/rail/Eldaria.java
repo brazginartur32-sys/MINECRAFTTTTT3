@@ -869,6 +869,32 @@ public class Eldaria extends SavedData {
         return null;
     }
 
+    /** Работника задержали дома: смену отдают другому, без замечания — он не прогуливал. */
+    public static void arrested(ServerPlayer pl) {
+        Eldaria e = get(pl.level().getServer());
+        Eldaria.Person p = e.people.get(pl.getUUID());
+        if (p != null && p.shift >= 0) {
+            String employer = JOBS[p.shift].employer;
+            removeCarried(pl);
+            clearLitter(pl);
+            p.shift = -1;
+            p.stage = 0;
+            p.targets.clear();
+            e.setDirty();
+            tell(pl, employer, "Нам позвонили: вы под арестом. Смену отдали другому, замечания нет. Держитесь там.");
+        }
+    }
+
+    /** Дни под арестом не съедают вид на жительство. */
+    public static void served(MinecraftServer s, UUID id, long days) {
+        Eldaria e = get(s);
+        Eldaria.Person p = e.people.get(id);
+        if (p != null && days > 0L && p.residentUntil >= 0L && p.residentUntil + days >= today(s)) {
+            p.residentUntil += days;
+            e.setDirty();
+        }
+    }
+
     private static void abandon(ServerPlayer pl, Eldaria.Person p, String why) {
         Eldaria.Job j = JOBS[p.shift];
         removeCarried(pl);

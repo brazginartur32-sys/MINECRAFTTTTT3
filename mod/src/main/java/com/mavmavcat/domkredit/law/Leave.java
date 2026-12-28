@@ -5,6 +5,7 @@ import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.UtilityService;
 import com.mavmavcat.domkredit.food.FoodService;
+import com.mavmavcat.domkredit.rail.Eldaria;
 import com.mavmavcat.domkredit.taxi.TaxiService;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,6 +44,10 @@ public final class Leave {
             UUID id = p.getUUID();
             if (!LawService.jailed(p)) {
                 long[] was = SEEN.remove(id);
+                if (was != null) {
+                    Eldaria.served(server, id, (was[1] + 12000L) / 24000L);
+                }
+
                 if (was != null && was[1] >= 6000L && !LawService.wanted(p)) {
                     ModChat.send(p, LawService.police("Пока вы были под арестом, банк, коммуналка, работа и Дія ждали: сроки сдвинуты на " + Crime.left(was[1]) + "."));
                 }
@@ -55,6 +60,7 @@ public final class Leave {
                 SEEN.put(id, new long[]{now, 0L});
                 FoodService.arrested(p);
                 TaxiService.arrested(p);
+                Eldaria.arrested(p);
                 continue;
             }
 
