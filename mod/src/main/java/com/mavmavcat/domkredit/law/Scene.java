@@ -705,7 +705,14 @@ class Scene {
         for (int i = 0; i < 24; i++) {
             BlockPos b = q.below(i);
             if (!level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty()) {
-                return new Vec3(e.getX(), Math.min(e.getY(), WalkNodeEvaluator.getFloorLevel(level, b)), e.getZ());
+                double floor = Math.min(e.getY(), WalkNodeEvaluator.getFloorLevel(level, b));
+                BlockPos.MutableBlockPos w = b.mutable();
+                while (level.getFluidState(w).is(net.minecraft.tags.FluidTags.WATER)) {
+                    w.move(0, 1, 0);
+                }
+
+                // на глубине держатся на плаву, а не стоят на дне
+                return new Vec3(e.getX(), Math.max(floor, w.getY() - 1.4), e.getZ());
             }
         }
 

@@ -624,6 +624,8 @@ final class Walk {
             return null;
         }
 
+        // из воды тянут на берег, а он выше
+        boolean wet = !dry(level, at.x, at.y, at.z);
         List<Vec3> can = new ArrayList<>();
         for (int dx = -14; dx <= 14; dx++) {
             for (int dz = -14; dz <= 14; dz++) {
@@ -634,10 +636,10 @@ final class Walk {
                 }
 
                 int by = (int)Math.floor(at.y + 0.01);
-                for (int cy = by + 1; cy >= by - 18; cy--) {
+                for (int cy = by + (wet ? 3 : 1); cy >= by - 18; cy--) {
                     double f = g.floor((int)Math.floor(x), cy, (int)Math.floor(z));
                     if (!Double.isNaN(f)) {
-                        if (dry(level, x, f, z) && around(g, x, f, z) >= 5 && (free(g, at, x, z, 0.0) || free(g, at, x, z, RIM))) {
+                        if (dry(level, x, f, z) && around(g, x, f, z) >= 5 && hoist(g, at, new Vec3(x, f, z)) >= 0.0) {
                             can.add(new Vec3(x, f, z));
                         }
 
@@ -715,15 +717,29 @@ final class Walk {
     /** Через такой бортик — фонтана, ямы, колодца — ещё можно перетащить. */
     private static final double RIM = 1.1;
 
-    /** На сколько приподнять, чтобы вытащить через бортик: 0 — путь и так свободен. */
+    /** На сколько приподнять, чтобы вытащить на берег или через бортик: 0 — путь и так свободен. */
     static double lift(ServerLevel level, Vec3 at, Vec3 to) {
-        return free(new Ground(level), at, to.x, to.z, 0.0) ? 0.0 : RIM;
+        return Math.max(0.0, hoist(new Ground(level), at, to));
+    }
+
+    /** То же; −1 — не вытащить никак. */
+    private static double hoist(Ground g, Vec3 at, Vec3 to) {
+        double up = to.y - at.y;
+        if (up > 0.5) {
+            return free(g, at, to.x, to.z, up + 0.1) ? up + 0.1 : -1.0;
+        }
+
+        return free(g, at, to.x, to.z, 0.0) ? 0.0 : free(g, at, to.x, to.z, RIM) ? RIM : -1.0;
     }
 
     /** По воздуху до этого столбца на высоте того, кого стаскивают, стен нет. */
     private static boolean free(Ground g, Vec3 at, double x, double z, double up) {
         double l = Math.hypot(x - at.x, z - at.z);
         int n = (int)Math.ceil(l / 0.3);
+        if (up > 0.0 && !g.clear((int)Math.floor(at.x), (int)Math.floor(at.z), (int)Math.floor(at.y + 1.0), at.y + 1.8 + up)) {
+            return false;
+        }
+
         for (int i = up > 0.0 ? 0 : 2; i <= n; i++) {
             double k = (double)i / n;
             if (!g.clear((int)Math.floor(at.x + (x - at.x) * k), (int)Math.floor(at.z + (z - at.z) * k), (int)Math.floor(at.y + (up > 0.0 ? up : 0.6)), at.y + 1.8 + up)) {
@@ -829,6 +845,11 @@ final class Walk {
 
         BlockPos q = BlockPos.containing(v.x, v.y + 0.1, v.z);
         BlockState st = level.getBlockState(q);
+        if (st.getFluidState().is(FluidTags.WATER)) {
+            // плывёт
+            return null;
+        }
+
         return st.getCollisionShape(level, q).isEmpty() && level.getBlockState(q.above()).getCollisionShape(level, q.above()).isEmpty() ? "в воздухе" : "в блоке " + st.getBlock().getName().getString() + "/" + level.getBlockState(q.above()).getBlock().getName().getString();
     }
 }

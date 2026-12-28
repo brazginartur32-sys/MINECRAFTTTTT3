@@ -206,10 +206,19 @@ final class Grab {
         int time = (int)Math.max(9.0, Math.min(28.0, 7.0 + Math.hypot(to.x - at.x, to.z - at.z) * 1.4 + Math.max(0.0, high) + rim * 4.0));
         s.then("стаскивают", 40, null, () -> {
             double k = Math.min(1.0, ++t[0] / (double)time);
-            // в стороны ровно, вниз — как падают
-            double y = high > 0.0 ? at.y - high * k * k : at.y - high * k;
-            y += rim * Math.min(1.0, Math.sin(Math.PI * Math.min(1.0, k * 1.15)) * 1.6);
-            s.esc.place(new Vec3(at.x + (to.x - at.x) * k, y, at.z + (to.z - at.z) * k), yaw, false);
+            double go = k;
+            double y;
+            if (rim > 0.0) {
+                // вверх — через край — вниз
+                go = Math.max(0.0, (k - 0.35) / 0.65);
+                double fall = Math.max(0.0, (go - 0.6) / 0.4);
+                y = k < 0.35 ? at.y + rim * k / 0.35 : at.y + rim + (to.y - at.y - rim) * fall * fall;
+            } else {
+                // в стороны ровно, вниз — как падают
+                y = high > 0.0 ? at.y - high * k * k : at.y - high * k;
+            }
+
+            s.esc.place(new Vec3(at.x + (to.x - at.x) * go, y, at.z + (to.z - at.z) * go), yaw, false);
             return k >= 1.0;
         });
         s.run(() -> {
