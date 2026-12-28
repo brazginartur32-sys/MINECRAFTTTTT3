@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -73,6 +74,13 @@ final class LifeFun {
         }
     }
 
+    /** Полоска над хотбаром: k зелёных клеток из n. */
+    private static void bar(Event e, String left, int k, int n, String right, ChatFormatting tail) {
+        e.p.displayClientMessage(
+            Component.literal(left).append(Component.literal("█".repeat(k)).withStyle(ChatFormatting.GREEN)).append(Component.literal("█".repeat(n - k)).withStyle(ChatFormatting.DARK_GRAY)).append(Component.literal(right).withStyle(tail)), true
+        );
+    }
+
     private static void note(Event e, Vec3 at, SoundEvent s, int key, float volume) {
         e.level.playSound(null, at.x, at.y, at.z, s, SoundSource.NEUTRAL, volume, (float)Math.pow(2.0, (key - 12) / 12.0));
     }
@@ -103,13 +111,13 @@ final class LifeFun {
                 return;
             }
 
-            settle(e, o, 75, false, Act.SIT);
+            settle(e, o, 75, true, Act.SIT);
             for (OfficerEntity k : crowd(e, 3)) {
                 fans.add(k);
-                e.go(k, 72 + fans.size() * 2, 41, Direction.NORTH, 1.4, Act.CHEER);
+                e.go(k, 72 + fans.size() * 2 - (fans.size() == 1 ? 1 : 0), 36, Direction.SOUTH, 1.4, Act.CHEER);
             }
 
-            reach(e, "Армрестлинг: идите к столу в столовой", foe, 75.5, 36.5, box);
+            reach(e, "Армрестлинг: идите к столу в столовой", foe, 75.5, 40.6, box);
             e.run(() -> {
                 if (!in(e, box)) {
                     e.goal = null;
@@ -121,8 +129,8 @@ final class LifeFun {
                 e.then("садится", 160, null, o::settled);
                 e.run(() -> {
                     e.goal = "Армрестлинг: " + foe;
-                    e.pose(bench(e, 75, true), 0.0F, EscortEntity.ARM);
-                    o.settle(o.blockPosition(), bench(e, 75, false), 180.0F, Act.ARM, 1.0);
+                    e.pose(bench(e, 75, false), 180.0F, EscortEntity.ARM);
+                    o.settle(o.blockPosition(), bench(e, 75, true), 0.0F, Act.ARM, 1.0);
                     o.act(Act.ARM);
                     Colony.info(p, "Быстро жмите ПРЫЖОК. Пойдёт рывок — держите ПРИСЕСТЬ", ChatFormatting.AQUA);
                 }).pause(50);
@@ -157,7 +165,7 @@ final class LifeFun {
                     // проигравшего, который бился честно, тоже уважают
                     Life.rep(p, e.r, win ? tough ? 9 : 6 : n[0] > 260 ? 2 : 0);
                 }).pause(34);
-                e.run(() -> rise(e, 75, true));
+                e.run(() -> rise(e, 75, false));
             });
         });
         return e;
@@ -184,10 +192,9 @@ final class LifeFun {
 
         f[0] = Mth.clamp(f[0] - push, -100.0, 100.0);
         if (n[0] % 3 == 0) {
-            int k = Mth.clamp((int)Math.round((f[0] + 100.0) / 200.0 * 14.0), 0, 14);
-            String bar = "▰".repeat(k) + "▱".repeat(14 - k);
+            int k = Mth.clamp((int)Math.round((f[0] + 100.0) / 200.0 * 10.0), 0, 10);
             boolean warn = c >= 60;
-            Colony.info(e.p, "Вы " + bar + " " + foe + (warn ? jerk ? "  РЫВОК! Присядьте!" : "  Сейчас рванёт…" : "  Прыжок!"), warn ? ChatFormatting.RED : f[0] >= 0.0 ? ChatFormatting.GREEN : ChatFormatting.YELLOW);
+            bar(e, "Вы ", k, 10, " " + foe + (warn ? jerk ? "  РЫВОК! Присядьте!" : "  Сейчас рванёт…" : "  Прыжок!"), warn ? ChatFormatting.RED : ChatFormatting.WHITE);
             int now2 = f[0] > 32.0 ? 1 : f[0] < -32.0 ? -1 : 0;
             e.mode(now2 > 0 ? EscortEntity.ARM_UP : now2 < 0 ? EscortEntity.ARM_DOWN : EscortEntity.ARM);
             o.act(now2 > 0 ? Act.ARM_DOWN : now2 < 0 ? Act.ARM_UP : Act.ARM);
@@ -367,7 +374,7 @@ final class LifeFun {
             e.mutter(g.third, "cards.alarm");
             e.goal = "ШУХЕР! Присядьте — спрячьте карты";
             e.sound(SoundEvents.NOTE_BLOCK_BASS.value(), 1.0F, 0.7F);
-            Scene.title(e.p, net.minecraft.network.chat.Component.literal("ШУХЕР!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), net.minecraft.network.chat.Component.literal("Присядьте, чтобы спрятать карты"), 30);
+            Scene.title(e.p, Component.literal("ШУХЕР!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Присядьте, чтобы спрятать карты"), 30);
             // из-за угла: времени ровно столько, чтобы сунуть карты в рукав
             k.act(Act.STAND);
             hid[1] = e.crouch();
@@ -521,7 +528,7 @@ final class LifeFun {
             b.act(Act.TALK);
             b.bubble(e.line(s[0] == 0 ? "drill.sit" : s[0] == 1 ? "drill.jump" : "drill.still"), 40);
             e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.0F, s[0] == 0 ? 0.9F : s[0] == 1 ? 1.5F : 1.2F);
-            Scene.title(e.p, net.minecraft.network.chat.Component.literal(MOVES[s[0]]).withStyle(s[0] == 2 ? ChatFormatting.RED : ChatFormatting.YELLOW, ChatFormatting.BOLD), net.minecraft.network.chat.Component.literal(s[3] + " из 10"), 16);
+            Scene.title(e.p, Component.literal(MOVES[s[0]]).withStyle(s[0] == 2 ? ChatFormatting.RED : ChatFormatting.YELLOW, ChatFormatting.BOLD), Component.literal(s[3] + " из 10"), 16);
             for (int i = 0; i < row.size(); i++) {
                 // один всегда путает
                 int k = i == s[3] % 5 && s[3] % 3 == 0 ? (s[0] + 1) % 3 : s[0];
@@ -561,7 +568,7 @@ final class LifeFun {
         int[] box = {63, 35, 78, 42};
         int[] s = {0, 0, 0};
         boolean[] held = {true};
-        reach(e, "Наряд по кухне: садитесь за стол", "Картошка", 67.5, 36.5, box);
+        reach(e, "Наряд по кухне: садитесь за стол", "Картошка", 67.5, 40.6, box);
         e.run(() -> {
             if (!in(e, box)) {
                 e.goal = null;
@@ -571,7 +578,7 @@ final class LifeFun {
             }
 
             e.run(() -> {
-                e.pose(bench(e, 67, true), 0.0F, EscortEntity.EAT);
+                e.pose(bench(e, 67, false), 180.0F, EscortEntity.EAT);
                 e.goal = "Картошка: жмите ПРЫЖОК · 0 из 6";
                 Colony.info(p, "Каждое нажатие — одно движение ножом", ChatFormatting.AQUA);
             }).pause(20);
@@ -584,7 +591,7 @@ final class LifeFun {
                     return e.crouch() && s[2] > 60 || s[0] >= 6;
                 }
 
-                Vec3 v = bench(e, 67, true).add(0.0, 1.05, 0.85);
+                Vec3 v = bench(e, 67, false).add(0.0, 1.05, -0.85);
                 e.level.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new ItemStack(Items.POTATO)), v.x, v.y, v.z, 5, 0.12, 0.05, 0.12, 0.03);
                 e.sound(SoundEvents.PUMPKIN_CARVE, 0.6F, 1.3F + 0.1F * s[1]);
                 if (++s[1] >= 4) {
@@ -597,12 +604,12 @@ final class LifeFun {
                     }
                 }
 
-                Colony.info(p, "Картошка " + Math.min(6, s[0] + 1) + " из 6  " + "▰".repeat(s[1]) + "▱".repeat(4 - s[1]), ChatFormatting.GREEN);
+                bar(e, "Картошка " + Math.min(6, s[0] + 1) + " из 6  ", s[1], 4, "", ChatFormatting.WHITE);
                 return s[0] >= 6;
             });
             e.run(() -> {
                 e.goal = null;
-                rise(e, 67, true);
+                rise(e, 67, false);
                 if (s[0] >= 6) {
                     Colony.less(p, e.r, 30);
                     com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(Items.BAKED_POTATO, 2));
@@ -722,7 +729,7 @@ final class LifeFun {
             Vec3 at = l.position().add(0.0, 1.0, 0.0);
             if (beat % 4 == 0) {
                 l.bubble("♪ " + text[line].strip(), 70);
-                com.mavmavcat.domkredit.ModChat.send(e.p, net.minecraft.network.chat.Component.literal("♪ " + text[line].strip()).withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
+                com.mavmavcat.domkredit.ModChat.send(e.p, Component.literal("♪ " + text[line].strip()).withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
             }
 
             for (int k : CHORDS[line % 4]) {

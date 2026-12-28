@@ -166,7 +166,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 });
             }
 
-            if (this.pick % 2 == 1 && i % 8 == 0) {
+            if ((this.pick % 2 == 1 || List.of("армрестлинг", "концерт", "картошка").contains(id)) && i % 8 == 0) {
                 this.on(p -> {
                     Life.debugPunch(p);
                     return 0;
