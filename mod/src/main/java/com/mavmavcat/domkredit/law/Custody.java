@@ -92,7 +92,9 @@ public final class Custody {
     }
 
     static boolean scene(ServerPlayer p) {
-        return SCENES.containsKey(p.getUUID());
+        // закрытая сцена не в счёт: из её последнего шага начинается следующий случай (поймали у стен → карцер)
+        Scene s = SCENES.get(p.getUUID());
+        return s != null && !s.over();
     }
 
     static boolean busy(ServerPlayer p) {

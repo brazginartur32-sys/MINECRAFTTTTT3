@@ -156,6 +156,11 @@ class Scene {
         return this.cur == null ? "—" : this.cur.name;
     }
 
+    /** Сцену уже закрыли, даже если её последний шаг ещё выполняется. */
+    boolean over() {
+        return this.over;
+    }
+
     /** true — сцена закончена. */
     boolean tick(ServerPlayer player) {
         this.p = player;

@@ -230,7 +230,7 @@ public class LawClientGameTest implements FabricClientGameTest {
                 world.getServer().runCommand("gamemode survival @p");
                 this.on(p -> {
                     this.rec(p).returnPos = p.blockPosition().asLong();
-                    p.getInventory().add(new ItemStack(ModItems.PHONE));
+                    this.rec(p).phones = 1;
                     Colony.debugAdmit(p, 60);
                     this.rec(p).spoon = true;
                     Life.debugRest(p, 99999);
