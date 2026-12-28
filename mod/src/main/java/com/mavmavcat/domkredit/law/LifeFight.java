@@ -5,7 +5,11 @@ import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.ModNpc;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -84,10 +88,10 @@ final class LifeFight {
             OfficerEntity g = e.lend(Life.GREY);
             e.come(() -> g, 2.4, 1.4, 160);
             e.run(() -> e.speak(g, "Деда?! ДЕДА трогать?!")).pause(16);
-            start(e, Life.GREY);
+            start(e, true, Life.GREY);
         } else {
             e.mutter(o, "fight.hurt");
-            start(e, i);
+            start(e, true, i);
         }
 
         return e;
@@ -100,9 +104,44 @@ final class LifeFight {
         e.r.termLeft += 2L * Crime.HOUR;
         e.r.termAll += 2L * Crime.HOUR;
         Life.rep(p, e.r, 6);
+        e.level.broadcastDamageEvent(o, e.level.damageSources().generic());
+        e.mutter(o, "strike.cop");
         alarm(e);
         Life.toCell(e, 6, false, false);
         return e;
+    }
+
+    /**
+     * Махнул кулаком посреди другого дела — в строю, на шмоне, в подвале под сиреной. По своему — один раз предупредят,
+     * по охране — сразу. В тревогу в карцер не ведут: запишут, а отсидит после отбоя.
+     */
+    static void strike(ServerPlayer p, Event e, OfficerEntity o) {
+        if (e.esc != null || e.waiting() || e.total < e.struck) {
+            return;
+        }
+
+        e.struck = e.total + 16;
+        boolean cop = o.slot < 200 + Life.DED;
+        e.strikes++;
+        e.level.broadcastDamageEvent(o, e.level.damageSources().generic());
+        e.sound(SoundEvents.PLAYER_ATTACK_WEAK, 0.9F, 0.9F);
+        e.mutter(o, cop ? "strike.cop" : "fight.hurt");
+        OfficerEntity k = Eyes.guard(p);
+        if (k == null) {
+            k = Colony.person(Life.KABAN, p.level());
+        }
+
+        if (e.strikes == 1 && !cop) {
+            e.speak(k, e.line("strike.warn"));
+        } else if (LifeWar.alarm()) {
+            if (e.strikes == 2 || cop && e.strikes == 1) {
+                e.speak(k, e.line("strike.alarm"));
+                Life.rep(p, e.r, -8);
+                Colony.bad(p, e.r, cop ? "ударил охранника в укрытии" : "драка в укрытии");
+            }
+        } else {
+            Life.start(p, cop ? guardHit(p, o) : Life.cell(p, 3, false));
+        }
     }
 
     static Event shot(ServerPlayer p) {
@@ -125,9 +164,66 @@ final class LifeFight {
 
     // ------------------------------------------------------------------ бой
 
-    /** Круг зевак вокруг драки. */
-    static void crowd(Event e, Vec3 at, int... not) {
+    /** Кто сегодня уже дрался: день, кого побил (биты), сколько раз. */
+    private static final Map<UUID, long[]> TODAY = new HashMap<>();
+    /** Чей фингал ещё не объяснили: драку не видели, а синяк — видно. */
+    private static final Map<UUID, Integer> EYE = new HashMap<>();
+
+    static void reset() {
+        TODAY.clear();
+        EYE.clear();
+    }
+
+    private static long[] today(ServerPlayer p) {
+        long day = Custody.day(p.level().getServer());
+        long[] t = TODAY.computeIfAbsent(p.getUUID(), k -> new long[]{day, 0L, 0L});
+        if (t[0] != day) {
+            t[0] = day;
+            t[1] = 0L;
+            t[2] = 0L;
+        }
+
+        return t;
+    }
+
+    /** Что вокруг драки: кто увидел, кто услышал, кто бежит разнимать. */
+    private static final class Heat {
+        final OfficerEntity[] g = new OfficerEntity[2];
+        /** Начал сам игрок, а не полезли к нему. */
+        final boolean mine;
+        /** Видели своими глазами: про лестницу уже не расскажешь. */
+        boolean eyes;
+        int age;
+        /** Когда свистнули; −1 — пока тихо. */
+        int whistle = -1;
+        /** Кто пошёл посмотреть, что за шум, и сколько уже идёт. */
+        OfficerEntity nosy;
+        int since;
+        int seen;
+        int told;
+        /** Когда плановый обход всё равно выведет сюда охранника. */
+        int round;
+        boolean atas;
+        /** Сколько подряд игрок сидит, руки вниз. */
+        int down;
+        boolean calm;
+        boolean hush;
+        OfficerEntity scout;
+
+        Heat(boolean mine) {
+            this.mine = mine;
+        }
+    }
+
+    private static float facing(Vec3 from, Vec3 to) {
+        return (float)Math.toDegrees(Math.atan2(from.x - to.x, to.z - from.z));
+    }
+
+    /** Круг зевак вокруг драки; последний стоит дальше всех и смотрит не на неё, а по сторонам. */
+    static OfficerEntity crowd(Event e, Vec3 at, int... not) {
         int n = 0;
+        OfficerEntity scout = null;
+        List<OfficerEntity> l = new ArrayList<>();
         for (int i = Life.DED; i <= Life.ARKADY; i++) {
             OfficerEntity o = Colony.person(i, e.level);
             boolean out = o == null || o.borrowed || o.isSleeping() || o.position().distanceTo(at) > 38.0;
@@ -136,23 +232,79 @@ final class LifeFight {
             }
 
             if (!out) {
-                e.lend(i);
-                double a = n++ * 1.25 + 0.6;
-                Vec3 v = at.add(Math.cos(a) * 4.3, 0.0, Math.sin(a) * 4.3);
-                float yaw = (float)Math.toDegrees(Math.atan2(v.x - at.x, at.z - v.z));
-                o.send(net.minecraft.core.BlockPos.containing(v), yaw, 1.3, n % 3 == 0 ? Act.CROSSED : Act.CHEER);
+                l.add(e.lend(i));
+            }
+        }
+
+        for (OfficerEntity o : l) {
+            boolean last = l.size() > 1 && o == l.get(l.size() - 1);
+            Vec3 v = null;
+            for (int k = 0; k < 8 && v == null; k++) {
+                double a = n * 1.25 + 0.6 + k * 0.7;
+                double d = (last ? 7.5 : 4.3) - k % 3 * 0.7;
+                v = Walk.stand(e.level, at, new Vec3(Math.cos(a) * d, 0.0, Math.sin(a) * d));
+            }
+
+            n++;
+            if (v == null) {
+                o.stay();
+                o.lookAt(at);
+            } else if (last) {
+                scout = o;
+                o.send(net.minecraft.core.BlockPos.containing(v), facing(at, v), 1.3, Act.LOOKOUT);
+            } else {
+                o.send(net.minecraft.core.BlockPos.containing(v), facing(v, at), 1.3, n % 3 == 0 ? Act.CROSSED : Act.CHEER);
+            }
+        }
+
+        return scout;
+    }
+
+    /** Круг живой: от кулаков отскакивают, за ушедшей дракой идут следом. */
+    private static void ring(Event e, Fight x, Heat w) {
+        for (OfficerEntity o : e.lent) {
+            if (o == w.scout || o == w.nosy || o == w.g[0] || o == w.g[1] || x.has(o)) {
+                continue;
+            }
+
+            double d = o.distanceTo(e.p);
+            if (d < 2.7 || d > 7.0 && d < 40.0) {
+                Vec3 v = o.position().subtract(e.p.position());
+                Vec3 to = Walk.stand(e.level, e.p.position(), new Vec3(v.x, 0.0, v.z).normalize().scale(4.4));
+                if (to != null) {
+                    o.send(net.minecraft.core.BlockPos.containing(to), facing(to, e.p.position()), d < 2.7 ? 1.55 : 1.25, o.slot % 3 == 0 ? Act.CROSSED : Act.CHEER);
+                }
             }
         }
     }
 
+    /** Драка, в которую игрока втянули. */
     static void start(Event e, int... who) {
+        start(e, false, who);
+    }
+
+    static void start(Event e, boolean mine, int... who) {
         Fight[] f = new Fight[1];
-        OfficerEntity[] g = new OfficerEntity[2];
-        int[] come = {0};
+        Heat w = new Heat(mine);
         e.run(() -> {
             e.firm = true;
             f[0] = new Fight(e);
+            List<Integer> in = new ArrayList<>();
             for (int i : who) {
+                in.add(i);
+            }
+
+            if (++today(e.p)[2] > 2L && mine && in.size() == 1) {
+                // третья драка за день: к такому выходят вдвоём
+                for (int i : new int[]{Life.LYOHA, Life.GREY}) {
+                    if (in.size() == 1 && !in.contains(i) && Life.has(e.p, i) && Life.near(e.p, i, 40.0)) {
+                        in.add(i);
+                        e.mutter(e.lend(i), "fight.join");
+                    }
+                }
+            }
+
+            for (int i : in) {
                 double[] b = body(i);
                 f[0].add(e.lend(i), b[0], (float)b[1]);
             }
@@ -161,38 +313,51 @@ final class LifeFight {
             e.goal = "Драка! Бить — нажатие, закрыться — присесть";
             e.onHit = f[0]::hit;
             Scene.title(e.p, Component.literal("ДРАКА").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Замах виден: приседайте или отходите").withStyle(ChatFormatting.YELLOW), 34);
-            crowd(e, e.p.position(), who);
-            come[0] = 300 + e.p.getRandom().nextInt(160);
+            w.scout = crowd(e, e.p.position(), in.stream().mapToInt(Integer::intValue).toArray());
+            w.round = 300 + e.p.getRandom().nextInt(160);
         });
-        e.then("драка", 1400, null, () -> {
+        e.then("драка", 1700, null, () -> {
             Fight x = f[0];
-            if (x.age % 46 == 20) {
+            w.age++;
+            if (w.age % 46 == 20) {
                 List<OfficerEntity> l = new ArrayList<>(e.lent);
-                l.removeIf(o -> x.foes.stream().anyMatch(q -> q.o == o) || o == g[0] || o == g[1] || o.speaking() || o.distanceTo(e.p) > 12.0F);
+                l.removeIf(o -> x.has(o) || o == w.g[0] || o == w.g[1] || o == w.nosy || o.speaking() || o.distanceTo(e.p) > 12.0F);
                 if (!l.isEmpty()) {
                     e.mutter(l.get(e.p.getRandom().nextInt(l.size())), "fight.crowd");
                 }
             }
 
-            if (x.age == come[0]) {
-                // свисток: охрана бежит
-                e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 1.9F);
-                g[0] = e.lend(Life.KABAN);
-                g[1] = e.lend(Life.BOYKO);
-                for (OfficerEntity o : g) {
-                    if (o != null) {
-                        o.hold(Items.STICK, null);
-                    }
-                }
-
-                Colony.info(e.p, "Свисток! Бежит охрана", ChatFormatting.GOLD);
+            if (w.age % 30 == 11) {
+                ring(e, x, w);
             }
 
-            if (x.age > come[0]) {
-                boolean here = e.chase(g[0], 3.4, 1.6) & e.chase(g[1], 3.6, 1.6);
-                if (here || x.age > come[0] + 170) {
+            heat(e, x, w);
+            if (w.hush) {
+                x.stop();
+                return true;
+            }
+
+            if (w.whistle >= 0) {
+                w.down = e.p.isCrouching() ? w.down + 1 : 0;
+                if (w.down >= 8 && !w.calm) {
+                    // сам понял
+                    w.calm = true;
+                    x.stop();
+                    Colony.info(e.p, "Стойте смирно: ляжете сами", ChatFormatting.GREEN);
+                }
+
+                boolean here = false;
+                for (OfficerEntity o : w.g) {
+                    here |= o != null && e.chase(o, 3.0, 1.7);
+                }
+
+                if (here && w.age > w.whistle + 8 || w.age > w.whistle + 240) {
                     x.stop();
                     return true;
+                }
+
+                if (w.calm) {
+                    return false;
                 }
             }
 
@@ -201,26 +366,157 @@ final class LifeFight {
         e.run(() -> {
             e.onHit = null;
             Fight x = f[0];
+            x.stop();
             e.r.wins += x.result == Fight.WON ? 1 : 0;
-            if (x.result == Fight.LOST) {
-                x.stop();
+            if (w.whistle >= 0) {
+                if (x.result == Fight.LOST) {
+                    floored(e, x, w);
+                } else {
+                    both(e, x, w);
+                }
+            } else if (x.result == Fight.LOST) {
                 lost(e, x);
-            } else if (x.result == Fight.WON && x.age < come[0] && e.p.getRandom().nextInt(100) < 45) {
+            } else if (w.hush) {
+                hush(e, x, w);
+            } else if (x.result == Fight.WON && w.nosy != null) {
+                found(e, x, w);
+            } else if (x.result == Fight.WON) {
                 quiet(e, x);
             } else {
-                x.stop();
-                both(e, x, g);
+                // выдохлись оба
+                e.say(() -> x.foes.get(0).o, "fight.tired", 40);
             }
         });
     }
 
-    /** Победил, и охрана не видела. */
+    /** Кто это видит и кто слышит: охрана вмешивается сразу, вольные зовут её, а на шум сперва приходят посмотреть. */
+    private static void heat(Event e, Fight x, Heat w) {
+        ServerPlayer p = e.p;
+        if (w.whistle >= 0) {
+            return;
+        }
+
+        if (w.age % 4 == 0) {
+            OfficerEntity by = Eyes.guard(p);
+            for (Fight.Foe q : x.foes) {
+                by = by == null ? Eyes.guard(q.o) : by;
+            }
+
+            w.seen = by == null ? Math.max(0, w.seen - 2) : w.seen + 4;
+            if (by != null && w.seen >= 8) {
+                whistle(e, w, by, true);
+                return;
+            }
+
+            OfficerEntity s = Eyes.staff(p);
+            if (s != null) {
+                w.told += 4;
+                if (w.told == 4) {
+                    s.lookAt(p.position());
+                    e.mutter(s, "fight.staff.see");
+                } else if (w.told >= 44) {
+                    e.speak(s, e.line("fight.staff"));
+                    whistle(e, w, s, false);
+                    return;
+                }
+            }
+        }
+
+        if (w.nosy == null) {
+            OfficerEntity o = w.age >= 60 && w.age % 20 == 0 ? Eyes.ear(p, 17.0) : null;
+            if (o == null && w.age >= w.round) {
+                o = Colony.person(p.getRandom().nextBoolean() ? Life.KABAN : Life.BOYKO, e.level);
+            }
+
+            if (o != null && (!o.borrowed || e.lent.contains(o))) {
+                w.nosy = e.lend(o.slot - 200);
+                w.nosy.stay();
+                w.nosy.lookAt(p.position());
+                e.mutter(w.nosy, "fight.hear");
+            }
+
+            return;
+        }
+
+        w.since++;
+        double d = w.nosy.distanceTo(p);
+        if (!w.atas && w.since > 6 && d < 34.0) {
+            w.atas = true;
+            if (w.scout != null) {
+                w.scout.sayTo(p, e.line("fight.atas"));
+                w.scout.act(Act.WAVE);
+            }
+
+            e.sound(SoundEvents.NOTE_BLOCK_HAT.value(), 1.0F, 0.6F);
+            e.goal = "Атас, охрана! Присядьте и замрите";
+            Scene.title(p, Component.literal("АТАС!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.literal("Идёт охрана. Присядьте — сделаем вид, что ничего не было").withStyle(ChatFormatting.YELLOW), 44);
+        }
+
+        if (w.atas) {
+            w.down = p.isCrouching() ? w.down + 1 : 0;
+            if (w.down >= 14) {
+                w.hush = true;
+                return;
+            }
+        }
+
+        if (w.since > 34) {
+            e.chase(w.nosy, 3.0, 0.95);
+        }
+    }
+
+    /** Свисток. by — кто поднял шум, eyes — видел сам. */
+    private static void whistle(Event e, Heat w, OfficerEntity by, boolean eyes) {
+        ServerPlayer p = e.p;
+        w.whistle = w.age;
+        w.eyes = eyes;
+        w.down = 0;
+        w.g[0] = e.lend(Life.KABAN);
+        w.g[1] = e.lend(Life.BOYKO);
+        if (w.g[0] == null || w.g[1] != null && w.g[1].distanceTo(p) < w.g[0].distanceTo(p) - 1.0F) {
+            // игрока крутит тот, кто ближе
+            OfficerEntity o = w.g[0];
+            w.g[0] = w.g[1];
+            w.g[1] = o;
+        }
+
+        for (OfficerEntity o : w.g) {
+            if (o != null) {
+                o.hold(Items.STICK, null);
+            }
+        }
+
+        if (Eyes.tower(by)) {
+            by.act(Act.AIM);
+            by.lookAt(p.position());
+            by.sayTo(p, e.line("fight.tower"));
+            e.level.playSound(null, by.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, net.minecraft.sounds.SoundSource.HOSTILE, 3.0F, 0.6F);
+        } else if (eyes) {
+            by.lookAt(p.position());
+            by.sayTo(p, e.line(by.slot == 200 ? "fight.warden" : "fight.seen"));
+        }
+
+        e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 1.9F);
+        e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 2.0F);
+        e.goal = "Бежит охрана! Присядьте — ляжете сами";
+        Scene.title(p, Component.literal(eyes ? "ВАС ВИДЯТ" : "СВИСТОК").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Присядьте — ляжете сами. Продолжите — помогут").withStyle(ChatFormatting.YELLOW), 40);
+    }
+
+    /** Победил, и охрана не видела. Но синяк останется. */
     private static void quiet(Event e, Fight f) {
         e.goal = null;
-        Life.rep(e.p, e.r, 14);
+        OfficerEntity o = f.foes.get(0).o;
+        long[] t = today(e.p);
+        long bit = 1L << o.slot - 200;
+        // второй раз за день того же самого — уже не подвиг
+        Life.rep(e.p, e.r, (t[1] & bit) != 0L ? 3 : 14);
+        t[1] |= bit;
+        if (e.p.getRandom().nextInt(100) < 70) {
+            EYE.put(e.p.getUUID(), o.slot - 200);
+        }
+
         e.pause(50);
         e.run(() -> {
-            OfficerEntity o = f.foes.get(0).o;
             o.act(Act.STAND);
             e.speak(o, e.line("fight.win"));
         }).pause(30);
@@ -231,6 +527,7 @@ final class LifeFight {
         Life.rep(e.p, e.r, f.hits > 3 ? 3 : -5);
         e.run(() -> {
             OfficerEntity o = f.foes.get(0).o;
+            e.goal = null;
             e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.LIE);
             e.sound(SoundEvents.PLAYER_BIG_FALL, 1.0F, 0.7F);
             e.speak(o, e.line("fight.lose"));
@@ -238,40 +535,284 @@ final class LifeFight {
         LifeDay.hospital(e, "Темнота. Где-то спорят, кто вас понесёт…");
     }
 
-    // ------------------------------------------------------------------ скрутили обоих
-
-    /** Охрана разнимает: игрока и противника кладут рядом, обоим — наручники, обоих — к начальнику. */
-    private static void both(Event e, Fight f, OfficerEntity[] g) {
+    /** Лежите, а рядом крутят того, кто вас уложил. */
+    private static void floored(Event e, Fight f, Heat w) {
         OfficerEntity foe = f.foes.get(0).o;
-        boolean[] calm = {false};
-        int[] hits = {f.hits};
+        Life.rep(e.p, e.r, f.hits > 3 ? 3 : -5);
         e.run(() -> {
-            e.goal = "Охрана! Присядьте, чтобы лечь самому";
-            if (g[0] == null) {
-                g[0] = e.lend(Life.KABAN);
-                g[1] = e.lend(Life.BOYKO);
+            e.goal = null;
+            e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.LIE);
+            e.sound(SoundEvents.PLAYER_BIG_FALL, 1.0F, 0.7F);
+            e.speak(foe, e.line("fight.lose"));
+        }).pause(12);
+        e.then("бегут", 160, null, () -> e.chase(w.g[0], 2.6, 1.7));
+        e.run(() -> {
+            hands(e, foe, w);
+            e.speak(w.g[0], e.line("fight.guard"));
+            e.also(second(e, w.g[1] == null ? w.g[0] : w.g[1], foe));
+        }).pause(24);
+        e.join(260);
+        e.say(() -> w.g[0], "fight.floored", 44);
+        e.run(() -> {
+            if (w.g[1] != null) {
+                e.also(Life.march(w.g[1], foe, Life.way(e, new double[]{86.0, 39.5}, new double[]{87.0, 42.0}), 0.25, null));
             }
+        });
+        LifeDay.hospital(e, "Кабан несёт, Зоя ругается, потолок плывёт…");
+        if (w.eyes && w.mine) {
+            e.run(() -> Colony.bad(e.p, e.r, "драка на глазах у охраны"));
+        }
+    }
 
-            Scene.title(e.p, Component.literal("ВСЕМ НА ПОЛ!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Присядьте — ляжете сами. Дёрнетесь — помогут.").withStyle(ChatFormatting.YELLOW), 50);
-            e.speak(g[0], e.line("fight.guard"));
-            alarm(e);
+    // ------------------------------------------------------------------ обошлось
+
+    /** Охранник пришёл на шум, а тут все зевают и шнуруют ботинки. */
+    private static void hush(Event e, Fight f, Heat w) {
+        OfficerEntity foe = f.foes.get(0).o;
+        OfficerEntity k = w.nosy;
+        e.run(() -> {
+            e.goal = "Делайте вид, что ничего не было";
+            int[] idle = {Act.YAWN, Act.LACE, Act.CROSSED, Act.SQUAT, Act.BACK};
+            int n = 0;
             for (OfficerEntity o : e.lent) {
-                // зеваки — в стороны и руки за голову
-                if (o != foe && o != g[0] && o != g[1]) {
+                if (o != k) {
                     o.stay();
-                    o.act(Act.HANDS);
+                    o.act(o == foe ? Act.CROSSED : idle[n++ % idle.length]);
                 }
             }
+
+            e.mutter(foe, "hush.foe");
         });
-        e.then("на пол", 60, null, () -> {
-            e.chase(g[0], 2.6, 1.6);
-            e.chase(g[1], 2.8, 1.6);
-            calm[0] |= e.p.isCrouching();
-            return calm[0];
+        e.come(() -> k, 2.6, 1.0, 280);
+        e.run(() -> k.act(Act.CROSSED)).pause(12);
+        noise(e, k, foe, 62 - Math.min(20, f.hits * 2) - (e.p.getHealth() < 12.0F ? 16 : 0));
+    }
+
+    /** «Что за шум?»: погода, зарядка или сдать. */
+    private static void noise(Event e, OfficerEntity k, OfficerEntity foe, int chance) {
+        e.ask(() -> k, 220, 0, () -> List.of(e.line("hush.ask")), () -> List.of(
+            Event.opt("«Погоду обсуждаем»", e.p.getHealth() < 12.0F ? "Синяки мешают верить." : "Может и поверить.", () -> {
+                if (e.p.getRandom().nextInt(100) < chance + e.r.rep / 5) {
+                    e.say(() -> k, "hush.ok", 44);
+                    e.run(() -> {
+                        Life.rep(e.p, e.r, 5);
+                        e.mutter(foe, "hush.thanks");
+                    }).pause(26);
+                } else {
+                    e.say(() -> k, "hush.no", 44);
+                    e.run(() -> Colony.bad(e.p, e.r, "шумел"));
+                }
+            }), Event.opt("«Зарядка у нас!»", "Поверит. Но проверит.", () -> pushups(e, k, foe)), Event.opt("«Он меня бил»", "Его уведут. Вас запомнят.", () -> {
+                e.r.snitch++;
+                e.run(() -> Life.rep(e.p, e.r, -14));
+                e.say(() -> k, "rob.guard", 30);
+                e.run(() -> e.also(second(e, k, foe)));
+                e.join(200);
+                e.run(() -> {
+                    e.speak(foe, e.line("rob.call"));
+                    e.also(Life.march(k, foe, Life.way(e, new double[]{86.0, 39.5}, new double[]{87.0, 42.0}), 0.25, null));
+                }).pause(60);
+            })
+        ));
+    }
+
+    /** «Раз… два… два… два…»: сказали зарядка — будет зарядка. */
+    private static void pushups(Event e, OfficerEntity k, OfficerEntity foe) {
+        e.say(() -> k, "hush.drill", 46);
+        e.run(() -> {
+            e.goal = "Зарядка. Сами сказали";
+            for (OfficerEntity o : e.lent) {
+                if (o != k) {
+                    o.stay();
+                    o.act(Act.PUSHUP);
+                }
+            }
+
+            e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.PUSHUP);
+        }).pause(14);
+        for (String s : new String[]{"Раз!", "Два!", "Два…", "Два, я сказал!", "Три!", "Серый, жопу ниже! Три!", "Четыре!", "Четыре с половиной!", "Пять! Встали. Дышим."}) {
+            String text = foe.slot == 200 + Life.GREY ? s : s.replace("Серый", foe.title());
+            e.run(() -> {
+                k.bubble(text);
+                e.sound(SoundEvents.NOTE_BLOCK_BASS.value(), 0.6F, 1.0F);
+            }).pause(17);
+        }
+
+        e.run(() -> {
+            e.letGo();
+            for (OfficerEntity o : e.lent) {
+                o.act(Act.STAND);
+            }
+
+            Life.rep(e.p, e.r, 6);
+            e.mutter(foe, "hush.thanks");
+        }).pause(30);
+    }
+
+    /** Победил, а охранник уже идёт: лежачего можно успеть поднять. */
+    private static void found(Event e, Fight f, Heat w) {
+        OfficerEntity foe = f.foes.get(0).o;
+        OfficerEntity k = w.nosy;
+        boolean[] up = {false};
+        Life.rep(e.p, e.r, 8);
+        e.run(() -> {
+            e.goal = "Идёт охрана! Поднимите его: нажмите на лежащего";
+            e.onHit = o -> {
+                if (o != foe || up[0]) {
+                    return false;
+                }
+
+                up[0] = true;
+                e.p.swing(InteractionHand.MAIN_HAND, true);
+                e.sound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.9F);
+                foe.act(Act.CROSSED);
+                e.mutter(foe, "found.up");
+                Colony.info(e.p, "Стоит. Почти ровно", ChatFormatting.GREEN);
+                e.goal = "Делайте вид, что ничего не было";
+                return true;
+            };
+        });
+        e.then("идёт", 300, null, () -> e.chase(k, 2.8, 0.95));
+        e.run(() -> {
+            e.onHit = null;
+            Life.closeUp(e, k);
+            k.free();
+            k.stay();
+            k.lookAt(e.p.position());
+            if (up[0]) {
+                noise(e, k, foe, 52);
+                return;
+            }
+
+            e.ask(() -> k, 220, 2, () -> List.of(e.line("found.ask", "n", foe.title())), () -> List.of(
+                Event.opt("«Спит. Режим у него»", "Очень смелая версия.", () -> {
+                    if (e.p.getRandom().nextInt(100) < 34 + e.r.rep / 5) {
+                        e.say(() -> k, "found.sleep", 46);
+                        e.run(() -> foe.act(Act.STAND)).pause(20);
+                    } else {
+                        e.say(() -> k, "found.no", 34);
+                        e.run(() -> both(e, f, w));
+                    }
+                }), Event.opt("«Солнечный удар»", "Его понесут к Зое, а вы — свидетель.", () -> {
+                    if (e.p.getRandom().nextInt(100) < 55) {
+                        e.say(() -> k, "found.sun", 40);
+                        e.run(() -> {
+                            foe.act(Act.STAND);
+                            e.also(Life.march(k, foe, Life.way(e, new double[]{56.0, 24.5}, new double[]{56.0, 20.5}), 0.2, null));
+                        }).pause(60);
+                    } else {
+                        e.say(() -> k, "found.no", 34);
+                        e.run(() -> both(e, f, w));
+                    }
+                }), Event.opt("«Это я его»", "Карцер. Зато честно, и все это запомнят.", () -> {
+                    e.run(() -> Life.rep(e.p, e.r, 12));
+                    e.say(() -> k, "found.honest", 40);
+                    Life.toCell(e, 3, true, false);
+                })
+            ));
+        });
+    }
+
+    /** Кабан заметил синяк, которого вчера не было. */
+    static boolean bruised(ServerPlayer p) {
+        Integer i = EYE.get(p.getUUID());
+        return i != null && Life.has(p, Life.KABAN, i) && Life.near(p, Life.KABAN, 50.0);
+    }
+
+    static Event eye(ServerPlayer p) {
+        Event e = new Event(p, "фингал");
+        OfficerEntity k = e.lend(Life.KABAN);
+        Integer whose = EYE.remove(p.getUUID());
+        OfficerEntity foe = Colony.person(whose == null ? Life.GREY : whose, p.level());
+        if (k == null || foe == null) {
+            return e;
+        }
+
+        e.come(() -> k, 2.4, 1.0, 280);
+        e.ask(() -> k, 240, 2, () -> List.of(e.line("eye.ask", "n", foe.title())), () -> List.of(
+            Event.opt("«Дверь. Тяжёлая»", "Дверь тут одна на всех виновата.", () -> {
+                boolean ok = p.getRandom().nextInt(100) < 58 + e.r.rep / 5;
+                e.say(() -> k, ok ? "eye.door" : "eye.no", 46);
+                e.run(() -> {
+                    if (ok) {
+                        Life.rep(p, e.r, 4);
+                    } else {
+                        Colony.bad(p, e.r, "синяк на соседе");
+                    }
+                });
+            }), Event.opt("«Ну, я»", "Взыскание, зато без вранья.", () -> {
+                e.say(() -> k, "eye.honest", 46);
+                e.run(() -> {
+                    Life.rep(p, e.r, 9);
+                    Colony.bad(p, e.r, "драка");
+                });
+            }), Event.opt("(Молчать)", "Спросит у него самого.", () -> {
+                e.say(() -> k, "eye.silent", 40);
+                e.run(() -> {
+                    e.mutter(foe, "eye.foe");
+                    Life.rep(p, e.r, 3);
+                }).pause(30);
+            })
+        ));
+        return e;
+    }
+
+    // ------------------------------------------------------------------ скрутили обоих
+
+    /** Зеваки — по сторонам, руки за голову. */
+    private static void hands(Event e, OfficerEntity foe, Heat w) {
+        for (OfficerEntity o : e.lent) {
+            if (o != foe && o != w.g[0] && o != w.g[1]) {
+                o.stay();
+                o.act(Act.HANDS);
+            }
+        }
+    }
+
+    /** Второй охранник — за вторым драчуном: добежал, уронил, застегнул. */
+    private static BooleanSupplier second(Event e, OfficerEntity g, OfficerEntity foe) {
+        BooleanSupplier take = Grab.npc(g, foe, e.line("fight.baton"), true);
+        int[] t = {0};
+        return () -> {
+            if (t[0] >= 0) {
+                if (++t[0] > 130 && g != null && g.distanceTo(foe) > 4.0F) {
+                    g.setPos(Walk.beside(e.level, foe.position(), new Vec3(1.8, 0.0, 0.0)));
+                }
+
+                if (g == null || e.run(g, foe.position(), 2.4, 1.7) || t[0] > 130) {
+                    t[0] = -1;
+                }
+
+                return false;
+            }
+
+            return take.getAsBoolean();
+        };
+    }
+
+    /** Охрана разнимает: игрока и противника кладут рядом, обоим — наручники, обоих — к начальнику. */
+    private static void both(Event e, Fight f, Heat w) {
+        OfficerEntity foe = f.foes.get(0).o;
+        OfficerEntity[] g = w.g;
+        e.run(() -> {
+            if (g[0] == null) {
+                g[0] = w.nosy == null ? e.lend(Life.KABAN) : w.nosy;
+                g[1] = e.lend(g[0] != null && g[0].slot == 200 + Life.BOYKO ? Life.KABAN : Life.BOYKO);
+            }
+
+            e.goal = "Охрана!";
+            Scene.title(e.p, Component.literal("ВСЕМ НА ПОЛ!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(w.calm ? "Вы ложитесь сами" : "Присядьте — ляжете сами").withStyle(ChatFormatting.YELLOW), 40);
+            e.speak(g[0], e.line("fight.guard"));
+            alarm(e);
+            hands(e, foe, w);
+        });
+        e.then("на пол", w.calm ? 6 : 16, null, () -> {
+            w.calm |= e.p.isCrouching();
+            return w.calm;
         });
         e.run(() -> {
-            Life.closeUp(e, g);
-            if (!calm[0]) {
+            Life.closeUp(e, g[0]);
+            if (!w.calm) {
                 Fight.hurt(e, 3.0F);
             }
 
@@ -281,12 +822,19 @@ final class LifeFight {
                 foe.setPos(Walk.beside(e.level, Scene.ground(e.level, foe), Grab.forward(e.p.getYRot() + 90.0F).scale(1.2)));
             }
 
-            e.hold(at, e.p.getYRot(), calm[0] ? EscortEntity.HANDS : EscortEntity.STAND);
-            e.also(Grab.npc(g[1], foe, e.line("fight.baton"), true));
+            e.hold(at, e.p.getYRot(), w.calm ? EscortEntity.HANDS : EscortEntity.STAND);
+            if (g[1] != null) {
+                e.also(second(e, g[1], foe));
+            } else {
+                foe.stay();
+                foe.act(Act.HANDS);
+            }
+
+            Grab.player(e, () -> g[0], () -> null, new Grab.Manner(w.calm, w.eyes && w.mine ? 2 : 1), e.line("fight.guard"), null);
         });
-        Grab.player(e, () -> g[0], () -> null, false, e.line("fight.guard"), null);
         e.say(() -> g[0], "fight.obey", 26);
-        e.join(120);
+        e.join(200);
+        boolean office = !LifeWar.broken(e.server, LifeWar.OFFICE);
         e.run(() -> {
             e.goal = "К начальнику, на объяснение";
             e.front = null;
@@ -298,58 +846,102 @@ final class LifeFight {
                 }
             }
 
-            List<Vec3> way = Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{46.7, 20.6});
-            e.also(Life.march(g[1], foe, way, 0.25, Direction.NORTH));
+            if (office && g[1] != null) {
+                List<Vec3> way = Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{46.7, 20.6});
+                e.also(Life.march(g[1], foe, way, 0.25, Direction.NORTH));
+            }
         }).pause(26);
-        e.walk(() -> Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{49.4, 20.6}), 0.24);
-        e.join(300);
-        note(e, foe, g, hits);
+        if (office) {
+            e.walk(() -> Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{49.4, 20.6}), 0.24);
+            e.join(300);
+        }
+
+        note(e, foe, w, office);
     }
 
-    private static void note(Event e, OfficerEntity foe, OfficerEntity[] g, int[] hits) {
+    private static void note(Event e, OfficerEntity foe, Heat w, boolean office) {
+        OfficerEntity[] g = w.g;
         OfficerEntity[] boss = new OfficerEntity[1];
         e.run(() -> {
-            boss[0] = e.lend(Life.WARDEN);
-            if (boss[0] != null) {
+            boss[0] = office ? e.lend(Life.WARDEN) : null;
+            if (boss[0] == null) {
+                // штаб разбит: объясняются на месте
+                boss[0] = g[0];
+            } else {
                 e.go(boss[0], 48, 17, Direction.SOUTH, 1.0, Act.WRITE);
+                if (e.esc != null) {
+                    e.esc.face(180.0F);
+                }
             }
 
             e.mode(EscortEntity.CUFFED);
-            if (e.esc != null) {
-                e.esc.face(180.0F);
-            }
         });
-        e.ask(() -> boss[0] == null ? g[0] : boss[0], 400, 0, () -> List.of(e.line("note.ask"), "Напротив сопит " + foe.title() + ", тоже в наручниках."), () -> List.of(
-            Event.opt("«Упал с лестницы»", "Никого не сдать. Взыскание — обоим.", () -> {
-                e.say(() -> boss[0], "note.fell", 50);
-                e.run(() -> {
-                    e.speak(foe, e.line("note.after.fell"));
-                    Life.rep(e.p, e.r, 10);
-                }).pause(26);
-                uncuff(e, foe, g);
-                e.run(() -> Colony.bad(e.p, e.r, "драка"));
-            }), Event.opt("«Он первый начал»", "Правда или нет — а сидеть ему.", () -> {
-                e.r.snitch++;
-                e.say(() -> boss[0], "note.truth", 50, "n", whom(foe));
-                e.run(() -> {
-                    e.speak(foe, e.line("rob.call"));
-                    Life.rep(e.p, e.r, -14);
-                    e.also(Life.march(g[1], foe, Life.way(e, new double[]{48.5, 24.2}, new double[]{61.0, 24.2}), 0.25, null));
-                }).pause(20);
-                e.join(260);
-                uncuff(e, foe, g);
-                e.run(() -> Colony.tell(e.p, "За спиной шёпот: «" + e.line("note.after.truth") + "»"));
-            }), Event.opt("«Это я начал»", "Взять всё на себя: карцер, зато уважение.", () -> {
-                e.say(() -> boss[0], "note.mine", 50);
-                e.run(() -> {
-                    e.speak(foe, e.line("note.after.fell"));
-                    Life.rep(e.p, e.r, 20);
-                    foe.act(Act.STAND);
-                    e.giveBack(foe);
-                });
-                Life.toCell(e, 4, true, true);
-            })
-        ));
+        String who = "Напротив сопит " + foe.title() + ", тоже в наручниках.";
+        if (!w.eyes) {
+            e.ask(() -> boss[0], 400, 0, () -> List.of(e.line("note.ask"), who), () -> List.of(
+                Event.opt("«Упал с лестницы»", "Никого не сдать. Взыскание — обоим.", () -> {
+                    e.say(() -> boss[0], "note.fell", 50);
+                    e.run(() -> {
+                        e.speak(foe, e.line("note.after.fell"));
+                        Life.rep(e.p, e.r, 10);
+                    }).pause(26);
+                    uncuff(e, foe, g, office);
+                    e.run(() -> Colony.bad(e.p, e.r, "драка"));
+                }), Event.opt("«Он первый начал»", "Правда или нет — а сидеть ему.", () -> blame(e, foe, w, office, boss, "note.truth", -14)),
+                Event.opt("«Это я начал»", "Взять всё на себя: карцер, зато уважение.", () -> mine(e, foe, boss, "note.mine", 20, 4))
+            ));
+        } else if (w.mine) {
+            e.ask(() -> boss[0], 400, 2, () -> List.of(e.line("note.seen"), who), () -> List.of(
+                Event.opt("«Да, я. Было за что»", "Карцер, но без добавки за враньё.", () -> mine(e, foe, boss, "note.seen.yes", 10, 3)), Event.opt("«Он первый начал»", "При живом свидетеле…", () -> {
+                    e.r.snitch++;
+                    mine(e, foe, boss, "note.seen.lie", -8, 5);
+                }), Event.opt("(Молчать)", "Ни слова. Карцер, зато отряд оценит.", () -> mine(e, foe, boss, "note.seen.silent", 14, 4))
+            ));
+        } else {
+            e.ask(() -> boss[0], 400, 2, () -> List.of(e.line("note.saw"), who), () -> List.of(
+                Event.opt("«Он полез, я отбивался»", "Охрана подтвердит. Его — в карцер, вас отпустят.", () -> blame(e, foe, w, office, boss, "note.saw.yes", -6)),
+                Event.opt("«Сами разберёмся»", "Карцер на двоих и уважение на одного.", () -> mine(e, foe, boss, "note.saw.both", 16, 2)), Event.opt("«Упали с лестницы»", "На плацу. Оба. Одновременно.", () -> {
+                    e.say(() -> boss[0], "note.saw.fell", 50);
+                    e.run(() -> {
+                        e.speak(foe, e.line("note.after.fell"));
+                        Life.rep(e.p, e.r, 10);
+                    }).pause(26);
+                    uncuff(e, foe, g, office);
+                    e.run(() -> Colony.bad(e.p, e.r, "враньё начальнику"));
+                })
+            ));
+        }
+    }
+
+    /** Сидеть ему: уводят у вас на глазах. */
+    private static void blame(Event e, OfficerEntity foe, Heat w, boolean office, OfficerEntity[] boss, String key, int rep) {
+        e.r.snitch++;
+        e.say(() -> boss[0], key, 50, "n", whom(foe));
+        e.run(() -> {
+            e.speak(foe, e.line("rob.call"));
+            Life.rep(e.p, e.r, rep);
+            if (w.g[1] != null) {
+                e.also(Life.march(w.g[1], foe, Life.way(e, new double[]{48.5, 24.2}, new double[]{61.0, 24.2}), 0.25, null));
+            }
+        }).pause(20);
+        e.join(260);
+        uncuff(e, foe, w.g, office);
+        e.run(() -> Colony.tell(e.p, "За спиной шёпот: «" + e.line("note.after.truth") + "»"));
+    }
+
+    /** Сидеть вам. */
+    private static void mine(Event e, OfficerEntity foe, OfficerEntity[] boss, String key, int rep, int hours) {
+        e.say(() -> boss[0], key, 50);
+        e.run(() -> {
+            if (rep > 0) {
+                e.speak(foe, e.line("note.after.fell"));
+            }
+
+            Life.rep(e.p, e.r, rep);
+            foe.act(Act.STAND);
+            e.giveBack(foe);
+        });
+        Life.toCell(e, hours, true, true);
     }
 
     /** Кого: «Серого — в ШИЗО». */
@@ -364,8 +956,8 @@ final class LifeFight {
         };
     }
 
-    private static void uncuff(Event e, OfficerEntity foe, OfficerEntity[] g) {
-        Grab.off(e, () -> g[0], Campus.at(e.server, 48.5, 1, 20.6), 0.0F);
+    private static void uncuff(Event e, OfficerEntity foe, OfficerEntity[] g, boolean office) {
+        Grab.off(e, () -> g[0], office ? Campus.at(e.server, 48.5, 1, 20.6) : null, 0.0F);
         e.run(() -> {
             e.goal = null;
             e.sound(SoundEvents.CHAIN_BREAK, 0.8F, 1.3F);
@@ -399,9 +991,33 @@ final class LifeFight {
         });
         // бьются по очереди всё время, пока решаете
         boolean[] kicked = {false};
+        int[] seen = {0};
+        OfficerEntity[] cop = new OfficerEntity[2];
         e.every = () -> {
             if (a.act() != Act.FIGHT || b.act() != Act.FIGHT) {
                 return;
+            }
+
+            if (cop[0] == null && e.total % 4 == 0) {
+                OfficerEntity by = Eyes.guard(a);
+                seen[0] = by == null ? Math.max(0, seen[0] - 2) : seen[0] + 4;
+                if (seen[0] >= 24) {
+                    // при охране долго не подерёшься
+                    by.sayTo(p, e.line(Eyes.tower(by) ? "fight.tower" : "fight.seen"));
+                    e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 1.9F);
+                    cop[0] = e.lend(Life.KABAN);
+                    cop[1] = e.lend(Life.BOYKO);
+                }
+            }
+
+            if (cop[0] != null) {
+                if (e.run(cop[0], a.position(), 2.6, 1.6)) {
+                    cop[0].stay();
+                }
+
+                if (cop[1] != null && e.run(cop[1], b.position(), 2.6, 1.6)) {
+                    cop[1].stay();
+                }
             }
 
             a.lookAt(b.position());
@@ -441,7 +1057,7 @@ final class LifeFight {
                 return true;
             };
         });
-        e.then("дерутся", 260, null, () -> end[0] != 0);
+        e.then("дерутся", 260, null, () -> end[0] != 0 || cop[0] != null);
         e.run(() -> {
             e.onHit = null;
             if (end[0] == 1) {
@@ -458,7 +1074,11 @@ final class LifeFight {
             OfficerEntity w = e.lend(Life.BOYKO);
             boolean first = e.p.getRandom().nextBoolean();
             e.run(() -> {
-                e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 1.9F);
+                if (cop[0] == null) {
+                    e.sound(SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.6F, 1.9F);
+                }
+
+                cop[0] = k;
                 e.goal = "Охрана! Держитесь в стороне";
                 k.wild = true;
                 w.wild = true;

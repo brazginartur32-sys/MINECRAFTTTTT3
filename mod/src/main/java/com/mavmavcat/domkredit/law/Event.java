@@ -40,6 +40,9 @@ class Event extends Scene {
     private int waited;
     /** Вариант, который означает молчание. */
     private int silent;
+    /** Сколько раз махнул кулаком посреди этого случая и до какого такта удар не считается новым. */
+    int strikes;
+    int struck;
 
     Event(ServerPlayer p, String title) {
         super(p, title);

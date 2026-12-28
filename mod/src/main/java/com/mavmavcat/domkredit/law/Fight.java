@@ -48,6 +48,8 @@ final class Fight {
     int hits;
     private int crouchAt = -100;
     private boolean crouched;
+    /** Когда игрок бил в последний раз: частые удары закрывшийся держит. */
+    private int hitAt = -100;
 
     Fight(Event e) {
         this.e = e;
@@ -61,6 +63,16 @@ final class Fight {
         }
 
         return this;
+    }
+
+    boolean has(OfficerEntity o) {
+        for (Foe f : this.foes) {
+            if (f.o == o) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void noise(net.minecraft.sounds.SoundEvent s, Vec3 at, float volume, float pitch) {
@@ -149,6 +161,22 @@ final class Fight {
             return;
         }
 
+        if (this.crouched && this.age - this.crouchAt > 46) {
+            // сидеть в защите вечно не выйдет: пробивает ногой
+            this.noise(SoundEvents.SHIELD_BREAK.value(), this.e.p.position(), 0.8F, 1.1F);
+            this.noise(SoundEvents.PLAYER_ATTACK_KNOCKBACK, this.e.p.position(), 1.0F, 0.8F);
+            hurt(this.e, f.force * 0.6F);
+            this.e.p.knockback(0.6, f.o.getX() - this.e.p.getX(), f.o.getZ() - this.e.p.getZ());
+            this.e.p.hurtMarked = true;
+            this.crouchAt = this.age - 20;
+            Colony.info(this.e.p, "Пробил защиту! Приседайте под замах, а не сидите", ChatFormatting.GOLD);
+            if (this.e.p.getHealth() <= 4.0F) {
+                this.result = LOST;
+            }
+
+            return;
+        }
+
         if (this.crouched) {
             boolean just = this.age - this.crouchAt <= 11;
             this.noise(SoundEvents.SHIELD_BLOCK.value(), this.e.p.position(), 0.8F, just ? 1.4F : 0.9F);
@@ -188,8 +216,20 @@ final class Fight {
                 double power = k > 0.75 ? 1.0 : 0.35;
                 if (f.stun > 0) {
                     power *= 1.7;
+                } else if (this.crouched) {
+                    // с корточек не ударишь
+                    power *= 0.4;
+                } else if (f.wind < 0 && this.age - this.hitAt < 14 && o.getRandom().nextInt(100) < 45) {
+                    // молотит без остановки — тот просто закрылся
+                    this.hitAt = this.age;
+                    this.e.p.swing(InteractionHand.MAIN_HAND, true);
+                    this.noise(SoundEvents.SHIELD_BLOCK.value(), o.position(), 0.7F, 1.2F);
+                    Colony.info(this.e.p, "Закрылся. Дождитесь замаха — и под руку", ChatFormatting.GRAY);
+                    f.wait = Math.min(f.wait, 8);
+                    return true;
                 }
 
+                this.hitAt = this.age;
                 this.hits++;
                 f.hp -= power;
                 this.e.p.swing(InteractionHand.MAIN_HAND, true);

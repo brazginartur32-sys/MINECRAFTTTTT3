@@ -647,9 +647,16 @@ final class Grab {
                 who.look(yaw, 0.0F);
                 at[1] = Walk.beside(level, at[0], f.scale(-0.9));
                 at[2] = Walk.beside(level, at[0], new Vec3(f.z, 0.0, -f.x).scale(0.5).add(f.scale(0.05)));
-                who.act(Act.HANDS);
                 guard.bubble(shout);
                 t[0] = 1;
+                if (who.act() == Act.OUT || who.act() == Act.LIE) {
+                    // уже лежит: только перевернуть
+                    who.act(Act.PRONE);
+                    t[0] = 3;
+                } else {
+                    who.act(Act.HANDS);
+                }
+
                 return false;
             }
 

@@ -4,6 +4,7 @@ import com.mavmavcat.domkredit.entity.GuardEntity;
 import com.mavmavcat.domkredit.entity.ModNpc;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.entity.PoliceEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
@@ -48,9 +49,9 @@ final class Eyes {
     }
 
     /** Кто из охраны колонии его видит; сперва те, кто может добежать. */
-    static OfficerEntity guard(ServerPlayer p) {
+    static OfficerEntity guard(Entity p) {
         for (int[] g : GUARDS) {
-            OfficerEntity o = Colony.person(g[0], p.level());
+            OfficerEntity o = Colony.person(g[0], (ServerLevel)p.level());
             if (sees(o, p, g[1])) {
                 return o;
             }
@@ -59,10 +60,11 @@ final class Eyes {
         return null;
     }
 
+    /** Вольные: дерутся не при них — и они молчат. */
     static OfficerEntity staff(ServerPlayer p) {
         for (int i : STAFF) {
             OfficerEntity o = Colony.person(i, p.level());
-            if (sees(o, p, 16.0)) {
+            if (o != null && !o.borrowed && sees(o, p, 16.0)) {
                 return o;
             }
         }

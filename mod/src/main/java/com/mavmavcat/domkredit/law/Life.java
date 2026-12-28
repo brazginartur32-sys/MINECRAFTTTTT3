@@ -122,6 +122,7 @@ public final class Life {
         new Kind("станок", WORK, 2.0, p -> has(p, PETROVICH) && Colony.box(Colony.local(p), 83, 19, 95, 29), LifeDay::machine),
         new Kind("храп", NIGHT, 1.2, p -> has(p, LYOHA, GREY) && above(p), LifeDay::snore),
         new Kind("шмон", NIGHT, 2.2, p -> has(p, KABAN, BOYKO, ARKADY, TOLIK, LYOHA) && above(p), LifeFight::search),
+        new Kind("фингал", FREE | MEALS | WORK, 9.0, LifeFight::bruised, LifeFight::eye),
         new Kind("тёмная", NIGHT, 6.0, p -> Custody.rec(p).snitch > 1 && has(p, GREY, LYOHA) && above(p), LifeFight::dark)
     );
 
@@ -135,6 +136,7 @@ public final class Life {
         COUNT.clear();
         SPOT.clear();
         Lines.reset();
+        LifeFight.reset();
         LifeWar.reset();
         Breakout.reset();
         Plan.reset();
@@ -328,7 +330,17 @@ public final class Life {
         }
 
         int i = o.slot - 200;
-        if (o.borrowed || i < 0 || i > ARKADY || e != null && e.firm) {
+        if (i < 0 || i > ARKADY || e != null && e.esc != null) {
+            return;
+        }
+
+        if (e != null && e.firm) {
+            LifeFight.strike(p, e, o);
+            return;
+        }
+
+        if (o.borrowed && (e == null || !e.lent.contains(o))) {
+            // занят чужим случаем
             return;
         }
 
@@ -694,21 +706,52 @@ public final class Life {
     /** Дальше по случаю — карцер. held — игрок уже скручен. */
     static void toCell(Event e, int hours, boolean calmly, boolean held) {
         e.firm = true;
-        e.goal = "Вас ведут в ШИЗО";
         OfficerEntity[] g = new OfficerEntity[2];
+        boolean[] calm = {calmly};
+        int[] down = {0};
         e.run(() -> {
+            e.goal = held || calmly ? "Вас ведут в ШИЗО" : "Бежит охрана! Присядьте — ляжете сами";
             g[0] = e.lend(KABAN);
             g[1] = e.lend(BOYKO);
+            if (g[1] != null && (g[0] == null || g[1].distanceTo(e.p) < g[0].distanceTo(e.p) - 1.0F)) {
+                // крутит тот, кто ближе
+                OfficerEntity o = g[0];
+                g[0] = g[1];
+                g[1] = o;
+            }
+
             e.r.shizo = Math.max(e.r.shizo, hours * Crime.HOUR);
             Custody.dirty(e.p);
-            if (!held) {
-                e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), calmly ? EscortEntity.HANDS : EscortEntity.STAND);
+            if (!held && calmly) {
+                e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.HANDS);
             }
         });
         if (!held) {
-            e.then("бегут", 130, null, () -> e.chase(g[0], 3.2, 1.5) & e.chase(g[1], 3.4, 1.5));
-            e.run(() -> closeUp(e, g));
-            Grab.player(e, () -> g[0], () -> g[1], calmly, e.line(calmly ? "fight.obey" : "fight.baton"), Lines.pick(e.p, "cop.frisk"));
+            // пока не добежали, вы на своих ногах: можно лечь самому, а можно побегать по плацу
+            e.then("бегут", 260, null, () -> {
+                down[0] = e.crouch() ? down[0] + 1 : 0;
+                if (down[0] >= 8 && !calm[0]) {
+                    calm[0] = true;
+                    if (e.esc == null) {
+                        e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.HANDS);
+                    }
+                }
+
+                boolean a = e.chase(g[0], 2.6, 1.7);
+                boolean b = e.chase(g[1], 2.9, 1.7);
+                return a && (b || g[1] == null || g[1].distanceTo(e.p) < 8.0F || e.age > 200);
+            });
+            e.split(() -> {
+                closeUp(e, g);
+                e.goal = "Вас ведут в ШИЗО";
+                if (e.esc == null) {
+                    e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), calm[0] ? EscortEntity.HANDS : EscortEntity.STAND);
+                } else {
+                    e.mode(calm[0] ? EscortEntity.HANDS : EscortEntity.STAND);
+                }
+
+                Grab.player(e, () -> g[0], () -> g[1], new Grab.Manner(calm[0], hours >= 6 ? 2 : calm[0] ? 0 : 1), e.line(calm[0] ? "fight.obey" : "fight.baton"), Lines.pick(e.p, "cop.frisk"));
+            });
         }
 
         walkCell(e, () -> g[0], () -> g[1], hours);

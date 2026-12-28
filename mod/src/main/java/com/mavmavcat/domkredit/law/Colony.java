@@ -352,7 +352,7 @@ public final class Colony {
         }
 
         String what;
-        if (LATER.containsKey(p.getUUID()) && !led && !Life.firm(p) && !Custody.busy(p)) {
+        if (LATER.containsKey(p.getUUID()) && !led && !Life.firm(p) && !Custody.busy(p) && !LifeWar.alarm()) {
             shizo(p, r, LATER.remove(p.getUUID()));
         }
 
@@ -517,6 +517,13 @@ public final class Colony {
     /** Карцер: двое подходят, кладут, застёгивают и ведут. */
     static void shizo(ServerPlayer p, LawData.Record r, int hours) {
         SEW.remove(p.getUUID());
+        if (LifeWar.alarm() && r.shizo <= 0L) {
+            // под сиреной никого через плац не водят: отсидит, но после отбоя
+            tell(p, "ШИЗО на " + Crime.hoursText(hours) + " — сразу после отбоя.");
+            LATER.merge(p.getUUID(), hours, Math::max);
+            return;
+        }
+
         if (!Life.start(p, Life.cell(p, hours, false))) {
             // сейчас его куда-то ведут: в карцер — сразу, как освободится
             LATER.merge(p.getUUID(), hours, Math::max);
