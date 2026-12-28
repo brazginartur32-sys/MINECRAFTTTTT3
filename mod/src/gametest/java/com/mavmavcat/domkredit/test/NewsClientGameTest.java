@@ -1025,6 +1025,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("взятка", this::bribe);
         this.part("дверь", this::door);
         this.part("прохожий", this::citizen);
+        this.part("стойка", this::desk);
         this.part("война", this::wartime);
         this.part("граница", this::border);
     }
@@ -1251,6 +1252,36 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.check("второй — полиция: " + this.state(), this.on(Custody::debugBusy));
         this.until("высылка", 2400, () -> !this.on(Custody::debugBusy), true, null);
         this.check("дома, на свободе, въезд закрыт", !this.on(p -> Country.away(p)) && !this.on(LawService::jailed) && this.on(p -> Travel.canEnter(p)) != null);
+    }
+
+    /** Показал паспорт в обменнике, а на него листовка: служащий звонит, и скоро приходят. */
+    private void desk() {
+        this.toCity();
+        this.run(p -> {
+            LawService.debugWanted(p, Crime.BREAKING, 2, 10);
+            Probe.sought(p, -1);
+            for (int k = 0; k < 4; k++) {
+                com.mavmavcat.domkredit.bank.BankService.give(p, new ItemStack(com.mavmavcat.domkredit.ModItems.TALER, 40));
+            }
+
+            Vec3 at = CityLife.debugPost(1000, 2.0);
+            p.teleportTo(at.x, at.y, at.z);
+        });
+        this.time(3000);
+        this.ctx.waitTicks(100);
+        String said = "";
+        for (int i = 0; i < 20 && !said.contains("«"); i++) {
+            String why = this.on(p -> CityLife.exchange(p, 1, true));
+            this.ctx.waitTicks(4);
+            said = this.on(p -> Probe.around(p, 5));
+            if (i == 0) {
+                LOG.info("DKM-NEWS обменник: {} / {}", why, said);
+            }
+        }
+
+        this.snap("за стойкой");
+        this.check("служащий узнал: " + said, said.contains("«"));
+        this.until("за ним пришли", 1300, () -> !this.about().contains("· нет") || this.on(Custody::debugBusy), true, null);
     }
 
     private void wartime() {

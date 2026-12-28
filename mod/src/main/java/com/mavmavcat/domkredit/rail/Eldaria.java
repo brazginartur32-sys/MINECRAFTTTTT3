@@ -570,6 +570,7 @@ public class Eldaria extends SavedData {
         p.jobSince = today(s);
         p.strikes = 0;
         e.setDirty();
+        com.mavmavcat.domkredit.law.Abroad.desk(pl, 60);
         tell(pl, j.employer, "Контракт подписан: «" + j.title + "». Ставка — " + wage(s, job, p.shifts[job]) + " т за смену (" + GRADE[grade(p.shifts[job])] + "), до "
             + DAILY_SHIFTS + " смен в день. Место работы: " + officeName(job) + ". Смену можно начать у начальника или в телефоне («Эльдария»).");
         return null;

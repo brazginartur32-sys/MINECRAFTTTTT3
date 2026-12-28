@@ -106,6 +106,7 @@ public final class Hotel {
         c.rooms.put(p.getUUID(), s);
         c.setDirty();
         GUIDES.put(p.getUUID(), server.overworld().getGameTime() + 2400L);
+        com.mavmavcat.domkredit.law.Abroad.desk(p, 70);
         return old != null
             ? "«Номер " + number(s.room) + " остаётся за вами ещё на сутки»."
             : "«Ваш номер — " + number(s.room) + ", " + floor(s.room) + ". Ключ до полудня следующего дня: дверь откроется только вам, кровать застелена. Доброй ночи!»";

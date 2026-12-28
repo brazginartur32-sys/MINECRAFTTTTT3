@@ -737,7 +737,12 @@ public final class CityLife {
             amount = -1;
         }
 
-        return sell ? Country.sellTalers(p, amount) : Country.buyTalers(p, amount);
+        String why = sell ? Country.sellTalers(p, amount) : Country.buyTalers(p, amount);
+        if (why == null) {
+            com.mavmavcat.domkredit.law.Abroad.desk(p, 30);
+        }
+
+        return why;
     }
 
     public static String marketBuy(ServerPlayer p, int stall, int item) {
@@ -821,6 +826,7 @@ public final class CityLife {
             }
 
             co.owners.put(house.id(), p.getUUID());
+            com.mavmavcat.domkredit.law.Abroad.desk(p, 80);
             co.ownerNames.put(house.id(), p.getGameProfile().name());
             co.powered.remove(house.id());
             co.renovated.add(house.id());

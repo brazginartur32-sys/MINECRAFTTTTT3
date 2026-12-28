@@ -342,6 +342,39 @@ public final class Abroad {
         return r != null && !r.wanted.isEmpty() && r.hideFor == SOUGHT && !WarService.closed(p.level().getServer());
     }
 
+    /**
+     * Показал паспорт за стойкой (гостиница, контракт, ратуша, обменник), а листовка висит у них же под стеклом.
+     * Служащий улыбается и тянется к телефону: у того, кто это заметил, есть полминуты.
+     */
+    public static void desk(ServerPlayer p, int chance) {
+        LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());
+        if (r == null || r.wanted.isEmpty() || p.isCreative() || WarService.alert(true)) {
+            return;
+        }
+
+        com.mavmavcat.domkredit.rail.CityNpcEntity n = null;
+        for (com.mavmavcat.domkredit.rail.CityNpcEntity c : p.level().getEntitiesOfClass(com.mavmavcat.domkredit.rail.CityNpcEntity.class, p.getBoundingBox().inflate(6.0))) {
+            if (c.role() != com.mavmavcat.domkredit.rail.CityNpcEntity.RESIDENT && (n == null || c.distanceToSqr(p) < n.distanceToSqr(p))) {
+                n = c;
+            }
+        }
+
+        if (n == null || !sought(p) || p.getRandom().nextInt(100) >= chance) {
+            return;
+        }
+
+        Hunt h = hunt(p);
+        long at = LawService.now(p.level().getServer()) + (26 + p.getRandom().nextInt(12)) * 20L;
+        if (h.next <= at || Patrol.active(p.getUUID())) {
+            // и так уже едут
+            return;
+        }
+
+        h.next = at;
+        n.sayTo(p, Lines.pick(p, "abroad.desk"));
+        n.gesture(com.mavmavcat.domkredit.entity.Act.PHONE, 110, com.mavmavcat.domkredit.ModItems.PHONE);
+    }
+
     /** Прохожий узнал по листовке. */
     public static String folk(ServerPlayer p) {
         return sought(p) && p.getRandom().nextInt(100) < 45 ? Lines.pick(p, "abroad.folk") : null;
@@ -682,8 +715,8 @@ public final class Abroad {
 
     static void debugSought(ServerPlayer p, int knocks) {
         Custody.rec(p).hideFor = SOUGHT;
-        hunt(p).next = 0L;
-        hunt(p).knocks = knocks;
+        hunt(p).next = knocks < 0 ? LawService.now(p.level().getServer()) + 99999L : 0L;
+        hunt(p).knocks = Math.max(0, knocks);
     }
 
     /** Сколько ещё ждать, пока дело спишут. */
