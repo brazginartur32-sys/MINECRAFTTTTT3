@@ -139,11 +139,62 @@ final class Grab {
     }
 
     static void player(Scene s, Supplier<? extends ModNpc> a, Supplier<? extends ModNpc> b, Manner how, String lie, String frisk) {
-        // приём выбирают на месте: видно, есть ли рядом стена и далеко ли капот
         s.split(() -> {
-            choose(s, how);
-            build(s, a::get, b::get, how, lie, frisk);
+            down(s, a::get, how);
+            // приём выбирают на месте: видно, есть ли рядом стена и далеко ли капот
+            s.split(() -> {
+                choose(s, how);
+                build(s, a::get, b::get, how, lie, frisk);
+            });
         });
+    }
+
+    /** Забор, фонтан, дерево, крыша, вода: там не крутят — сперва стаскивают на ровное место. */
+    private static void down(Scene s, Supplier<ModNpc> a, Manner how) {
+        Vec3 at = s.esc == null ? Scene.ground(s.level, s.p) : s.esc.position();
+        ModNpc cop = a.get();
+        Vec3 to = Walk.yard(s.level, at, cop);
+        if (to == null) {
+            return;
+        }
+
+        double high = at.y - to.y;
+        boolean wet = !s.level.getFluidState(net.minecraft.core.BlockPos.containing(at.x, at.y + 0.1, at.z)).isEmpty();
+        Vec3 out = new Vec3(to.x - at.x, 0.0, to.z - at.z).normalize();
+        float yaw = (float)Math.toDegrees(Math.atan2(-out.x, out.z));
+        Vec3[] foot = new Vec3[1];
+        s.run(() -> {
+            if (s.esc == null) {
+                s.hold(at, yaw, how.calmly ? EscortEntity.HANDS : EscortEntity.STAND);
+            }
+
+            s.esc.stop();
+            s.esc.face(yaw);
+            foot[0] = Walk.beside(s.level, to, out.scale(1.5));
+            s.speak(a.get(), Lines.pick(s.p, wet ? "grab.wet" : high > 2.6 ? "grab.roof" : "grab.fence"));
+        });
+        s.then("снизу", 120, null, () -> near(a.get(), foot[0], 0.24, at));
+        s.run(() -> {
+            act(a.get(), Act.HAUL);
+            s.mode(high > 0.4 ? EscortEntity.THROWN : EscortEntity.DRAG);
+            noise(s.level, at, wet ? SoundEvents.PLAYER_SPLASH : SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.9F, 0.8F);
+        });
+        int[] t = {0};
+        int time = (int)Math.max(9.0, Math.min(24.0, 7.0 + Math.hypot(to.x - at.x, to.z - at.z) * 1.4 + Math.max(0.0, high)));
+        s.then("стаскивают", 40, null, () -> {
+            double k = Math.min(1.0, ++t[0] / (double)time);
+            // в стороны ровно, вниз — как падают
+            double y = high > 0.0 ? at.y - high * k * k : at.y - high * k;
+            s.esc.place(new Vec3(at.x + (to.x - at.x) * k, y, at.z + (to.z - at.z) * k), yaw, false);
+            return k >= 1.0;
+        });
+        s.run(() -> {
+            s.esc.place(to, yaw, false);
+            thud(s, to, high > 2.6 ? 3.0 : 1.4);
+            act(a.get(), Act.STAND);
+            whisper(s, "grab.landed");
+        }).pause(6);
+        s.run(() -> s.mode(how.calmly ? EscortEntity.HANDS : EscortEntity.COWER)).pause(8);
     }
 
     private static void choose(Scene s, Manner how) {

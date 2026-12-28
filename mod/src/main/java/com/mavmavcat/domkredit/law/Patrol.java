@@ -78,8 +78,15 @@ final class Patrol {
         this.danger = danger;
     }
 
+    /** Дело кончилось: идут к машине, садятся и уезжают. */
+    private record Going(PatrolCarEntity car, List<PoliceEntity> men, int[] age) {
+    }
+
+    private static final List<Going> GOING = new ArrayList<>();
+
     static void reset() {
         ALL.clear();
+        GOING.clear();
     }
 
     static boolean active(UUID who) {
@@ -341,6 +348,7 @@ final class Patrol {
     // ------------------------------------------------------------------ погоня
 
     static void tick(MinecraftServer server) {
+        GOING.removeIf(Patrol::going);
         if (ALL.isEmpty()) {
             return;
         }
@@ -398,20 +406,66 @@ final class Patrol {
 
     /** Машина уезжает; кто сел — вместе с ней, остальные уходят пешком. */
     private void go(PatrolCarEntity car, List<PoliceEntity> men) {
+        if (car == null || !car.isAlive()) {
+            men.forEach(Beat::release);
+            return;
+        }
+
+        car.siren(false);
+        car.ttl = Math.max(car.ttl, 400);
         for (PoliceEntity c : men) {
-            if (car != null && car.isAlive()) {
-                if (c.getVehicle() != car) {
-                    c.discard();
-                }
-            } else {
+            if (c.isAlive() && c.getVehicle() != car) {
+                c.chasing = false;
+                c.idle();
+                c.puppet();
+                c.act(Act.STAND);
+            }
+        }
+
+        GOING.add(new Going(car, new ArrayList<>(men), new int[]{0}));
+    }
+
+    private static boolean going(Going g) {
+        g.men.removeIf(c -> !c.isAlive());
+        if (!g.car.isAlive()) {
+            g.men.forEach(Beat::release);
+            return true;
+        }
+
+        ServerLevel level = (ServerLevel)g.car.level();
+        if (!board(level, g.car, g.men, 0.19) && ++g.age[0] < 240) {
+            return false;
+        }
+
+        for (PoliceEntity c : g.men) {
+            if (c.getVehicle() != g.car) {
                 Beat.release(c);
             }
         }
 
-        if (car != null && car.isAlive()) {
-            car.siren(false);
-            home(this.level, car);
+        home(level, g.car);
+        return true;
+    }
+
+    /** Дойти до дверей и сесть; true — все в машине. */
+    private static boolean board(ServerLevel level, PatrolCarEntity car, List<PoliceEntity> men, double speed) {
+        boolean all = true;
+        for (int i = 0; i < men.size(); i++) {
+            PoliceEntity c = men.get(i);
+            if (c.getVehicle() == car) {
+                continue;
+            }
+
+            Vec3 to = Walk.floor(level, car.beside(i % 2 == 0, i % 2 == 0 ? 0.0 : 0.2));
+            if (c.position().distanceTo(to) < 0.8 || Walk.toward(c, to, speed)) {
+                c.startRiding(car, true, true);
+                level.playSound(null, car.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.NEUTRAL, 0.8F, 1.3F);
+            } else {
+                all = false;
+            }
         }
+
+        return all;
     }
 
     /** Пустить машину к участку: проедет немного и пропадёт за кадром. */
@@ -453,26 +507,17 @@ final class Patrol {
     }
 
     private boolean aboard(ServerPlayer p, PatrolCarEntity car, List<PoliceEntity> men) {
-        boolean here = car != null && car.isAlive();
-        boolean all = true;
-        for (int i = 0; i < men.size(); i++) {
-            PoliceEntity c = men.get(i);
-            if (!here) {
-                Vec3 d = new Vec3(c.getX() - p.getX(), 0.0, c.getZ() - p.getZ());
-                Vec3 to = c.position().add(d.lengthSqr() < 0.01 ? new Vec3(12.0, 0.0, 0.0) : d.normalize().scale(12.0));
-                Walk.toward(c, Walk.floor(this.level, to), 0.3);
-            } else if (c.getVehicle() != car) {
-                Vec3 to = Walk.floor(this.level, car.beside(i % 2 == 0, i % 2 == 0 ? 0.0 : 0.2));
-                if (c.position().distanceTo(to) < 0.8 || Walk.toward(c, to, 0.3)) {
-                    c.startRiding(car, true, true);
-                    this.level.playSound(null, car.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.NEUTRAL, 0.8F, 1.3F);
-                } else {
-                    all = false;
-                }
-            }
+        if (car != null && car.isAlive()) {
+            return board(this.level, car, men, 0.3);
         }
 
-        return all;
+        for (PoliceEntity c : men) {
+            Vec3 d = new Vec3(c.getX() - p.getX(), 0.0, c.getZ() - p.getZ());
+            Vec3 to = c.position().add(d.lengthSqr() < 0.01 ? new Vec3(12.0, 0.0, 0.0) : d.normalize().scale(12.0));
+            Walk.toward(c, Walk.floor(this.level, to), 0.3);
+        }
+
+        return true;
     }
 
     /** Все, кто уже на ногах. */

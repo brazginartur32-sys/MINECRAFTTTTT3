@@ -768,6 +768,45 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
         this.part("подвал", this::cellar);
         this.part("соседи", this::neighbours);
+        this.part("слезай", this::climb);
+    }
+
+    /** Поймали на крыше, на заборе и в воде: стаскивают на ровное и только там крутят. */
+    private void climb() {
+        String[] what = {"крыша", "забор", "вода"};
+        for (int i = 0; i < 3; i++) {
+            this.clean();
+            this.street();
+            BlockPos c = this.on(p -> {
+                BlockPos q = p.blockPosition().offset(9, 0, 9);
+                return new BlockPos(q.getX(), p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, q.getX(), q.getZ()), q.getZ());
+            });
+            String at = c.getX() + " " + c.getY() + " " + c.getZ();
+            String box = (c.getX() - 8) + " " + c.getY() + " " + (c.getZ() - 8) + " " + (c.getX() + 8) + " " + (c.getY() + 9) + " " + (c.getZ() + 8);
+            this.sp.getServer().runCommand("fill " + box + " minecraft:air");
+            this.sp.getServer().runCommand("fill " + (c.getX() - 8) + " " + (c.getY() - 1) + " " + (c.getZ() - 8) + " " + (c.getX() + 8) + " " + (c.getY() - 1) + " " + (c.getZ() + 8) + " minecraft:stone");
+            double up = 1.0;
+            if (i == 0) {
+                this.sp.getServer().runCommand("fill " + (c.getX() - 2) + " " + c.getY() + " " + (c.getZ() - 2) + " " + (c.getX() + 2) + " " + (c.getY() + 4) + " " + (c.getZ() + 2) + " minecraft:bricks");
+                up = 5.0;
+            } else if (i == 1) {
+                this.sp.getServer().runCommand("setblock " + at + " minecraft:oak_fence");
+                up = 1.5;
+            } else {
+                this.sp.getServer().runCommand("fill " + (c.getX() - 2) + " " + (c.getY() - 3) + " " + (c.getZ() - 2) + " " + (c.getX() + 2) + " " + (c.getY() - 1) + " " + (c.getZ() + 2) + " minecraft:water");
+                up = -0.6;
+            }
+
+            this.sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.1f %.2f %.1f", c.getX() + 0.5, c.getY() + up, c.getZ() + 0.5));
+            this.ctx.waitTicks(20);
+            this.run(p -> Probe.now(p));
+            this.until(what[i] + ": стащили и скрутили", 900, () -> this.on(p -> Probe.mode(p) == com.mavmavcat.domkredit.entity.EscortEntity.DOWN), true, null);
+            double y = this.on(p -> p.getY());
+            this.check(what[i] + ": лежит на земле: " + y + " при земле " + c.getY(), Math.abs(y - c.getY()) < 1.3);
+            this.watched(what[i]);
+        }
+
+        this.clean();
     }
 
     /** Соседи видят, как крутят: здороваются, глазеют, снимают, а потом встречают с отсидки. */

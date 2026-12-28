@@ -180,6 +180,24 @@ public final class Probe {
         }
     }
 
+    /** Двое подошли и берут прямо здесь, где бы ни стоял. */
+    public static void now(ServerPlayer p) {
+        LawData.Record r = Custody.rec(p);
+        r.wanted = Crime.BREAKING;
+        r.charge = Crime.BREAKING;
+        java.util.List<com.mavmavcat.domkredit.entity.PoliceEntity> men = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            com.mavmavcat.domkredit.entity.PoliceEntity c = com.mavmavcat.domkredit.ModEntities.POLICE.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+            BlockPos q = p.blockPosition().offset(7, 0, i * 2 - 1);
+            c.setPos(q.getX() + 0.5, p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, q.getX(), q.getZ()), q.getZ() + 0.5);
+            Patrol.name(c, i, false, false);
+            p.level().addFreshEntity(c);
+            men.add(c);
+        }
+
+        Custody.capture(p, null, men, true);
+    }
+
     /** Как будто вчера вышел. */
     public static void back(ServerPlayer p) {
         LawData.get(p.level().getServer()).record(p.getUUID()).back = Custody.day(p.level().getServer());

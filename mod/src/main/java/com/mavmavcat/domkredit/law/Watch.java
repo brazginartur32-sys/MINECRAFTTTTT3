@@ -49,7 +49,9 @@ public final class Watch {
 
     static void look(Scene s) {
         ticks++;
-        if (s.esc != null && !EscortEntity.seated(s.esc.mode()) && s.esc.mode() != EscortEntity.PULLUP && !s.title.equals("побег: лаз") && !s.title.equals("побег: верёвка")) {
+        // стаскивают с забора или крыши: в воздухе он законно
+        boolean down = s.step().equals("снизу") || s.step().equals("стаскивают");
+        if (s.esc != null && !down && !EscortEntity.seated(s.esc.mode()) && s.esc.mode() != EscortEntity.PULLUP && !s.title.equals("побег: лаз") && !s.title.equals("побег: верёвка")) {
             place(s, "задержанный", s.esc.position());
         }
 

@@ -612,6 +612,85 @@ final class Walk {
         return !Double.isNaN(f) && Math.abs(f - at.y) < 1.1 && g.straight(at, v, 0.0) && fits(g, v, 0.24) ? new Vec3(v.x, f, v.z) : null;
     }
 
+    /**
+     * Куда стащить того, кто забрался на забор, фонтан, дерево, крышу, стоит в воде или в яме: ближайшая сухая ровная земля,
+     * до которой cop дойдёт ногами. null — он и так стоит там, где можно крутить (или стаскивать некуда).
+     */
+    static Vec3 yard(ServerLevel level, Vec3 at, ModNpc cop) {
+        Ground g = new Ground(level);
+        double here = g.near(at.x, at.y, at.z);
+        boolean good = !Double.isNaN(here) && dry(level, at.x, here, at.z) && around(g, at.x, here, at.z) >= 2;
+        if (good && (cop == null || cop.position().distanceTo(at) < 2.2 || find(g, cop.position(), at).full)) {
+            return null;
+        }
+
+        List<Vec3> can = new ArrayList<>();
+        for (int dx = -9; dx <= 9; dx++) {
+            for (int dz = -9; dz <= 9; dz++) {
+                double x = Math.floor(at.x) + dx + 0.5;
+                double z = Math.floor(at.z) + dz + 0.5;
+                if (dx == 0 && dz == 0 || Math.hypot(dx, dz) > 9.2) {
+                    continue;
+                }
+
+                int by = (int)Math.floor(at.y + 0.01);
+                for (int cy = by + 1; cy >= by - 18; cy--) {
+                    double f = g.floor((int)Math.floor(x), cy, (int)Math.floor(z));
+                    if (!Double.isNaN(f)) {
+                        if (dry(level, x, f, z) && around(g, x, f, z) >= 5 && free(g, at, x, z)) {
+                            can.add(new Vec3(x, f, z));
+                        }
+
+                        break;
+                    }
+
+                    if (!g.open((int)Math.floor(x), cy, (int)Math.floor(z))) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        can.sort(java.util.Comparator.comparingDouble(v -> Math.hypot(v.x - at.x, v.z - at.z) + Math.abs(v.y - at.y) * 0.25));
+        for (int i = 0; i < Math.min(5, can.size()); i++) {
+            Vec3 v = can.get(i);
+            if (cop == null || cop.position().distanceTo(v) < 1.5 || find(g, cop.position(), v).full) {
+                return v;
+            }
+        }
+
+        return can.isEmpty() || good ? null : can.get(0);
+    }
+
+    private static boolean dry(ServerLevel level, double x, double y, double z) {
+        return level.getFluidState(BlockPos.containing(x, y + 0.1, z)).isEmpty();
+    }
+
+    /** Сколько клеток из восьми вокруг — ровный пол. */
+    private static int around(Ground g, double x, double y, double z) {
+        int n = 0;
+        for (int[] d : SIDES) {
+            double f = g.near(x + d[0], y, z + d[1]);
+            n += !Double.isNaN(f) && Math.abs(f - y) < 0.7 ? 1 : 0;
+        }
+
+        return n;
+    }
+
+    /** По воздуху до этого столбца на высоте того, кого стаскивают, стен нет. */
+    private static boolean free(Ground g, Vec3 at, double x, double z) {
+        double l = Math.hypot(x - at.x, z - at.z);
+        int n = (int)Math.ceil(l / 0.3);
+        for (int i = 2; i <= n; i++) {
+            double k = (double)i / n;
+            if (!g.clear((int)Math.floor(at.x + (x - at.x) * k), (int)Math.floor(at.z + (z - at.z) * k), (int)Math.floor(at.y + 0.6), at.y + 1.8)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** Поставить на пол у этой высоты: на козырёк или крышу над головой не закинет. */
     static Vec3 floor(ServerLevel level, Vec3 v) {
         return new Vec3(v.x, under(new Ground(level), v.x, v.y, v.z), v.z);
