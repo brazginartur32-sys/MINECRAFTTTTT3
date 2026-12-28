@@ -322,7 +322,7 @@ public final class Street {
         }
 
         List<CityNpcEntity> l = new ArrayList<>();
-        for (ModNpc n : people(p, 18.0)) {
+        for (ModNpc n : people(p, 24.0)) {
             // продавец стоит за прилавком, прохожий — хоть на ходу: знакомого увидел, остановился
             if (n instanceof CityNpcEntity c && (c.role() == CityNpcEntity.RESIDENT || c.role() == CityNpcEntity.MARKET) && !c.gaping() && !c.speaking() && busy(c) == null) {
                 l.add(c);
@@ -333,7 +333,7 @@ public final class Street {
         for (CityNpcEntity a : l) {
             for (CityNpcEntity b : l) {
                 boolean trade = a.role() == CityNpcEntity.MARKET;
-                if (a == b || b.role() != CityNpcEntity.RESIDENT || a.distanceToSqr(b) > (trade ? 64.0 : 81.0) || Math.abs(a.getY() - b.getY()) > 1.2 || !a.hasLineOfSight(b)) {
+                if (a == b || b.role() != CityNpcEntity.RESIDENT || a.distanceToSqr(b) > (trade ? 144.0 : 196.0) || Math.abs(a.getY() - b.getY()) > 1.2 || !a.hasLineOfSight(b)) {
                     continue;
                 }
 
@@ -361,16 +361,16 @@ public final class Street {
             this.next = now + 12;
             // к прилавку подходит покупатель, к знакомому — тот, кто первый заметил
             boolean trade = a.role() == CityNpcEntity.MARKET;
-            b.approach(a, trade ? 3.4 : 1.9, 160);
+            b.approach(a, trade ? 3.4 : 1.9, 260);
             if (trade || a.distanceTo(b) < 3.0F) {
-                a.gape(b, 160);
+                a.gape(b, 260);
             } else {
-                a.approach(b, 1.9, 160);
+                a.approach(b, 1.9, 260);
             }
         }
 
         boolean over(int now) {
-            if (!this.a.isAlive() || !this.b.isAlive() || this.a.isRemoved() || this.b.isRemoved() || this.a.distanceToSqr(this.b) > 100.0) {
+            if (!this.a.isAlive() || !this.b.isAlive() || this.a.isRemoved() || this.b.isRemoved() || this.a.distanceToSqr(this.b) > 256.0) {
                 return true;
             }
 
@@ -379,9 +379,9 @@ public final class Street {
             }
 
             if (this.i == 0 && this.a.distanceTo(this.b) > 4.2F) {
-                // ещё идут навстречу; не дошли за семь секунд — значит, не судьба
+                // ещё идут навстречу; не дошли за двенадцать секунд — значит, не судьба
                 this.next = now + 5;
-                return now - this.since > 140;
+                return now - this.since > 240;
             }
 
             if (this.i >= this.lines.length) {
