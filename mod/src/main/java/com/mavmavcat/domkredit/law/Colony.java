@@ -1043,13 +1043,18 @@ public final class Colony {
                 patrolWait = 0;
                 patrolStep++;
             } else if (night && patrolStep == 1 && patrolWait == 1) {
-                for (ServerPlayer p : level.players()) {
-                    LawData.Record r = LawData.get(server).records.get(p.getUUID());
-                    if (r != null && r.stage == LawData.Record.COLONY && r.spoon && r.shizo <= 0L) {
-                        info(p, "Шаги за дверью! Инспектор идёт…", ChatFormatting.RED);
-                        level.playSound(null, p.blockPosition(), SoundEvents.STONE_STEP, SoundSource.BLOCKS, 1.0F, 0.7F);
-                    }
-                }
+                steps(level, "Шаги за дверью! Инспектор идёт…");
+            }
+        }
+    }
+
+    /** Предупредить того, кто ковыряет стену: охранник на подходе. */
+    static void steps(ServerLevel level, String text) {
+        for (ServerPlayer p : level.players()) {
+            LawData.Record r = LawData.get(level.getServer()).records.get(p.getUUID());
+            if (r != null && r.stage == LawData.Record.COLONY && r.spoon && r.shizo <= 0L) {
+                info(p, text, ChatFormatting.RED);
+                level.playSound(null, p.blockPosition(), SoundEvents.STONE_STEP, SoundSource.BLOCKS, 1.0F, 0.7F);
             }
         }
     }

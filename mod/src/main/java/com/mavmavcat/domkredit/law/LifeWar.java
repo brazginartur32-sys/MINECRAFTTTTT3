@@ -302,6 +302,10 @@ final class LifeWar {
         if (part == Colony.P_NIGHT && !on && beat % 6 == 4) {
             // поднимается проверить пустой барак: у стены с ложкой его лучше не дожидаться
             o.send(Colony.post(server, 50, 1, 40), 90.0F, 0.9, Act.BACK);
+            if (server.getTickCount() % 500 < 20) {
+                Colony.steps(server.overworld(), "Шаги на лестнице! Инспектор поднимается…");
+            }
+
             return true;
         }
 
