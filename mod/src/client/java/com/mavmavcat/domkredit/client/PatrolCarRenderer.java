@@ -17,6 +17,8 @@ public class PatrolCarRenderer extends MobRenderer<PatrolCarEntity, CarRenderer.
     private static final Identifier TEXTURE = DomKredit.id("textures/entity/car_police.png");
 
     private static final Identifier VAN = DomKredit.id("textures/entity/car_suv.png");
+    /** Фургон группы захвата: тот же кузов, чёрный. */
+    private static final Identifier SQUAD = DomKredit.id("textures/entity/car_squad.png");
     private final CarRenderer.Model police;
     private final CarRenderer.Model van;
 
@@ -28,13 +30,13 @@ public class PatrolCarRenderer extends MobRenderer<PatrolCarEntity, CarRenderer.
 
     @Override
     public void submit(CarRenderer.State state, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector out, net.minecraft.client.renderer.state.CameraRenderState camera) {
-        this.model = state instanceof State s && s.look == 1 ? this.van : this.police;
+        this.model = state instanceof State s && s.look != 0 ? this.van : this.police;
         super.submit(state, pose, out, camera);
     }
 
     @Override
     public Identifier getTextureLocation(CarRenderer.State state) {
-        return state instanceof State s && s.look == 1 ? VAN : TEXTURE;
+        return state instanceof State s && s.look != 0 ? s.look == 2 ? SQUAD : VAN : TEXTURE;
     }
 
     @Override

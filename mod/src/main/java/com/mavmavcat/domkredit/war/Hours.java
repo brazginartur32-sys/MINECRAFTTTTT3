@@ -253,7 +253,15 @@ public final class Hours {
 
     private static void patrol(MinecraftServer server, ServerPlayer p, long now) {
         boolean foreign = Country.away(p);
-        if (!curfew(server, foreign) || !street(p) || WarService.alert(p) || !foreign && com.mavmavcat.domkredit.law.PoliceHouse.broken(server) || LawService.busy(p)) {
+        if (!foreign && LawService.wanted(p) && curfew(server, false) && street(p) && !WarService.alert(false)) {
+            // пустая улица, один прохожий, и тот в розыске: узнают быстро
+            LawService.noticed(p);
+            return;
+        }
+
+        // дома разыскиваемым занимается наряд, а в Штайнбурге чужая бумага на войне не действует: там он такой же нарушитель режима
+        boolean busy = foreign ? LawService.jailed(p) : LawService.busy(p);
+        if (!curfew(server, foreign) || !street(p) || WarService.alert(p) || !foreign && com.mavmavcat.domkredit.law.PoliceHouse.broken(server) || busy) {
             OUTSIDE.computeIfPresent(p.getUUID(), (k, v) -> v > 60 ? v - 60 : null);
             return;
         }

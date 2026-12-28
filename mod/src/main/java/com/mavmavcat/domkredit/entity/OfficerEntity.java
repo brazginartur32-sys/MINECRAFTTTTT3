@@ -383,6 +383,10 @@ public class OfficerEntity extends ModNpc {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (source.getEntity() instanceof ServerPlayer sp && !source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) {
+            com.mavmavcat.domkredit.law.LawService.hitStaff(sp, this);
+        }
+
         return false;
     }
 }

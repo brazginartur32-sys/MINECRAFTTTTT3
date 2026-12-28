@@ -660,6 +660,12 @@ public final class CityLife {
     }
 
     static void talk(ServerPlayer p, CityNpcEntity npc) {
+        String law = com.mavmavcat.domkredit.law.Abroad.folk(p);
+        if (law != null) {
+            npc.sayTo(p, law);
+            return;
+        }
+
         String war = com.mavmavcat.domkredit.war.WarService.phrase(p, npc.slot);
         if (war != null) {
             npc.sayTo(p, war);

@@ -61,8 +61,22 @@ public class EscortEntity extends Entity {
     /** Зарядка: прыжки и приседания. */
     public static final int JACK = 19;
     public static final int SQUAT = 20;
+    /** «Ласточка»: согнут пополам, скованные руки задраны за спиной; так и ведут. */
+    public static final int BENT = 21;
+    /** Лицом на капот (на стол, на лавку): руки ещё врозь. */
+    public static final int HOOD = 22;
+    /** То же, руки уже в наручниках за спиной. */
+    public static final int HOODED = 23;
+    /** Лицом к стене, ладони на стене над головой, ноги врозь. */
+    public static final int WALL = 24;
+    /** Рука заломлена за спину, перегнулся вперёд от боли. */
+    public static final int LOCK = 25;
+    /** Летит через бедро: ногами вверх, спиной вниз. */
+    public static final int THROWN = 26;
+    /** Тащат под мышки: ноги волочатся, голова упала. */
+    public static final int DRAG = 27;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = SQUAT;
+    public static final int LAST = DRAG;
 
     public static boolean arm(int m) {
         return m >= ARM && m <= ARM_DOWN;
@@ -92,7 +106,17 @@ public class EscortEntity extends Entity {
     }
 
     public float modeEase(float partial) {
-        return Mth.clamp((this.tickCount - this.modeAt + partial) / 7.0F, 0.0F, 1.0F);
+        return Mth.clamp((this.tickCount - this.modeAt + partial) / (this.modeNow == THROWN ? 9.0F : 7.0F), 0.0F, 1.0F);
+    }
+
+    /** Согнут пополам: голова ниже плеч стоящего. */
+    public static boolean bent(int m) {
+        return m == BENT || m == HOOD || m == HOODED || m == LOCK;
+    }
+
+    /** На запястьях наручники. */
+    public static boolean cuffed(int m) {
+        return m == CUFFED || m == SIT || m == DOWN || m == BENT || m == HOODED;
     }
 
     /** Сидит: точка опоры ниже. */
@@ -230,7 +254,7 @@ public class EscortEntity extends Entity {
     protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) {
         // точка «сиденья» у стоящего на 0,6 выше ног, у лежащего — прямо у земли
         int m = this.mode();
-        double low = seated(m) ? 0.1 : m == KNEEL ? 0.3 : m == COWER ? 0.25 : 0.0;
+        double low = seated(m) ? 0.1 : m == KNEEL ? 0.3 : m == COWER ? 0.25 : m == DRAG ? 0.12 : 0.0;
         return new Vec3(0.0, passenger.getVehicleAttachmentPoint(this).y - low, 0.0);
     }
 

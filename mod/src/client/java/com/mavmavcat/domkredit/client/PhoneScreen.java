@@ -4551,7 +4551,7 @@ public class PhoneScreen extends Screen {
             this.fit(g, left > 0 ? "До освобождения " + left / 60 + ":" + String.format("%02d", left % 60) : "Дело ещё идёт", 20, y + 18, 136, -14671580);
         } else if (!wanted.isEmpty()) {
             int halt = num(law, "halt");
-            this.fit(g, halt == 1 ? "В РОЗЫСКЕ · тревога, выезда нет" : halt == 2 ? "В РОЗЫСКЕ · участок чинят" : "ВЫ В РОЗЫСКЕ", 20, y + 5, 136, -2937041);
+            this.fit(g, halt == 1 ? "В РОЗЫСКЕ · тревога, выезда нет" : halt == 2 ? "В РОЗЫСКЕ · участок чинят" : halt == 3 ? "В РОЗЫСКЕ · вы за границей" : "ВЫ В РОЗЫСКЕ", 20, y + 5, 136, -2937041);
             this.fit(g, wanted, 20, y + 18, 136, -14671580);
         } else {
             int probation = num(law, "probation");
@@ -4560,6 +4560,16 @@ public class PhoneScreen extends Screen {
         }
 
         y += 36;
+        String deeds = law.has("deeds") ? law.get("deeds").getAsString() : "";
+        if (!deeds.isEmpty()) {
+            y = this.para(g, "И ещё в деле: " + deeds + ". Чем длиннее список, тем жёстче берут.", 16, y, 144, -2937041, 4) + 4;
+        }
+
+        String abroad = law.has("abroad") ? law.get("abroad").getAsString() : "";
+        if (!abroad.isEmpty()) {
+            y = this.para(g, abroad, 16, y, 144, -14671580, 9) + 5;
+        }
+
         if (fines > 0) {
             long fineLeft = law.has("fineLeft") ? law.get("fineLeft").getAsLong() : -1L;
             round(g, 14, y, 148, 30, -1, 4);

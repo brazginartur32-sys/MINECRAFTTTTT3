@@ -142,6 +142,10 @@ public class CityNpcEntity extends ModNpc {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (source.getEntity() instanceof ServerPlayer sp && !source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) {
+            com.mavmavcat.domkredit.law.Abroad.hit(sp, this);
+        }
+
         return false;
     }
 

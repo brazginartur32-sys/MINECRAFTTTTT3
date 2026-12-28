@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 /** Машина патруля: едет точно по заданной линии (дорога или ровная земля), впереди двое полицейских, сзади — задержанный. */
 public class PatrolCarEntity extends Mob {
     private static final EntityDataAccessor<Boolean> SIREN = SynchedEntityData.defineId(PatrolCarEntity.class, EntityDataSerializers.BOOLEAN);
-    /** 0 — патруль, 1 — гражданская: хлебный фургон, попутка, друг. */
+    /** 0 — патруль, 1 — гражданская: хлебный фургон, попутка, друг; 2 — фургон группы захвата. */
     private static final EntityDataAccessor<Integer> LOOK = SynchedEntityData.defineId(PatrolCarEntity.class, EntityDataSerializers.INT);
     private List<Vec3> way = List.of();
     private double[] mark = new double[0];
@@ -104,6 +104,22 @@ public class PatrolCarEntity extends Mob {
     /** Место у борта: где выходит задержанный (или полицейский — с другой стороны). */
     public Vec3 beside(boolean cop, double back) {
         return new Vec3(cop ? 1.7 : -1.7, 0.0, back).yRot(-this.getYRot() * (float) (Math.PI / 180.0)).add(this.position());
+    }
+
+    /** Где встать, чтобы лечь грудью на капот: 0 — слева, 1 — справа, 2 — спереди. */
+    public Vec3 hood(int k) {
+        Vec3 v = k == 2 ? new Vec3(0.0, 0.0, 2.05) : new Vec3(k == 0 ? 1.18 : -1.18, 0.0, 1.05);
+        return v.yRot(-this.getYRot() * (float) (Math.PI / 180.0)).add(this.position());
+    }
+
+    public float hoodYaw(int k) {
+        return this.getYRot() + (k == 2 ? 180.0F : k == 0 ? 90.0F : -90.0F);
+    }
+
+    /** Точка внутри кузова (с запасом). */
+    public boolean inside(Vec3 p, double gap) {
+        Vec3 v = p.subtract(this.position()).yRot(this.getYRot() * (float) (Math.PI / 180.0));
+        return Math.abs(v.x) < 0.86 + gap && v.z > -1.7 - gap && v.z < 1.7 + gap;
     }
 
     public boolean arrived() {

@@ -41,6 +41,78 @@ public final class Crime {
         };
     }
 
+    /** Все статьи по порядку: место в списке — бит в деле (Record.deeds). */
+    static final String[] ALL = {UNPAID, TRESPASS, AGAIN, BREAKING, BANK, CITY, THEFT, ASSAULT, COP, ARSON, BLAST, ESCAPE};
+
+    static int bit(String charge) {
+        for (int i = 0; i < ALL.length; i++) {
+            if (ALL[i].equals(charge)) {
+                return 1 << i;
+            }
+        }
+
+        return 0;
+    }
+
+    /** Что в деле, от тяжёлого к лёгкому. Повторное проникновение включает первое. */
+    static java.util.List<String> list(int set) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (int i = 0; i < ALL.length; i++) {
+            if ((set & 1 << i) != 0 && !(ALL[i].equals(TRESPASS) && (set & bit(AGAIN)) != 0)) {
+                l.add(ALL[i]);
+            }
+        }
+
+        l.sort(java.util.Comparator.comparingDouble(c -> -weight(c)));
+        return l;
+    }
+
+    /** Главная статья дела: под стражей — та, по которой задержан, на воле — та, по которой ищут. */
+    static String main(LawData.Record r) {
+        return r.jailed ? r.charge.isEmpty() ? r.wanted : r.charge : r.wanted.isEmpty() ? r.charge : r.wanted;
+    }
+
+    /** Остальные статьи, кроме главной. */
+    static java.util.List<String> also(LawData.Record r) {
+        java.util.List<String> l = list(r.deeds());
+        l.remove(main(r));
+        return l;
+    }
+
+    /** « А также: кража из чужого дома, порча чужого дома.» — или ничего. */
+    static String more(LawData.Record r) {
+        java.util.List<String> l = also(r);
+        return l.isEmpty() ? "" : " А также: " + String.join(", ", l) + ".";
+    }
+
+    /** Прибавка за остальные статьи: каждая — четверть своей тяжести, всего не больше 2,4. */
+    static double extra(LawData.Record r) {
+        double s = 0.0;
+        for (String c : also(r)) {
+            s += weight(c) * 0.25;
+        }
+
+        return Math.min(2.4, s);
+    }
+
+    /** Как едут брать: 0 — мелочь, вежливо; 1 — обычный наряд; 2 — жёстко (две статьи, нападение, уже уходил); 3 — группа захвата. */
+    static int danger(LawData.Record r) {
+        String c = main(r);
+        int n = 1 + also(r).size();
+        double w = weight(c);
+        if (n >= 3 || w >= 5.0 || n == 2 && w >= 4.0 || r.escapes >= 3) {
+            return 3;
+        }
+
+        return n == 2 || w >= 4.0 || r.escapes > 0 ? 2 : petty(c) ? 0 : 1;
+    }
+
+    /** Дело могут отложить, если трижды ушёл от наряда: кроме долгов, побега, поджога, взрыва и дел из трёх статей. */
+    static boolean drops(LawData.Record r) {
+        String c = main(r);
+        return !c.equals(UNPAID) && !c.equals(ESCAPE) && !c.equals(ARSON) && !c.equals(BLAST) && also(r).size() < 2;
+    }
+
     /** Мелочь: разбирают в участке, без суда. */
     public static boolean petty(String charge) {
         return weight(charge) <= 1.0;
@@ -48,7 +120,7 @@ public final class Crime {
 
     /** Мелочь ли это дело целиком: со взрывчаткой в кармане и просроченный штраф — уже не мелочь. */
     public static boolean petty(LawData.Record r) {
-        return petty(r.charge.isEmpty() ? r.wanted : r.charge) && (r.found & Search.BLAST) == 0;
+        return petty(main(r)) && (r.found & Search.BLAST) == 0;
     }
 
     /** Прибавка за то, что нашли при обыске (ст. 263): огниво — только поджигателю, оружие — только драчуну. */
@@ -114,7 +186,7 @@ public final class Crime {
 
     /** Насколько строгим выйдет приговор: тяжесть статьи, прошлое и поведение. */
     public static double score(LawData.Record r, long now) {
-        double s = weight(r.charge);
+        double s = weight(r.charge) + extra(r);
         s += Math.min(2.0, r.convictions * 0.7);
         s += r.probation > now ? 1.5 : 0.0;
         s += r.resisted > 0 ? 0.7 : 0.0;

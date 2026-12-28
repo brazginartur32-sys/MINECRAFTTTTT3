@@ -256,6 +256,13 @@ public final class RailBorder {
         MinecraftServer s = p.level().getServer();
         Travel.Person tp = Travel.get(s).of(p.getUUID());
         c.stage = 2;
+        // на шлагбауме список уже проверили
+        String law = c.road ? null : com.mavmavcat.domkredit.law.Abroad.check(p, run.dir == 0);
+        if (law != null) {
+            refuse(p, run, c, law);
+            return;
+        }
+
         if (run.dir == 0) {
             String why = Travel.canEnter(p);
             if (why != null) {

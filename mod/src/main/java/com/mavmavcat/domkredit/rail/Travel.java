@@ -264,11 +264,10 @@ public class Travel extends SavedData {
     /** Эвакуация: домой, к вокзалу, с обычным штампом о выезде. */
     public static void home(ServerPlayer pl) {
         stamp(pl, 0);
-        RailLine l = RailService.line();
-        if (l != null) {
-            double[] a = l.route.at(l.route.stops[0].s());
-            double[] f = l.route.dir(l.route.stops[0].s());
-            pl.teleportTo(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+        Vec3 to = homeStop();
+        if (to != null) {
+            com.mavmavcat.domkredit.law.Abroad.met(pl);
+            pl.teleportTo(to.x, to.y, to.z);
         }
     }
 
@@ -295,18 +294,27 @@ public class Travel extends SavedData {
         expel(pl, told);
     }
 
-    /** Отвезти на свой вокзал: под конвоем и в наручниках, а если сцену показать негде — сразу. */
-    private static void expel(ServerPlayer pl, Runnable told) {
+    /** Платформа своего вокзала: сюда привозят высланных и выданных. null — железной дороги нет. */
+    public static Vec3 homeStop() {
         RailLine l = RailService.line();
         if (l == null) {
-            told.run();
-            return;
+            return null;
         }
 
         RailRoute.Stop home = l.route.stops[0];
         double[] a = l.route.at(home.s());
         double[] f = l.route.dir(home.s());
-        Vec3 to = new Vec3(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+        return new Vec3(a[0] - f[1] * 7.0, RailBuilder.platSurface(a[1]) + 0.05, a[2] + f[0] * 7.0);
+    }
+
+    /** Отвезти на свой вокзал: под конвоем и в наручниках, а если сцену показать негде — сразу. */
+    private static void expel(ServerPlayer pl, Runnable told) {
+        Vec3 to = homeStop();
+        if (to == null) {
+            told.run();
+            return;
+        }
+
         if (com.mavmavcat.domkredit.law.Stops.deport(pl, to, told)) {
             return;
         }

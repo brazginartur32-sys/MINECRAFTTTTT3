@@ -127,7 +127,8 @@ public final class RoadBorder {
                                     )
                                 );
                             } else if (st[1] == 0L && now - st[0] >= 40L) {
-                                String war = com.mavmavcat.domkredit.war.WarBorder.refuse(p, entering);
+                                String law = com.mavmavcat.domkredit.law.Abroad.check(p, entering);
+                                String war = law != null ? law : com.mavmavcat.domkredit.war.WarBorder.refuse(p, entering);
                                 if (war != null) {
                                     ModChat.send(p, RailNpcs.tag("Пограничник", war));
                                 }

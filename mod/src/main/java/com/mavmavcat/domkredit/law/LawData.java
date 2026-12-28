@@ -162,6 +162,14 @@ public class LawData extends SavedData {
         public boolean confessed;
         public boolean sorry;
         public int lawyer;
+        /** Все статьи дела (биты Crime.ALL): и в розыске, и под стражей. */
+        public int deeds;
+        /** За границей: этап розыска, сколько секунд он длится, сколько секунд дело заморожено войной (см. Abroad). */
+        public int hide;
+        public int hideFor;
+        public int frozen;
+        /** При каком hide отправили нынешний запрос о выдаче. */
+        public int asked;
         /** Ущерб хозяину и возмещён ли он. */
         public int damage;
         public boolean paid;
@@ -229,6 +237,12 @@ public class LawData extends SavedData {
         /** Колония — срок в игровых часах. */
         public static final int COLONY = 6;
 
+        /** Статьи нынешнего дела; дела нет — пусто. */
+        int deeds() {
+            String c = Crime.main(this);
+            return c.isEmpty() ? 0 : this.deeds | Crime.bit(c);
+        }
+
         public void note(long day, String text) {
             this.history.add(0, "День " + (day + 1L) + ": " + text);
             while (this.history.size() > 12) {
@@ -270,6 +284,8 @@ public class LawData extends SavedData {
             );
             t.putIntArray("plan", new int[]{this.plan, this.sus, this.doll ? 1 : 0, this.password});
             t.putIntArray("search", new int[]{this.searched ? 1 : 0, this.found});
+            t.putInt("deeds", this.deeds);
+            t.putIntArray("hide", new int[]{this.hide, this.hideFor, this.frozen, this.asked});
             t.putString("nick", this.nick);
             t.putIntArray(
                 "life", new int[]{this.rep, this.snitch, this.bag, this.rope, this.stash, this.heat, this.runs, this.moved ? 1 : 0, this.fights, this.wins, this.past}
@@ -333,6 +349,15 @@ public class LawData extends SavedData {
             } else if (r.jailed) {
                 // миры до 1.29: сидел в камере — досиживает там же
                 r.stage = JAIL;
+            }
+
+            r.deeds = t.getIntOr("deeds", 0);
+            int[] a = t.getIntArray("hide").orElse(new int[0]);
+            if (a.length >= 3) {
+                r.hide = a[0];
+                r.hideFor = a[1];
+                r.frozen = a[2];
+                r.asked = a.length > 3 ? a[3] : 0;
             }
 
             int[] w = t.getIntArray("search").orElse(new int[0]);

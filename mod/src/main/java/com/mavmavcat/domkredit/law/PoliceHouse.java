@@ -696,7 +696,7 @@ public final class PoliceHouse {
             int owed = bank.fines(p.getUUID());
             m.line(!r.wanted.isEmpty() ? "Так-так… да вы же в розыске!" : owed > 0 ? "За вами неоплаченный штраф." : "Доброго дня! По вам всё чисто.");
             if (!r.wanted.isEmpty()) {
-                m.line("Дело: " + r.wanted + ".");
+                m.line("Дело: " + r.wanted + "." + Crime.more(r));
                 boolean fine = r.wanted.equals("неуплата штрафа") && owed > 0;
                 m.item(2, 0, "Явка с повинной", r.fugitive ? "Обратно в колонию: досидеть остаток, без прибавки и без суда." : Crime.petty(r.wanted) ? "Срок вдвое меньше: " + Math.max(30, r.sentence / 2) + " сек. вместо " + Math.max(60, r.sentence) + (fine ? ". Или просто оплатите штраф ниже." : ".") : "Дело серьёзное: допрос и суд будут, но явка сильно смягчает приговор.", true);
             }

@@ -82,8 +82,32 @@ public final class Act {
     public static final int JACK = 41;
     /** Сидит с гитарой: левая на грифе, правая бьёт по струнам. */
     public static final int GUITAR = 42;
+    /** «Ласточка»: согнут пополам, руки в наручниках задраны за спиной. */
+    public static final int BENT = 43;
+    /** Держит чужие заломленные руки высоко, другой рукой прижимает затылок: правая и левая стороны. */
+    public static final int LIFT = 44;
+    public static final int LIFT_LEFT = 45;
+    /** Прижал ноги лежащего: на коленях, обе руки вниз. */
+    public static final int LEGS = 46;
+    /** Показывает пальцем: «Ты! Стоять!» */
+    public static final int POINT = 47;
+    /** Свистит в свисток. */
+    public static final int WHISTLE = 48;
+    /** Машет рукой: здоровается или зовёт. */
+    public static final int WAVE = 49;
+    /** Потягивается и зевает. */
+    public static final int YAWN = 50;
+    /** Стоит на стрёме: привалился, руки в карманах, голова крутится. */
+    public static final int LOOKOUT = 51;
+    /** Сидит на корточках и возится со шнурком. */
+    public static final int LACE = 52;
+    /** Говорит в мегафон. */
+    public static final int LOUD = 53;
+    /** Тащит под мышки: правой и левой. */
+    public static final int HAUL = 54;
+    public static final int HAUL_LEFT = 55;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = GUITAR;
+    public static final int LAST = HAUL_LEFT;
 
     private Act() {
     }
@@ -95,7 +119,7 @@ public final class Act {
 
     /** На руках наручники. */
     public static boolean cuffed(int a) {
-        return a == DOWN || a == CUFFED;
+        return a == DOWN || a == CUFFED || a == BENT;
     }
 
     /** Сидит за столом и борется на руках. */
@@ -105,6 +129,6 @@ public final class Act {
 
     /** Поза, в которой человек не ходит и не поворачивается к игроку. */
     public static boolean low(int a) {
-        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE || a == PRONE || a == PIN || a == KNEEL || arm(a) || a == JACK || a == GUITAR;
+        return a == PUSHUP || a == PULLUP || a == SIT || a == EAT || a == READ || a == DOWN || a == COWER || a == OUT || a == SQUAT || a == LIE || a == PRONE || a == PIN || a == KNEEL || arm(a) || a == JACK || a == GUITAR || a == LEGS || a == LACE;
     }
 }

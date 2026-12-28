@@ -242,7 +242,7 @@ public final class Court {
         s.say(t.judge, "Прошу садиться.", 14);
         s.seat(at(s, 21.5, 1, 29.5), Direction.SOUTH.toYRot());
         s.pause(8);
-        s.then("слова", 54, () -> s.speak(t.judge, "Слушается дело № " + (100 + r.arrests * 7) + ". Подсудимый " + s.p.getName().getString() + ": " + r.charge + ", " + Crime.article(r.charge) + "."), () -> false);
+        s.then("слова", 54, () -> s.speak(t.judge, "Слушается дело № " + (100 + r.arrests * 7) + ". Подсудимый " + s.p.getName().getString() + ": " + r.charge + ", " + Crime.article(r.charge) + "." + Crime.more(r)), () -> false);
         s.then("слова", 50, () -> {
             if (!Code.more(r).isEmpty()) {
                 s.speak(t.judge, "А также: " + String.join(", ", Code.more(r)) + ". Богато.");
@@ -351,7 +351,7 @@ public final class Court {
         LawData.Record r = Custody.rec(p);
         Menu m = new Menu(npc).leave("Молчать");
         if (t.q == 1) {
-            m.line("Подсудимый, вы признаёте вину?").line("Обвинение: " + r.charge + ".");
+            m.line("Подсудимый, вы признаёте вину?").line("Обвинение: " + r.charge + "." + Crime.more(r));
             m.item(1, 0, r.confessed ? "Да, как и на допросе" : "Да, признаю", "Признание смягчает приговор.", true);
             m.item(1, 1, "Нет, не признаю", r.confessed ? "На допросе вы говорили другое — суд это заметит." : r.evidence >= 2 ? "Доказательства против вас сильные." : "Улик немного, шанс есть.", true);
             if (r.damage > 0 && !r.paid) {
@@ -479,7 +479,7 @@ public final class Court {
         Scene s = new Scene(p, "видеосвязь");
         Custody.bar(p, "Заседание по видеосвязи", 1.0F, BossEvent.BossBarColor.PURPLE);
         s.run(() -> Scene.title(p, Component.literal("СУД ПО ВИДЕОСВЯЗИ").withStyle(ChatFormatting.GOLD), Component.literal("Соединение… пожалуйста, не жуйте в кадре"), 60)).pause(50);
-        s.run(() -> ModChat.send(s.p, LawService.police("Судья: слушается дело — " + r.charge + ". Доказательства: " + Crime.proof(r.evidence) + "."))).pause(50);
+        s.run(() -> ModChat.send(s.p, LawService.police("Судья: слушается дело — " + r.charge + "." + Crime.more(r) + " Доказательства: " + Crime.proof(r.evidence) + "."))).pause(50);
         s.run(() -> ModChat.send(s.p, LawService.police(r.lawyer > 0 ? "Адвокат: прошу учесть, что мой подзащитный готов исправиться." : "Бесплатный адвокат: алло? Меня слышно? Меня не слышно."))).pause(50);
         s.run(() -> {
             int[] v = Crime.verdict(r, BankService.now(s.server));

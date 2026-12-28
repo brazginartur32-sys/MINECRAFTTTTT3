@@ -2,6 +2,7 @@ package com.mavmavcat.domkredit.law;
 
 import com.mavmavcat.domkredit.DomKredit;
 import com.mavmavcat.domkredit.ModEntities;
+import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.ModNpc;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
@@ -72,6 +73,8 @@ class Scene {
     private final List<BooleanSupplier> aside = new ArrayList<>();
     /** Ведут под руки: конвоиры по бокам, а не впереди и сзади. */
     boolean tight = true;
+    /** В какой позе ведут: в наручниках, согнутым «ласточкой», волоком. */
+    int led = EscortEntity.CUFFED;
 
     Scene(ServerPlayer p, String title) {
         this.p = p;
@@ -106,6 +109,19 @@ class Scene {
                 this.steps.addFirst(mine.pollLast());
             }
         }
+    }
+
+    /** Шаг, который на месте решает, что будет дальше: его шаги встают сразу за ним и в обычной сцене. */
+    Scene split(Runnable what) {
+        return this.then("", 1, () -> {
+            boolean was = this.inline;
+            this.inline = true;
+            try {
+                this.nest(what);
+            } finally {
+                this.inline = was;
+            }
+        }, () -> true);
     }
 
     void also(BooleanSupplier what) {
@@ -382,7 +398,7 @@ class Scene {
             }
 
             l.add(0, this.esc.position());
-            this.esc.mode(EscortEntity.CUFFED);
+            this.esc.mode(this.led);
             this.track = new Track(l);
             this.gone = 0.0;
             this.pace = speed;
@@ -402,12 +418,15 @@ class Scene {
         Vec3 at = this.track.at(s);
         this.esc.place(at, this.track.yaw(s), !end);
         this.open(at);
-        boolean a = follow(this.front, this.track, this.tight ? s + 0.15 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
+        // передний — справа от задержанного, задний — слева: так их и оставляет Grab
+        boolean a = follow(this.front, this.track, this.tight ? s + 0.12 : s + 1.5, this.tight ? -0.72 : 0.0, s + 1.4);
         boolean b = follow(this.rear, this.track, this.tight ? s + 0.05 : s - 1.3, this.tight ? 0.72 : 0.9, s - 1.3);
         if (this.tight) {
             // держат под руку, пока идут рядом; дошли или вытянулись в дверях — опустили
-            Grab.act(this.front, a && !end ? com.mavmavcat.domkredit.entity.Act.HOLD_LEFT : com.mavmavcat.domkredit.entity.Act.STAND);
-            Grab.act(this.rear, b && !end ? com.mavmavcat.domkredit.entity.Act.HOLD : com.mavmavcat.domkredit.entity.Act.STAND);
+            boolean bent = this.led == EscortEntity.BENT;
+            boolean drag = this.led == EscortEntity.DRAG;
+            Grab.act(this.front, !a || end && !bent ? Act.STAND : bent ? Act.LIFT_LEFT : drag ? Act.HAUL_LEFT : Act.HOLD_LEFT);
+            Grab.act(this.rear, !b || end && !bent ? Act.STAND : bent ? Act.LIFT : drag ? Act.HAUL : Act.HOLD);
         }
 
         if (this.front != null) {
@@ -521,6 +540,11 @@ class Scene {
 
     void show() {
         ServerPlayNetworking.send(this.p, new FadePayload(2, ""));
+    }
+
+    /** Толчок: уложили, приложили о капот. */
+    void jolt(double power) {
+        ServerPlayNetworking.send(this.p, new FadePayload(FadePayload.SHAKE, String.valueOf(power)));
     }
 
     static void title(ServerPlayer p, Component big, Component small, int stay) {

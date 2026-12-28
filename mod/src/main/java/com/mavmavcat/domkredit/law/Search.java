@@ -178,7 +178,7 @@ public final class Search extends SavedData {
         p.closeContainer();
         out.cash = Wallet.seize(p);
         List<Kept> l = get(server).items.computeIfAbsent(p.getUUID(), k -> new ArrayList<>());
-        String charge = r.charge.isEmpty() ? r.wanted : r.charge;
+        String charge = Crime.main(r);
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
             ItemStack s = p.getInventory().getItem(i);
             if (s.isEmpty() || !food && s.has(DataComponents.FOOD)) {

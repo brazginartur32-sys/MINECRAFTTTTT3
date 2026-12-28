@@ -142,6 +142,11 @@ public class DomKreditClient implements ClientModInitializer {
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(FadePayload.TYPE, (payload, context) -> {
+            if (payload.mode() == FadePayload.SHAKE) {
+                SkyClient.jolt(payload.text());
+                return;
+            }
+
             if (payload.mode() >= FadePayload.DRESS) {
                 CustodyClient.dress(payload.mode() == FadePayload.DRESS ? 1 : payload.mode() == FadePayload.UNIFORM ? 2 : 0, payload.text());
                 return;

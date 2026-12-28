@@ -157,9 +157,13 @@ public final class CustodyClient {
         state.swimAmount = 0.0F;
         state.isVisuallySwimming = false;
         float ease = e.modeEase(partial);
+        state.setData(EASE, ease);
         int now = EscortEntity.lying(mode);
-        int was = EscortEntity.lying(e.modeWas());
+        // после броска лежит на спине: лицом вниз его перекатывают, а не ставят и кладут заново
+        boolean roll = now < 0 && e.modeWas() == EscortEntity.THROWN;
+        int was = roll ? now : EscortEntity.lying(e.modeWas());
         state.setData(LAY, (now != 0 ? was == now ? 1.0F : ease : was != 0 ? 1.0F - ease : 0.0F) * (now != 0 ? now : was));
+        state.setData(ROLL, roll ? 1.0F - ease : 0.0F);
         if (now != 0) {
             state.yRot = mode == EscortEntity.PUSHUP || now > 0 ? 0.0F : 50.0F;
             state.xRot = mode == EscortEntity.PUSHUP ? -35.0F : now > 0 ? 5.0F : -8.0F;
@@ -170,6 +174,8 @@ public final class CustodyClient {
         }
     }
 
+    /** Насколько ещё не перекатился с той спины, на которую его бросили: 1…0. */
+    private static final RenderStateDataKey<Float> ROLL = RenderStateDataKey.create(() -> "domkredit:roll");
     /** Насколько лежит и как: знак — лицом вниз (−) или на спине (+). */
     private static final RenderStateDataKey<Float> LAY = RenderStateDataKey.create(() -> "domkredit:lay");
 
@@ -193,13 +199,49 @@ public final class CustodyClient {
             pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees((-66.0F - 15.0F * wave) * Math.abs(lay)));
         } else if (lay != 0.0F) {
             lay(pose, Math.abs(lay), lay < 0.0F ? -1 : 1);
+            float roll = state.getDataOrDefault(ROLL, 0.0F);
+            if (roll > 0.0F) {
+                pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F * roll));
+            }
         } else if (mode == EscortEntity.JACK) {
             pose.translate(0.0F, 0.16F * Math.abs(Mth.sin(state.getDataOrDefault(BEAT, 0.0F) * 1.8F)), 0.0F);
         } else if (mode == EscortEntity.SQUAT) {
             pose.translate(0.0F, -0.34F, 0.0F);
         } else if (mode == EscortEntity.PULLUP) {
             pose.translate(0.0F, 0.12F + 0.52F * (1.0F - wave), 0.0F);
+        } else if (mode == EscortEntity.THROWN) {
+            // через бедро: оборот вокруг пояса с доворотом — приземляется на спину, головой туда же, куда смотрел
+            float k = state.getDataOrDefault(EASE, 1.0F);
+            pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F * k));
+            pose.translate(0.0F, 1.0F - 0.8F * k + 0.75F * Mth.sin(k * (float)Math.PI), 0.15F * k);
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-270.0F * k));
+            pose.translate(0.0F, -1.0F, 0.0F);
+        } else if (mode == EscortEntity.DRAG) {
+            // под мышки: тело откинуто назад, пятки по земле
+            float k = state.getDataOrDefault(EASE, 1.0F);
+            pose.translate(0.0F, -0.1F * k, 0.42F * k);
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(34.0F * k));
         }
+    }
+
+    /** Насколько уже принял нынешнюю позу: 0…1. */
+    private static final RenderStateDataKey<Float> EASE = RenderStateDataKey.create(() -> "domkredit:ease");
+
+    /** Согнуть корпус вперёд от бедра: ноги стоят, плечи и голова едут вперёд и вниз. */
+    private static void bend(PlayerModel m, float a) {
+        float down = 12.0F - 12.0F * Mth.cos(a);
+        float fore = -12.0F * Mth.sin(a);
+        m.body.xRot = a;
+        m.body.y = down;
+        m.body.z = fore;
+        m.head.y = down;
+        m.head.z = fore;
+        float ay = down + 2.0F * Mth.cos(a);
+        float az = fore + 2.0F * Mth.sin(a);
+        m.rightArm.y = ay;
+        m.rightArm.z = az;
+        m.leftArm.y = ay;
+        m.leftArm.z = az;
     }
 
     /** Такт упражнения: растёт, пока игрок отжимается или ест. */
@@ -268,6 +310,75 @@ public final class CustodyClient {
                 m.leftLeg.yRot = -0.3F;
             }
             case EscortEntity.SPREAD -> arms(m, 0.0F, 0.0F, 1.5F);
+            case EscortEntity.WALL -> {
+                arms(m, -2.65F, 0.0F, 0.32F);
+                bend(m, 0.24F * state.getDataOrDefault(EASE, 1.0F));
+                m.rightLeg.xRot = 0.0F;
+                m.leftLeg.xRot = 0.0F;
+                m.rightLeg.zRot = 0.24F;
+                m.leftLeg.zRot = -0.24F;
+                m.head.xRot = 0.35F;
+            }
+            case EscortEntity.LOCK -> {
+                float k = state.getDataOrDefault(EASE, 1.0F);
+                bend(m, 0.95F * k);
+                // левая заломлена вверх за лопатку, правая ищет опору
+                m.leftArm.xRot = 0.95F + 1.15F * k;
+                m.leftArm.yRot = 0.0F;
+                m.leftArm.zRot = 0.55F;
+                m.rightArm.xRot = -0.35F + 0.12F * Mth.sin(beat * 5.0F);
+                m.rightArm.yRot = 0.0F;
+                m.rightArm.zRot = 0.25F;
+                m.head.xRot = 0.35F;
+                m.rightLeg.xRot += 0.18F;
+                m.leftLeg.xRot -= 0.22F;
+            }
+            case EscortEntity.BENT -> {
+                float k = state.getDataOrDefault(EASE, 1.0F);
+                bend(m, 1.32F * k);
+                // скованные руки задраны почти до неба
+                m.rightArm.xRot = 0.62F + 2.05F * k + 0.05F * Mth.sin(beat * 4.0F);
+                m.leftArm.xRot = m.rightArm.xRot;
+                m.rightArm.yRot = 0.0F;
+                m.leftArm.yRot = 0.0F;
+                m.rightArm.zRot = -0.34F;
+                m.leftArm.zRot = 0.34F;
+                m.head.xRot = 0.85F * k;
+                m.rightLeg.xRot *= 0.8F;
+                m.leftLeg.xRot *= 0.8F;
+            }
+            case EscortEntity.HOOD, EscortEntity.HOODED -> {
+                float k = mode == EscortEntity.HOODED ? 1.0F : state.getDataOrDefault(EASE, 1.0F);
+                bend(m, 1.18F * k);
+                m.head.xRot = 1.05F * k;
+                m.head.yRot = 0.75F;
+                m.rightLeg.xRot = 0.1F;
+                m.leftLeg.xRot = 0.1F;
+                m.rightLeg.zRot = 0.18F;
+                m.leftLeg.zRot = -0.18F;
+                if (mode == EscortEntity.HOOD) {
+                    arms(m, -1.35F, 0.0F, 0.75F);
+                } else {
+                    arms(m, 1.75F, 0.0F, -0.42F);
+                }
+            }
+            case EscortEntity.THROWN -> {
+                float k = state.getDataOrDefault(EASE, 1.0F);
+                arms(m, -1.2F, 0.0F, 1.2F - 0.4F * k);
+                m.rightLeg.xRot = -0.5F * (1.0F - k);
+                m.leftLeg.xRot = 0.45F * (1.0F - k);
+                m.rightLeg.zRot = 0.25F;
+                m.leftLeg.zRot = -0.25F;
+            }
+            case EscortEntity.DRAG -> {
+                arms(m, -0.25F, 0.0F, 1.15F);
+                m.head.xRot = 0.55F;
+                m.head.zRot = 0.18F * Mth.sin(beat * 1.6F);
+                m.rightLeg.xRot = -0.18F + 0.1F * Mth.sin(beat * 2.2F);
+                m.leftLeg.xRot = -0.05F - 0.1F * Mth.sin(beat * 2.2F);
+                m.rightLeg.zRot = 0.08F;
+                m.leftLeg.zRot = -0.05F;
+            }
             case EscortEntity.LINE -> arms(m, 0.62F, 0.0F, -0.42F);
             case EscortEntity.COWER -> {
                 arms(m, -2.7F, 0.35F, 0.45F);
@@ -345,7 +456,7 @@ public final class CustodyClient {
         @Override
         public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, float yaw, float pitch) {
             int mode = state.getDataOrDefault(HANDS, -1);
-            if (mode != EscortEntity.CUFFED && mode != EscortEntity.SIT && mode != CAR && mode != EscortEntity.DOWN) {
+            if (mode != CAR && !EscortEntity.cuffed(mode)) {
                 return;
             }
 

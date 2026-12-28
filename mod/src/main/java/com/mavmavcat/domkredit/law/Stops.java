@@ -25,22 +25,40 @@ public final class Stops {
     /** Двое полицейских, которым есть откуда подойти по прямой. false — вокруг тесно, обойдёмся сообщением. */
     private static boolean pair(Scene s, PoliceEntity[] c) {
         int k = s.p.getRandom().nextInt(PoliceEntity.NAMES.length);
+        boolean foreign = Country.away(s.p);
+        // пеший наряд уже здесь — подойдёт он, новых не зовут
+        java.util.List<PoliceEntity> near = Beat.take(s.p, null, foreign, 14.0);
         for (int i = 0; i < 2; i++) {
+            if (i < near.size()) {
+                c[i] = near.get(i);
+                continue;
+            }
+
             PoliceEntity o = ModEntities.POLICE.create(s.level, EntitySpawnReason.EVENT);
             Vec3 at = o == null ? null : spot(s.level, s.p, o, i * 11);
             if (at == null) {
+                near.forEach(Beat::release);
                 return false;
             }
 
-            o.setup(PoliceEntity.NAMES[(k + i) % PoliceEntity.NAMES.length]);
+            Patrol.name(o, k + i, false, foreign);
             o.snapTo(at.x, at.y, at.z, 0.0F, 0.0F);
             c[i] = o;
         }
 
-        for (PoliceEntity o : c) {
-            s.level.addFreshEntity(o);
+        for (int i = 0; i < 2; i++) {
+            PoliceEntity o = c[i];
+            if (i >= near.size()) {
+                s.level.addFreshEntity(o);
+            }
+
+            o.act(Act.STAND);
             o.puppet();
             s.cast.add(o);
+        }
+
+        for (int i = 2; i < near.size(); i++) {
+            Beat.release(near.get(i));
         }
 
         return true;
@@ -68,7 +86,7 @@ public final class Stops {
     }
 
     private static boolean may(ServerPlayer p) {
-        return p.isAlive() && !p.isPassenger() && !p.isSleeping() && p.onGround() && !Custody.busy(p) && !LawService.busy(p) && !p.isSpectator();
+        return p.isAlive() && !p.isPassenger() && !p.isSleeping() && p.onGround() && !Custody.busy(p) && !LawService.jailed(p) && !Patrol.active(p.getUUID()) && !p.isSpectator();
     }
 
     /** Подошли с двух сторон: один спереди, другой сбоку-сзади. */
@@ -162,6 +180,26 @@ public final class Stops {
         return true;
     }
 
+    /** Подрался в Штайнбурге, но он там гражданин: скрутили, отчитали, выписали штраф и отпустили. */
+    static void brawl(ServerPlayer p, int gold) {
+        com.mavmavcat.domkredit.diia.Fines.give(p, gold * com.mavmavcat.domkredit.bank.Wallet.FINE, com.mavmavcat.domkredit.diia.Fines.BORDER, "Бійка у Штайнбурзі.");
+        String text = Lines.pick(p, "abroad.brawl", "n", com.mavmavcat.domkredit.bank.Wallet.text(p, gold * com.mavmavcat.domkredit.bank.Wallet.FINE));
+        Runnable told = () -> ModChat.send(p, Country.tag("Полиция Штайнбурга", text));
+        Scene s = new Scene(p, "драка в Штайнбурге");
+        PoliceEntity[] c = new PoliceEntity[2];
+        if (!may(p) || !pair(s, c)) {
+            told.run();
+            return;
+        }
+
+        approach(s, c, () -> Lines.pick(p, "polizei.order"), "POLIZEI");
+        Grab.player(s, () -> c[1], () -> c[0], new Grab.Manner(false, 1), Lines.pick(p, "polizei.lie"), Lines.pick(p, "polizei.frisk"));
+        s.run(told).pause(50);
+        Grab.off(s, () -> c[1], null, p.getYRot());
+        leave(s, c);
+        Custody.start(p, s);
+    }
+
     /** Высылка: скрутили, наручники, электричка под присмотром, на своём вокзале отпустили. */
     public static boolean deport(ServerPlayer p, Vec3 to, Runnable after) {
         if (!may(p)) {
@@ -177,7 +215,7 @@ public final class Stops {
         approach(s, c, () -> Lines.pick(p, "stop.border"), "ПОЛИЦИЯ");
         Grab.player(s, () -> c[1], () -> c[0], true, Lines.pick(p, "stop.down"), Lines.pick(p, "stop.frisk"));
         s.run(() -> s.speak(c[0], Lines.pick(p, "stop.train"))).pause(40);
-        s.run(() -> s.fade("Электричка. Наручники. Вид на поля, которые вам больше не рады…")).pause(56);
+        s.run(() -> s.fade(com.mavmavcat.domkredit.war.WarService.closed(s.server) ? "Автобус эвакуации. Наручники. Соседи по креслу отсели…" : "Электричка. Наручники. Вид на поля, которые вам больше не рады…")).pause(56);
         s.run(() -> {
             s.level.getChunk(BlockPos.containing(to));
             s.hold(to, 0.0F, EscortEntity.CUFFED);

@@ -26,7 +26,7 @@ import net.minecraft.util.FormattedCharSequence;
 public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState, PersonModel> {
     private static final String[] NAMES = {
         "police", "soldier_0", "soldier_1", "worker", "judge", "prosecutor", "lawyer", "investigator", "clerk", "convoy", "inmate", "cook", "medic", "city_3", "city_7", "resident", "guard", "suspect", "inmate_0",
-        "inmate_1", "inmate_2", "inmate_3", "inmate_4", "inmate_5", "general", "riot"
+        "inmate_1", "inmate_2", "inmate_3", "inmate_4", "inmate_5", "general", "riot", "polizei"
     };
     /** Кому к лицу длинное: мантия судьи, халат врача, пальто. */
     private static final java.util.Set<String> ROBES = java.util.Set.of("judge", "medic", "clerk", "resident", "city_3", "city_7");
@@ -61,7 +61,7 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
     public void extractRenderState(T e, PersonState s, float partial) {
         super.extractRenderState(e, s, partial);
         ArmedEntityRenderState.extractArmedEntityRenderState(e, s, this.itemModelResolver, partial);
-        s.skin = this.fixed >= 0 ? this.fixed : e instanceof OfficerEntity o ? o.skin() : 0;
+        s.skin = e instanceof com.mavmavcat.domkredit.entity.PoliceEntity q ? q.skin() : this.fixed >= 0 ? this.fixed : e instanceof OfficerEntity o ? o.skin() : 0;
         s.robe = ROBES.contains(NAMES[Math.floorMod(s.skin, NAMES.length)]);
         s.act = e.act();
         float k = e.actEase(partial);
@@ -124,6 +124,7 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
             case Act.COWER -> pose.translate(0.0F, -0.4F, 0.0F);
             case Act.PIN -> pose.translate(0.0F, -0.34F, 0.0F);
             case Act.KNEEL -> pose.translate(0.0F, -0.36F, 0.0F);
+            case Act.LEGS, Act.LACE -> pose.translate(0.0F, -0.35F, 0.0F);
             default -> {
             }
         }

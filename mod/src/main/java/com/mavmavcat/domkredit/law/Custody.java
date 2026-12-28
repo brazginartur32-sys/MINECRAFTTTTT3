@@ -7,6 +7,7 @@ import com.mavmavcat.domkredit.bank.BankData;
 import com.mavmavcat.domkredit.bank.BankService;
 import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.diia.Fines;
+import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.Menu;
 import com.mavmavcat.domkredit.entity.ModNpc;
@@ -67,6 +68,9 @@ public final class Custody {
         Patrol.reset();
         Shift.reset();
         Walk.reset();
+        Grab.reset();
+        Abroad.reset();
+        Beat.reset();
     }
 
     public static void onLeave(ServerPlayer p) {
@@ -97,6 +101,11 @@ public final class Custody {
         // закрытая сцена не в счёт: из её последнего шага начинается следующий случай (поймали у стен → карцер)
         Scene s = SCENES.get(p.getUUID());
         return s != null && !s.over();
+    }
+
+    /** Сцена, в которой задают вопросы; null — не такая. */
+    static Event event(ServerPlayer p) {
+        return SCENES.get(p.getUUID()) instanceof Event e && !e.over() ? e : null;
     }
 
     static boolean busy(ServerPlayer p) {
@@ -140,6 +149,7 @@ public final class Custody {
 
     public static void tick(MinecraftServer server) {
         Patrol.tick(server);
+        Beat.tick(server);
         Shift.tick(server);
         Walk.tick(server);
         for (UUID id : new ArrayList<>(SCENES.keySet())) {
@@ -300,8 +310,24 @@ public final class Custody {
     // ------------------------------------------------------------------ задержание
 
     static void capture(ServerPlayer p, PatrolCarEntity car, List<PoliceEntity> cops, boolean calmly) {
-        LawService.detain(p);
+        capture(p, car, cops, List.of(), null, calmly);
+    }
+
+    /** squad и van — группа захвата и её фургон: берёт она, а наряд прикрывает. */
+    static void capture(ServerPlayer p, PatrolCarEntity car, List<PoliceEntity> cops, List<PoliceEntity> squad, PatrolCarEntity van, boolean calmly) {
         LawData.Record r = rec(p);
+        // после оформления побеги обнулятся — строгость считаем до него
+        int danger = Crime.danger(r);
+        boolean deal = calmly && Abroad.deal(p);
+        LawService.detain(p);
+        if (deal) {
+            // вернулся сам, как и договаривались со следователем
+            r.confessed = true;
+            r.sorry = true;
+            r.resisted = 0;
+            ModChat.send(p, LawService.police(Lines.pick(p, "abroad.deal.done")));
+        }
+
         Scene s = new Scene(p, "задержание");
         s.car = car;
         if (car != null) {
@@ -309,21 +335,36 @@ public final class Custody {
             car.ttl = 4800;
         }
 
-        for (PoliceEntity c : cops) {
+        List<PoliceEntity> men = new ArrayList<>(squad.size() > 1 ? squad : cops);
+        for (PoliceEntity c : squad.size() > 1 ? cops : squad) {
+            men.add(c);
+        }
+
+        for (PoliceEntity c : men) {
             c.puppet();
             s.cast.add(c);
         }
 
-        PoliceEntity a = cops.get(0);
-        PoliceEntity b = cops.size() > 1 ? cops.get(1) : cops.get(0);
+        PoliceEntity a = men.get(0);
+        PoliceEntity b = men.size() > 1 ? men.get(1) : a;
+        List<PoliceEntity> rest = men.size() > 2 ? new ArrayList<>(men.subList(2, men.size())) : List.of();
         Vec3 at = Scene.ground(p.level(), p);
         float yaw = p.getYRot();
         s.run(() -> {
             s.hold(at, yaw, calmly ? EscortEntity.HANDS : EscortEntity.STAND);
             Scene.title(p, Component.empty(), Component.literal(calmly ? "Вы подняли руки. Не двигайтесь." : "Догнали!").withStyle(ChatFormatting.YELLOW), 40);
         });
-        Grab.player(s, () -> a, () -> b == a ? null : b, calmly, Lines.pick(p, r.charge.equals(Crime.ESCAPE) ? "cop.order.run" : "cop.order"), Lines.pick(p, "cop.frisk"));
-        s.say(b, "Вы задержаны. Подозрение: " + r.charge + ", " + Crime.article(r.charge) + ".", 38);
+        Grab.Manner how = new Grab.Manner(calmly, danger);
+        how.car = car;
+        how.more = rest;
+        Grab.player(
+            s, () -> a, () -> b == a ? null : b, how, Lines.pick(p, danger == 0 ? "cop.lie.soft" : r.charge.equals(Crime.ESCAPE) ? "cop.order.run" : "cop.order"), Lines.pick(p, "cop.frisk")
+        );
+        if (!rest.isEmpty()) {
+            s.run(() -> s.also(withdraw(s, rest, van)));
+        }
+
+        s.say(b, "Вы задержаны. Подозрение: " + r.charge + ", " + Crime.article(r.charge) + "." + Crime.more(r), 38 + 14 * Crime.also(r).size());
         s.say(a, Lines.pick(p, "cop.rights"), 34);
         Search.show(s, () -> a, true);
         if (!calmly) {
@@ -332,11 +373,65 @@ public final class Custody {
 
         s.say(b, "Пошли. " + (s.car != null ? "В машину." : "Машина за углом."), 18);
         s.run(() -> {
-            s.front = a;
-            s.rear = b == a ? null : b;
+            // кто крутил — тот слева, у заломленной руки; второй справа
+            s.front = b == a ? null : b;
+            s.rear = a;
         });
         ride(s, r);
         start(p, s);
+    }
+
+    /** Прикрытие больше не нужно: к своей машине и следом; машины нет — просто расходятся. */
+    static java.util.function.BooleanSupplier withdraw(Scene s, List<? extends ModNpc> men, PatrolCarEntity van) {
+        int[] t = {0};
+        Vec3[] to = new Vec3[men.size()];
+        return () -> {
+            t[0]++;
+            boolean all = true;
+            boolean car = van != null && van.isAlive();
+            for (int i = 0; i < men.size(); i++) {
+                ModNpc n = men.get(i);
+                if (!n.isAlive() || n.isPassenger()) {
+                    continue;
+                }
+
+                n.act(Act.STAND);
+                if (to[i] == null) {
+                    Vec3 d = n.position().subtract(s.p.position());
+                    Vec3 v = Walk.stand(s.level, n.position(), new Vec3(d.x, 0.0, d.z).normalize().scale(9.0));
+                    to[i] = car ? Walk.floor(s.level, van.beside(i % 2 == 0, 0.0)) : v == null ? n.position() : v;
+                }
+
+                if (Walk.toward(n, to[i], 0.17) || n.position().distanceTo(to[i]) < 0.9) {
+                    if (car) {
+                        n.startRiding(van, true, true);
+                        s.sound(SoundEvents.IRON_DOOR_CLOSE, 0.6F, 1.0F);
+                    } else if (t[0] > 60) {
+                        s.dismiss(n);
+                        continue;
+                    }
+                }
+
+                all &= n.isPassenger();
+            }
+
+            if (car && (all || t[0] > 260)) {
+                for (ModNpc n : men) {
+                    // с машиной уедут и пропадут вместе с ней
+                    if (n.isPassenger()) {
+                        s.cast.remove(n);
+                    } else {
+                        s.dismiss(n);
+                    }
+                }
+
+                van.siren(false);
+                Patrol.home(s.level, van);
+                return true;
+            }
+
+            return all || t[0] > 260;
+        };
     }
 
     private static boolean near(ModNpc n, Vec3 to, double speed, Vec3 look) {
@@ -438,7 +533,7 @@ public final class Custody {
         }
 
         String name = old.getCustomName() == null ? "Конвой" : old.getCustomName().getString();
-        int skin = old instanceof OfficerEntity o ? o.skin() : 0;
+        int skin = old instanceof OfficerEntity o ? o.skin() : old instanceof PoliceEntity q ? q.skin() : 0;
         s.dismiss(old);
         OfficerEntity n = s.actor(OfficerEntity.CONVOY, skin, name, at, 0.0F);
         if (n != null) {
@@ -471,9 +566,9 @@ public final class Custody {
             s.front = s.actor(OfficerEntity.CONVOY, 0, "Конвоир Бойко", pt(h, 8.5, 1, 1.2), face(h, Direction.SOUTH));
             s.rear = s.actor(OfficerEntity.CONVOY, 9, "Конвоир Лысенко", pt(h, 9.6, 1, 1.2), face(h, Direction.SOUTH));
         }).pause(40);
-        Grab.player(s, () -> s.front, () -> s.rear, true, Lines.pick(p, "desk.lie"), Lines.pick(p, "cop.frisk"));
+        Grab.player(s, () -> s.rear, () -> s.front, true, Lines.pick(p, "desk.lie"), Lines.pick(p, "cop.frisk"));
         Search.show(s, () -> s.front, true);
-        s.say(desk, "Дело: " + r.wanted + ". Явку записал: признание и раскаяние.", 40);
+        s.say(desk, "Дело: " + Crime.main(r) + "." + Crime.more(r) + " Явку записал: признание и раскаяние.", 40);
         s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(12);
         s.say(desk, petty ? "Мелочь. " + LawService.time(half) + " в камере вместо " + LawService.time(Math.max(60, r.sentence)) + " — и домой." : Lines.pick(p, "desk.court"), 40);
         lock(s, h, r, false, petty);
@@ -501,6 +596,8 @@ public final class Custody {
             }
 
             Vec3 at = Walk.floor(s.level, s.car.beside(false, -0.6));
+            // у участка уже не спешат: разогнули
+            s.led = EscortEntity.CUFFED;
             s.hold(at, s.car.getYRot(), EscortEntity.CUFFED);
             if (s.front != null) {
                 s.front.setPos(Walk.floor(s.level, at.add(s.car.beside(false, 0.8).subtract(s.car.position()).scale(0.4))));
@@ -573,7 +670,7 @@ public final class Custody {
         // дежурный оформляет
         ModNpc[] duty = new ModNpc[1];
         s.run(() -> duty[0] = PoliceHouse.duty(s.server) == null ? s.front : PoliceHouse.duty(s.server)).pause(8);
-        s.then("слова", 46, () -> s.speak(duty[0], "Так, кто у нас? " + s.p.getName().getString() + "… Записал. Статья: " + r.charge + "."), () -> false);
+        s.then("слова", 46 + 12 * Crime.also(r).size(), () -> s.speak(duty[0], "Так, кто у нас? " + s.p.getName().getString() + "… Записал. Статья: " + r.charge + "." + Crime.more(r)), () -> false);
         Search.desk(s, () -> duty[0]);
         s.then("слова", 40, () -> s.speak(duty[0], Search.count(s.p) > 0 ? "Вещи — на склад, ремень и шнурки — на стол. Распишитесь." : "Ремень и шнурки — на стол. Распишитесь."), () -> false);
         s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(14);
@@ -701,7 +798,7 @@ public final class Custody {
 
     private static void talk(Scene s, Talk t) {
         LawData.Record r = rec(s.p);
-        s.run(() -> s.speak(t.by, "Запись пошла. Дело: " + r.charge + ". У нас " + Crime.proof(r.evidence) + "."));
+        s.run(() -> s.speak(t.by, "Запись пошла. Дело: " + r.charge + "." + Crime.more(r) + " У нас " + Crime.proof(r.evidence) + "."));
         s.pause(16);
         s.run(() -> {
             t.asked = s.total;
@@ -740,7 +837,7 @@ public final class Custody {
         Menu m = new Menu(npc).leave("Молчать");
         boolean own = r.lawyer > 0;
         if (t.q == 0) {
-            m.line("Вас подозревают: " + r.charge + ".").line("Доказательства: " + Crime.proof(r.evidence) + "." + (own ? " Адвокат рядом." : ""));
+            m.line("Вас подозревают: " + r.charge + "." + Crime.more(r)).line("Доказательства: " + Crime.proof(r.evidence) + "." + (own ? " Адвокат рядом." : ""));
             m.item(1, 0, "Признаюсь, это я", "Признание смягчает приговор.", true);
             m.item(1, 1, "Это не я", r.evidence >= 2 ? "Доказательства сильные — ложь запишут в дело." : "Доказательства слабые — могут и отпустить.", true);
             m.item(1, 2, "Без комментариев", "Ваше право: не поможет, но и не навредит.", true);

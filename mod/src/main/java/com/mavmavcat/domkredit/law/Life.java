@@ -290,13 +290,19 @@ public final class Life {
 
     // ------------------------------------------------------------------ касания, удары, ответы
 
-    public static Menu menu(ServerPlayer p, OfficerEntity npc) {
+    /** Случай в колонии или сцена задержания, где задают вопросы. */
+    private static Event now(ServerPlayer p) {
         Event e = NOW.get(p.getUUID());
+        return e != null ? e : Custody.event(p);
+    }
+
+    public static Menu menu(ServerPlayer p, OfficerEntity npc) {
+        Event e = now(p);
         return e == null ? null : e.menu(npc);
     }
 
     public static void answer(ServerPlayer p, OfficerEntity npc, int i) {
-        Event e = NOW.get(p.getUUID());
+        Event e = now(p);
         if (e != null) {
             e.answer(npc, i);
         }

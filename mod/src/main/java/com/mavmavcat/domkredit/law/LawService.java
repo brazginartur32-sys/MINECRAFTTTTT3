@@ -156,6 +156,16 @@ public final class LawService {
     public static final int DIIA_FINE_DAYS = 3;
     private static final java.util.Set<java.util.UUID> REMINDED = new java.util.HashSet<>();
 
+    /** Разыскиваемый гуляет в комендантский час: патруль комендатуры узнал и вызвал наряд. */
+    public static void noticed(ServerPlayer p) {
+        LawData.Record r = LawData.get(p.level().getServer()).record(p.getUUID());
+        long soon = now(p.level().getServer()) + 160L;
+        if (r.nextPatrol > soon + 200L && !Patrol.active(p.getUUID())) {
+            r.nextPatrol = soon;
+            ModChat.send(p, police("Комендантский час, пустая улица — и вы на ней один. Патруль узнал вас и вызвал наряд."));
+        }
+    }
+
     /** Полиция уже занимается игроком (или он за решёткой): другие проверки его не трогают. */
     public static boolean busy(ServerPlayer p) {
         LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());
@@ -593,6 +603,43 @@ public final class LawService {
             }
 
             makeWanted(p, Crime.ASSAULT, 150, true);
+            onSight(p, Crime.ASSAULT);
+        }
+    }
+
+    /** Полиция видела это своими глазами: заявления не ждут, берут на месте. */
+    private static boolean onSight(ServerPlayer p, String what) {
+        if (p.isCreative() || p.isSpectator() || jailed(p) || Custody.busy(p) || Shift.alarm()) {
+            return false;
+        }
+
+        ModNpc cop = Eyes.cop(p, 26.0);
+        if (cop == null) {
+            return false;
+        }
+
+        makeWanted(p, what, 150, true, 3, 0);
+        Beat.strike(p, cop);
+        return true;
+    }
+
+    /** Ударил того, кто при исполнении: дежурного, солдата на посту, следователя, бригаду у воронки. */
+    public static void hitStaff(ServerPlayer p, com.mavmavcat.domkredit.entity.OfficerEntity o) {
+        if (jailed(p) || p.isCreative() || Custody.busy(p) || o.isPuppet() || o.slot >= 200) {
+            return;
+        }
+
+        if (com.mavmavcat.domkredit.rail.Country.away(p)) {
+            Abroad.hit(p, o);
+            return;
+        }
+
+        boolean badge = Eyes.police(o);
+        makeWanted(p, badge ? Crime.COP : Crime.ASSAULT, 150, true);
+        if (badge && !Shift.alarm()) {
+            Beat.strike(p, o);
+        } else if (!onSight(p, Crime.ASSAULT)) {
+            o.sayTo(p, Lines.pick(p, "beat.victim"));
         }
     }
 
@@ -645,6 +692,15 @@ public final class LawService {
         }
 
         c.blocks++;
+        if (c.blocks == 1) {
+            ModNpc cop = Shift.alarm() || p.isCreative() ? null : Eyes.cop(p, 26.0);
+            if (cop != null) {
+                cop.sayTo(p, Lines.pick(p, "beat.warn"));
+            }
+        } else if (onSight(p, Crime.BREAKING)) {
+            return;
+        }
+
         ResidentEntity r = resident(s);
         if (!c.witness && c.blocks >= 4 && r != null && r.distanceTo(p) < 28.0F) {
             // грохот слышно и через стену
@@ -687,6 +743,7 @@ public final class LawService {
             c.blocks = (int)a[2];
             CASES.add(c);
             speak(p, s, "Наряд вызван! Камера сняла ваше лицо, номер дела уже заведён.");
+            onSight(p, what);
         } else {
             c.blocks++;
         }
@@ -739,6 +796,7 @@ public final class LawService {
             alarm(p, s, what);
         } else if (caseOf(p, s.id) == null) {
             openCase(p, s, what, fire ? 180 : 120, witnessed(p, s));
+            onSight(p, what);
         }
     }
 
@@ -1134,6 +1192,14 @@ public final class LawService {
         LawData.Record rec = law.record(p.getUUID());
         if (!rec.jailed) {
             boolean fresh = rec.wanted.isEmpty();
+            boolean more = !fresh && (rec.deeds() & Crime.bit(reason)) == 0;
+            if (fresh) {
+                rec.deeds = 0;
+                Abroad.clear(rec);
+            }
+
+            // каждая новая статья ложится в то же дело: от их числа зависит, кто приедет и как возьмут
+            rec.deeds = rec.deeds() | Crime.bit(reason);
             if (fresh || Crime.weight(reason) >= Crime.weight(rec.wanted)) {
                 // среди нескольких дел главным остаётся самое тяжёлое
                 rec.wanted = reason;
@@ -1151,6 +1217,10 @@ public final class LawService {
                 Shift.told(p);
             } else if (hot) {
                 rec.nextPatrol = Math.min(rec.nextPatrol, soon);
+            }
+
+            if (more) {
+                ModChat.send(p, police(Lines.pick(p, Crime.danger(rec) >= 3 ? "case.heavy" : "case.more", "n", Integer.bitCount(rec.deeds()), "статья", reason)));
             }
 
             law.setDirty();
@@ -1200,15 +1270,31 @@ public final class LawService {
             rec.escapes++;
             rec.nextPatrol = now(p.level().getServer()) + (60 + p.getRandom().nextInt(61)) * 20L;
             law.setDirty();
-            if (rec.escapes >= 3 && !rec.wanted.equals(Crime.UNPAID) && !rec.wanted.equals(Crime.ESCAPE)) {
-                ModChat.send(p, police("Розыск по делу «" + rec.wanted + "» приостановлен: подозреваемый не найден."));
-                rec.wanted = "";
-                rec.sentence = 0;
-                rec.escapes = 0;
+            if (rec.escapes >= 3 && Crime.drops(rec)) {
+                drop(p, rec, "Розыск по делу «" + rec.wanted + "» приостановлен: подозреваемый не найден.", "розыск приостановлен — не нашли");
             } else {
                 p.displayClientMessage(Component.literal("Вы ушли от патруля… пока что.").withStyle(ChatFormatting.GRAY), true);
             }
         }
+    }
+
+    /** Дело закрыли без него: не нашли, вышла давность, амнистия. */
+    static void drop(ServerPlayer p, LawData.Record rec, String text, String note) {
+        ModChat.send(p, police(text));
+        rec.wanted = "";
+        rec.deeds = 0;
+        rec.sentence = 0;
+        rec.escapes = 0;
+        rec.evidence = 0;
+        rec.damage = 0;
+        rec.fugitive = false;
+        Abroad.clear(rec);
+        if (note != null) {
+            rec.note(Custody.day(p.level().getServer()), note);
+        }
+
+        CASES.removeIf(c -> p.getUUID().equals(c.player));
+        LawData.get(p.level().getServer()).setDirty();
     }
 
     public static boolean resist(ServerPlayer p) {
@@ -1227,7 +1313,7 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
-        if (Shift.hold(p, rec, now)) {
+        if (Abroad.second(p, rec, now) || Shift.hold(p, rec, now)) {
             return;
         }
 
@@ -1236,7 +1322,6 @@ public final class LawService {
             rec.nextPatrol = now + 600L;
         }
 
-        // в Эльдарии своя стража: наш патруль ждёт, пока разыскиваемый вернётся
         if (now >= rec.nextPatrol && !Patrol.active(p.getUUID()) && p.isAlive() && p.level() == p.level().getServer().overworld() && !com.mavmavcat.domkredit.rail.Country.away(p)) {
             if (!Breakout.raid(p, rec)) {
                 Patrol.send(p, rec.escapes > 0);
@@ -1324,9 +1409,17 @@ public final class LawService {
         rec.searched = false;
         rec.found = 0;
         rec.resisted = FLED.remove(p.getUUID()) != null ? 1 : 0;
+        rec.deeds = rec.deeds() | Crime.bit(rec.charge);
         for (LawService.Case c : new ArrayList<>(CASES)) {
             if (p.getUUID().equals(c.player)) {
                 CASES.remove(c);
+                // заявления, которые ещё не дошли до розыска, подшивают туда же
+                rec.deeds |= Crime.bit(c.what);
+                if (Crime.weight(c.what) > Crime.weight(rec.charge)) {
+                    rec.charge = c.what;
+                    rec.evidence = Math.max(rec.evidence, c.witness ? 3 : 1);
+                }
+
                 rec.damage += c.blocks * BLOCK_PRICE;
                 LawService.Sold h = soldById(server, c.houseId);
                 if (h != null && !BuildManager.isBuilding(h.id)) {
@@ -1335,6 +1428,7 @@ public final class LawService {
             }
         }
 
+        Abroad.clear(rec);
         rec.damage = Math.min(640, rec.damage);
         BLASTS.values().removeIf(b -> b.player.equals(p.getUUID()));
         KNOCKS.removeIf(k -> k.player.equals(p.getUUID()));
@@ -1436,16 +1530,25 @@ public final class LawService {
             return;
         }
 
-        if (!wanted(p)) {
-            // ни с того ни с сего ударил патрульного — это уже само по себе дело
+        if (cop.foreign() && !wanted(p)) {
+            Abroad.hit(p, cop);
+            return;
+        }
+
+        if (!wanted(p) || !Patrol.active(p.getUUID())) {
+            // ни с того ни с сего ударил патрульного — это уже само по себе дело, и берут за него тут же
             makeWanted(p, Crime.COP, 150, true);
-            cop.sayTo(p, "Нападение на сотрудника! Стоять!");
+            if (!Shift.alarm()) {
+                Beat.strike(p, cop);
+            }
+
             return;
         }
 
         {
             FLED.put(p.getUUID(), now(p.level().getServer()));
             LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
+            rec.deeds = rec.deeds() | Crime.bit(Crime.COP);
             if (Crime.weight(rec.wanted) < Crime.weight(Crime.COP)) {
                 rec.wanted = Crime.COP;
                 rec.evidence = 3;
@@ -1510,6 +1613,8 @@ public final class LawService {
         rec.fineDue = 0L;
         rec.fineAmount = 0;
         rec.fugitive = false;
+        rec.deeds = 0;
+        Abroad.clear(rec);
         if (note != null) {
             rec.note(Custody.day(server), note);
         }
@@ -1882,8 +1987,10 @@ public final class LawService {
                             rec.fineAmount = 0;
                             if (rec.wanted.equals(Crime.UNPAID) || rec.wanted.equals(Crime.TRESPASS)) {
                                 rec.wanted = "";
+                                rec.deeds = 0;
                                 rec.sentence = 0;
                                 rec.escapes = 0;
+                                Abroad.clear(rec);
                                 ModChat.send(p, police("Штрафов больше нет — дело закрыто."));
                                 LawService.Trespass t = TRESPASS.get(p.getUUID());
                                 if (t != null && t.stage == 3) {
@@ -2037,7 +2144,10 @@ public final class LawService {
         o.add("house", PoliceHouse.json(p));
         if (rec != null) {
             o.addProperty("wanted", rec.wanted);
-            o.addProperty("halt", rec.wanted.isEmpty() ? 0 : Shift.why(server));
+            boolean away = !rec.wanted.isEmpty() && com.mavmavcat.domkredit.rail.Country.away(p);
+            o.addProperty("halt", rec.wanted.isEmpty() ? 0 : away ? 3 : Shift.why(server));
+            o.addProperty("deeds", rec.wanted.isEmpty() && !rec.jailed ? "" : String.join(", ", Crime.also(rec)));
+            o.addProperty("abroad", rec.wanted.isEmpty() ? "" : Abroad.status(p, rec));
             o.addProperty("jailed", rec.jailed);
             o.addProperty("jailLeft", rec.jailLeft);
             o.addProperty("stage", rec.stage);

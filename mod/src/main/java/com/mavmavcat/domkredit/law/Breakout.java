@@ -1350,7 +1350,16 @@ public final class Breakout {
                 dog.setInSittingPose(true);
             }
         });
-        Grab.player(s, () -> a, () -> b, calmly, Lines.pick(p, "chase.caught"), Lines.pick(p, "cop.frisk"));
+        Grab.Manner how = new Grab.Manner(calmly, calmly ? 1 : 2 + Math.min(1, r.runs / 2));
+        List<OfficerEntity> rest = new ArrayList<>();
+        for (ModNpc o : s.cast) {
+            if (o instanceof OfficerEntity f && f != a && f != b) {
+                rest.add(f);
+            }
+        }
+
+        how.more = rest;
+        Grab.player(s, () -> a, () -> b, how, Lines.pick(p, "chase.caught"), Lines.pick(p, "cop.frisk"));
         s.run(() -> {
             s.front = b;
             s.rear = a;
@@ -1672,7 +1681,7 @@ public final class Breakout {
     static boolean raid(ServerPlayer p, LawData.Record r) {
         ServerLevel level = p.level();
         BlockPos at = p.blockPosition();
-        if (!r.fugitive || level.canSeeSky(at.above()) || !BankService.insideOwnHouse(p) && Math.sqrt(LawService.home(p).distSqr(at)) > 26.0 || p.getRandom().nextInt(100) >= 65 || Custody.scene(p)) {
+        if (!r.fugitive && Crime.danger(r) < 3 || level.canSeeSky(at.above()) || !BankService.insideOwnHouse(p) && Math.sqrt(LawService.home(p).distSqr(at)) > 26.0 || p.getRandom().nextInt(100) >= 65 || Custody.scene(p)) {
             return false;
         }
 
@@ -1718,6 +1727,7 @@ public final class Breakout {
 
     private static Scene storm(ServerPlayer p, LawData.Record r, BlockPos door, Vec3 out) {
         Scene s = new Scene(p, "маски-шоу");
+        Grab.Manner how = new Grab.Manner(false, 3);
         OfficerEntity[] m = new OfficerEntity[3];
         Vec3 mid = Vec3.atBottomCenterOf(door);
         s.then("стучат", 76, () -> tell(p, "Шаги на крыльце. Много шагов…"), () -> {
@@ -1753,7 +1763,7 @@ public final class Breakout {
 
             String[] names = {"Спецназ «Гроза»", "Спецназ «Штиль»", "Спецназ «Ветер»"};
             for (int i = 0; i < 3; i++) {
-                m[i] = s.actor(OfficerEntity.CONVOY, 9, names[i], out.add((i - 1) * 0.3, 0.0, (i - 1) * 0.3), 0.0F);
+                m[i] = s.actor(OfficerEntity.CONVOY, 25, names[i], out.add((i - 1) * 0.3, 0.0, (i - 1) * 0.3), 0.0F);
                 if (m[i] != null) {
                     m[i].hold(Items.CROSSBOW, Items.SHIELD);
                 }
@@ -1797,11 +1807,14 @@ public final class Breakout {
 
             return all;
         });
-        Grab.player(s, () -> m[0], () -> m[1], false, "Лежать! Лицом вниз! Руки, руки, руки!", "Чисто. Под диваном — тоже чисто, только носок.");
+        s.split(() -> {
+            how.more = m[2] == null ? List.of() : List.of(m[2]);
+            Grab.player(s, () -> m[0], () -> m[1], how, "Лежать! Лицом вниз! Руки, руки, руки!", "Чисто. Под диваном — тоже чисто, только носок.");
+        });
         s.run(() -> s.speak(m[2], new String[]{"Соседи, расходимся. Кино кончилось.", "Дверь запишите на его счёт. Ладно, на наш.", "Гроза — базе: батон у нас. Повторяю, батон у нас."}[p.getRandom().nextInt(3)])).pause(34);
         s.run(() -> {
-            s.front = m[0];
-            s.rear = m[1];
+            s.front = m[1];
+            s.rear = m[0];
         });
         s.walk(() -> {
             List<Vec3> l = Walk.path(s.level, s.esc.position(), out);
@@ -1845,7 +1858,7 @@ public final class Breakout {
             s.front = s.actor(OfficerEntity.CONVOY, 0, "Конвоир Бойко", Life.beside(s.level, p, duty, 2.6), 0.0F);
             s.rear = s.actor(OfficerEntity.CONVOY, 9, "Конвоир Лысенко", Life.beside(s.level, p, duty, 1.8), 0.0F);
         }).pause(44);
-        Grab.player(s, () -> s.front, () -> s.rear, true, "Сам пришёл — сам и ложись. Аккуратно, пол мыли.", null);
+        Grab.player(s, () -> s.rear, () -> s.front, true, "Сам пришёл — сам и ложись. Аккуратно, пол мыли.", null);
         Colony.admit(s, 0);
         Custody.start(p, s);
     }

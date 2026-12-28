@@ -17,6 +17,14 @@ import net.minecraft.world.level.Level;
 
 public class PoliceEntity extends ModNpc {
     public static final String[] NAMES = new String[]{"Петренко", "Коваль", "Сидоренко", "Мельник", "Бондар", "Кравчук"};
+    /** Полиция Штайнбурга: своя форма и свои фамилии. */
+    public static final String[] ABROAD = new String[]{"Клаус", "Шустер", "Келлер", "Бауэр", "Фогель", "Рихтер"};
+    public static final String[] SQUAD = new String[]{"«Гроза»", "«Штиль»", "«Ветер»", "«Туман»", "«Гранит»"};
+    /** Кто есть кто в PersonRenderer: наш участковый, группа захвата, полицейский Штайнбурга. */
+    public static final int CITY = 0;
+    public static final int RIOT = 25;
+    public static final int POLIZEI = 26;
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> SKIN = net.minecraft.network.syncher.SynchedEntityData.defineId(PoliceEntity.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
     private boolean spotted;
     private int talkCooldown;
     private double lastDist = Double.MAX_VALUE;
@@ -30,10 +38,38 @@ public class PoliceEntity extends ModNpc {
         this.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
     }
 
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(SKIN, CITY);
+    }
+
+    public int skin() {
+        return this.entityData.get(SKIN);
+    }
+
     public void setup(String name) {
-        this.personName = name;
-        this.setCustomName(Component.literal("Участковый " + name).withStyle(ChatFormatting.BLUE));
+        this.setup("Участковый", name, CITY);
+    }
+
+    public void setup(String rank, String name, int skin) {
+        this.personName = rank + " " + name;
+        this.entityData.set(SKIN, skin);
+        this.setCustomName(Component.literal(this.personName).withStyle(this.color()));
         this.setCustomNameVisible(true);
+        if (skin == RIOT) {
+            this.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+            this.setDropChance(EquipmentSlot.OFFHAND, 0.0F);
+        }
+    }
+
+    private ChatFormatting color() {
+        return this.skin() == RIOT ? ChatFormatting.DARK_AQUA : this.skin() == POLIZEI ? ChatFormatting.DARK_GREEN : ChatFormatting.BLUE;
+    }
+
+    /** Полицейский другой страны: к нашему участку отношения не имеет. */
+    public boolean foreign() {
+        return this.skin() == POLIZEI;
     }
 
     /** Чей это наряд. */
@@ -43,7 +79,7 @@ public class PoliceEntity extends ModNpc {
 
     @Override
     protected MutableComponent speakerName() {
-        return Component.literal("Участковый " + this.personName).withStyle(ChatFormatting.BLUE);
+        return Component.literal(this.personName).withStyle(this.color());
     }
 
     @Override
@@ -61,18 +97,32 @@ public class PoliceEntity extends ModNpc {
         return false;
     }
 
+    /** Пеший наряд ещё ни за кем не идёт: его ведёт Beat. */
+    @Override
+    protected boolean follows() {
+        return this.target != null;
+    }
+
+    /** Больше ни за кем не идёт. */
+    public void idle() {
+        this.target = null;
+        this.chasing = false;
+        this.getNavigation().stop();
+    }
+
     /** Крикнуть вслед; реже раза в 8 секунд. */
     public void shout(ServerPlayer p) {
         if (this.talkCooldown <= 0) {
-            this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, "cop.shout"));
+            this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, this.foreign() ? "polizei.shout" : "cop.shout"));
             this.talkCooldown = 160;
         }
     }
 
-    public void order(ServerPlayer p) {
+    /** danger — Crime.danger: с мелочью разговаривают, тяжёлым командуют. */
+    public void order(ServerPlayer p, int danger) {
         this.spotted = true;
         this.talkCooldown = 100;
-        this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, LawService.runaway(p) ? "cop.order.run" : "cop.order"));
+        this.say(p, com.mavmavcat.domkredit.law.Lines.pick(p, this.foreign() ? "polizei.order" : danger <= 0 ? "cop.order.soft" : danger >= 3 ? "cop.order.hard" : LawService.runaway(p) ? "cop.order.run" : "cop.order"));
     }
 
     public void calmed(ServerPlayer p) {
@@ -106,7 +156,7 @@ public class PoliceEntity extends ModNpc {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
-        if (!this.isPuppet() && source.getEntity() instanceof ServerPlayer sp && sp.getUUID().equals(this.target)) {
+        if (!this.isPuppet() && source.getEntity() instanceof ServerPlayer sp) {
             LawService.hitCop(sp, this);
         }
 

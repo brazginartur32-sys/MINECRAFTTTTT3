@@ -416,8 +416,103 @@ public class PersonModel extends EntityModel<PersonState> implements ArmedModel<
                 this.arm(0, -0.6F, 0.45F, 0.05F, 0.9F);
                 this.arm(1, -0.85F, 0.35F, 0.0F, 0.95F);
             }
+            case Act.BENT -> {
+                this.bend(1.3F);
+                this.arms(2.6F + 0.05F * Mth.sin(t * 0.7F), 0.0F, -0.3F, 0.0F);
+                this.head.xRot = 0.8F;
+                this.head.yRot = 0.0F;
+            }
+            case Act.LIFT -> this.lift(0, t);
+            case Act.LIFT_LEFT -> this.lift(1, t);
+            case Act.LEGS -> {
+                this.legs(-0.1F, 0.14F, 1.6F);
+                this.arms(-0.95F + 0.05F * Mth.sin(t * 0.6F), 0.12F, 0.0F, 0.05F);
+                this.bend(0.42F);
+                this.head.xRot = 0.5F;
+                this.head.yRot *= 0.3F;
+            }
+            case Act.POINT -> {
+                this.arm(0, -1.5F + this.head.xRot, 0.04F + 0.04F * Mth.sin(t * 0.8F), 0.0F, 0.0F);
+                this.arm(1, 0.25F, 0.55F, 0.45F, 1.15F);
+                if (still) {
+                    this.leg(0, 0.2F, 0.08F, 0.1F);
+                    this.leg(1, -0.25F, 0.08F, 0.15F);
+                }
+            }
+            case Act.WHISTLE -> {
+                this.arm(0, -1.2F, 0.6F, 0.05F, 1.9F);
+                this.arm(1, -2.35F, 0.0F, 0.25F + 0.3F * Mth.sin(t * 0.6F), 0.35F);
+                this.head.xRot -= 0.08F;
+            }
+            case Act.WAVE -> {
+                this.arm(0, -2.55F, 0.0F, 0.3F + 0.32F * Mth.sin(t * 0.5F), 0.4F);
+                this.head.zRot = 0.05F * Mth.sin(t * 0.25F);
+            }
+            case Act.YAWN -> {
+                float k = 0.5F - 0.5F * Mth.cos(t * 0.09F);
+                this.arms(-2.75F * k, 0.0F, 0.12F + 0.5F * k, 0.2F + 1.1F * k * (1.0F - k) * 2.0F);
+                this.head.xRot = 0.1F - 0.55F * k;
+                this.head.yRot *= 0.3F;
+            }
+            case Act.LOOKOUT -> {
+                if (still) {
+                    this.arms(0.12F, 0.25F, 0.24F, 0.62F);
+                    this.leg(1, -0.3F, 0.1F, 0.55F);
+                }
+
+                this.head.yRot = 0.95F * Mth.sin(t * 0.07F) + 0.2F * Mth.sin(t * 0.19F);
+            }
+            case Act.LACE -> {
+                this.leg(0, -0.1F, 0.1F, 1.65F);
+                this.leg(1, -1.5F, 0.08F, 1.5F);
+                this.arm(0, -0.75F + 0.1F * Mth.sin(t * 0.7F), 0.35F, 0.0F, 0.2F);
+                this.arm(1, -0.75F - 0.1F * Mth.sin(t * 0.7F), 0.1F, 0.0F, 0.2F);
+                this.bend(0.5F);
+                this.head.xRot = 0.55F;
+                this.head.yRot *= 0.3F;
+            }
+            case Act.LOUD -> {
+                this.arm(0, -1.3F, 0.42F, 0.05F, 1.35F);
+                this.arm(1, 0.25F, 0.55F, 0.45F, 1.15F);
+                this.head.xRot -= 0.06F + 0.03F * Mth.sin(t * 0.5F);
+            }
+            case Act.HAUL -> this.haul(0, walk * speed);
+            case Act.HAUL_LEFT -> this.haul(1, walk * speed);
             default -> {
             }
+        }
+    }
+
+    /** Ближней рукой держит задранные запястья, дальней давит на затылок. */
+    private void lift(int near, float t) {
+        int far = 1 - near;
+        this.arm(near, -1.0F + 0.04F * Mth.sin(t * 0.6F), -0.6F, 0.35F, 0.45F);
+        this.arm(far, -0.85F, 0.75F, 0.0F, 0.35F);
+        this.head.yRot = (near == 0 ? 0.4F : -0.4F) + this.head.yRot * 0.3F;
+        this.head.xRot = 0.25F;
+    }
+
+    /** Тянет под мышку: ближняя рука — под плечом, корпус вперёд. */
+    private void haul(int near, float step) {
+        int far = 1 - near;
+        this.arm(near, -0.5F, -0.35F, 0.45F, 1.25F);
+        this.arm(far, -0.7F + 0.12F * step, 0.75F, 0.0F, 0.7F);
+        this.bend(0.22F);
+        this.head.xRot = -0.05F;
+    }
+
+    /** Согнуться вперёд от бедра: ноги стоят, плечи и голова едут вперёд и вниз. */
+    private void bend(float a) {
+        float down = 12.0F - 12.0F * Mth.cos(a);
+        float fore = -12.0F * Mth.sin(a);
+        this.body.xRot = a;
+        this.body.y = down;
+        this.body.z = fore;
+        this.head.y = down;
+        this.head.z = fore;
+        for (int i = 0; i < 2; i++) {
+            this.arm[i].y = down + 2.0F * Mth.cos(a);
+            this.arm[i].z = fore + 2.0F * Mth.sin(a);
         }
     }
 

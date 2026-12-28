@@ -704,6 +704,15 @@ public final class SkyClient {
         });
     }
 
+    /** Толчок не от взрыва: уложили на землю, приложили о капот. */
+    static void jolt(String power) {
+        try {
+            shake = Math.max(shake, Math.min(5.0, Double.parseDouble(power)));
+        } catch (NumberFormatException e) {
+            // не число — не трясём
+        }
+    }
+
     private static void shake(Minecraft mc) {
         if (shake > 0.05 || shakeX != 0.0F || shakeY != 0.0F) {
             float nx = shake > 0.05 ? (float)(RNG.nextGaussian() * shake) : 0.0F;
