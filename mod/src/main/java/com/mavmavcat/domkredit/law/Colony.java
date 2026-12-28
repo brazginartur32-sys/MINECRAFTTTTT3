@@ -64,6 +64,10 @@ public final class Colony {
     static final int SAFE = 8192;
     /** Сегодня уже пробовал стащить форму из прачечной. */
     static final int PEGGED = 16384;
+    /** Сегодня уже просил у медика справку. */
+    static final int BEGGED = 32768;
+    /** Карцер назначен, но человек занят: сколько часов. */
+    private static final Map<UUID, Integer> LATER = new HashMap<>();
     // части дня
     static final int P_ROLL1 = 0;
     static final int P_FOOD1 = 1;
@@ -118,6 +122,7 @@ public final class Colony {
     public static void reset() {
         CLOCK.clear();
         PERIOD.clear();
+        LATER.clear();
         SEW.clear();
         LATE.clear();
         TAP.clear();
@@ -345,6 +350,10 @@ public final class Colony {
         }
 
         String what;
+        if (LATER.containsKey(p.getUUID()) && !led && !Life.firm(p) && !Custody.busy(p)) {
+            shizo(p, r, LATER.remove(p.getUUID()));
+        }
+
         if (r.shizo > 0L) {
             if (!led && !Life.firm(p) && !box(q, 89, 35, 95, 38)) {
                 toBed(p);
@@ -400,7 +409,13 @@ public final class Colony {
             bad(p, r, "не пришёл на проверку");
         }
 
-        String key = (LifeWar.war(p.level().getServer()) ? "war.day." : "day.") + part;
+        boolean war = LifeWar.war(p.level().getServer());
+        if (war && !LifeWar.alarm() && (part == P_ROLL1 || part == P_ROLL2)) {
+            // не путать с сиреной: это просто проверка, только внизу
+            LifeDay.title(p, part == P_ROLL1 ? "ПОДЪЁМ" : "ПРОВЕРКА", ChatFormatting.YELLOW, "Тревоги нет. На войне считают в подвале барака");
+        }
+
+        String key = (war ? "war.day." : "day.") + part;
         tell(p, time(p.level().getServer()) + " — " + Lines.pick(p, Lines.has(key) ? key : "day." + part, "n", QUOTA));
         sound(p, SoundEvents.BELL_BLOCK, 1.0F, part == P_NIGHT ? 0.7F : 1.2F);
     }
@@ -506,8 +521,8 @@ public final class Colony {
     static void shizo(ServerPlayer p, LawData.Record r, int hours) {
         SEW.remove(p.getUUID());
         if (!Life.start(p, Life.cell(p, hours, false))) {
-            r.shizo = hours * Crime.HOUR;
-            Custody.dirty(p);
+            // сейчас его куда-то ведут: в карцер — сразу, как освободится
+            LATER.merge(p.getUUID(), hours, Math::max);
         }
     }
 
@@ -626,12 +641,25 @@ public final class Colony {
                 return;
             }
 
+            if (LifeWar.alarm()) {
+                info(p, "Какой сон — тревога! Сначала дождитесь отбоя.", ChatFormatting.RED);
+                return;
+            }
+
+            // на войне ночью может поднять сирена: тогда утро не наступит, пока не дадут отбой
+            com.mavmavcat.domkredit.war.WarService.onSleep(p);
             Scene s = new Scene(p, "сон");
             s.run(() -> {
                 s.fade("Отбой. Снится дом без кредита…");
                 s.sound(SoundEvents.WOOL_PLACE, 1.0F, 0.8F);
-            }).pause(50);
+            });
+            s.then("спит", 260, null, () -> s.age >= 50 && !com.mavmavcat.domkredit.war.WarService.awake(p) || LifeWar.alarm());
             s.run(() -> {
+                if (LifeWar.alarm()) {
+                    tell(p, "Вас разбудила сирена. Это не сон и не проверка — настоящая тревога.");
+                    return;
+                }
+
                 ServerLevel level = server.overworld();
                 long day = level.getDayTime();
                 level.setDayTime(day + 24000L - Math.floorMod(day, 24000L));
@@ -1221,9 +1249,15 @@ public final class Colony {
             return "До свадьбы заживёт. До УДО — точно.";
         }
 
+        if ((r.marks & BEGGED) != 0) {
+            return "Вы сегодня уже болели. Завтра приходите с новой болезнью.";
+        }
+
+        r.marks |= BEGGED;
         if (p.getHealth() < p.getMaxHealth() * 0.7F || p.getRandom().nextInt(4) == 0) {
-            r.marks |= ROLL1 | ROLL2;
-            return "Ладно, бледный вы какой-то. На проверки сегодня можно не ходить.";
+            r.marks |= ROLL1 | ROLL2 | EXCUSED;
+            Custody.dirty(p);
+            return "Ладно, бледный вы какой-то. На проверки и в цех сегодня можно не ходить.";
         }
 
         return Lines.pick(p, "sick.fake");

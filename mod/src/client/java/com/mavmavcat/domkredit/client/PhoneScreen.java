@@ -44,6 +44,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import com.mavmavcat.domkredit.law.Code;
 import com.mavmavcat.domkredit.mobile.MobileConfig;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -4533,6 +4534,9 @@ public class PhoneScreen extends Screen {
         this.endPage(g, y + 4);
     }
 
+    /** Что развёрнуто на странице полиции: 1 — кодекс, 2 — права. */
+    private int code;
+
     private void drawPolice(GuiGraphics g) {
         int y = this.beginPage(g, "Полиция", -920588);
         JsonObject law = obj("law");
@@ -4546,7 +4550,8 @@ public class PhoneScreen extends Screen {
             this.fit(g, stage[Math.max(0, Math.min(stage.length - 1, num(law, "stage")))], 20, y + 5, 136, -2937041);
             this.fit(g, left > 0 ? "До освобождения " + left / 60 + ":" + String.format("%02d", left % 60) : "Дело ещё идёт", 20, y + 18, 136, -14671580);
         } else if (!wanted.isEmpty()) {
-            this.fit(g, "ВЫ В РОЗЫСКЕ", 20, y + 5, 136, -2937041);
+            int halt = num(law, "halt");
+            this.fit(g, halt == 1 ? "В РОЗЫСКЕ · тревога, выезда нет" : halt == 2 ? "В РОЗЫСКЕ · участок чинят" : "ВЫ В РОЗЫСКЕ", 20, y + 5, 136, -2937041);
             this.fit(g, wanted, 20, y + 18, 136, -14671580);
         } else {
             int probation = num(law, "probation");
@@ -4603,7 +4608,7 @@ public class PhoneScreen extends Screen {
 
         y = this.para(
                 g,
-                "Чужой дом заперт: постучите (ЛКМ по двери) или позвоните в звонок — хозяин может пустить. Зашли без спроса — предупреждение, потом штраф, потом наряд. Дома банка под сигнализацией: сломали второй блок — патруль уже едет. Услышали «Руки за голову!» — замрите или присядьте. Дальше участок, допрос и суд: штраф, условный срок, камера или колония. Признание, адвокат и возмещение ущерба смягчают приговор, побег и ложь — наоборот. Телефон изымают до освобождения.",
+                "Чужой дом заперт: постучите (ЛКМ по двери) или позвоните в звонок — хозяин может пустить. Зашли без спроса — предупреждение, потом штраф, потом наряд. Дома банка под сигнализацией: сломали второй блок — патруль уже едет. Услышали «Руки за голову!» — замрите или присядьте. Дальше участок, допрос и суд: штраф, условный срок, камера или колония. Признание, адвокат и возмещение ущерба смягчают приговор, побег и ложь — наоборот. При задержании обыск: забирают всё, законное вернут на выходе. В воздушную тревогу никого не берут, а разбитый участок только ищет.",
                 16,
                 y,
                 144,
@@ -4611,6 +4616,32 @@ public class PhoneScreen extends Screen {
                 99
             )
             + 4;
+        y = this.bigButton(g, y, this.code == 1 ? "Кодекс — свернуть" : "Кодекс: статьи и наказания", -14931110, () -> this.code = this.code == 1 ? 0 : 1);
+        if (this.code == 1) {
+            for (Code.Article a : Code.ARTICLES) {
+                y = this.para(g, "Ст. " + a.number() + ". " + a.title(), 16, y, 144, -2937041, 3) + 1;
+                y = this.para(g, a.text(), 16, y, 144, -14671580, 9) + 1;
+                String price = a.punish();
+                if (!price.isEmpty()) {
+                    y = this.para(g, price, 16, y, 144, -13730510, 9) + 1;
+                }
+
+                y += 5;
+            }
+
+            y = this.para(g, "Мягче: " + String.join(", ", Code.SOFT) + ".", 16, y, 144, -13730510, 5) + 2;
+            y = this.para(g, "Строже: " + String.join(", ", Code.HARD) + ".", 16, y, 144, -2937041, 5) + 6;
+        }
+
+        y = this.bigButton(g, y, this.code == 2 ? "Права — свернуть" : "Права задержанного", -14931110, () -> this.code = this.code == 2 ? 0 : 2);
+        if (this.code == 2) {
+            for (String s : Code.RIGHTS) {
+                y = this.para(g, "• " + s, 16, y, 144, -14671580, 9) + 3;
+            }
+
+            y += 4;
+        }
+
         y = this.bigButton(g, y, "Обновить", -10525848, this::refresh);
         this.endPage(g, y + 4);
     }

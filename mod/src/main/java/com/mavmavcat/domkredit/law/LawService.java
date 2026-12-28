@@ -2019,6 +2019,7 @@ public final class LawService {
         o.add("house", PoliceHouse.json(p));
         if (rec != null) {
             o.addProperty("wanted", rec.wanted);
+            o.addProperty("halt", rec.wanted.isEmpty() ? 0 : Shift.why(server));
             o.addProperty("jailed", rec.jailed);
             o.addProperty("jailLeft", rec.jailLeft);
             o.addProperty("stage", rec.stage);

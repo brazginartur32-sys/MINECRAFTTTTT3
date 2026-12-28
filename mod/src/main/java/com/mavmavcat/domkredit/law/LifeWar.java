@@ -250,7 +250,7 @@ final class LifeWar {
         boolean in = Colony.inBarrack(p) && q[1] > 0.0;
         Vec3 v = under(q) ? Campus.at(server, 52.5, CampusPlan.LOW, 40.5) : in ? Campus.at(server, 55.6, 1, 45.0) : Campus.at(server, 50.5, 1, 35.5);
         if (v.distanceTo(p.position()) > 2.0) {
-            Guide.point(p, v.x, v.y, v.z, under(q) ? "Черта" : in ? "Лестница в подвал" : "Барак, вход в подвал");
+            Guide.point(p, v.x, v.y, v.z, under(q) ? "Черта" : in ? "Лестница в подвал" : alarm() ? "Тревога! Барак, вход в подвал" : "Проверка: барак, подвал");
         }
     }
 
@@ -299,7 +299,7 @@ final class LifeWar {
 
     static Event rollcall(ServerPlayer p, int bit) {
         Event e = new Event(p, "расчёт");
-        e.goal = "Расчёт в подвале";
+        e.goal = "Проверка в подвале. Тревоги нет";
         OfficerEntity k = e.lend(Life.KABAN);
         boolean[] ok = {true};
         count(e, k, ok, 0);
@@ -350,6 +350,9 @@ final class LifeWar {
                 shout(e, men, n, mine);
             }
 
+            // кто стоит перед вами и что он крикнул: гадать не надо, надо слушать
+            String left = mine - 2 < men.size() ? men.get(mine - 2).title() : "сосед слева";
+
             List<Integer> say = new ArrayList<>();
             for (int n = 1; n <= 7; n++) {
                 if (n != mine) {
@@ -359,7 +362,7 @@ final class LifeWar {
 
             Collections.shuffle(say, new java.util.Random(p.getRandom().nextLong()));
             int at = p.getRandom().nextInt(3);
-            e.ask(() -> k, 110, 3, () -> List.of("…Следующий! Громче!"), () -> {
+            e.ask(() -> k, 240, 3, () -> List.of("…Следующий! Громче!", "Последним крикнул " + left + ": «" + NUMBER[mine - 1] + "!»", "Вы стоите сразу за ним, ваш номер — следующий."), () -> {
                 List<Event.Option> l = new ArrayList<>();
                 for (int i = 0; i < 3; i++) {
                     int n = i == at ? mine : say.get(i);
@@ -377,7 +380,7 @@ final class LifeWar {
                     }));
                 }
 
-                l.add(Event.opt("(Молчать)", "Вас спросят ещё раз. Злее.", () -> again(e, k, ok, tries, men, "count.silent", "")));
+                l.add(Event.opt("(Молчать)", "Вас спросят ещё раз. Злее.", () -> again(e, k, ok, tries, men, "count.silent", NUMBER[mine])));
                 return l;
             });
         });
@@ -397,7 +400,7 @@ final class LifeWar {
         if (tries >= 2) {
             e.run(() -> {
                 ok[0] = false;
-                e.speak(k, "Всё. Седьмого запишу сам. И взыскание — тоже.");
+                e.speak(k, "Всё. Ваш номер впишу сам. И взыскание — тоже.");
             }).pause(20);
         } else {
             count(e, k, ok, tries + 1);
@@ -436,6 +439,8 @@ final class LifeWar {
             }
 
             LifeFight.alarm(e);
+            // отбой не дадут, пока отряд бежит по лестнице
+            WarService.hold(e.level, false, 1300L);
             for (int i = Life.DED; i <= Life.ARKADY; i++) {
                 OfficerEntity o = Colony.person(i, e.level);
                 if (o != null && !o.borrowed && o.distanceTo(p) < 14.0F && p.getRandom().nextBoolean()) {
@@ -458,8 +463,10 @@ final class LifeWar {
         });
         e.run(() -> {
             if (!in[0] && !alarm()) {
-                Colony.bad(p, e.r, "не спустился в укрытие");
+                // тревогу сняли раньше, чем вы добежали: наказывать не за что
                 e.goal = null;
+                e.speak(k, e.line("clear.early"));
+                LifeDay.title(p, "ОТБОЙ ТРЕВОГИ", ChatFormatting.GREEN, "Все по местам");
                 return;
             }
 
@@ -479,6 +486,7 @@ final class LifeWar {
     private static void below(Event e, int part) {
         OfficerEntity k = e.lend(Life.KABAN);
         boolean[] ok = {true};
+        WarService.hold(e.level, false, 1500L);
         count(e, k, ok, 0);
         int[] w = new int[8];
         w[HIT] = -1;
@@ -486,6 +494,8 @@ final class LifeWar {
         e.run(() -> {
             e.letGo();
             e.goal = "В подвале, до отбоя";
+            // посчитались — и сидим: тревога настоящая, наверху гудит
+            WarService.hold(e.level, false, 700L + e.p.getRandom().nextInt(900));
             sitDown(e);
         });
         waiting(e, k, w);
@@ -591,7 +601,7 @@ final class LifeWar {
                 return true;
             }
 
-            if (w[T] % 330 == 210 && alarm() && w[TARGET] < 0) {
+            if (w[T] % 330 == 70 && alarm() && w[TARGET] < 0) {
                 boom(e);
             } else if (w[T] % 150 == 90) {
                 OfficerEntity o = p.getRandom().nextInt(3) == 0 ? Colony.person(Life.DED, e.level) : one(e);
@@ -875,6 +885,7 @@ final class LifeWar {
 
     private static void clearSky(Event e, OfficerEntity k, int hit) {
         ServerPlayer p = e.p;
+        e.run(() -> LifeDay.title(p, "ОТБОЙ ТРЕВОГИ", ChatFormatting.GREEN, hit >= 0 ? "Попали: " + WHERE[hit].replace(" колонии № 7", "") : "По колонии не попали"));
         e.say(() -> k, "clear", 40);
         if (hit >= 0) {
             boolean[] ok = {true};

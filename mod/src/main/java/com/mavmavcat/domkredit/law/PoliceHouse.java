@@ -719,6 +719,7 @@ public final class PoliceHouse {
                 );
             }
 
+            m.item(6, 0, "Кодекс Кредитограда", "Все статьи, наказания и права — одной книгой. Бесплатно: читайте, пригодится.", true);
             if (r.arrests > 0) {
                 m.line("Задержаний: " + r.arrests + ".");
             }
@@ -807,6 +808,16 @@ public final class PoliceHouse {
 
                     Custody.surrender(p, npc);
                     return null;
+                case 6: {
+                    for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+                        if (p.getInventory().getItem(i).is(Items.WRITTEN_BOOK) && p.getInventory().getItem(i).getHoverName().getString().contains("Кодекс")) {
+                            return "Одного кодекса на человека достаточно. Он у вас в кармане.";
+                        }
+                    }
+
+                    BankService.give(p, Code.book());
+                    return "Держите. Закладка — на правах задержанного. Просто так, на всякий случай.";
+                }
                 case 5: {
                     if (!clean(p, r)) {
                         return "Сначала закройте штрафы и розыск.";

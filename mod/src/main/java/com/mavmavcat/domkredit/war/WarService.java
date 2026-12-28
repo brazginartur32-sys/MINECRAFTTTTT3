@@ -161,8 +161,15 @@ public final class WarService {
         return WarData.get(server).cityDark > BankService.now(server);
     }
 
-    /** Разрушения здесь ещё не заделаны. */
-    /** То же, но осколок в стене не в счёт: здание по-настоящему разбито. */
+    /** Тревогу держат, пока люди не дошли до укрытия: отбой не раньше чем через ticks. */
+    public static void hold(ServerLevel level, boolean foreign, long ticks) {
+        int s = foreign ? 1 : 0;
+        if (ON[s]) {
+            HOLD[s] = Math.max(HOLD[s], level.getGameTime() + ticks);
+        }
+    }
+
+    /** Здание разбито по-настоящему: осколок в стене не в счёт. */
     public static boolean ruined(ServerLevel level, int x0, int z0, int x1, int z1) {
         for (Scar s : WarData.get(level.getServer()).scars) {
             if (s.r >= 2.0 && s.over(x0, z0, x1, z1)) {
@@ -173,6 +180,7 @@ public final class WarService {
         return false;
     }
 
+    /** Разрушения здесь ещё не заделаны. */
     public static boolean scarred(ServerLevel level, int x0, int z0, int x1, int z1) {
         if (level != level.getServer().overworld()) {
             return false;

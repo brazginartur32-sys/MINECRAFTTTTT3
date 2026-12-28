@@ -398,6 +398,7 @@ final class LifeFight {
             e.goal = "Дерутся " + a.title() + " и " + b.title();
         });
         // бьются по очереди всё время, пока решаете
+        boolean[] kicked = {false};
         e.every = () -> {
             if (a.act() != Act.FIGHT || b.act() != Act.FIGHT) {
                 return;
@@ -428,8 +429,8 @@ final class LifeFight {
                     return false;
                 }
 
-                if (e.p.getRandom().nextInt(100) < 35 && bet[0] != 9) {
-                    bet[0] = 9;
+                if (e.p.getRandom().nextInt(100) < 35 && !kicked[0]) {
+                    kicked[0] = true;
                     o.swing(InteractionHand.MAIN_HAND, true);
                     Fight.hurt(e, 2.0F);
                     e.mutter(o, "brawl.kick");
