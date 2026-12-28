@@ -248,9 +248,14 @@ final class LifeWar {
     private static void lead(ServerPlayer p, double[] q) {
         MinecraftServer server = p.level().getServer();
         boolean in = Colony.inBarrack(p) && q[1] > 0.0;
-        Vec3 v = under(q) ? Campus.at(server, 52.5, CampusPlan.LOW, 40.5) : in ? Campus.at(server, 55.6, 1, 45.0) : Campus.at(server, 50.5, 1, 35.5);
+        // лестница огорожена: сначала обойти перила с востока, потом — вниз по ступеням
+        boolean top = in && (q[2] >= 43.9 && q[0] >= 51.9 || Math.hypot(q[0] - 57.0, q[2] - 44.6) < 2.0);
+        boolean stairs = !in && Colony.box(q, 49, 44, 56, 45) && q[1] > -6.0 && q[1] <= 0.0;
+        Vec3 v = under(q) && !stairs ? Campus.at(server, 52.5, CampusPlan.LOW, 40.5)
+            : top || stairs ? Campus.at(server, 48.6, CampusPlan.LOW, 44.6)
+            : in ? Campus.at(server, 57.0, 1, 44.6) : Campus.at(server, 50.5, 1, 35.5);
         if (v.distanceTo(p.position()) > 2.0) {
-            Guide.point(p, v.x, v.y, v.z, under(q) ? "Черта" : in ? "Лестница в подвал" : alarm() ? "Тревога! Барак, вход в подвал" : "Проверка: барак, подвал");
+            Guide.point(p, v.x, v.y, v.z, under(q) && !stairs ? "Черта" : top || stairs ? "Вниз по лестнице" : in ? "Лестница в подвал" : alarm() ? "Тревога! Барак, вход в подвал" : "Проверка: барак, подвал");
         }
     }
 
