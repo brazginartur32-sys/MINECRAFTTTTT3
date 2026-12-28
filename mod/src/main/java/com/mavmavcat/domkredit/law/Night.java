@@ -4,6 +4,7 @@ import com.mavmavcat.domkredit.entity.Act;
 import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.net.FadePayload;
+import com.mavmavcat.domkredit.entity.Guide;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -49,6 +50,9 @@ final class Night {
     private static UUID on;
     private static int free;
     private static final Map<UUID, Seen> SEEN = new HashMap<>();
+    /** Кого после отбоя отпустили во двор сами (карцер, медчасть, подвал): до какого такта не ловят и сказали ли ему об этом. */
+    private static final Map<UUID, int[]> PASS = new HashMap<>();
+    private static final int PASS_FOR = 1000;
     /** Куда инспектор пошёл на шум: место во дворе и до какого такта ищет. */
     private static double[] noise;
     private static int noiseTill;
@@ -68,6 +72,7 @@ final class Night {
 
     static void reset() {
         SEEN.clear();
+        PASS.clear();
         on = null;
         noise = null;
         free = 0;
@@ -80,13 +85,50 @@ final class Night {
             return false;
         }
 
+        if (PASS.containsKey(p.getUUID())) {
+            return false;
+        }
+
+        return yard(p);
+    }
+
+    private static boolean yard(ServerPlayer p) {
         double[] q = Colony.local(p);
         return q[1] > -0.5 && !Colony.inBarrack(p) && Colony.box(q, 38, 12, 97, 62);
+    }
+
+    /** Ночью во двор его выпустила сама колония — дайте человеку дойти до барака. */
+    private static void pass(ServerPlayer p, LawData.Record r, int now) {
+        UUID id = p.getUUID();
+        if (r != null && r.stage == LawData.Record.COLONY && (r.shizo > 0L || Life.of(id) != null || LifeWar.alarm())) {
+            PASS.put(id, new int[]{now + PASS_FOR, 0});
+            return;
+        }
+
+        int[] m = PASS.get(id);
+        if (m == null) {
+            return;
+        }
+
+        if (now > m[0] || m[0] - now > PASS_FOR || Colony.inBarrack(p)) {
+            PASS.remove(id);
+        } else if (m[1] == 0 && yard(p) && !Custody.busy(p)) {
+            m[1] = 1;
+            Vec3 v = Campus.at(p.level().getServer(), 50.5, 1, 33.0);
+            Guide.point(p, v.x, v.y, v.z, "Барак");
+            Colony.tell(p, "Отбой уже был. Идите в барак, пока вас не хватились.");
+        }
     }
 
     // ------------------------------------------------------------------ каждые два такта
 
     static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 2 == 0 && Colony.period(server) == Colony.P_NIGHT) {
+            for (ServerPlayer p : server.overworld().players()) {
+                pass(p, LawData.get(server).records.get(p.getUUID()), server.getTickCount());
+            }
+        }
+
         if (server.getTickCount() % 2 != 0 || Colony.period(server) != Colony.P_NIGHT || LifeWar.alarm()) {
             if (!SEEN.isEmpty() && Colony.period(server) != Colony.P_NIGHT) {
                 reset();
@@ -260,6 +302,10 @@ final class Night {
         }
     }
 
+    static void debugPass(ServerPlayer p) {
+        PASS.put(p.getUUID(), new int[]{p.level().getServer().getTickCount() + PASS_FOR, 0});
+    }
+
     static Event caught(ServerPlayer p, int why) {
         Event e = new Event(p, "ночная прогулка");
         e.firm = true;
@@ -405,6 +451,21 @@ final class Night {
                 Colony.bad(p, r, milk ? "ночной поход на кухню" : "гулял после отбоя");
             }
         });
+    }
+
+    /** Срок в карцере вышел после отбоя: одному по двору нельзя, доведут до койки. */
+    static void home(Event e, OfficerEntity k) {
+        boolean war = LifeWar.war(e.server);
+        e.run(() -> {
+            e.goal = "Отбой: вас ведут до койки";
+            e.hold(Scene.ground(e.level, e.p), 90.0F, EscortEntity.LINE);
+            e.led = EscortEntity.LINE;
+        });
+        e.say(() -> k, "night.freed", 46);
+        e.run(() -> e.front = k);
+        e.walk(() -> Life.way(e, new double[]{88.5, 36.5}, new double[]{86.5, 37.4}, new double[]{84.5, 39.5}, new double[]{81.8, 39.5}, new double[]{81.0, 33.0}), 0.2);
+        bed(e, new OfficerEntity[]{k}, war);
+        e.run(() -> e.goal = null);
     }
 
     /** До койки — ногами, через двери; уложили, постояли над душой и ушли. */

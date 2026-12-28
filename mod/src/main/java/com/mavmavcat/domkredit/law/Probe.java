@@ -118,6 +118,11 @@ public final class Probe {
         Night.raise(p, why);
     }
 
+    /** Проверка: отпустили после отбоя своими ногами. */
+    public static void pass(ServerPlayer p) {
+        Night.debugPass(p);
+    }
+
     public static void bunk(ServerPlayer p, int u, int y, int t) {
         LawData d = LawData.get(p.level().getServer());
         Isolator.tap(p, p.level().getBlockState(new BlockPos(d.cx + u, d.cy + y, d.cz + t)));

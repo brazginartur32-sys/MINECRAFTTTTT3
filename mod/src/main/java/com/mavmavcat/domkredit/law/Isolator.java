@@ -304,6 +304,19 @@ final class Isolator {
             Habits.rumor(p, "back", null);
             e.goal = "Дверь открыта — выходите";
         });
+        e.split(() -> {
+            if (Colony.period(e.server) == Colony.P_NIGHT && g[0] != null && !LifeWar.alarm()) {
+                Night.home(e, g[0]);
+            } else {
+                leave(e, g);
+            }
+        });
+        return e;
+    }
+
+    /** Днём выходит сам. */
+    private static void leave(Event e, OfficerEntity[] g) {
+        ServerPlayer p = e.p;
         e.then("выходит", 560, null, () -> {
             if (e.age % 10 == 1) {
                 // держит дверь, пока не выйдете
@@ -328,7 +341,6 @@ final class Isolator {
                 e.run(() -> e.loose(Campus.at(e.server, 82.0, 1, 39.5), 90.0F)).pause(4).run(e::show);
             }
         });
-        return e;
     }
 
     // ------------------------------------------------------------------ тревога в одиночке

@@ -649,6 +649,30 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.until("вышел (или вывели)", 1600, () -> this.idle() && !this.inCell());
         this.sp.getServer().runCommand("gamerule advance_time false");
         this.check("срок ШИЗО снят, взысканий 0", this.on(p -> this.rec(p).shizo == 0L && this.rec(p).bads == 0));
+        // карцер кончился после отбоя: ведут до койки, а не ловят на пороге
+        this.time(17500);
+        this.jail(1);
+        this.run(p -> {
+            this.rec(p).marks = 0;
+            this.rec(p).shizo = 60L;
+        });
+        this.sp.getServer().runCommand("gamerule advance_time true");
+        this.until("ночью выпускают", 500, () -> this.on(p -> Life.debug(p).contains("из ШИЗО")));
+        this.until("ночью довели до койки", 1600, () -> this.idle() && !this.inCell());
+        this.check("ночь после ШИЗО: у своей койки", this.at(45.5, 37.5, 3.0));
+        // из медчасти после отбоя: дают дойти, потом ловят
+        this.go(56.5, 1, 20.5, 50, 30);
+        this.run(p -> Probe.pass(p));
+        int[] n = {0};
+        for (int i = 0; i < 40; i++) {
+            this.ctx.waitTicks(10);
+            n[0] += this.on(p -> Life.debug(p).contains("прогулка")) ? 1 : 0;
+        }
+
+        this.check("отпустили во двор — двадцать секунд не трогают", n[0] == 0);
+        this.sp.getServer().runCommand("gamerule advance_time false");
+        this.check("ночь после ШИЗО: без взысканий", this.on(p -> this.rec(p).bads == 0 && this.rec(p).shizo == 0L));
+        this.fresh();
     }
 
     private boolean at(double u, double t, double far) {
