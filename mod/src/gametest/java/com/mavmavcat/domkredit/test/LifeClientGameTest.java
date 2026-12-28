@@ -166,7 +166,14 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 });
             }
 
-            if ((this.pick % 2 == 1 || List.of("армрестлинг", "концерт", "картошка").contains(id)) && i % 8 == 0) {
+            // мини-игры: частые нажатия прыжка
+            if (List.of("армрестлинг", "концерт", "картошка").contains(id)) {
+                if (i % 8 == 0) {
+                    this.ctx.getInput().holdKey(o -> o.keyJump);
+                } else {
+                    this.ctx.getInput().releaseKey(o -> o.keyJump);
+                }
+            } else if (this.pick % 2 == 1 && i % 8 == 0) {
                 this.on(p -> {
                     Life.debugPunch(p);
                     return 0;
@@ -175,6 +182,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
 
             if (done.getAsBoolean()) {
                 this.ctx.getInput().releaseKey(o -> o.keyShift);
+                this.ctx.getInput().releaseKey(o -> o.keyJump);
                 this.check(id + " — закончилось за " + i + " тиков; " + now, true);
                 return;
             }
