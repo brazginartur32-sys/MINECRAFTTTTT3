@@ -730,6 +730,7 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.info("ночь");
         long day = this.on(p -> p.level().getDayTime());
         this.use(43, 1, 36);
+        this.check("окно койки: лечь спать", this.press("Спать до утра"));
         this.ctx.waitTicks(120);
         this.check("проспал до утра: " + day + " → " + this.on(p -> p.level().getDayTime()), this.on(p -> Math.floorMod(p.level().getDayTime(), 24000L)) < 400L);
         this.info("утро");
