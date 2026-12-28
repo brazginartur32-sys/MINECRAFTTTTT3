@@ -352,6 +352,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
             boolean ok = this.on(p -> {
                 LawData.Record r = this.rec(p);
                 r.goods = 2;
+                r.account = 40;
                 r.snitch = id.equals("донос") || id.equals("тёмная") ? 2 : 0;
                 r.past = id.equals("привет") ? 0 : 1;
                 return Life.debugStart(p, id);
