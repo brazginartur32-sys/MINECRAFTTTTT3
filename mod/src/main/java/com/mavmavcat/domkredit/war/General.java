@@ -105,12 +105,13 @@ public final class General {
 
     /** Почему война сейчас невозможна (ещё не построен город и дороги); null — возможна. */
     public static String missing(MinecraftServer server) {
-        return WarService.missing(server);
+        String no = WarService.missing(server);
+        return no == null || !no.startsWith("дороги") ? no : "Генштаб просит подождать, страну ещё достраивают: " + no + ".";
     }
 
     /** Пуск по выбранной цели. Возвращает {ошибка или null, что этим нарушено}. */
     public static Object[] fire(MinecraftServer server, Aim a, int kind, int n) {
-        String no = WarService.missing(server);
+        String no = missing(server);
         if (no != null) {
             return new Object[]{no, PLAIN};
         }
@@ -156,7 +157,7 @@ public final class General {
     /** Поссориться: войска к границе. */
     public static String quarrel(MinecraftServer server) {
         WarData d = WarData.get(server);
-        String no = WarService.missing(server);
+        String no = missing(server);
         if (no != null) {
             return no;
         } else if (d.phase != WarData.PEACE) {
@@ -181,7 +182,7 @@ public final class General {
 
     public static String war(MinecraftServer server) {
         WarData d = WarData.get(server);
-        String no = WarService.missing(server);
+        String no = missing(server);
         if (no != null) {
             return no;
         } else if (d.phase == WarData.WAR) {

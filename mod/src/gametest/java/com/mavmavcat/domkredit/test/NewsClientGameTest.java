@@ -1576,6 +1576,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         }
 
         // война: цель и пуск
+        com.mavmavcat.domkredit.war.WarService.alone = true;
         this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, 70));
         String began = this.pr("война", "Объявить войну");
         if (!began.contains("объявлена")) {
@@ -1660,6 +1661,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.run(p -> President.debugVote(p, 75));
         this.ctx.waitTicks(50);
         this.check("победил на выборах: " + this.<String>on(p -> President.debug(p.level().getServer())), this.on(President::is));
+        com.mavmavcat.domkredit.war.WarService.alone = false;
         this.run(p -> President.command(p, 2));
         this.run(p -> Office.debugPage(p, ""));
         this.ctx.waitTicks(6);
