@@ -66,8 +66,8 @@ final class LifeDay {
             e.goal = "Проверка: слушайте фамилию";
             e.go(k, 70, 23, Direction.SOUTH, 1.2, Act.WRITE);
             k.hold(Items.WRITABLE_BOOK, null);
-            e.pose(Campus.at(e.server, 70.5, 1, 26.5), 180.0F, EscortEntity.LINE);
         });
+        Life.lineUp(e, Campus.at(e.server, 70.5, 1, 26.5), 180.0F);
         e.then("вышел", 80, null, k::there);
         e.say(() -> k, "roll.start", 40);
         for (int n = 0; n < 3; n++) {
@@ -816,8 +816,8 @@ final class LifeDay {
             double[] q = Colony.local(p);
             return Math.hypot(q[0] - 70.5, q[2] - 26.5) < 2.6;
         });
+        Life.lineUp(e, Campus.at(e.server, 70.5, 1, 26.5), 180.0F);
         e.run(() -> {
-            e.pose(Campus.at(e.server, 70.5, 1, 26.5), 180.0F, EscortEntity.LINE);
             g[0] = e.actor(OfficerEntity.PUBLIC, 24, "Генерал Громов", Campus.at(e.server, 67.5, 1, 20.0), 0.0F);
             OfficerEntity a = e.actor(OfficerEntity.PUBLIC, 8, "Адъютант", Campus.at(e.server, 66.5, 1, 19.6), 0.0F);
             Grab.act(a, Act.WRITE);

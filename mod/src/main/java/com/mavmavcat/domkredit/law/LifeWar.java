@@ -125,7 +125,7 @@ final class LifeWar {
         boolean on = alarm();
         if (on || evacuated) {
             // вольные тоже спускаются
-            double[][] to = {{57, 42}, {59, 40}, {60, 44}, {58, 43}, {56, 43}};
+            double[][] to = {{57, 42}, {59, 42}, {60, 44}, {58, 43}, {56, 43}};
             for (int i = 0; i < 5; i++) {
                 OfficerEntity o = Colony.person(i, level);
                 if (o != null && !o.borrowed) {
@@ -310,6 +310,9 @@ final class LifeWar {
         ServerPlayer p = e.p;
         int mine = 2 + p.getRandom().nextInt(6);
         List<OfficerEntity> men = new ArrayList<>();
+        Vec3 spot = Campus.at(e.server, 44.5 + mine * 2, CampusPlan.LOW, CampusPlan.LOW_LINE + 0.5);
+        // пока отряд расходится по номерам, вы ждёте у стены — иначе кто-нибудь встанет прямо в вас
+        Life.lineUp(e, Campus.at(e.server, 49.6, CampusPlan.LOW, 42.6), 180.0F);
         e.run(() -> {
             for (int i = Life.DED; i <= Life.ARKADY; i++) {
                 OfficerEntity o = Colony.person(i, e.level);
@@ -323,17 +326,16 @@ final class LifeWar {
             Collections.shuffle(men, new java.util.Random(p.getRandom().nextLong()));
             for (int i = 0, n = 1; i < men.size(); i++, n++) {
                 n += n == mine ? 1 : 0;
-                e.go(men.get(i), 44 + n * 2, CampusPlan.LOW, CampusPlan.LOW_LINE, Direction.SOUTH, 1.3, Act.BACK);
+                e.go(men.get(i), 44 + n * 2, CampusPlan.LOW, CampusPlan.LOW_LINE, Direction.SOUTH, 1.45, Act.BACK);
             }
 
             if (k != null) {
                 k.hold(Items.WRITABLE_BOOK);
                 e.go(k, 52, CampusPlan.LOW, 42, Direction.NORTH, 1.3, Act.BACK);
             }
-
-            e.pose(Campus.at(e.server, 44.5 + mine * 2, CampusPlan.LOW, CampusPlan.LOW_LINE + 0.5), 0.0F, EscortEntity.LINE);
         });
-        e.then("строятся", 90, null, () -> e.age > 24 && men.stream().allMatch(OfficerEntity::there));
+        e.then("строятся", 170, null, () -> e.age > 16 && men.stream().allMatch(OfficerEntity::there));
+        Life.lineUp(e, spot, 0.0F);
         e.say(() -> k, "count.start", 34);
         e.run(() -> {
             for (int n = 1; n < mine; n++) {
@@ -388,6 +390,7 @@ final class LifeWar {
             Life.rep(e.p, e.r, -2);
         }).pause(24);
         if (tries >= 2) {
+            // третий раз подряд — хватит
             e.run(() -> {
                 ok[0] = false;
                 e.speak(k, "Всё. Ваш номер впишу сам. И взыскание — тоже.");

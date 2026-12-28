@@ -507,8 +507,13 @@ public final class Abroad {
             boolean deal = deal(p);
             LawService.detain(p);
             // искать пришлось за границей — это отягчает; предлагал деньги — тоже
-            s.r.resisted = deal ? 0 : 1;
-            s.r.confessed = deal;
+            s.r.resisted = 1;
+            s.r.confessed = false;
+            if (deal) {
+                // договаривались, что приедет сам
+                ModChat.send(p, LawService.police("Следователь Ковальчук передаёт: «Мы же договаривались — сами. А вас привезли». Явки с повинной не будет."));
+            }
+
             s.r.lies += bribe ? 1 : 0;
             s.r.returnPos = home.asLong();
             Travel.deport(p);

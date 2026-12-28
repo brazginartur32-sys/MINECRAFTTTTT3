@@ -63,6 +63,11 @@ class Event extends Scene {
             this.lent.add(o);
         }
 
+        if (o.detouring()) {
+            // обходил угол сам — дальше его ведёт случай
+            o.free();
+        }
+
         o.borrowed = true;
         if (o.isSleeping()) {
             o.stopSleeping();

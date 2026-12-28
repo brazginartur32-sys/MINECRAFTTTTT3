@@ -166,6 +166,20 @@ public final class LawService {
         }
     }
 
+    /** Узнали по ориентировке там, где стоит пост: наряд выезжает немедленно. true — узнали только что. */
+    public static boolean spotted(ServerPlayer p, String who) {
+        MinecraftServer server = p.level().getServer();
+        LawData.Record r = LawData.get(server).record(p.getUUID());
+        if (r.jailed || r.wanted.isEmpty() || Shift.why(server) != Shift.ON || Patrol.active(p.getUUID()) || r.nextPatrol <= now(server) + 120L) {
+            return false;
+        }
+
+        r.nextPatrol = now(server) + 60L;
+        LawData.get(server).setDirty();
+        ModChat.send(p, police(who + " сверился с ориентировкой и нажал кнопку. Наряд уже едет сюда."));
+        return true;
+    }
+
     /** Полиция уже занимается игроком (или он за решёткой): другие проверки его не трогают. */
     public static boolean busy(ServerPlayer p) {
         LawData.Record r = LawData.get(p.level().getServer()).records.get(p.getUUID());

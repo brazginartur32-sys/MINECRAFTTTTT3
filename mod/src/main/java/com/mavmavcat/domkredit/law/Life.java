@@ -773,6 +773,87 @@ public final class Life {
         }
     }
 
+    /** Шаг в обход стен и сквозь двери — для тех, кто застрял по дороге на пост. true — дошёл. */
+    public static boolean stride(com.mavmavcat.domkredit.entity.ModNpc n, Vec3 to, double speed) {
+        return Walk.toward(n, to, speed);
+    }
+
+    /** Место в строю должно быть свободно: кто на нём застрял — делает шаг в сторону. aside — кого и куда отодвигаем. true — пусто. */
+    private static boolean room(Event e, Vec3 spot, int waited, Map<OfficerEntity, Vec3> aside) {
+        boolean free = true;
+        for (OfficerEntity o : e.level.getEntitiesOfClass(OfficerEntity.class, new net.minecraft.world.phys.AABB(spot, spot).inflate(1.0, 1.5, 1.0), q -> q.isAlive() && !q.settled() && !q.isSleeping())) {
+            double dx = o.getX() - spot.x;
+            double dz = o.getZ() - spot.z;
+            double l = Math.hypot(dx, dz);
+            if (l > 0.82) {
+                continue;
+            }
+
+            free = false;
+            if (waited > 16 && !aside.containsKey(o)) {
+                // сам не ушёл: вежливо отодвигается — в ту сторону, куда свободно
+                if (l < 0.05) {
+                    dx = 1.0;
+                    dz = 0.0;
+                    l = 1.0;
+                }
+
+                Vec3 to = Walk.beside(e.level, spot, new Vec3(dx / l * 1.3, 0.0, dz / l * 1.3));
+                if (to.distanceTo(spot) < 0.9) {
+                    to = Walk.beside(e.level, spot, new Vec3(-dz / l * 1.3, 0.0, dx / l * 1.3));
+                }
+
+                o.puppet();
+                aside.put(o, to);
+            }
+        }
+
+        aside.entrySet().removeIf(x -> {
+            OfficerEntity o = x.getKey();
+            if (!Grab.near(o, x.getValue(), 0.12, spot)) {
+                return false;
+            }
+
+            back(o, spot);
+            return true;
+        });
+        return free && aside.isEmpty();
+    }
+
+    private static void back(OfficerEntity o, Vec3 spot) {
+        o.free();
+        if (o.post() != null && Math.hypot(o.post().getX() + 0.5 - spot.x, o.post().getZ() + 0.5 - spot.z) < 0.82) {
+            // его пост — это и есть ваше место: пусть стоит там, куда отошёл
+            o.stay();
+        }
+    }
+
+    /** Встать в строй своими ногами: сперва место освобождают, потом подходит он сам, руки за спину. */
+    static void lineUp(Event e, Vec3 spot, float yaw) {
+        e.run(() -> {
+            if (e.esc == null) {
+                e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.LINE);
+            } else {
+                e.mode(EscortEntity.LINE);
+            }
+
+            e.front = null;
+            e.rear = null;
+            e.led = EscortEntity.LINE;
+        });
+        Map<OfficerEntity, Vec3> aside = new HashMap<>();
+        e.then("место", 110, null, () -> room(e, spot, e.age, aside));
+        e.run(() -> {
+            aside.keySet().forEach(o -> back(o, spot));
+            aside.clear();
+        });
+        e.walk(() -> List.of(spot), 0.19);
+        e.run(() -> {
+            e.pose(spot, yaw, EscortEntity.LINE);
+            e.led = EscortEntity.CUFFED;
+        });
+    }
+
     /** Под руки в одиночку. hours — на сколько; 0 — досиживать то, что осталось (руки за спину, без наручников). */
     static void walkCell(Event e, Supplier<OfficerEntity> a, Supplier<OfficerEntity> b, int hours) {
         e.run(() -> {

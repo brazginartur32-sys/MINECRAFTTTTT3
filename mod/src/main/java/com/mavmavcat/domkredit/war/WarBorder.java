@@ -174,6 +174,13 @@ public final class WarBorder {
         long wait = d.refused.getOrDefault(p.getUUID(), 0L) - now;
         if (d.passes.getOrDefault(p.getUUID(), 0L) > now) {
             m.line("Фильтрация пройдена.").line("Пропуск действует ещё " + Math.max(1L, (d.passes.get(p.getUUID()) - now) / 1000L) + " ч. Подъезжайте к шлагбауму на машине.");
+        } else if (LawService.wanted(p)) {
+            // не «задержат когда-нибудь», а вот прямо сейчас
+            if (LawService.spotted(p, NAMES[0][0])) {
+                npc.bubble("Пост — дежурному! Ваш, по ориентировке. Стоит и моргает.");
+            }
+
+            m.line("Документы… Так. Лицо знакомое. Очень знакомое.").line("Стойте, где стоите. Да-да, вы. Машину глушим, руки на виду — за вами уже едут.");
         } else if (why != null) {
             m.line("Не положено.").line(why);
         } else if (corridor(server)) {

@@ -120,9 +120,105 @@ public class OfficerEntity extends ModNpc {
     public boolean borrowed;
     /** Бежит или дерётся: им правит событие, на пост не возвращается. */
     public boolean wild;
+    /** Упёрся в угол или в чужую спину: сколько тактов ещё идёт в обход, по клеткам и через двери. */
+    private int detour;
+    /** Ближе всего к посту за этот поход и сколько проверок подряд не стал ближе. */
+    private double nearest = 1.0E9;
+    private int stale;
+    /** Мелочь между делом — зевнул, завязал шнурок, помахал: что и до какого такта. */
+    private int quirk;
+    private int quirkUntil;
+    /** Сколько раз пришлось обходить и сколько — переносить: для проверки. */
+    public static int detours;
+    public static int jumps;
+
+    /** Сделать что-то на пару секунд, не сходя с места; потом сам вернётся к своему делу. */
+    public void quirk(int act, int ticks) {
+        this.quirk = act;
+        this.quirkUntil = this.tickCount + ticks;
+        this.act(act);
+    }
+
+    /** Стоит без дела на своём посту: можно зевнуть, поздороваться, поболтать. */
+    public boolean idle() {
+        return !this.borrowed && !this.wild && !this.isPuppet() && !this.isSleeping() && !this.settled && this.roams && this.there() && this.tickCount >= this.quirkUntil;
+    }
+
+    public boolean detouring() {
+        return this.detour > 0;
+    }
+
+    @Override
+    public void puppet() {
+        this.detour = 0;
+        super.puppet();
+    }
+
+    @Override
+    public void free() {
+        this.detour = 0;
+        this.nearest = 1.0E9;
+        this.stale = 0;
+        super.free();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.detour <= 0 || this.level().isClientSide()) {
+            return;
+        }
+
+        if (this.post == null || this.isSleeping() || this.settled || this.wild) {
+            this.free();
+            return;
+        }
+
+        this.act(this.gait());
+        Vec3 to = new Vec3(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5);
+        if (com.mavmavcat.domkredit.law.Life.stride(this, to, Math.min(0.32, 0.17 * Math.max(0.8, this.pace))) || --this.detour <= 0) {
+            this.sentAt = this.tickCount;
+            this.free();
+        }
+    }
+
+    /** В дороге руки свободны; под конвоем — за спиной. */
+    private int gait() {
+        return this.postAct == Act.CUFFED || this.postAct == Act.CARRY || this.postAct == Act.HANDS || this.postAct == Act.BACK ? this.postAct : Act.STAND;
+    }
+
+    /** Не приближается к посту уже несколько секунд подряд — значит, застрял: дальше обойдёт сам. true — пошёл в обход. */
+    private boolean stuck(double far) {
+        if (far < this.nearest - 0.35) {
+            this.nearest = far;
+            this.stale = 0;
+            return false;
+        }
+
+        if (++this.stale < 5) {
+            return false;
+        }
+
+        this.stale = 0;
+        this.nearest = 1.0E9;
+        super.puppet();
+        this.detour = 500;
+        detours++;
+        return true;
+    }
+
+    /** Кто-нибудь из игроков это увидит? */
+    private boolean watched() {
+        Player p = this.level().getNearestPlayer(this, 40.0);
+        return p != null && (p.distanceTo(this) < 7.0F || p.hasLineOfSight(this));
+    }
 
     /** Лечь на койку: лежит, пока не разбудят или не пошлют в другое место. false — койки тут нет. */
     public boolean lie(BlockPos bed) {
+        if (this.detour > 0) {
+            this.free();
+        }
+
         if (!(this.level().getBlockState(bed).getBlock() instanceof net.minecraft.world.level.block.BedBlock)) {
             return false;
         }
@@ -169,6 +265,8 @@ public class OfficerEntity extends ModNpc {
     public void send(BlockPos post, float yaw, double speed) {
         if (!post.equals(this.post)) {
             this.sentAt = this.tickCount;
+            this.nearest = 1.0E9;
+            this.stale = 0;
         }
 
         if (this.isSleeping() && !post.equals(this.post)) {
@@ -311,16 +409,31 @@ public class OfficerEntity extends ModNpc {
 
             double d = this.distanceToSqr(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5);
             if (d > 0.7) {
-                if (this.tickCount - this.sentAt > 700) {
+                if (this.tickCount - this.sentAt > 1200 && !this.watched()) {
+                    // совсем никак — окажется на месте, но не на глазах
                     this.sentAt = this.tickCount;
+                    jumps++;
                     this.snapTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.yaw, 0.0F);
+                } else if (this.stuck(Math.sqrt(d))) {
+                    return;
                 } else if (this.getNavigation().isDone() || this.tickCount % 80 == 0) {
                     this.getNavigation().moveTo(this.post.getX() + 0.5, this.post.getY(), this.post.getZ() + 0.5, this.pace);
                 }
             } else {
                 this.sentAt = this.tickCount;
+                this.nearest = 1.0E9;
+                this.stale = 0;
                 if (this.spot != null && !this.isSleeping()) {
                     this.sit();
+                    return;
+                }
+
+                if (this.tickCount < this.quirkUntil) {
+                    // зевает, машет, завязывает шнурок: не сбивать
+                    if (this.act() != this.quirk) {
+                        this.act(this.quirk);
+                    }
+
                     return;
                 }
 
@@ -336,8 +449,7 @@ public class OfficerEntity extends ModNpc {
                 return;
             }
 
-            // в дороге руки свободны; под конвоем — за спиной
-            int go = this.postAct == Act.CUFFED || this.postAct == Act.CARRY || this.postAct == Act.HANDS ? this.postAct : this.postAct == Act.BACK ? Act.BACK : Act.STAND;
+            int go = this.gait();
             if (this.act() != go) {
                 this.act(go);
             }
