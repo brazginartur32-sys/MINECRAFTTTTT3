@@ -230,19 +230,24 @@ public class LawClientGameTest implements FabricClientGameTest {
                 world.getServer().runCommand("gamemode survival @p");
                 this.on(p -> {
                     this.rec(p).returnPos = p.blockPosition().asLong();
-                    this.rec(p).phones = 1;
+                    com.mavmavcat.domkredit.law.Watch.start();
                     Colony.debugAdmit(p, 60);
                     this.rec(p).spoon = true;
                     Life.debugRest(p, 99999);
                     return 0;
                 });
-                ctx.waitTicks(100);
+                this.pack();
+                this.until("сидел с полными карманами — обыскали", 900, () -> this.on(p -> this.rec(p).searched) && this.on(Life::debugIdle));
+                LOG.info("DKM-LAW обыск: {}", this.<String>on(com.mavmavcat.domkredit.law.Search::debug));
+                this.check("динамит забрали, хлеб оставили", this.on(p -> com.mavmavcat.domkredit.law.Search.debug(p).contains("при себе 0") && p.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 3));
                 this.dig();
+                this.watch("колония и побег");
                 LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
                 return;
             }
 
             this.crime(ready, mode);
+            this.watch("весь путь");
         }
 
         LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
@@ -416,6 +421,34 @@ public class LawClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
     }
 
+    /** Набить карманы: всё это должны забрать, и половину — вернуть. */
+    private void pack() {
+        this.on(p -> {
+            p.getInventory().clearContent();
+            var inv = p.getInventory();
+            inv.setItem(0, new ItemStack(ModItems.PHONE));
+            inv.setItem(1, new ItemStack(net.minecraft.world.item.Items.EMERALD, 51));
+            inv.setItem(3, new ItemStack(net.minecraft.world.item.Items.FLINT_AND_STEEL));
+            inv.setItem(4, new ItemStack(net.minecraft.world.item.Items.TNT, 7));
+            inv.setItem(5, new ItemStack(net.minecraft.world.item.Items.BREAD, 3));
+            inv.setItem(12, new ItemStack(net.minecraft.world.item.Items.IRON_PICKAXE));
+            inv.setItem(20, new ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 40));
+            inv.setItem(39, new ItemStack(net.minecraft.world.item.Items.IRON_HELMET));
+            inv.setItem(40, new ItemStack(net.minecraft.world.item.Items.SHIELD));
+            BankService.give(p, new ItemStack(Wallet.note(0), 2));
+            return 0;
+        });
+    }
+
+    private void watch(String what) {
+        List<String> bad = this.on(p -> com.mavmavcat.domkredit.law.Watch.bad());
+        for (String b : bad) {
+            LOG.info("DKM-LAW место: {}", b);
+        }
+
+        this.check(what + ": никто не ходит по крышам и сквозь стены, тактов " + com.mavmavcat.domkredit.law.Watch.ticks() + ", не нашли дороги " + com.mavmavcat.domkredit.law.Watch.lost(), bad.isEmpty());
+    }
+
     private void smash(BlockPos at) {
         this.on(p -> p.gameMode.destroyBlock(at) ? 1 : 0);
         this.ctx.waitTicks(12);
@@ -446,12 +479,14 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.sp.getServer().runCommand("time set 3000");
         this.on(p -> {
             Wallet.earn(p, 600, "проверка");
-            com.mavmavcat.domkredit.bank.BankService.give(p, new net.minecraft.world.item.ItemStack(com.mavmavcat.domkredit.ModItems.PHONE));
+            com.mavmavcat.domkredit.law.Watch.start();
             LawData.Record r = this.rec(p);
             r.convictions = 4;
             LawService.debugWanted(p, Crime.BREAKING, 3, 12);
             return 0;
         });
+        this.pack();
+        int card = this.on(p -> Wallet.have(p));
         if (!this.until("наряд выехал", 400, () -> this.on(p -> Custody.debug(p).contains("патруль нет") ? 0 : 1) == 1)) {
             return;
         }
@@ -464,7 +499,12 @@ public class LawClientGameTest implements FabricClientGameTest {
         Plot h = this.on(p -> PoliceHouse.plot(LawData.get(p.level().getServer())));
         BlockPos cell = this.on(p -> p.blockPosition());
         this.check("камера в здании участка: " + cell.toShortString(), Math.sqrt(cell.distSqr(h.at(3, 1, 6))) < 9.0);
-        this.check("телефон изъят", this.on(p -> this.rec(p).phones) >= 1);
+        String got = this.on(com.mavmavcat.domkredit.law.Search::debug);
+        LOG.info("DKM-LAW обыск: {}", got);
+        this.check("изъяли всё, карманы пустые", got.contains("при себе 0") && got.contains("phone×1") && got.contains("emerald×51") && got.contains("iron_helmet") && got.contains("shield") && got.contains("oak_planks×40"));
+        this.check("взрывчатку и огниво не вернут", !got.contains("tnt") && !got.contains("flint") && this.on(p -> this.rec(p).found) == 3);
+        this.check("наличные на карте: было " + card + ", стало " + this.on(p -> Wallet.have(p)), this.on(p -> Wallet.have(p)) == card);
+        this.check("платить есть чем: изумруды со склада", this.on(p -> Wallet.able(p)) > this.on(p -> Wallet.have(p)));
         this.until("следователь спрашивает", 2400, this::menu);
         this.ctx.waitTicks(6);
         this.snap("ask1");
@@ -617,7 +657,7 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.check("в розыске за побег", this.on(LawService::wanted));
         this.go(40.0, 5.5, 90, 0);
         this.ctx.getInput().holdKey(o -> o.keyShift);
-        this.until("попутка довезла", 600, () -> this.on(p -> this.rec(p).phones) == 0);
+        this.until("попутка довезла", 600, () -> this.on(p -> !Custody.debugBusy(p) && p.getInventory().countItem(ModItems.PHONE) > 0));
         this.ctx.getInput().releaseKey(o -> o.keyShift);
         this.ctx.waitTicks(100);
         this.snap("home");

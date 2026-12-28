@@ -121,6 +121,40 @@ public class OfficerEntity extends ModNpc {
     /** Бежит или дерётся: им правит событие, на пост не возвращается. */
     public boolean wild;
 
+    /** Лечь на койку: лежит, пока не разбудят или не пошлют в другое место. false — койки тут нет. */
+    public boolean lie(BlockPos bed) {
+        if (!(this.level().getBlockState(bed).getBlock() instanceof net.minecraft.world.level.block.BedBlock)) {
+            return false;
+        }
+
+        this.getNavigation().stop();
+        this.act(Act.STAND);
+        this.startSleeping(bed);
+        this.bunk();
+        return true;
+    }
+
+    /** Лежит ровно на подушке: ни толкнуть, ни сдвинуть дорогой на пост. */
+    private void bunk() {
+        BlockPos bed = this.getSleepingPos().orElse(null);
+        if (bed == null) {
+            this.stopSleeping();
+            return;
+        }
+
+        // сам опускается на матрас на пару пикселей — это не сдвинули
+        if (Math.hypot(this.getX() - bed.getX() - 0.5, this.getZ() - bed.getZ() - 0.5) > 0.02 || Math.abs(this.getY() - bed.getY() - 0.6) > 0.3) {
+            this.getNavigation().stop();
+            this.setPos(bed.getX() + 0.5, bed.getY() + 0.6875, bed.getZ() + 0.5);
+            this.setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !this.isSleeping() && !this.settled && super.isPushable();
+    }
+
     /** Остаться там, где стоит. */
     public void stay() {
         this.post = this.blockPosition();
@@ -135,6 +169,10 @@ public class OfficerEntity extends ModNpc {
     public void send(BlockPos post, float yaw, double speed) {
         if (!post.equals(this.post)) {
             this.sentAt = this.tickCount;
+        }
+
+        if (this.isSleeping() && !post.equals(this.post)) {
+            this.stopSleeping();
         }
 
         if (this.settled && (this.spot == null || !post.equals(this.post))) {
@@ -247,6 +285,16 @@ public class OfficerEntity extends ModNpc {
 
     @Override
     protected void idleTick() {
+        if (this.slot >= 200 && this.tickCount % 20 == 3 && !com.mavmavcat.domkredit.law.Colony.onRoll(this)) {
+            this.discard();
+            return;
+        }
+
+        if (this.isSleeping()) {
+            this.bunk();
+            return;
+        }
+
         if (this.wild) {
             return;
         }

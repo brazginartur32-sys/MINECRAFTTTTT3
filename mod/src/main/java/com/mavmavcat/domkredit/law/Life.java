@@ -176,11 +176,20 @@ public final class Life {
         }
     }
 
-    static void release(OfficerEntity o) {
+    /** Занят ли он в чьём-нибудь случае прямо сейчас. */
+    static boolean lent(OfficerEntity o) {
         for (Event e : NOW.values()) {
             if (e.lent.contains(o)) {
-                return;
+                return true;
             }
+        }
+
+        return false;
+    }
+
+    static void release(OfficerEntity o) {
+        if (lent(o)) {
+            return;
         }
 
         o.borrowed = false;
@@ -373,16 +382,17 @@ public final class Life {
 
     /** Место рядом с игроком, где человек может стоять и видеть его. */
     static Vec3 beside(ServerLevel level, ServerPlayer p, ModNpc o, double far) {
+        Vec3 at = p.getVehicle() instanceof EscortEntity v ? v.position() : p.position();
         for (int i = 0; i < 24; i++) {
             double a = Math.toRadians(p.getYRot() + 90.0 + i * 47.0);
             double d = Math.max(1.4, far - (i / 8) * 0.4);
-            Vec3 v = new Vec3(p.getX() + Math.cos(a) * d, p.getY(), p.getZ() + Math.sin(a) * d);
-            if (level.noCollision(o, o.getType().getDimensions().makeBoundingBox(v).deflate(0.02)) && !level.getBlockState(BlockPos.containing(v).below()).isAir()) {
+            Vec3 v = Walk.stand(level, at, new Vec3(Math.cos(a) * d, 0.0, Math.sin(a) * d));
+            if (v != null) {
                 return v;
             }
         }
 
-        return p.position();
+        return Walk.beside(level, at, new Vec3(1.0, 0.0, 0.0));
     }
 
     /** Секунда в колонии (не в карцере): кто что говорит, где игрок стоит и не пора ли чему-нибудь случиться. */
@@ -592,23 +602,21 @@ public final class Life {
                 return true;
             }
 
+            ServerLevel level = (ServerLevel)who.level();
             if (t[0] == null) {
-                List<Vec3> l = new ArrayList<>(way);
+                List<Vec3> l = Walk.lay(level, who.position(), way);
                 l.add(0, who.position());
                 t[0] = new com.mavmavcat.domkredit.entity.Track(l);
                 who.act(Act.CUFFED);
-                Grab.act(guard, Act.HOLD);
             }
 
-            s[0] = Math.min(t[0].length(), s[0] + speed);
+            double len = t[0].length();
+            s[0] = Math.min(len, s[0] + speed);
             who.stand(t[0].at(s[0]), t[0].yaw(s[0]));
-            if (guard != null) {
-                double a = Math.toRadians(t[0].yaw(s[0]));
-                Vec3 by = t[0].at(s[0]).add(Math.cos(a) * 0.72, 0.0, Math.sin(a) * 0.72);
-                guard.stand(by, t[0].yaw(s[0]));
-            }
-
-            if (s[0] >= t[0].length()) {
+            Walk.open(level, who.position());
+            boolean by = Scene.follow(guard, t[0], s[0] + 0.05, 0.72, s[0] - 1.3);
+            Grab.act(guard, by && s[0] < len ? Act.HOLD : Act.STAND);
+            if (s[0] >= len) {
                 if (look != null) {
                     who.look(look.toYRot(), 0.0F);
                 }
@@ -620,19 +628,11 @@ public final class Life {
         };
     }
 
-    /** Дорога пешком по территории: сперва своя голова (двери), потом заданные точки. */
-    static List<Vec3> way(Event e, Supplier<? extends ModNpc> probe, Vec3 from, double[]... points) {
+    /** Точки на территории: пол первого этажа, если высота не указана. Как между ними пройти, решает Walk. */
+    static List<Vec3> way(Event e, double[]... points) {
         List<Vec3> l = new ArrayList<>();
-        Vec3 first = Campus.at(e.server, points[0][0], points[0].length > 2 ? points[0][2] : 1.0, points[0][1]);
-        ModNpc n = probe.get();
-        if (n != null) {
-            l.addAll(Scene.path(e.level, n, from, first));
-        } else {
-            l.add(first);
-        }
-
-        for (int i = 1; i < points.length; i++) {
-            l.add(Campus.at(e.server, points[i][0], points[i].length > 2 ? points[i][2] : 1.0, points[i][1]));
+        for (double[] q : points) {
+            l.add(Campus.at(e.server, q[0], q.length > 2 ? q[2] : 1.0, q[1]));
         }
 
         return l;
@@ -691,7 +691,7 @@ public final class Life {
             e.tight = true;
             Scene.title(e.p, Component.literal("ШИЗО").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(Crime.hoursText(hours) + " в одиночке"), 50);
         });
-        e.walk(() -> way(e, a, e.esc.position(), new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5}), 0.24);
+        e.walk(() -> way(e, new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5}), 0.24);
         e.run(() -> {
             e.mode(EscortEntity.KNEEL);
             e.speak(a.get(), e.line("shizo.in"));

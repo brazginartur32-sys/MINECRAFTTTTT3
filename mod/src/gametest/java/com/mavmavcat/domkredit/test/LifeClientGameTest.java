@@ -230,6 +230,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 b.append("вне колонии; ");
             }
 
+            for (String w : com.mavmavcat.domkredit.law.Watch.bad()) {
+                b.append(w).append("; ");
+            }
+
             int lost = 0;
             for (var o : p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.OfficerEntity.class, p.getBoundingBox().inflate(90.0))) {
                 if (o.isInWall()) {
@@ -259,6 +263,8 @@ public class LifeClientGameTest implements FabricClientGameTest {
         if (mode == null) {
             return;
         }
+
+        com.mavmavcat.domkredit.law.Watch.start();
 
         this.ctx = ctx;
         this.pick = Integer.getInteger("dkm.pick", 0);
@@ -300,6 +306,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-LIFE {}", this.on(Colony::debug));
             if (mode.contains("life")) {
                 this.life(only.isEmpty() ? null : Arrays.asList(only.split(",")));
+            }
+
+            if (mode.contains("beds")) {
+                this.beds();
             }
 
             if (mode.contains("war")) {
@@ -348,6 +358,69 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 this.after(id);
             }
         }
+    }
+
+    /** Ночь: все на койках, никто не ужинает, двойников нет — и после ухода столовой из видимости тоже. */
+    private void beds() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.calm();
+        this.time(11200);
+        this.go(69.5, 1, 41.5, -60);
+        this.ctx.waitTicks(500);
+        this.snap("ужин");
+        // телефон с малой дальностью: столовая пропадает из мира, люди в ней — тоже
+        this.ctx.runOnClient(mc -> {
+            mc.options.renderDistance().set(2);
+            mc.options.simulationDistance().set(5);
+        });
+        for (int i = 0; i < 3; i++) {
+            this.go(40.5, 1, 14.5, 0);
+            this.ctx.waitTicks(160);
+            LOG.info("DKM-LIFE вдали: {}", this.on(Colony::debug) + " | " + this.on(Colony::debugNight));
+            this.go(69.5, 1, 41.5, -60);
+            this.ctx.waitTicks(60);
+        }
+
+        this.snap("вернулся");
+        String twins = this.on(Colony::debugNight);
+        this.check("двойников нет: " + twins, !twins.contains("двойник"));
+        this.ctx.runOnClient(mc -> mc.options.renderDistance().set(5));
+        this.time(16300);
+        this.go(50.5, 1, 38.5, 90);
+        this.ctx.waitTicks(900);
+        this.snap("ночь запад");
+        this.go(50.5, 1, 42.5, -90);
+        this.ctx.waitTicks(20);
+        this.snap("ночь восток");
+        this.go(45.5, 1, 39.5, 90);
+        this.ctx.waitTicks(20);
+        this.snap("койка вблизи");
+        String night = this.on(Colony::debugNight);
+        this.check("ночью все на койках: " + night, night.isEmpty());
+        // толкнули спящего
+        this.go(42.9, 1.7, 38.5, 0);
+        this.ctx.waitTicks(60);
+        night = this.on(Colony::debugNight);
+        this.check("спящего не столкнуть: " + night, night.isEmpty());
+        this.on(p -> {
+            Life.debugWar(false, 5);
+            return 0;
+        });
+        this.time(100);
+        this.time(16300);
+        this.go(52.5, -5, 40.5, 0);
+        this.ctx.waitTicks(1200);
+        this.snap("подвал ночью");
+        night = this.on(Colony::debugNight);
+        this.check("в подвале все на койках: " + night, night.isEmpty());
+        this.on(p -> {
+            Life.debugWar(false, -1);
+            return 0;
+        });
+        this.time(3000);
+        this.ctx.waitTicks(900);
+        String day = this.on(Colony::debugNight);
+        this.check("днём встали, двойников нет: " + day, day.isEmpty());
     }
 
     private void war(String only) {

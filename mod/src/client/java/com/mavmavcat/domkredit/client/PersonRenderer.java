@@ -76,6 +76,9 @@ public class PersonRenderer<T extends ModNpc> extends MobRenderer<T, PersonState
         s.speech = text.isEmpty() ? java.util.List.of() : this.getFont().split(FormattedText.of(text), 118);
         if (s.bedOrientation != null) {
             s.act = Act.LIE;
+            // во сне голову за прохожими не поворачивают
+            s.yRot = 0.0F;
+            s.xRot = 0.0F;
         }
     }
 

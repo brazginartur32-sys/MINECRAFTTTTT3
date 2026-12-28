@@ -21,7 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
  * фраза не повторится, пока не прозвучали все остальные.
  */
 public final class Lines {
-    private static final String[] FILES = {"colony", "war", "run"};
+    private static final String[] FILES = {"colony", "war", "run", "law"};
     private static final Map<String, List<String>> ALL = new HashMap<>();
     private static final Map<String, ArrayDeque<Integer>> BAGS = new HashMap<>();
     private static final Map<String, Integer> LAST = new HashMap<>();

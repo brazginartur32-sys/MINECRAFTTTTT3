@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.mavmavcat.domkredit.ModChat;
 import com.mavmavcat.domkredit.ModItems;
 import com.mavmavcat.domkredit.house.HouseType;
+import com.mavmavcat.domkredit.law.LawService;
+import com.mavmavcat.domkredit.law.Search;
 import com.mavmavcat.domkredit.rail.Country;
 import com.mavmavcat.domkredit.rail.RailConfig;
 import com.mojang.serialization.Codec;
@@ -132,11 +134,37 @@ public final class Wallet extends SavedData {
     /** Что банк сам купит при оплате: только алмазы и изумруды. */
     private static final int[] GEMS = new int[]{2, 3};
 
+    /** Руда при себе, а у задержанного — и та, что лежит на складе изъятого: ею платят адвокату и за ущерб. */
+    private static int ores(ServerPlayer p, int c) {
+        Item it = HouseType.currencyItem(c);
+        return BankService.count(p, it) + (LawService.jailed(p) ? Search.stock(p, it) : 0);
+    }
+
+    private static void takeOres(ServerPlayer p, int c, int n) {
+        Item it = HouseType.currencyItem(c);
+        int got = BankService.take(p, it, n);
+        if (got < n && LawService.jailed(p)) {
+            Search.draw(p, it, n - got);
+        }
+    }
+
+    /** Наличные при обыске — сразу на карту и на счёт в талерах. Сколько; пусто — денег не было. */
+    public static String seize(ServerPlayer p) {
+        int n = cash(p);
+        int t = BankService.count(p, ModItems.TALER);
+        if (n <= 0 && t <= 0) {
+            return "";
+        }
+
+        deposit(p);
+        return (n > 0 ? n + " " + SIGN : "") + (n > 0 && t > 0 ? " и " : "") + (t > 0 ? t + " " + TSIGN : "");
+    }
+
     /** Сколько банк даст за алмазы и изумруды в карманах. */
     public static int gems(ServerPlayer p) {
         long n = 0L;
         for (int c : GEMS) {
-            n += (long)BankService.count(p, HouseType.currencyItem(c)) * BankService.COPPER_VALUE[c];
+            n += (long)ores(p, c) * BankService.COPPER_VALUE[c];
         }
 
         return (int)Math.min(Integer.MAX_VALUE / 2, n);
@@ -242,7 +270,7 @@ public final class Wallet extends SavedData {
         // один слиток, которого хватает, лучше горсти мелочи: берём самый дешёвый из подходящих
         int single = -1;
         for (int c : ores) {
-            if (BankService.COPPER_VALUE[c] >= need && BankService.count(p, HouseType.currencyItem(c)) > 0) {
+            if (BankService.COPPER_VALUE[c] >= need && ores(p, c) > 0) {
                 single = c;
                 break;
             }
@@ -250,9 +278,9 @@ public final class Wallet extends SavedData {
 
         for (int c : single >= 0 ? new int[]{single} : ores) {
             int v = BankService.COPPER_VALUE[c];
-            int n = Math.min(BankService.count(p, HouseType.currencyItem(c)), (need - got + v - 1) / v);
+            int n = Math.min(ores(p, c), (need - got + v - 1) / v);
             if (n > 0) {
-                BankService.take(p, HouseType.currencyItem(c), n);
+                takeOres(p, c, n);
                 got += n * v;
                 sold.append(sold.isEmpty() ? "" : ", ").append(BankService.money(n, c));
             }

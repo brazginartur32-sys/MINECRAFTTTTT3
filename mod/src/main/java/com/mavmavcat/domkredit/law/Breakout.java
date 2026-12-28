@@ -1080,7 +1080,7 @@ public final class Breakout {
         });
         s.walk(() -> {
             Vec3 to = Campus.at(s.server, 67.5, 1, 9.5);
-            List<Vec3> l = Scene.path(s.level, a, s.esc.position(), to);
+            List<Vec3> l = Walk.path(s.level, s.esc.position(), to);
             // показываем начало пути, остальное — в темноте
             List<Vec3> out = new ArrayList<>();
             double len = 0.0;
@@ -1126,7 +1126,7 @@ public final class Breakout {
         r.termAll = Math.max(r.termAll + more * Crime.HOUR, r.termLeft);
         r.bag &= ~(Life.PHONE | Life.UNIFORM | Life.PEPPER | Life.CARDS);
         r.note(Custody.day(server), "пойман у стен колонии, +" + more + " ч");
-        LawService.takePhones(p);
+        Search.quiet(p, true);
         wear(p, 1);
         Life.rep(p, r, 8);
         Colony.staff(p.level(), server);
@@ -1338,11 +1338,7 @@ public final class Breakout {
 
             Custody.bar(s.p, null, 0.0F, null);
             town(s.p, r, 0);
-            if (r.phones > 0) {
-                BankService.give(s.p, new ItemStack(ModItems.PHONE, r.phones));
-                r.phones = 0;
-            }
-
+            Search.phone(s.p);
             Custody.dirty(s.p);
             tell(s.p, text);
             s.show();
@@ -1487,7 +1483,7 @@ public final class Breakout {
                 if (m[i] != null) {
                     List<Vec3> l = new ArrayList<>();
                     l.add(m[i].position());
-                    l.addAll(Scene.path(s.level, m[i], m[i].position(), s.esc.position()));
+                    l.addAll(Walk.path(s.level, m[i].position(), s.esc.position()));
                     t[i] = new com.mavmavcat.domkredit.entity.Track(l);
                     m[i].act(Act.SHIELD);
                 }
@@ -1512,12 +1508,11 @@ public final class Breakout {
         Grab.player(s, () -> m[0], () -> m[1], false, "Лежать! Лицом вниз! Руки, руки, руки!", "Чисто. Под диваном — тоже чисто, только носок.");
         s.run(() -> s.speak(m[2], new String[]{"Соседи, расходимся. Кино кончилось.", "Дверь запишите на его счёт. Ладно, на наш.", "Гроза — базе: батон у нас. Повторяю, батон у нас."}[p.getRandom().nextInt(3)])).pause(34);
         s.run(() -> {
-            LawService.takePhones(s.p);
             s.front = m[0];
             s.rear = m[1];
         });
         s.walk(() -> {
-            List<Vec3> l = Scene.path(s.level, m[0], s.esc.position(), out);
+            List<Vec3> l = Walk.path(s.level, s.esc.position(), out);
             return l.size() > 14 ? l.subList(0, 14) : l;
         }, 0.2);
         s.run(() -> tell(p, Lines.pick(p, "home")));
@@ -1559,7 +1554,6 @@ public final class Breakout {
             s.rear = s.actor(OfficerEntity.CONVOY, 9, "Конвоир Лысенко", Life.beside(s.level, p, duty, 1.8), 0.0F);
         }).pause(44);
         Grab.player(s, () -> s.front, () -> s.rear, true, "Сам пришёл — сам и ложись. Аккуратно, пол мыли.", null);
-        s.run(() -> LawService.takePhones(s.p));
         Colony.admit(s, 0);
         Custody.start(p, s);
     }

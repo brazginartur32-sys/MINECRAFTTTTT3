@@ -311,9 +311,8 @@ final class Patrol {
         for (int i = 0; i < this.cops.size(); i++) {
             PoliceEntity c = this.cops.get(i);
             c.stopRiding();
-            Vec3 at = this.car == null ? p.position() : this.car.beside(i == 0, i == 0 ? 0.0 : 0.2);
-            int y = this.level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(at.x), (int)Math.floor(at.z));
-            c.snapTo(at.x, Math.abs(y - at.y) < 3.0 ? y : at.y, at.z, this.car == null ? 0.0F : this.car.getYRot(), 0.0F);
+            Vec3 at = Walk.floor(this.level, this.car == null ? p.position() : this.car.beside(i == 0, i == 0 ? 0.0 : 0.2));
+            c.snapTo(at.x, at.y, at.z, this.car == null ? 0.0F : this.car.getYRot(), 0.0F);
         }
 
         if (this.car != null) {

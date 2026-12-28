@@ -278,8 +278,7 @@ final class LifeFight {
             // противника крутит второй охранник — рядом и одновременно
             Vec3 at = Scene.ground(e.level, e.p);
             if (foe.position().distanceTo(at) < 1.9) {
-                Vec3 side = Grab.forward(e.p.getYRot() + 90.0F).scale(2.0);
-                foe.setPos(Scene.ground(e.level, foe).add(side.x * 0.6, 0.0, side.z * 0.6));
+                foe.setPos(Walk.beside(e.level, Scene.ground(e.level, foe), Grab.forward(e.p.getYRot() + 90.0F).scale(1.2)));
             }
 
             e.hold(at, e.p.getYRot(), calm[0] ? EscortEntity.HANDS : EscortEntity.STAND);
@@ -299,10 +298,10 @@ final class LifeFight {
                 }
             }
 
-            List<Vec3> way = Life.way(e, () -> g[1], foe.position(), new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{46.7, 20.6});
+            List<Vec3> way = Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{46.7, 20.6});
             e.also(Life.march(g[1], foe, way, 0.25, Direction.NORTH));
         }).pause(26);
-        e.walk(() -> Life.way(e, () -> g[0], e.esc.position(), new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{49.4, 20.6}), 0.24);
+        e.walk(() -> Life.way(e, new double[]{48.5, 24.2}, new double[]{48.5, 21.6}, new double[]{49.4, 20.6}), 0.24);
         e.join(300);
         note(e, foe, g, hits);
     }
@@ -335,7 +334,7 @@ final class LifeFight {
                 e.run(() -> {
                     e.speak(foe, e.line("rob.call"));
                     Life.rep(e.p, e.r, -14);
-                    e.also(Life.march(g[1], foe, Life.way(e, () -> g[1], foe.position(), new double[]{48.5, 24.2}, new double[]{61.0, 24.2}), 0.25, null));
+                    e.also(Life.march(g[1], foe, Life.way(e, new double[]{48.5, 24.2}, new double[]{61.0, 24.2}), 0.25, null));
                 }).pause(20);
                 e.join(260);
                 uncuff(e, foe, g);
@@ -389,11 +388,7 @@ final class LifeFight {
             a.wild = true;
         });
         e.then("сошлись", 240, null, () -> {
-            if (e.total % 8 == 0) {
-                a.getNavigation().moveTo(b, 1.25);
-            }
-
-            return a.distanceTo(b) < 1.7F;
+            return e.run(a, b.position(), 1.7, 1.25);
         });
         e.run(() -> {
             b.wild = true;
@@ -468,25 +463,20 @@ final class LifeFight {
                 w.wild = true;
             });
             e.then("бегут", 200, null, () -> {
-                if (e.total % 8 == 0) {
-                    k.getNavigation().moveTo(a, 1.6);
-                    w.getNavigation().moveTo(b, 1.6);
-                }
-
-                return k.distanceTo(a) < 3.0F && w.distanceTo(b) < 3.0F;
+                return e.run(k, a.position(), 2.6, 1.6) & e.run(w, b.position(), 2.6, 1.6);
             });
             e.run(() -> {
                 if (k.distanceTo(a) > 6.0F) {
-                    k.setPos(a.position().add(2.0, 0.0, 0.0));
+                    k.setPos(Walk.beside(e.level, a.position(), new Vec3(2.0, 0.0, 0.0)));
                 }
 
                 if (w.distanceTo(b) > 6.0F) {
-                    w.setPos(b.position().add(-2.0, 0.0, 0.0));
+                    w.setPos(Walk.beside(e.level, b.position(), new Vec3(-2.0, 0.0, 0.0)));
                 }
 
                 if (a.distanceTo(b) < 1.9F) {
-                    Vec3 d = a.position().subtract(b.position()).normalize().scale(0.9);
-                    a.setPos(a.position().add(d.x, 0.0, d.z));
+                    Vec3 d = a.position().subtract(b.position());
+                    a.setPos(Walk.beside(e.level, a.position(), new Vec3(d.x, 0.0, d.z).normalize().scale(0.9)));
                 }
 
                 e.speak(k, e.line("fight.guard"));
@@ -503,8 +493,8 @@ final class LifeFight {
                 }
 
                 e.goal = "Обоих повели в ШИЗО";
-                e.also(Life.march(k, a, Life.way(e, () -> k, a.position(), new double[]{86.0, 39.5}, new double[]{87.0, 42.0}), 0.25, null));
-                e.also(Life.march(w, b, Life.way(e, () -> w, b.position(), new double[]{85.4, 39.5}, new double[]{86.4, 38.0}), 0.25, null));
+                e.also(Life.march(k, a, Life.way(e, new double[]{86.0, 39.5}, new double[]{87.0, 42.0}), 0.25, null));
+                e.also(Life.march(w, b, Life.way(e, new double[]{85.4, 39.5}, new double[]{86.4, 38.0}), 0.25, null));
             });
             e.join(420);
         });
@@ -512,6 +502,40 @@ final class LifeFight {
     }
 
     // ------------------------------------------------------------------ ночь
+
+    /** Сидит, а карманы полные: на приёмке проглядели (или вещи появились уже тут). Ведут себя соответственно. */
+    static Event late(ServerPlayer p) {
+        Event e = new Event(p, "личный обыск");
+        e.firm = true;
+        OfficerEntity k = e.lend(Life.KABAN);
+        OfficerEntity w = e.lend(Life.BOYKO);
+        e.run(() -> {
+            e.goal = "Личный обыск";
+            e.sound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.0F, 0.6F);
+        });
+        e.come(() -> k, 1.7, 1.7, 200);
+        e.run(() -> {
+            e.speak(k, e.line("search.late"));
+            e.hold(Scene.ground(e.level, p), p.getYRot(), EscortEntity.HANDS);
+        }).pause(30);
+        e.come(() -> w, 2.2, 1.6, 120);
+        e.run(() -> {
+            Life.closeUp(e, k, w);
+            e.speak(k, e.line("cop.frisk"));
+        }).pause(20);
+        Search.show(e, () -> k, false);
+        e.run(() -> {
+            if ((e.r.found & (Search.BLAST | Search.FIRE)) != 0) {
+                e.say(() -> k, "search.late2", 40);
+            }
+        });
+        e.run(() -> {
+            e.letGo();
+            e.goal = null;
+            k.act(Act.STAND);
+        });
+        return e;
+    }
 
     static Event search(ServerPlayer p) {
         Event e = new Event(p, "шмон");
@@ -564,6 +588,7 @@ final class LifeFight {
                 e.say(() -> k, "search.hands", 46);
             }
 
+            Search.again(e, () -> k);
             e.run(() -> {
                 List<String> had = Life.contraband(e.r);
                 int chance = new int[]{80, 38, 24, 12}[Math.floorMod(e.r.stash, 4)];

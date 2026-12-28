@@ -31,20 +31,16 @@ final class Grab {
         return new Vec3(-Math.sin(a), 0.0, Math.cos(a));
     }
 
-    /** Подойти шагом; true — на месте. */
+    /** Подойти шагом, стены — в обход; true — на месте. */
     static boolean near(ModNpc n, Vec3 to, double speed, Vec3 look) {
         if (n == null || !n.isAlive()) {
             return true;
         }
 
-        Vec3 d = to.subtract(n.position());
-        double l = d.length();
-        if (l > speed) {
-            n.stand(n.position().add(d.scale(speed / l)), (float)Math.toDegrees(Math.atan2(-d.x, d.z)));
+        if (!Walk.toward(n, to, speed)) {
             return false;
         }
 
-        n.setPos(to);
         n.lookAt(look);
         return true;
     }
@@ -68,6 +64,7 @@ final class Grab {
         Vec3[] at = new Vec3[1];
         Vec3[] pin = new Vec3[1];
         Vec3[] legs = new Vec3[1];
+        Vec3[] by = new Vec3[2];
         s.run(() -> {
             if (s.esc == null) {
                 s.hold(Scene.ground(s.level, s.p), s.p.getYRot(), calmly ? EscortEntity.HANDS : EscortEntity.STAND);
@@ -75,16 +72,20 @@ final class Grab {
 
             s.esc.stop();
             at[0] = s.esc.position();
+            // класть — так, чтобы голова и ноги не ушли в стену, а сами конвоиры — чтобы не стояли в кирпичах
+            s.esc.face(Walk.roomy(s.level, at[0], s.esc.getYRot()));
             Vec3 f = forward(s.esc.getYRot());
             Vec3 left = new Vec3(f.z, 0.0, -f.x);
-            pin[0] = at[0].add(left.scale(0.5)).add(f.scale(0.05));
-            legs[0] = at[0].add(left.scale(-0.75)).add(f.scale(-0.55));
+            pin[0] = Walk.beside(s.level, at[0], left.scale(0.5).add(f.scale(0.05)));
+            legs[0] = Walk.beside(s.level, at[0], left.scale(-0.75).add(f.scale(-0.55)));
+            by[0] = Walk.beside(s.level, at[0], f.scale(-0.85));
+            by[1] = Walk.beside(s.level, at[0], f.scale(1.6));
             ModNpc n = b.get();
             if (n != null) {
                 n.act(calmly ? Act.STAND : Act.SWING);
             }
         });
-        s.then("подходят", 60, null, () -> near(a.get(), at[0].add(forward(s.esc.getYRot()).scale(-0.85)), 0.2, at[0]) & near(b.get(), at[0].add(forward(s.esc.getYRot()).scale(1.6)), 0.2, at[0]));
+        s.then("подходят", 110, null, () -> near(a.get(), by[0], 0.2, at[0]) & near(b.get(), by[1], 0.2, at[0]));
         if (calmly) {
             s.run(() -> {
                 act(a.get(), Act.FRISK);
@@ -149,7 +150,8 @@ final class Grab {
     /** Скрутить человека (второго в драке, беглеца). Идёт сам по тактам; вернёт true, когда тот уже на ногах и в наручниках. */
     static BooleanSupplier npc(ModNpc guard, ModNpc who, String shout, boolean raise) {
         int[] t = {0};
-        Vec3[] at = new Vec3[1];
+        // где он, откуда подсечка, где колено на спину
+        Vec3[] at = new Vec3[3];
         return () -> {
             if (who == null || !who.isAlive() || guard == null || !guard.isAlive()) {
                 return true;
@@ -167,17 +169,20 @@ final class Grab {
 
                 at[0] = Scene.ground(level, who);
                 who.setPos(at[0]);
+                float yaw = Walk.roomy(level, at[0], who.getYRot());
+                Vec3 f = forward(yaw);
+                who.look(yaw, 0.0F);
+                at[1] = Walk.beside(level, at[0], f.scale(-0.9));
+                at[2] = Walk.beside(level, at[0], new Vec3(f.z, 0.0, -f.x).scale(0.5).add(f.scale(0.05)));
                 who.act(Act.HANDS);
                 guard.bubble(shout);
                 t[0] = 1;
                 return false;
             }
 
-            Vec3 f = forward(who.getYRot());
-            Vec3 left = new Vec3(f.z, 0.0, -f.x);
             if (t[0] == 1) {
                 guard.act(Act.SWING);
-                if (near(guard, at[0].add(f.scale(-0.9)), 0.24, at[0])) {
+                if (near(guard, at[1], 0.24, at[0])) {
                     guard.swing(InteractionHand.MAIN_HAND, true);
                     noise(level, at[0], SoundEvents.PLAYER_ATTACK_KNOCKBACK, 0.8F, 0.8F);
                     who.act(Act.PRONE);
@@ -192,7 +197,7 @@ final class Grab {
                 noise(level, at[0], SoundEvents.PLAYER_BIG_FALL, 0.8F, 0.9F);
                 dust(level, at[0]);
             } else if (t[0] > 9 && t[0] < 26) {
-                near(guard, at[0].add(left.scale(0.5)).add(f.scale(0.05)), 0.12, at[0]);
+                near(guard, at[2], 0.12, at[0]);
                 guard.act(Act.PIN);
             } else if (t[0] == 34) {
                 who.act(Act.DOWN);

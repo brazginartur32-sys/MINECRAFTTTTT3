@@ -153,8 +153,12 @@ public final class Colony {
     }
 
     static double[] local(ServerPlayer p) {
-        LawData d = LawData.get(p.level().getServer());
-        return new double[]{p.getX() - d.cx, p.getY() - d.cy, p.getZ() - d.cz};
+        return local(p.level().getServer(), p.position());
+    }
+
+    static double[] local(MinecraftServer server, Vec3 v) {
+        LawData d = LawData.get(server);
+        return new double[]{v.x - d.cx, v.y - d.cy, v.z - d.cz};
     }
 
     static boolean box(double[] q, int x1, int z1, int x2, int z2) {
@@ -215,7 +219,6 @@ public final class Colony {
 
             Life.dress(s.p, true);
             LawService.serve(s.p, r.charge);
-            LawService.takePhones(s.p);
             Custody.dirty(s.p);
             CLOCK.remove(s.who);
             PERIOD.remove(s.who);
@@ -233,7 +236,8 @@ public final class Colony {
         }).pause(20).run(s::show);
         s.walk(() -> List.of(at(s.server, 67.5, 1, 10.5), at(s.server, 67.5, 1, 12.5), at(s.server, 67.5, 1, 14.2)), 0.18);
         s.run(() -> s.speak(s.front, "Принимайте. Вещи — на склад, шнурки — в коробку, гордость — туда же."));
-        s.pause(50);
+        s.pause(34);
+        Search.show(s, () -> s.rear, true);
         s.run(() -> s.sound(SoundEvents.CHAIN_BREAK, 1.0F, 1.5F));
         s.walk(() -> List.of(at(s.server, 67.5, 1, 16.0), at(s.server, 67.5, 1, 18.5), at(s.server, 67.5, 1, 21.0)), 0.18);
         s.run(() -> {
@@ -304,12 +308,20 @@ public final class Colony {
             q = local(p);
         }
 
+        if (!r.searched && !led && !Life.firm(p) && !Custody.busy(p) && !Breakout.going(p)) {
+            // мир из прошлой версии: сидит со всем своим добром в карманах
+            boolean near = r.shizo <= 0L && person(8, p.level()) != null && person(8, p.level()).distanceTo(p) < 60.0F && !LifeWar.alarm();
+            if (!near || !Life.start(p, LifeFight.late(p))) {
+                Search.quiet(p, false);
+            }
+        }
+
         if (r.termLeft <= 0L && Life.firm(p)) {
             r.termLeft = 1L;
         }
 
         if (r.termLeft <= 0L) {
-            release(p, r, "Срок отбыт — вы свободны! Телефон и заработанное вернули, автобус довёз до города.", "вышел из колонии, срок отбыт");
+            release(p, r, "Срок отбыт — вы свободны! Заработанное выдали, автобус довёз до города.", "вышел из колонии, срок отбыт");
             return;
         }
 
@@ -761,6 +773,15 @@ public final class Colony {
         return STAFF[i] != null && level.getEntity(STAFF[i]) instanceof OfficerEntity o && o.isAlive() ? o : null;
     }
 
+    /**
+     * Это он сейчас числится под своим номером? Когда часть колонии выходит из прогрузки, человека не найти, и на его место приходит
+     * новый; старый, вернувшись с чанком, жил бы сам по себе — например, ел бы кашу в два часа ночи.
+     */
+    public static boolean onRoll(OfficerEntity o) {
+        int i = o.slot - 200;
+        return i < 0 || i >= STAFF.length || o.getUUID().equals(STAFF[i]);
+    }
+
     static void staff(ServerLevel level, MinecraftServer server) {
         empty = 0;
         for (int i = 0; i < PEOPLE.length; i++) {
@@ -778,8 +799,8 @@ public final class Colony {
             if (o != null) {
                 o.slot = 200 + i;
                 o.setup((Integer)w[0], (Integer)w[1], (String)w[2], at, ((Direction)w[6]).toYRot());
-                level.addFreshEntity(o);
                 STAFF[i] = o.getUUID();
+                level.addFreshEntity(o);
                 home(o);
             }
         }
@@ -824,6 +845,14 @@ public final class Colony {
 
             empty = 0;
             return;
+        }
+
+        // случай закончился, а человека не отпустил — отпускаем сами
+        for (int i = 0; i < STAFF.length; i++) {
+            OfficerEntity o = person(i, level);
+            if (o != null && o.borrowed && !Life.lent(o)) {
+                Life.release(o);
+            }
         }
 
         int part = period(server);
@@ -894,9 +923,8 @@ public final class Colony {
         }
 
         o.send(by, yaw, 0.9);
-        if (o.there() && o.level().getBlockState(bed).getBlock() instanceof BedBlock) {
-            o.act(Act.STAND);
-            o.startSleeping(bed);
+        if (o.there()) {
+            o.lie(bed);
         }
     }
 
@@ -1257,6 +1285,32 @@ public final class Colony {
         PERIOD.remove(p.getUUID());
         toBed(p);
         staff(p.level(), p.level().getServer());
+    }
+
+    /** Проверка: двойники и те, кто ночью не на своей койке. Пусто — порядок. */
+    public static String debugNight(ServerPlayer p) {
+        StringBuilder b = new StringBuilder();
+        Map<Integer, Integer> n = new HashMap<>();
+        for (OfficerEntity o : p.level().getEntitiesOfClass(OfficerEntity.class, p.getBoundingBox().inflate(140.0), o -> o.slot >= 200)) {
+            n.merge(o.slot, 1, Integer::sum);
+            double[] q = local(p.level().getServer(), o.position());
+            String at = String.format(java.util.Locale.ROOT, " (%.1f, %.2f, %.1f)", q[0], q[1], q[2]);
+            if (o.slot >= 209 && period(p.level().getServer()) == P_NIGHT && !o.borrowed) {
+                BlockPos bed = o.getSleepingPos().orElse(null);
+                if (bed == null) {
+                    b.append(o.title()).append(" не спит, занят ").append(o.act()).append(at).append("; ");
+                } else if (Math.hypot(o.getX() - bed.getX() - 0.5, o.getZ() - bed.getZ() - 0.5) > 0.1 || !(p.level().getBlockState(bed).getBlock() instanceof net.minecraft.world.level.block.BedBlock)) {
+                    b.append(o.title()).append(" лежит мимо койки").append(at).append("; ");
+                }
+            }
+        }
+
+        n.forEach((k, v) -> {
+            if (v > 1) {
+                b.append("двойник № ").append(k - 200).append(" ×").append(v).append("; ");
+            }
+        });
+        return b.toString();
     }
 
     public static String debug(ServerPlayer p) {

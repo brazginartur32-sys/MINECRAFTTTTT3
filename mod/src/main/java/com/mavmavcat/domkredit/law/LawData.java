@@ -165,6 +165,9 @@ public class LawData extends SavedData {
         /** Ущерб хозяину и возмещён ли он. */
         public int damage;
         public boolean paid;
+        /** Обыскан ли после задержания и что запрещённое нашли (биты Search). */
+        public boolean searched;
+        public int found;
         /** Допрос пройден — ждёт суда. */
         public boolean heard;
         /** Условный срок действует до этого времени; число приговоров. */
@@ -260,6 +263,7 @@ public class LawData extends SavedData {
                     this.convictions, this.goods, this.bads, this.account, this.sewn, this.marks, this.spoon ? 1 : 0, this.dug, this.appealed ? 1 : 0, this.fugitive ? 1 : 0
                 }
             );
+            t.putIntArray("search", new int[]{this.searched ? 1 : 0, this.found});
             t.putString("nick", this.nick);
             t.putIntArray(
                 "life", new int[]{this.rep, this.snitch, this.bag, this.rope, this.stash, this.heat, this.runs, this.moved ? 1 : 0, this.fights, this.wins, this.past}
@@ -323,6 +327,12 @@ public class LawData extends SavedData {
             } else if (r.jailed) {
                 // миры до 1.29: сидел в камере — досиживает там же
                 r.stage = JAIL;
+            }
+
+            int[] w = t.getIntArray("search").orElse(new int[0]);
+            if (w.length >= 2) {
+                r.searched = w[0] != 0;
+                r.found = w[1];
             }
 
             r.nick = t.getStringOr("nick", "");

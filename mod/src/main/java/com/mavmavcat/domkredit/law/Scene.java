@@ -29,12 +29,10 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.levelgen.Heightmap.Types;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 
@@ -165,6 +163,10 @@ class Scene {
     boolean tick(ServerPlayer player) {
         this.p = player;
         this.total++;
+        if (Watch.on && !this.over) {
+            Watch.look(this);
+        }
+
         if (this.over) {
             return true;
         }
@@ -373,6 +375,12 @@ class Scene {
                 return;
             }
 
+            // точки проложены заранее, а стоять он может где угодно: стена на пути — обходим через дверь
+            l = Walk.lay(this.level, this.esc.position(), l);
+            if (Watch.on) {
+                Watch.way(this, this.esc.position(), l);
+            }
+
             l.add(0, this.esc.position());
             this.esc.mode(EscortEntity.CUFFED);
             this.track = new Track(l);
@@ -412,7 +420,7 @@ class Scene {
     }
 
     /** Конвоир не прыгает на своё место в строю, а догоняет. true — идёт бок о бок. */
-    private static boolean follow(ModNpc npc, Track t, double s, double aside, double alone) {
+    static boolean follow(ModNpc npc, Track t, double s, double aside, double alone) {
         if (npc == null || !npc.isAlive()) {
             return false;
         }
@@ -434,6 +442,12 @@ class Scene {
 
         Vec3 d = want.subtract(npc.position());
         double l = d.length();
+        if (l > 1.6 && l < 48.0) {
+            // отстал: догоняет бегом и в обход стен
+            Walk.toward(npc, want, 0.42);
+            return false;
+        }
+
         Vec3 next = l > 0.42 && l < 12.0 ? npc.position().add(d.scale(0.42 / l)) : want;
         double dx = next.x - npc.getX();
         double dz = next.z - npc.getZ();
@@ -448,7 +462,7 @@ class Scene {
         return this.then("идёт", 400, () -> {
             ModNpc n = who.get();
             if (n != null) {
-                List<Vec3> l = new ArrayList<>(way);
+                List<Vec3> l = Walk.lay(this.level, n.position(), way);
                 l.add(0, n.position());
                 t[0] = new Track(l);
             }
@@ -472,10 +486,10 @@ class Scene {
         BlockPos c = BlockPos.containing(at.x, at.y + 0.2, at.z);
         for (BlockPos q : BlockPos.betweenClosed(c.offset(-1, 0, -1), c.offset(1, 0, 1))) {
             BlockState st = this.level.getBlockState(q);
-            if (st.getBlock() instanceof DoorBlock door && Math.hypot(q.getX() + 0.5 - at.x, q.getZ() + 0.5 - at.z) < 1.35) {
+            if ((st.getBlock() instanceof DoorBlock || st.getBlock() instanceof FenceGateBlock) && Math.hypot(q.getX() + 0.5 - at.x, q.getZ() + 0.5 - at.z) < 1.35) {
                 BlockPos key = q.immutable();
                 if (!st.getValue(BlockStateProperties.OPEN)) {
-                    door.setOpen(null, this.level, st, key, true);
+                    Walk.swing(this.level, key, st, true);
                     this.doors.put(key, this.total + 26);
                 } else if (this.doors.containsKey(key)) {
                     this.doors.put(key, this.total + 26);
@@ -491,8 +505,8 @@ class Scene {
             }
 
             BlockState st = this.level.getBlockState(e.getKey());
-            if (st.getBlock() instanceof DoorBlock door && st.getValue(BlockStateProperties.OPEN)) {
-                door.setOpen(null, this.level, st, e.getKey(), false);
+            if ((st.getBlock() instanceof DoorBlock || st.getBlock() instanceof FenceGateBlock) && st.getValue(BlockStateProperties.OPEN)) {
+                Walk.swing(this.level, e.getKey(), st, false);
             }
 
             return true;
@@ -519,41 +533,7 @@ class Scene {
         this.level.playSound(null, this.p.getX(), this.p.getY(), this.p.getZ(), s, SoundSource.PLAYERS, volume, pitch);
     }
 
-    // ------------------------------------------------------------------ путь пешком
-
-    private static Vec3 floor(ServerLevel level, BlockPos q) {
-        return new Vec3(q.getX() + 0.5, WalkNodeEvaluator.getFloorLevel(level, q), q.getZ() + 0.5);
-    }
-
-    /** Дорога пешком: как прошёл бы человек; если прохода нет — напрямик по земле. */
-    static List<Vec3> path(ServerLevel level, Mob probe, Vec3 from, Vec3 to) {
-        List<Vec3> out = new ArrayList<>();
-        Vec3 keep = probe.position();
-        probe.setPos(from);
-        probe.setOnGround(true);
-        Path path = probe.getNavigation().createPath(BlockPos.containing(to), 1);
-        probe.setPos(keep);
-        Vec3 last = from;
-        if (path != null) {
-            for (int i = 0; i < path.getNodeCount(); i++) {
-                last = floor(level, path.getNodePos(i));
-                out.add(last);
-            }
-        }
-
-        double gap = Math.hypot(to.x - last.x, to.z - last.z);
-        int n = (int)Math.ceil(gap);
-        for (int i = 1; i < n; i++) {
-            double k = (double)i / n;
-            double x = last.x + (to.x - last.x) * k;
-            double z = last.z + (to.z - last.z) * k;
-            double y = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, (int)Math.floor(x), (int)Math.floor(z));
-            out.add(new Vec3(x, Math.abs(y - last.y) > 6.0 ? last.y + (to.y - last.y) * k : y, z));
-        }
-
-        out.add(to);
-        return out;
-    }
+    // ------------------------------------------------------------------ пол
 
     /** Твёрдый пол под ногами: чтобы не класть человека в воздухе. */
     static Vec3 ground(ServerLevel level, Entity e) {

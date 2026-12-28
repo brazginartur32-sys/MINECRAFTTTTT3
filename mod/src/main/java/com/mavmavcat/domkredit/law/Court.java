@@ -90,7 +90,7 @@ public final class Court {
                 s.level.addFreshEntity(s.car);
             }
         });
-        s.walk(() -> s.car == null ? List.of() : Scene.path(s.level, s.front == null ? s.rear : s.front, s.esc.position(), s.car.beside(false, -0.6)), 0.2);
+        s.walk(() -> s.car == null ? List.of() : Walk.path(s.level, s.esc.position(), s.car.beside(false, -0.6)), 0.2);
         Custody.board(s);
         s.run(() -> {
             if (s.car != null && RoadRide.length(way[0]) > 16.0) {
@@ -243,6 +243,11 @@ public final class Court {
         s.seat(at(s, 21.5, 1, 29.5), Direction.SOUTH.toYRot());
         s.pause(8);
         s.then("слова", 54, () -> s.speak(t.judge, "Слушается дело № " + (100 + r.arrests * 7) + ". Подсудимый " + s.p.getName().getString() + ": " + r.charge + ", " + Crime.article(r.charge) + "."), () -> false);
+        s.then("слова", 50, () -> {
+            if (!Code.more(r).isEmpty()) {
+                s.speak(t.judge, "А также: " + String.join(", ", Code.more(r)) + ". Богато.");
+            }
+        }, () -> Code.more(r).isEmpty());
         s.then("слова", 56, () -> s.speak(t.accuser, "Обвинение располагает следующим: " + Crime.proof(r.evidence) + "." + (r.resisted > 0 ? " При задержании оказал сопротивление!" : "") + (r.lies > 0 ? " Следствию врал." : "")), () -> false);
         s.then("слова", 40, () -> s.speak(t.accuser, "Прошу назначить " + Crime.text(harsher(Crime.verdict(r, now))) + "."), () -> false);
         ask(s, t, 1);
@@ -273,6 +278,18 @@ public final class Court {
             );
             gavel(s);
         }).pause(10);
+        s.run(() -> {
+            List<String> soft = Code.soft(r);
+            List<String> hard = Code.hard(r, now);
+            if (t.verdict[0] != Crime.FREE && (!soft.isEmpty() || !hard.isEmpty())) {
+                ModChat.send(
+                    s.p,
+                    LawService.police(
+                        "Суд учёл." + (soft.isEmpty() ? "" : " В вашу пользу: " + String.join(", ", soft) + ".") + (hard.isEmpty() ? "" : " Против: " + String.join(", ", hard) + ".")
+                    )
+                );
+            }
+        });
         s.run(() -> gavel(s)).pause(60);
         s.run(() -> {
             TRIALS.remove(s.who);
@@ -419,13 +436,13 @@ public final class Court {
             case Crime.FREE, Crime.FINE, Crime.PROBATION -> {
                 String text;
                 if (v[0] == Crime.FREE) {
-                    text = "Суд вас оправдал. Телефон вернули, конвой подвёз обратно.";
+                    text = "Суд вас оправдал. Конвой подвёз обратно.";
                 } else if (v[0] == Crime.FINE) {
                     Fines.give(p, v[1], Fines.COURT, "Вирок окружного суду: " + r.charge + ".");
-                    text = "Приговор — штраф " + Wallet.text(p, v[1]) + ". Он в Дії, оплатите за три дня. Телефон вернули.";
+                    text = "Приговор — штраф " + Wallet.text(p, v[1]) + ". Он в Дії, оплатите за три дня.";
                 } else {
                     r.probation = BankService.now(s.server) + v[1] * 24000L;
-                    text = "Условный срок — " + v[1] + " дней. Попадётесь снова — приговор будет строже. Телефон вернули.";
+                    text = "Условный срок — " + v[1] + " дней. Попадётесь снова — приговор будет строже.";
                 }
 
                 String note = "суд: " + r.charge + " — " + Crime.text(v);

@@ -46,6 +46,17 @@ public final class Crime {
         return weight(charge) <= 1.0;
     }
 
+    /** Мелочь ли это дело целиком: со взрывчаткой в кармане и просроченный штраф — уже не мелочь. */
+    public static boolean petty(LawData.Record r) {
+        return petty(r.charge.isEmpty() ? r.wanted : r.charge) && (r.found & Search.BLAST) == 0;
+    }
+
+    /** Прибавка за то, что нашли при обыске (ст. 263): огниво — только поджигателю, оружие — только драчуну. */
+    static double carried(LawData.Record r) {
+        return (r.found & Search.BLAST) != 0 ? 1.4
+            : (r.found & Search.FIRE) != 0 && r.charge.equals(ARSON) || (r.found & Search.WEAPON) != 0 && (r.charge.equals(ASSAULT) || r.charge.equals(COP)) ? 0.6 : 0.0;
+    }
+
     public static String article(String charge) {
         return switch (charge) {
             case UNPAID -> "ст. 20 «Долги надо отдавать»";
@@ -108,6 +119,7 @@ public final class Crime {
         s += r.probation > now ? 1.5 : 0.0;
         s += r.resisted > 0 ? 0.7 : 0.0;
         s += Math.min(1.0, r.lies * 0.4);
+        s += carried(r);
         s -= r.confessed ? 0.8 : 0.0;
         s -= r.sorry ? 0.4 : 0.0;
         s -= r.damage > 0 && r.paid ? 0.8 : 0.0;

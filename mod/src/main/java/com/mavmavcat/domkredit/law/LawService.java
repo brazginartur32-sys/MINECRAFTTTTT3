@@ -1316,6 +1316,8 @@ public final class LawService {
         rec.lies = 0;
         rec.paid = false;
         rec.heard = false;
+        rec.searched = false;
+        rec.found = 0;
         rec.resisted = FLED.remove(p.getUUID()) != null ? 1 : 0;
         for (LawService.Case c : new ArrayList<>(CASES)) {
             if (p.getUUID().equals(c.player)) {
@@ -1337,24 +1339,6 @@ public final class LawService {
         INVITES.remove(p.getUUID());
         TRESPASS.remove(p.getUUID());
         law.setDirty();
-    }
-
-    /** Телефоны — на хранение; сколько изъято. */
-    static int takePhones(ServerPlayer p) {
-        LawData law = LawData.get(p.level().getServer());
-        LawData.Record rec = law.record(p.getUUID());
-        int phones = 0;
-        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
-            ItemStack st = p.getInventory().getItem(i);
-            if (st.is(ModItems.PHONE)) {
-                phones += st.getCount();
-                p.getInventory().setItem(i, ItemStack.EMPTY);
-            }
-        }
-
-        rec.phones += phones;
-        law.setDirty();
-        return phones;
     }
 
     /** Срок вместо штрафов: за неуплату — всех, за остальное — полицейских. */
@@ -1389,7 +1373,7 @@ public final class LawService {
         rec.jailLeft = seconds;
         rec.sentence = seconds;
         serve(p, reason);
-        int phones = takePhones(p) + rec.phones;
+        Search.quiet(p, false);
         rec.note(Custody.day(p.level().getServer()), "арест " + time(seconds) + " — " + reason);
         law.setDirty();
         if (!inCell(p)) {
@@ -1404,7 +1388,7 @@ public final class LawService {
                     + ". Срок — "
                     + time(seconds)
                     + "."
-                    + (phones > 0 ? " Телефон изъят до освобождения." : "")
+                    + (Search.count(p) > 0 || rec.phones > 0 ? " Вещи на складе, вернут на выходе." : "")
                     + " Распорядок: подъём, прогулка по камере, отбой — ждите."
             )
         );
@@ -1443,7 +1427,18 @@ public final class LawService {
     }
 
     public static void hitCop(ServerPlayer p, PoliceEntity cop) {
-        if (!jailed(p) && wanted(p)) {
+        if (jailed(p) || p.isCreative()) {
+            return;
+        }
+
+        if (!wanted(p)) {
+            // ни с того ни с сего ударил патрульного — это уже само по себе дело
+            makeWanted(p, Crime.COP, 150, true);
+            cop.sayTo(p, "Нападение на сотрудника! Стоять!");
+            return;
+        }
+
+        {
             FLED.put(p.getUUID(), now(p.level().getServer()));
             LawData.Record rec = LawData.get(p.level().getServer()).record(p.getUUID());
             if (Crime.weight(rec.wanted) < Crime.weight(Crime.COP)) {
@@ -1464,7 +1459,7 @@ public final class LawService {
 
     private static void release(ServerPlayer p, LawData law, LawData.Record rec) {
         rec.offenses = 0;
-        free(p, "Срок окончен — вы свободны. Телефон вернули. Больше не нарушайте!", null, null);
+        free(p, "Срок окончен — вы свободны. Больше не нарушайте!", null, null);
     }
 
     /** Куда вернуть человека: туда, где его задержали. */
@@ -1525,11 +1520,9 @@ public final class LawService {
 
         BlockPos back = where != null ? where : back(server, rec);
         p.teleportTo(server.overworld(), back.getX() + 0.5, back.getY(), back.getZ() + 0.5, Set.of(), p.getYRot(), 0.0F, true);
-        if (rec.phones > 0) {
-            BankService.give(p, new ItemStack(ModItems.PHONE, rec.phones));
-            rec.phones = 0;
-        }
-
+        text += Search.giveBack(p);
+        rec.searched = false;
+        rec.found = 0;
         law.setDirty();
         ModChat.send(p, police(text));
         p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.2F);
@@ -1623,7 +1616,7 @@ public final class LawService {
             "Подъём в шесть, отбой в десять. Не шуметь.",
             "Сидите тихо — срок быстрее пройдёт.",
             "Прогулка по камере разрешена. По стенам не лазить.",
-            "Телефон получите на выходе, в целости и сохранности.",
+            "Вещи получите на выходе, в целости и сохранности.",
             "Вёл бы себя хорошо — сидел бы сейчас дома.",
             "Скоро выйдете. Главное — больше к нам не попадайте."
         };
