@@ -721,14 +721,16 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.go(68.5, 1, 30.5, 60, 30);
         this.check("Лёха подошёл с делом", this.on(p -> Life.debugStart(p, "сгущёнка")));
         this.until("договорились", 700, this::idle);
-        this.time(16700);
+        // сразу после отбоя ещё никого не ловят: инспектор уходит от окон столовой к бараку
+        this.time(16100);
         this.go(72.5, 1, 44.5, 72.5, 46);
         this.run(p -> this.rec(p).doll = true);
         this.ctx.getInput().holdKey(o -> o.keyShift);
-        // как настоящий вор: ждём, пока инспектор уйдёт от окон столовой
         for (int i = 0; i < 90 && this.on(p -> Probe.near(p, 8, 15.0)); i++) {
             this.ctx.waitTicks(10);
         }
+
+        this.time(16700);
 
         LOG.info("DKM-NEWS инспектор ушёл: {}", this.<String>on(p -> Life.debug(p)));
         for (int i = 0; i < 5 && this.on(p -> !Life.debug(p).contains("сгущёнки")); i++) {

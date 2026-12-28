@@ -177,12 +177,24 @@ public final class Director {
         pickedAt = e.tickCount;
     }
 
-    /** Сквозь решётку и забор луч пролетает, а снимать через них нельзя: камера остаётся по эту сторону. */
+    /** Сквозь решётку луч пролетает, а снимать через неё нельзя: камера остаётся по эту сторону — если там есть куда встать. */
     private static double bars(Minecraft mc, Vec3 from, Vec3 dir, double far) {
         for (double d = 0.6; d < far; d += 0.3) {
-            net.minecraft.world.level.block.state.BlockState st = mc.level.getBlockState(net.minecraft.core.BlockPos.containing(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d));
-            if (st.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock || st.getBlock() instanceof net.minecraft.world.level.block.FenceBlock || st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
-                return Math.max(1.3, d - 0.35);
+            net.minecraft.world.level.block.Block b = mc.level.getBlockState(net.minecraft.core.BlockPos.containing(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d)).getBlock();
+            if (b instanceof net.minecraft.world.level.block.IronBarsBlock || b instanceof net.minecraft.world.level.block.LeavesBlock) {
+                // ближе двух с половиной метров — уже внутри самого человека: лучше через прутья
+                return d < 2.8 ? far : d - 0.35;
+            }
+        }
+
+        return far;
+    }
+
+    /** То же для выбора стороны: за решёткой — хуже, даже когда она у самого носа. */
+    private static double wall(Minecraft mc, Vec3 from, Vec3 dir, double far) {
+        for (double d = 0.6; d < far; d += 0.3) {
+            if (mc.level.getBlockState(net.minecraft.core.BlockPos.containing(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d)).getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock) {
+                return d;
             }
         }
 
@@ -193,7 +205,7 @@ public final class Director {
         Vec3 back = Vec3.directionFromRotation(tilt, look).scale(-far);
         Vec3 cam = focus.add(back);
         HitResult hit = mc.level.clip(new ClipContext(focus, cam, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, e));
-        double open = Math.min(hit.getType() == HitResult.Type.MISS ? 1.0 : Math.sqrt(hit.getLocation().distanceToSqr(focus)) / far, bars(mc, focus, back.normalize(), far) / far);
+        double open = Math.min(hit.getType() == HitResult.Type.MISS ? 1.0 : Math.sqrt(hit.getLocation().distanceToSqr(focus)) / far, wall(mc, focus, back.normalize(), far) / far);
         double v = (1.0 - open) * 5.0 + Math.abs(Mth.wrapDegrees(look - yaw)) / 180.0 * 0.9;
         for (ModNpc n : near) {
             // насколько человек закрывает кадр: ближе к лучу и к камере — хуже
