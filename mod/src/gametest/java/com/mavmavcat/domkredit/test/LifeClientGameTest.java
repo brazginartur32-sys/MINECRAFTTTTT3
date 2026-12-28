@@ -847,6 +847,8 @@ public class LifeClientGameTest implements FabricClientGameTest {
 
         // явка
         this.calm();
+        // обыск на входе доигрывает в колонии: выпускать посреди него нельзя
+        this.until("обыск на входе окончен", 1200, () -> this.on(p -> Life.debugIdle(p) && this.rec(p).searched));
         this.on(p -> {
             Breakout.debugOut(p, false);
             return 0;
