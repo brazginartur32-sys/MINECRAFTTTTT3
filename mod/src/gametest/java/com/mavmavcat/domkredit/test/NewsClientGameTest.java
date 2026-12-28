@@ -865,8 +865,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
     /** Поймали на крыше, на заборе и в воде: стаскивают на ровное и только там крутят. */
     private void climb() {
-        String[] what = {"крыша", "забор", "вода"};
-        for (int i = 0; i < 3; i++) {
+        String[] what = {"крыша", "забор", "вода", "фонтан"};
+        for (int i = 0; i < what.length; i++) {
             this.clean();
             this.street();
             BlockPos c = this.on(p -> {
@@ -884,6 +884,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
             } else if (i == 1) {
                 this.sp.getServer().runCommand("setblock " + at + " minecraft:oak_fence");
                 up = 1.5;
+            } else if (i == 3) {
+                this.sp.getServer().runCommand("fill " + (c.getX() - 1) + " " + c.getY() + " " + (c.getZ() - 1) + " " + (c.getX() + 1) + " " + c.getY() + " " + (c.getZ() + 1) + " minecraft:stone_bricks");
+                this.sp.getServer().runCommand("setblock " + at + " minecraft:water");
+                up = 0.1;
             } else {
                 this.sp.getServer().runCommand("fill " + (c.getX() - 2) + " " + (c.getY() - 3) + " " + (c.getZ() - 2) + " " + (c.getX() + 2) + " " + (c.getY() - 1) + " " + (c.getZ() + 2) + " minecraft:water");
                 up = -0.6;

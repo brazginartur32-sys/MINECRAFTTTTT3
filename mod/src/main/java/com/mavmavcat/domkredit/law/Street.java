@@ -119,7 +119,7 @@ public final class Street {
         boolean first = SEEN.put(p.getUUID(), s) != s;
         List<ModNpc> l = new ArrayList<>();
         for (ModNpc n : people(p, SEE)) {
-            if (n.hasLineOfSight(at)) {
+            if (sees(n, at, s)) {
                 l.add(n);
             }
         }
@@ -158,6 +158,21 @@ public final class Street {
                 }
             }
         }
+    }
+
+    /** Лежащего за клумбой не видно — зато видно тех, кто над ним наклонился. */
+    private static boolean sees(ModNpc n, Entity at, Scene s) {
+        if (n.hasLineOfSight(at)) {
+            return true;
+        }
+
+        for (ModNpc c : s.cast) {
+            if (c.isAlive() && !c.isPassenger() && c.distanceTo(at) < 5.0F && n.hasLineOfSight(c)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void react(ModNpc n, RandomSource r) {

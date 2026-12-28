@@ -151,21 +151,24 @@ final class Grab {
 
     /** Забор, фонтан, дерево, крыша, вода: там не крутят — сперва стаскивают на ровное место. */
     private static void down(Scene s, Supplier<ModNpc> a, Manner how) {
-        Vec3 at = s.esc == null ? Scene.ground(s.level, s.p) : s.esc.position();
+        Vec3 from = s.esc == null ? Scene.ground(s.level, s.p) : s.esc.position();
         ModNpc cop = a.get();
-        Vec3 to = Walk.yard(s.level, at, cop);
+        Vec3 to = Walk.yard(s.level, from, cop);
         if (to == null) {
             return;
         }
 
+        boolean wet = !s.level.getFluidState(net.minecraft.core.BlockPos.containing(from.x, from.y + 0.1, from.z)).isEmpty();
+        // с середины крыши до края доходят сами, стаскивают уже оттуда
+        Vec3 edge = wet || from.y - to.y < 1.0 ? from : Walk.edge(s.level, from, to);
+        Vec3 at = edge.distanceTo(from) > 0.8 ? edge : from;
         double high = at.y - to.y;
-        boolean wet = !s.level.getFluidState(net.minecraft.core.BlockPos.containing(at.x, at.y + 0.1, at.z)).isEmpty();
-        Vec3 out = new Vec3(to.x - at.x, 0.0, to.z - at.z).normalize();
+        Vec3 out = new Vec3(to.x - from.x, 0.0, to.z - from.z).normalize();
         float yaw = (float)Math.toDegrees(Math.atan2(-out.x, out.z));
         Vec3[] foot = new Vec3[1];
         s.run(() -> {
             if (s.esc == null) {
-                s.hold(at, yaw, how.calmly ? EscortEntity.HANDS : EscortEntity.STAND);
+                s.hold(from, yaw, how.calmly ? EscortEntity.HANDS : EscortEntity.STAND);
             }
 
             s.esc.stop();
@@ -173,18 +176,39 @@ final class Grab {
             foot[0] = Walk.beside(s.level, to, out.scale(1.5));
             s.speak(a.get(), Lines.pick(s.p, wet ? "grab.wet" : high > 2.6 ? "grab.roof" : "grab.fence"));
         });
-        s.then("снизу", 120, null, () -> near(a.get(), foot[0], 0.24, at));
+        int[] w = {0};
+        s.then("снизу", 160, null, () -> {
+            boolean there = at == from;
+            if (!there) {
+                Vec3 h = s.esc.position();
+                double l = Math.hypot(at.x - h.x, at.z - h.z);
+                there = l < 0.14 || ++w[0] > 140;
+                if (there) {
+                    s.esc.place(at, yaw, false);
+                } else {
+                    double k = Math.min(1.0, 0.13 / l);
+                    Vec3 v = Walk.floor(s.level, new Vec3(h.x + (at.x - h.x) * k, h.y, h.z + (at.z - h.z) * k));
+                    s.esc.place(Math.abs(v.y - h.y) < 1.1 ? v : new Vec3(v.x, h.y, v.z), yaw, true);
+                }
+            }
+
+            return near(a.get(), foot[0], 0.24, s.esc.position()) & there;
+        });
         s.run(() -> {
             act(a.get(), Act.HAUL);
+            s.esc.place(at, yaw, false);
             s.mode(high > 0.4 ? EscortEntity.THROWN : EscortEntity.DRAG);
             noise(s.level, at, wet ? SoundEvents.PLAYER_SPLASH : SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.9F, 0.8F);
         });
         int[] t = {0};
-        int time = (int)Math.max(9.0, Math.min(24.0, 7.0 + Math.hypot(to.x - at.x, to.z - at.z) * 1.4 + Math.max(0.0, high)));
+        // из фонтана или ямы сперва поднимают через бортик
+        double rim = Walk.lift(s.level, at, to);
+        int time = (int)Math.max(9.0, Math.min(28.0, 7.0 + Math.hypot(to.x - at.x, to.z - at.z) * 1.4 + Math.max(0.0, high) + rim * 4.0));
         s.then("стаскивают", 40, null, () -> {
             double k = Math.min(1.0, ++t[0] / (double)time);
             // в стороны ровно, вниз — как падают
             double y = high > 0.0 ? at.y - high * k * k : at.y - high * k;
+            y += rim * Math.min(1.0, Math.sin(Math.PI * Math.min(1.0, k * 1.15)) * 1.6);
             s.esc.place(new Vec3(at.x + (to.x - at.x) * k, y, at.z + (to.z - at.z) * k), yaw, false);
             return k >= 1.0;
         });

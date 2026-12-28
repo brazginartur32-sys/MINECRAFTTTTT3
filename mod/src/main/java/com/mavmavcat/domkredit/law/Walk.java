@@ -625,11 +625,11 @@ final class Walk {
         }
 
         List<Vec3> can = new ArrayList<>();
-        for (int dx = -9; dx <= 9; dx++) {
-            for (int dz = -9; dz <= 9; dz++) {
+        for (int dx = -14; dx <= 14; dx++) {
+            for (int dz = -14; dz <= 14; dz++) {
                 double x = Math.floor(at.x) + dx + 0.5;
                 double z = Math.floor(at.z) + dz + 0.5;
-                if (dx == 0 && dz == 0 || Math.hypot(dx, dz) > 9.2) {
+                if (dx == 0 && dz == 0 || Math.hypot(dx, dz) > 14.2) {
                     continue;
                 }
 
@@ -637,7 +637,7 @@ final class Walk {
                 for (int cy = by + 1; cy >= by - 18; cy--) {
                     double f = g.floor((int)Math.floor(x), cy, (int)Math.floor(z));
                     if (!Double.isNaN(f)) {
-                        if (dry(level, x, f, z) && around(g, x, f, z) >= 5 && free(g, at, x, z)) {
+                        if (dry(level, x, f, z) && around(g, x, f, z) >= 5 && (free(g, at, x, z, 0.0) || free(g, at, x, z, RIM))) {
                             can.add(new Vec3(x, f, z));
                         }
 
@@ -652,14 +652,49 @@ final class Walk {
         }
 
         can.sort(java.util.Comparator.comparingDouble(v -> Math.hypot(v.x - at.x, v.z - at.z) + Math.abs(v.y - at.y) * 0.25));
-        for (int i = 0; i < Math.min(5, can.size()); i++) {
-            Vec3 v = can.get(i);
+        List<Vec3> no = new ArrayList<>();
+        for (Vec3 v : can) {
+            if (no.size() > 4) {
+                break;
+            }
+
+            // та же крыша, куда уже искали дорогу и не нашли
+            boolean same = false;
+            for (Vec3 o : no) {
+                same |= Math.abs(o.y - v.y) < 1.1 && g.straight(o, v, 0.0);
+            }
+
+            if (same) {
+                continue;
+            }
+
             if (cop == null || cop.position().distanceTo(v) < 1.5 || find(g, cop.position(), v).full) {
                 return v;
             }
+
+            no.add(v);
         }
 
         return can.isEmpty() || good ? null : can.get(0);
+    }
+
+    /** Край крыши на пути к этому месту: докуда ещё можно дойти самому. */
+    static Vec3 edge(ServerLevel level, Vec3 at, Vec3 to) {
+        Ground g = new Ground(level);
+        double l = Math.hypot(to.x - at.x, to.z - at.z);
+        Vec3 last = at;
+        for (double d = 0.25; d < l; d += 0.25) {
+            double x = at.x + (to.x - at.x) * d / l;
+            double z = at.z + (to.z - at.z) * d / l;
+            double f = g.near(x, last.y, z);
+            if (Double.isNaN(f)) {
+                break;
+            }
+
+            last = new Vec3(x, f, z);
+        }
+
+        return last;
     }
 
     private static boolean dry(ServerLevel level, double x, double y, double z) {
@@ -677,13 +712,21 @@ final class Walk {
         return n;
     }
 
+    /** Через такой бортик — фонтана, ямы, колодца — ещё можно перетащить. */
+    private static final double RIM = 1.1;
+
+    /** На сколько приподнять, чтобы вытащить через бортик: 0 — путь и так свободен. */
+    static double lift(ServerLevel level, Vec3 at, Vec3 to) {
+        return free(new Ground(level), at, to.x, to.z, 0.0) ? 0.0 : RIM;
+    }
+
     /** По воздуху до этого столбца на высоте того, кого стаскивают, стен нет. */
-    private static boolean free(Ground g, Vec3 at, double x, double z) {
+    private static boolean free(Ground g, Vec3 at, double x, double z, double up) {
         double l = Math.hypot(x - at.x, z - at.z);
         int n = (int)Math.ceil(l / 0.3);
-        for (int i = 2; i <= n; i++) {
+        for (int i = up > 0.0 ? 0 : 2; i <= n; i++) {
             double k = (double)i / n;
-            if (!g.clear((int)Math.floor(at.x + (x - at.x) * k), (int)Math.floor(at.z + (z - at.z) * k), (int)Math.floor(at.y + 0.6), at.y + 1.8)) {
+            if (!g.clear((int)Math.floor(at.x + (x - at.x) * k), (int)Math.floor(at.z + (z - at.z) * k), (int)Math.floor(at.y + (up > 0.0 ? up : 0.6)), at.y + 1.8 + up)) {
                 return false;
             }
         }

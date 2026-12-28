@@ -485,7 +485,12 @@ class Scene {
             this.run(() -> {
                 if (r.stage == LawData.Record.COLONY) {
                     Plan.sus(this.p, r, 10);
-                    Colony.info(this.p, "Рвались из рук: подозрений больше", ChatFormatting.RED);
+                    if (r.shizo > 0) {
+                        r.shizo += Crime.HOUR;
+                        Custody.dirty(this.p);
+                    }
+
+                    Colony.info(this.p, "Рвались из рук: подозрений больше" + (r.shizo > 0 ? ", к ШИЗО — ещё час" : ""), ChatFormatting.RED);
                 } else {
                     r.resisted++;
                     Custody.dirty(this.p);

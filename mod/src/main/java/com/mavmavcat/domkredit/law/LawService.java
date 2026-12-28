@@ -477,13 +477,13 @@ public final class LawService {
     public static String greeting(ServerPlayer p, int houseId) {
         MinecraftServer server = p.level().getServer();
         if (invited(p, houseId, now(server))) {
-            return "Располагайтесь! Только помните — вы в гостях.";
+            return Lines.pick(p, "host.guest");
         }
 
         LawService.Trespass t = TRESPASS.get(p.getUUID());
         return t != null && t.houseId == houseId && t.stage > 0
-            ? "Я вас не приглашал! Уходите из моего дома!"
-            : "Здравствуйте! Это мой дом. Хотите в гости — постучите в дверь.";
+            ? Lines.pick(p, "host.out")
+            : Lines.pick(p, "host.hello") + " Хотите в гости — постучите в дверь.";
     }
 
     private static void checkTrespass(ServerPlayer p, List<LawService.Sold> sold, long now) {
