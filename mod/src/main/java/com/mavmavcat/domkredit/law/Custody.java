@@ -103,6 +103,12 @@ public final class Custody {
         return s != null && !s.over();
     }
 
+    /** Сцена, которая идёт сейчас; null — никакой. */
+    static Scene current(ServerPlayer p) {
+        Scene s = SCENES.get(p.getUUID());
+        return s == null || s.over() ? null : s;
+    }
+
     /** Сцена, в которой задают вопросы; null — не такая. */
     static Event event(ServerPlayer p) {
         return SCENES.get(p.getUUID()) instanceof Event e && !e.over() ? e : null;

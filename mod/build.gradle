@@ -85,6 +85,12 @@ loom {
                     vmArg "-Ddkm.pick=${System.getenv('DKM_PICK') ?: '0'}"
                     vmArg "-Ddkm.only=${System.getenv('DKM_ONLY') ?: ''}"
                 }
+                if (System.getenv('DKM_NEWS_TEST')) {
+                    vmArg "-Ddkm.newsTest=${System.getenv('DKM_NEWS_TEST')}"
+                    vmArg '-Xmx4G'
+                    vmArg "-Ddkm.only=${System.getenv('DKM_ONLY') ?: ''}"
+                    vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '4242'}"
+                }
                 if (System.getenv('DKM_PERSON_TEST')) {
                     vmArg "-Ddkm.personTest=1"
                 }

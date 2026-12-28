@@ -1,0 +1,147 @@
+package com.mavmavcat.domkredit.law;
+
+import com.mavmavcat.domkredit.entity.ModNpc;
+import com.mavmavcat.domkredit.entity.OfficerEntity;
+import java.util.Locale;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+
+/** Проверка в игре: то, что снаружи пакета не видно. В обычной игре не вызывается. */
+public final class Probe {
+    private Probe() {
+    }
+
+    private static Scene scene(ServerPlayer p) {
+        Event e = Life.of(p.getUUID());
+        return e != null ? e : Custody.current(p);
+    }
+
+    /** Каким приёмом брать следующего; −1 — как выйдет. */
+    public static void grab(int style) {
+        Grab.forced = style;
+    }
+
+    public static int grab() {
+        return Grab.last;
+    }
+
+    public static int tugs(ServerPlayer p) {
+        Scene s = scene(p);
+        return s == null ? -1 : s.tugs;
+    }
+
+    /** Поза игрока под конвоем; −1 — сам на ногах. */
+    public static int mode(ServerPlayer p) {
+        Scene s = scene(p);
+        return s == null || s.esc == null ? -1 : s.esc.mode();
+    }
+
+    public static boolean walking(ServerPlayer p) {
+        Scene s = scene(p);
+        return s != null && s.esc != null && s.esc.moving();
+    }
+
+    public static boolean beat(ServerPlayer p) {
+        return Beat.debugSend(p);
+    }
+
+    public static int beats(ServerPlayer p) {
+        return Beat.debugCount(p);
+    }
+
+    public static void met(ServerPlayer p) {
+        Isolator.debugMet(p.getUUID());
+    }
+
+    public static void rumor(ServerPlayer p, String key, int who) {
+        Habits.rumor(p, key, who < 0 ? null : Colony.person(who, p.level()));
+    }
+
+    /** Кто рядом, что делает и что говорит. */
+    public static String around(ServerPlayer p, double far) {
+        StringBuilder b = new StringBuilder();
+        for (ModNpc n : p.level().getEntitiesOfClass(ModNpc.class, p.getBoundingBox().inflate(far))) {
+            b.append(b.isEmpty() ? "" : "; ").append(n.getName().getString()).append(String.format(Locale.ROOT, " %.1f м поза %d", n.distanceTo(p), n.act()));
+            if (n.speaking()) {
+                b.append(" «").append(n.speech()).append("»");
+            }
+        }
+
+        return b.toString();
+    }
+
+    /** Люди колонии: где, в какой позе, заняты ли, дошли ли до места. */
+    public static String people(ServerPlayer p) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i <= Life.ARKADY; i++) {
+            OfficerEntity o = Colony.person(i, p.level());
+            if (o == null) {
+                b.append(i).append(":нет ");
+                continue;
+            }
+
+            double[] q = Colony.local(p.level().getServer(), o.position());
+            b.append(String.format(Locale.ROOT, "%d:(%.1f %.1f %.1f)п%d%s%s%s%s ", i, q[0], q[1], q[2], o.act(), o.borrowed ? " занят" : "", o.there() || o.settled() ? "" : " идёт", o.isSleeping() ? " спит" : "", o.wild ? " сам" : ""));
+        }
+
+        return b.toString().strip();
+    }
+
+    /** Кто стоит ближе полутора шагов к месту игрока в строю. */
+    public static String onSpot(ServerPlayer p, double u, double t) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i <= Life.ARKADY; i++) {
+            OfficerEntity o = Colony.person(i, p.level());
+            if (o != null && o.isAlive()) {
+                double[] q = Colony.local(p.level().getServer(), o.position());
+                if (Math.hypot(q[0] - u, q[2] - t) < 0.9 && Math.abs(q[1]) < 2.5) {
+                    b.append(o.getName().getString()).append(' ');
+                }
+            }
+        }
+
+        return b.toString().strip();
+    }
+
+    public static void bunk(ServerPlayer p, int u, int y, int t) {
+        LawData d = LawData.get(p.level().getServer());
+        Isolator.tap(p, p.level().getBlockState(new BlockPos(d.cx + u, d.cy + y, d.cz + t)));
+    }
+
+    /** Поговорить с человеком колонии: открыть его окно. */
+    public static boolean talk(ServerPlayer p, int i) {
+        OfficerEntity o = Colony.person(i, p.level());
+        if (o == null) {
+            return false;
+        }
+
+        o.interact(p, net.minecraft.world.InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    public static boolean near(ServerPlayer p, int i, double far) {
+        OfficerEntity o = Colony.person(i, p.level());
+        return o != null && o.distanceTo(p) < far;
+    }
+
+    public static net.minecraft.world.phys.Vec3 where(ServerPlayer p, int i) {
+        OfficerEntity o = Colony.person(i, p.level());
+        return o == null ? p.position() : o.position();
+    }
+
+    /** Ударить человека колонии по-настоящему. */
+    public static void hit(ServerPlayer p, int i) {
+        OfficerEntity o = Colony.person(i, p.level());
+        if (o != null) {
+            p.attack(o);
+        }
+    }
+
+    public static int detours() {
+        return OfficerEntity.detours;
+    }
+
+    public static int jumps() {
+        return OfficerEntity.jumps;
+    }
+}

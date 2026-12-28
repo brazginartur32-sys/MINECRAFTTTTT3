@@ -1,0 +1,797 @@
+package com.mavmavcat.domkredit.test;
+
+import com.mavmavcat.domkredit.client.MenuScreen;
+import com.mavmavcat.domkredit.law.Campus;
+import com.mavmavcat.domkredit.law.CampusPlan;
+import com.mavmavcat.domkredit.law.Colony;
+import com.mavmavcat.domkredit.law.Crime;
+import com.mavmavcat.domkredit.law.Custody;
+import com.mavmavcat.domkredit.law.LawData;
+import com.mavmavcat.domkredit.law.LawService;
+import com.mavmavcat.domkredit.law.Life;
+import com.mavmavcat.domkredit.law.PoliceHouse;
+import com.mavmavcat.domkredit.law.Probe;
+import com.mavmavcat.domkredit.law.Watch;
+import com.mavmavcat.domkredit.road.RoadNet;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Новое в 1.31 на новом сиде: живая колония, рывок, койка и тревога в ШИЗО; патрули и приёмы в городе (-Ddkm.newsTest=colony|city). */
+public class NewsClientGameTest implements FabricClientGameTest {
+    private static final Logger LOG = LoggerFactory.getLogger("DKM-NEWS");
+    private int failures;
+    private TestSingleplayerContext sp;
+    private ClientGameTestContext ctx;
+    private int shot;
+    private String only = "";
+
+    private void check(String what, boolean ok) {
+        if (ok) {
+            LOG.info("DKM-NEWS OK: {}", what);
+        } else {
+            this.failures++;
+            LOG.error("DKM-NEWS FAIL: {}", what);
+        }
+    }
+
+    private <T> T on(Function<ServerPlayer, T> f) {
+        return this.sp.getServer().computeOnServer((MinecraftServer s) -> f.apply(s.getPlayerList().getPlayers().get(0)));
+    }
+
+    private void run(java.util.function.Consumer<ServerPlayer> f) {
+        this.on(p -> {
+            f.accept(p);
+            return 0;
+        });
+    }
+
+    private LawData.Record rec(ServerPlayer p) {
+        return LawData.get(p.level().getServer()).record(p.getUUID());
+    }
+
+    private void snap(String name) {
+        String file = String.format(Locale.ROOT, "news_%03d", this.shot++);
+        this.ctx.takeScreenshot(TestScreenshotOptions.of(file).withSize(640, 360));
+        LOG.info("DKM-NEWS снимок {} {}", file, name);
+    }
+
+    private void camera(CameraType c) {
+        this.ctx.runOnClient(mc -> mc.options.setCameraType(c));
+    }
+
+    private void go(double u, double y, double t, double lu, double lt) {
+        this.run(p -> {
+            Vec3 v = Campus.debugAt(p.level().getServer(), u, y, t);
+            Vec3 to = Campus.debugAt(p.level().getServer(), lu, y, lt);
+            p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), (float)Math.toDegrees(Math.atan2(v.x - to.x, to.z - v.z)), 4.0F, true);
+        });
+        this.ctx.waitTicks(6);
+    }
+
+    /** Встать рядом с человеком и смотреть на него. */
+    private void beside(int who, double far) {
+        this.run(p -> {
+            Vec3 o = Probe.where(p, who);
+            Vec3 best = null;
+            for (int k = 0; k < 16 && best == null; k++) {
+                Vec3 v = o.add(Math.cos(k * 0.4) * far, 0.0, Math.sin(k * 0.4) * far);
+                if (p.level().noCollision(p, p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v).deflate(0.02)) && !p.level().getBlockState(BlockPos.containing(v).below()).isAir()) {
+                    best = v;
+                }
+            }
+
+            if (best != null) {
+                p.teleportTo(p.level(), best.x, best.y, best.z, java.util.Set.of(), (float)Math.toDegrees(Math.atan2(best.x - o.x, o.z - best.z)), 4.0F, true);
+            }
+        });
+        this.ctx.waitTicks(4);
+    }
+
+    private void time(int t) {
+        this.sp.getServer().runOnServer(s -> {
+            long d = s.overworld().getDayTime();
+            long to = d - Math.floorMod(d, 24000L) + t;
+            s.overworld().setDayTime(to < d ? to + 24000L : to);
+        });
+        this.ctx.waitTicks(24);
+    }
+
+    private boolean menu() {
+        return this.ctx.computeOnClient(mc -> mc.screen instanceof MenuScreen);
+    }
+
+    /** Нажать вариант с этим текстом; пусто — первый. */
+    private String press(String text) {
+        String got = this.ctx.computeOnClient(mc -> {
+            if (mc.screen instanceof MenuScreen s) {
+                for (var w : s.children()) {
+                    if (w instanceof Button b && b.active && b.getMessage().getString().contains(text)) {
+                        String m = b.getMessage().getString();
+                        b.onPress(null);
+                        return m;
+                    }
+                }
+            }
+
+            return "";
+        });
+        this.ctx.waitTicks(4);
+        return got;
+    }
+
+    private String state() {
+        return this.on(p -> Life.debug(p) + " | " + Custody.debugStep(p) + " | поза " + Probe.mode(p));
+    }
+
+    private static String step(String s) {
+        int i = s.indexOf(" уважение");
+        int j = s.indexOf(" | ");
+        return (i < 0 ? s : s.substring(0, i)) + (j < 0 ? "" : s.substring(j));
+    }
+
+    /** Ждать, снимая каждый новый шаг; в окнах жмёт первый вариант. */
+    private boolean until(String what, int limit, BooleanSupplier done) {
+        return this.until(what, limit, done, true, null);
+    }
+
+    private boolean until(String what, int limit, BooleanSupplier done, boolean answers, Runnable each) {
+        String was = "";
+        int since = 0;
+        for (int i = 0; i < limit; i += 4) {
+            this.ctx.waitTicks(4);
+            since += 4;
+            String now = this.state();
+            String st = step(now).replaceAll("[0-9]+", "#");
+            if (!st.equals(was) && since >= 8 || since >= 80) {
+                was = st;
+                since = 0;
+                LOG.info("DKM-NEWS {} +{}: {}", what, i, now);
+                this.snap(what);
+            }
+
+            if (answers && this.menu()) {
+                LOG.info("DKM-NEWS {} выбор: {}", what, this.press(""));
+            }
+
+            if (each != null) {
+                each.run();
+            }
+
+            if (done.getAsBoolean()) {
+                this.check(what + " (" + i + " тиков)", true);
+                this.snap(what + " — готово");
+                return true;
+            }
+        }
+
+        this.check(what + " — не дождались за " + limit + ": " + this.state(), false);
+        this.snap(what + " — нет");
+        return false;
+    }
+
+    private boolean idle() {
+        return this.on(p -> Life.debugIdle(p) && !Custody.debugBusy(p));
+    }
+
+    private boolean asked(String id) {
+        return this.only.isEmpty() || List.of(this.only.split(",")).contains(id);
+    }
+
+    private void watched(String what) {
+        List<String> bad = this.on(p -> Watch.bad());
+        this.check(what + ": никто не ходит по крышам и сквозь стены" + (bad.isEmpty() ? "" : " — " + String.join("; ", bad)), bad.isEmpty());
+    }
+
+    private void part(String id, Runnable what) {
+        if (!this.asked(id)) {
+            return;
+        }
+
+        LOG.info("DKM-NEWS ===== {} =====", id);
+        try {
+            what.run();
+        } catch (RuntimeException x) {
+            LOG.error("DKM-NEWS часть " + id, x);
+            this.check(id + " — исключение " + x, false);
+        }
+
+        this.watched(id);
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        String mode = System.getProperty("dkm.newsTest");
+        if (mode == null) {
+            return;
+        }
+
+        this.ctx = ctx;
+        this.only = System.getProperty("dkm.only", "");
+        String seed = System.getProperty("dkm.seed", "4242");
+        ctx.runOnClient(mc -> {
+            mc.options.renderDistance().set(6);
+            mc.options.simulationDistance().set(6);
+        });
+        ctx.getInput().resizeWindow(256, 144);
+        List<String> plan = CampusPlan.check();
+        this.check("чертёж суда и колонии: " + plan, plan.isEmpty());
+        try (TestSingleplayerContext world = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> s.setSeed(seed)).create()) {
+            this.sp = world;
+            ctx.waitTicks(100);
+            world.getServer().runCommand("gamemode spectator @p");
+            world.getServer().runCommand("gamerule advance_time false");
+            world.getServer().runCommand("gamerule spawn_mobs false");
+            world.getServer().runCommand("time set 2000");
+            boolean ready = false;
+            for (int i = 0; i < 200 && !ready; i++) {
+                ctx.waitTicks(60);
+                ready = world.getServer().computeOnServer(PoliceHouse::ready);
+            }
+
+            this.check("участок построен: " + world.getServer().computeOnServer(PoliceHouse::debugBuild), ready);
+            if (!ready) {
+                return;
+            }
+
+            Watch.start();
+            if (mode.contains("colony")) {
+                this.colony();
+            }
+
+            if (mode.contains("city")) {
+                this.city();
+            }
+        }
+
+        LOG.info("DKM-NEWS: ОШИБОК: {}", this.failures);
+    }
+
+    // ------------------------------------------------------------------ колония
+
+    private void fresh() {
+        for (int i = 0; i < 60 && !this.idle(); i++) {
+            this.ctx.waitTicks(20);
+        }
+
+        this.run(p -> {
+            LawData.Record r = this.rec(p);
+            if (r.stage != LawData.Record.COLONY) {
+                Colony.debugAdmit(p, 60);
+            }
+
+            r.shizo = 0L;
+            r.bads = 0;
+            r.termLeft = r.termAll = 480000L;
+            r.rep = 0;
+            r.sus = 0;
+            r.snitch = 0;
+            r.searched = true;
+            Life.debugRest(p, 99999);
+            p.setHealth(p.getMaxHealth());
+            p.getFoodData().setFoodLevel(20);
+        });
+    }
+
+    private void colony() {
+        this.sp.getServer().runOnServer(Campus::want);
+        boolean ok = false;
+        for (int i = 0; i < 400 && !ok; i++) {
+            this.ctx.waitTicks(20);
+            ok = this.sp.getServer().computeOnServer(Campus::ready);
+        }
+
+        this.check("колония построена: " + this.sp.getServer().computeOnServer(Campus::debug), ok);
+        if (!ok) {
+            return;
+        }
+
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.run(p -> {
+            this.rec(p).returnPos = p.blockPosition().asLong();
+            Colony.debugAdmit(p, 60);
+            Life.debugRest(p, 99999);
+        });
+        this.ctx.waitTicks(120);
+        this.time(13000);
+        this.fresh();
+        this.part("сценки", this::skits);
+        this.part("замечают", this::seen);
+        this.part("перекличка", this::roll);
+        this.part("драка", this::fight);
+        this.part("рывок", this::tug);
+        this.part("койка", this::bunk);
+        this.part("тревога", this::alarm);
+        this.part("срок", this::out);
+        this.part("кабан", this::kaban);
+        LOG.info("DKM-NEWS обходов {}, перестановок {}", Probe.detours(), Probe.jumps());
+        this.check("переставлять людей пришлось редко: " + Probe.jumps(), Probe.jumps() < 4);
+    }
+
+    private void skits() {
+        this.camera(CameraType.FIRST_PERSON);
+        java.util.Map<String, Integer> when = java.util.Map.of("к столу", 6010, "бельё", 3000, "строчка", 4500, "вода", 16500, "обход начальника", 12600);
+        for (String id : this.on(p -> Life.debugSkits())) {
+            this.fresh();
+            this.time(when.getOrDefault(id, 13000));
+            this.fresh();
+            boolean table = id.equals("к столу");
+            boolean night = id.equals("вода");
+            this.go(table ? 70.5 : night ? 50.5 : id.equals("строчка") ? 89.5 : id.equals("спорт") ? 72.0 : id.equals("на руках") ? 72.0 : 62.5, 1, table ? 31 : night ? 40.5 : id.equals("строчка") ? 24.5 : id.equals("спорт") ? 57.0 : id.equals("на руках") ? 41.5 : 34.0, 70, 40);
+            // дать всем дойти до своих мест
+            this.ctx.waitTicks(table ? 8 : 460);
+            if (id.equals("слух")) {
+                this.run(p -> Probe.rumor(p, "win", 13));
+            }
+
+            boolean ok = false;
+            for (int i = 0; i < 24 && !ok; i++) {
+                ok = this.on(p -> Life.debugSkit(p, id));
+                this.ctx.waitTicks(table ? 4 : 30);
+            }
+
+            this.check("сценка «" + id + "» началась; " + this.on(Probe::people), ok);
+            if (!ok) {
+                continue;
+            }
+
+            java.util.Set<String> said = new java.util.LinkedHashSet<>();
+            for (int i = 0; i < 440 && this.on(p -> Life.debugPlaying().contains(id)); i++) {
+                this.ctx.waitTicks(4);
+                String now = this.on(p -> Probe.around(p, 60));
+                for (String s : now.split("; ")) {
+                    if (s.contains("«") && said.add(s.substring(s.indexOf('«')))) {
+                        LOG.info("DKM-NEWS {} +{}: {}", id, i * 4, s);
+                    }
+                }
+
+                if (i % 22 == 6) {
+                    // камера — рядом с тем, кто занят
+                    int who = this.on(p -> {
+                        String l = Probe.people(p);
+                        for (int k = 0; k < 15; k++) {
+                            int at = l.indexOf(" " + k + ":");
+                            int end = l.indexOf(" " + (k + 1) + ":");
+                            if (at >= 0 && l.substring(at, end < 0 ? l.length() : end).contains("занят")) {
+                                return k;
+                            }
+                        }
+
+                        return l.startsWith("0:") && l.substring(0, l.indexOf(" 1:")).contains("занят") ? 0 : -1;
+                    });
+                    if (who >= 0) {
+                        this.beside(who, 3.4);
+                        this.snap("сценка " + id);
+                    }
+                }
+            }
+
+            boolean over = !this.on(p -> Life.debugPlaying().contains(id));
+            this.check("сценка «" + id + "» закончилась, реплик " + said.size(), over && !said.isEmpty());
+            this.ctx.waitTicks(30);
+            String l = this.on(Probe::people);
+            this.check("после «" + id + "» все свободны: " + l, !l.contains("занят") || !this.on(p -> Life.debugPlaying()).isEmpty());
+        }
+
+        // и само по себе: минута рядом с людьми — кто-нибудь да заговорит
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.go(60, 1, 30, 55, 31);
+        int before = this.on(p -> Life.debugPlayed());
+        this.ctx.waitTicks(1200);
+        int after = this.on(p -> Life.debugPlayed());
+        this.snap("минута на плацу");
+        this.check("за минуту сценок само собой: " + (after - before), after - before >= 2);
+    }
+
+    private void seen() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.ctx.waitTicks(500);
+        for (int i : new int[]{9, 13, 11, 1, 0}) {
+            this.beside(i, 2.6);
+            String got = "";
+            for (int k = 0; k < 30 && got.isEmpty(); k++) {
+                this.ctx.waitTicks(8);
+                String now = this.on(p -> Probe.around(p, 5));
+                got = now.contains("«") ? now : "";
+            }
+
+            this.snap("здоровается " + i);
+            LOG.info("DKM-NEWS рядом с {}: {}", i, got);
+            this.check("рядом с " + i + " не молчат", !got.isEmpty());
+        }
+
+        // присел несколько раз — присядут в ответ
+        this.beside(14, 2.4);
+        this.ctx.waitTicks(140);
+        for (int i = 0; i < 5; i++) {
+            this.ctx.getInput().holdKey(o -> o.keyShift);
+            this.ctx.waitTicks(4);
+            this.ctx.getInput().releaseKey(o -> o.keyShift);
+            this.ctx.waitTicks(4);
+        }
+
+        this.ctx.waitTicks(6);
+        LOG.info("DKM-NEWS присел: {}", this.<String>on(p -> Probe.around(p, 5)));
+        this.snap("присел");
+        // Зоя лечит
+        this.run(p -> p.setHealth(8.0F));
+        this.beside(1, 2.4);
+        this.ctx.waitTicks(120);
+        this.snap("Зоя");
+        this.check("Зоя перевязала: здоровья " + this.on(p -> Math.round(p.getHealth())), this.on(p -> p.getHealth() > 14.0F));
+    }
+
+    private void roll() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.fresh();
+        this.time(9400);
+        this.fresh();
+        this.go(76.5, 1, 40.5, 70, 30);
+        // конец смены: Дед с метлой мог остаться как раз на месте игрока
+        this.time(10040);
+        for (int i = 0; i < 40; i++) {
+            this.ctx.waitTicks(10);
+            if (i % 8 == 7) {
+                LOG.info("DKM-NEWS строятся: {}", this.<String>on(Probe::people));
+            }
+        }
+
+        String on = this.on(p -> Probe.onSpot(p, 70.5, 26.5));
+        this.snap("строй ждёт");
+        this.check("место игрока в строю свободно: «" + on + "»", on.isEmpty());
+        this.go(70.5, 1, 27.6, 70.5, 20);
+        this.ctx.getInput().holdKey(o -> o.keyUp);
+        this.ctx.waitTicks(6);
+        this.ctx.getInput().releaseKey(o -> o.keyUp);
+        this.until("проверка", 2600, () -> this.on(p -> (this.rec(p).marks & 2) != 0 && Life.debugIdle(p)));
+        LOG.info("DKM-NEWS после проверки: {}", this.<String>on(Probe::people));
+        this.check("взысканий после проверки " + this.on(p -> this.rec(p).bads), this.on(p -> this.rec(p).bads == 0));
+        on = this.on(p -> Probe.onSpot(p, 70.5, 26.5));
+        this.check("и потом на нём никто не стоит: «" + on + "»", on.isEmpty());
+    }
+
+    private void fight() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        // при инспекторе: крутят сразу
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.ctx.waitTicks(400);
+        this.beside(8, 3.0);
+        this.ctx.waitTicks(20);
+        // подвести Серого: ударить первого, кто ближе
+        int near = this.on(p -> {
+            int best = 9;
+            for (int i = 9; i <= 14; i++) {
+                if (Probe.where(p, i).distanceTo(p.position()) < Probe.where(p, best).distanceTo(p.position())) {
+                    best = i;
+                }
+            }
+
+            return best;
+        });
+        this.beside(near, 1.8);
+        this.ctx.waitTicks(10);
+        LOG.info("DKM-NEWS бью {} при инспекторе: {}", near, this.<String>on(p -> Probe.around(p, 30)));
+        for (int i = 0; i < 6 && this.on(p -> this.rec(p).shizo == 0L && !Life.debug(p).contains("ШИЗО")); i++) {
+            this.run(p -> Probe.hit(p, near));
+            this.ctx.waitTicks(14);
+        }
+
+        this.snap("удар при инспекторе");
+        this.until("скрутили и довели до ШИЗО", 2600, () -> this.on(p -> this.rec(p).shizo > 0L) && this.idle());
+        this.check("сидит в одиночке", this.on(p -> Colony.debug(p)).contains("ШИЗО") || this.on(p -> this.rec(p).shizo > 0L));
+        // в глухом углу за библиотекой: никто не видит
+        this.fresh();
+        this.go(47.5, 1, 58.0, 50, 56);
+        this.time(13000);
+        this.fresh();
+        this.ctx.waitTicks(300);
+        this.beside(11, 1.8);
+        this.ctx.waitTicks(10);
+        LOG.info("DKM-NEWS бью Профессора без охраны: {}", this.<String>on(p -> Probe.around(p, 40)));
+        for (int i = 0; i < 8; i++) {
+            this.run(p -> Probe.hit(p, 11));
+            this.ctx.waitTicks(14);
+            if (i == 2) {
+                this.snap("драка в библиотеке");
+            }
+        }
+
+        LOG.info("DKM-NEWS драка: {}", this.state());
+        this.until("драка кончилась", 3000, this::idle, true, () -> this.run(p -> Life.debugPunch(p)));
+        LOG.info("DKM-NEWS после драки: {}, ШИЗО {}", this.state(), this.<Long>on(p -> this.rec(p).shizo));
+    }
+
+    /** Под конвоем в ШИЗО: рвётся трижды. */
+    private void tug() {
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.go(58.5, 1, 31.0, 80, 33);
+        this.ctx.waitTicks(200);
+        this.check("повели в ШИЗО", this.on(p -> Life.debugStart(p, "шизо")));
+        int[] most = {0};
+        int[] tick = {0};
+        java.util.Set<Integer> modes = new java.util.TreeSet<>();
+        this.until("рвался по дороге, но довели", 4200, () -> {
+            int n = this.on(Probe::tugs);
+            if (n > most[0]) {
+                most[0] = n;
+                LOG.info("DKM-NEWS рывок {}: {}", n, this.state());
+                this.snap("рывок " + n);
+            }
+
+            return this.on(p -> this.rec(p).shizo > 0L) && this.idle();
+        }, true, () -> {
+            modes.add(this.on(Probe::mode));
+            boolean go = this.on(Probe::walking);
+            if (go && ++tick[0] % 2 == 0) {
+                this.ctx.getInput().holdKey(o -> o.keyJump);
+            } else {
+                this.ctx.getInput().releaseKey(o -> o.keyJump);
+            }
+        });
+        this.ctx.getInput().releaseKey(o -> o.keyJump);
+        this.check("рванулся " + most[0] + " раза; позы " + modes, most[0] >= 3 && modes.contains(21) && modes.contains(27));
+        this.check("в одиночке, на своих ногах", this.on(p -> !p.isPassenger() && this.rec(p).shizo > 0L));
+    }
+
+    private void jail(int hours) {
+        this.fresh();
+        this.run(p -> {
+            this.rec(p).shizo = hours * 1000L;
+            Life.debugRest(p, 99999);
+        });
+        this.go(92.5, 1, 36.6, 88, 36.6);
+        this.ctx.waitTicks(20);
+    }
+
+    /** Койка днём: лечь, дождаться обхода, встать — и ещё раз, чтобы попасться. */
+    private void bunk() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.time(4000);
+        this.jail(6);
+        this.run(p -> Probe.bunk(p, 94, 1, 35));
+        this.ctx.waitTicks(20);
+        this.snap("лёг");
+        this.check("лежит на койке: поза " + this.on(Probe::mode), this.on(Probe::mode) == 9);
+        long was = this.on(p -> this.rec(p).shizo);
+        this.until("обход: проспал", 1600, this::idle);
+        LOG.info("DKM-NEWS карцер был {}, стал {}", was, this.<Long>on(p -> this.rec(p).shizo));
+        // прыжок — встал
+        this.ctx.waitTicks(20);
+        this.run(p -> Probe.bunk(p, 94, 1, 35));
+        this.ctx.waitTicks(30);
+        this.ctx.getInput().holdKey(o -> o.keyJump);
+        this.ctx.waitTicks(6);
+        this.ctx.getInput().releaseKey(o -> o.keyJump);
+        this.ctx.waitTicks(10);
+        this.check("прыжком встал с койки", this.on(p -> !p.isPassenger()));
+        this.until("обход мимо", 900, this::idle);
+        // перестук
+        this.run(p -> Probe.bunk(p, 92, 2, 38));
+        this.until("перестук", 900, this::idle);
+    }
+
+    private void alarm() {
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.time(4000);
+        this.jail(6);
+        this.run(p -> Life.debugWar(true, 5));
+        this.until("из ШИЗО — в подвал", 2400, () -> this.on(p -> p.getY() < Campus.debugAt(p.level().getServer(), 0, 0, 0).y - 2.0 && !p.isPassenger()));
+        this.ctx.waitTicks(60);
+        this.snap("в подвале");
+        LOG.info("DKM-NEWS в подвале: {}", this.<String>on(Probe::people));
+        this.run(p -> Life.debugWar(false, 5));
+        this.until("после отбоя — обратно в ШИЗО", 4200, () -> this.on(p -> !Life.debug(p).contains("тревога") && this.rec(p).shizo > 0L && p.getY() > Campus.debugAt(p.level().getServer(), 0, 0, 0).y - 0.5) && this.idle() && this.inCell());
+        this.check("досиживает: " + this.on(p -> this.rec(p).shizo), this.on(p -> this.rec(p).shizo > 0L) && this.inCell());
+    }
+
+    private boolean inCell() {
+        return this.on(p -> {
+            Vec3 a = Campus.debugAt(p.level().getServer(), 0, 0, 0);
+            double u = p.getX() - a.x;
+            double t = p.getZ() - a.z;
+            return u > 87.5 && u < 97.0 && t > 33.5 && t < 38.8;
+        });
+    }
+
+    private void out() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.time(4000);
+        this.jail(1);
+        this.run(p -> this.rec(p).shizo = 60L);
+        this.until("выпускают", 500, () -> this.on(p -> Life.debug(p).contains("из ШИЗО")));
+        this.until("открыли дверь", 700, () -> this.on(p -> Life.debug(p).contains("выходит")));
+        this.ctx.waitTicks(20);
+        this.snap("дверь");
+        this.until("вышел (или вывели)", 1600, () -> this.idle() && !this.inCell());
+        this.check("срок ШИЗО снят, взысканий 0", this.on(p -> this.rec(p).shizo == 0L && this.rec(p).bads == 0));
+    }
+
+    private void kaban() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.run(p -> {
+            this.rec(p).bads = 2;
+            this.rec(p).sus = 40;
+            p.getInventory().add(new ItemStack(Items.COOKIE, 3));
+        });
+        this.ctx.waitTicks(300);
+        this.beside(8, 2.2);
+        this.run(p -> Probe.talk(p, 8));
+        this.ctx.waitTicks(12);
+        this.snap("Кабан");
+        this.check("угостил: " + this.press("Угостить"), this.on(p -> this.rec(p).sus < 40));
+        this.ctx.waitTicks(10);
+        this.snap("Кабан ест");
+        String work = this.press("Отработать");
+        this.check("взялся отрабатывать: " + work, !work.isEmpty());
+        int[] k = {0};
+        this.until("подмёл и взыскание сняли", 3000, () -> this.idle() && this.on(p -> this.rec(p).bads == 1), true, () -> {
+            if (++k[0] % 12 == 0) {
+                this.run(p -> Life.debugFollow(p));
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ город
+
+    private void street() {
+        BlockPos at = this.on(p -> {
+            RoadNet net = RoadNet.get(p.level().getServer());
+            RoadNet.Node st = net.nodes.stream().filter(n -> n.type == RoadNet.POLICE).findFirst().orElseThrow();
+            RoadNet.Node best = null;
+            double cost = 1.0E9;
+            for (RoadNet.Node n : net.nodes) {
+                double d = Math.hypot(n.x - st.x, n.z - st.z);
+                if (n != st && d > 70.0 && d < cost) {
+                    cost = d;
+                    best = n;
+                }
+            }
+
+            return best == null ? new BlockPos(st.x + 60, st.y, st.z) : new BlockPos(best.x, best.y, best.z);
+        });
+        this.sp.getServer().runCommand("gamemode spectator @p");
+        this.sp.getServer().runCommand("tp @p " + at.getX() + " " + (at.getY() + 12) + " " + at.getZ());
+        this.ctx.waitTicks(200);
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.sp.getServer().runCommand("effect give @p minecraft:slow_falling 12 0 true");
+        this.ctx.waitTicks(160);
+        this.sp.getServer().runCommand("time set 3000");
+    }
+
+    private void clean() {
+        this.run(p -> {
+            LawService.debugFree(p);
+            LawData.Record r = this.rec(p);
+            r.convictions = 0;
+            r.resisted = 0;
+            p.setHealth(p.getMaxHealth());
+        });
+        this.ctx.waitTicks(20);
+    }
+
+    private static final String[] STYLE = {"на колени", "подсечка", "залом", "бросок", "на капот", "к стене", "спецназ"};
+
+    private void city() {
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.street();
+        BlockPos home = this.on(p -> p.blockPosition());
+        this.part("патруль", () -> {
+            this.clean();
+            boolean ok = this.on(Probe::beat);
+            this.check("пеший патруль вышел", ok);
+            this.ctx.waitTicks(200);
+            LOG.info("DKM-NEWS патрульных {}: {}", this.<Integer>on(Probe::beats), this.<String>on(p -> Probe.around(p, 60)));
+            this.snap("патруль");
+            this.sp.getServer().runCommand("execute at @p run summon minecraft:villager ~1.5 ~ ~ {NoAI:1b}");
+            this.ctx.waitTicks(10);
+            for (int i = 0; i < 6 && !this.on(LawService::jailed); i++) {
+                this.run(p -> {
+                    var l = p.level().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, p.getBoundingBox().inflate(4.0));
+                    if (!l.isEmpty()) {
+                        p.attack(l.get(0));
+                    }
+                });
+                this.ctx.waitTicks(16);
+            }
+
+            this.snap("ударил при патруле");
+            LOG.info("DKM-NEWS после удара: {} | {}", this.<String>on(Custody::debug), this.<String>on(p -> Probe.around(p, 40)));
+            this.until("взяли на месте", 900, () -> this.on(LawService::jailed));
+            this.until("довезли до участка", 4000, () -> !this.on(Custody::debugBusy) && this.on(p -> this.rec(p).stage != LawData.Record.TAKEN));
+            this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
+        });
+        for (int s = 0; s < STYLE.length; s++) {
+            int style = s;
+            this.part(STYLE[s], () -> {
+                this.sp.getServer().runCommand("tp @p " + home.getX() + " " + (home.getY() + 1) + " " + home.getZ());
+                this.clean();
+                this.ctx.waitTicks(60);
+                this.run(p -> {
+                    Probe.grab(style);
+                    LawData.Record r = this.rec(p);
+                    r.convictions = style >= 3 ? 3 : 0;
+                    LawService.debugWanted(p, style == 6 ? Crime.BLAST : Crime.BREAKING, 4, style == 6 ? 40 : 6);
+                });
+                boolean took = this.until("взяли: " + STYLE[style], 2600, () -> this.on(LawService::jailed), true, null);
+                if (took) {
+                    LOG.info("DKM-NEWS приём {}: вышел {}", STYLE[style], Probe.grab());
+                    this.check("приём тот: " + Probe.grab(), Probe.grab() == style || style == 4 || style == 5);
+                    this.until("увезли: " + STYLE[style], 1500, () -> this.on(p -> Custody.debugStep(p)).contains("едут") || !this.on(Custody::debugBusy));
+                }
+
+                this.run(p -> Probe.grab(-1));
+            });
+        }
+
+        this.part("подвал", this::cellar);
+    }
+
+    /** Тревога, пока сидит в изоляторе и в камере на сутки. */
+    private void cellar() {
+        for (int k = 0; k < 2; k++) {
+            boolean held = k == 0;
+            this.clean();
+            this.street();
+            this.run(p -> {
+                LawService.debugWanted(p, Crime.BREAKING, 3, 12);
+                Probe.met(p);
+            });
+            if (!this.until("в камере", 6500, () -> this.on(p -> this.rec(p).stage == LawData.Record.HELD) && !this.on(Custody::debugBusy))) {
+                return;
+            }
+
+            if (!held) {
+                this.run(p -> {
+                    this.rec(p).stage = LawData.Record.JAIL;
+                    this.rec(p).jailLeft = 600;
+                });
+            }
+
+            this.ctx.waitTicks(40);
+            this.snap("камера");
+            this.run(p -> Life.debugWar(true, -1));
+            this.until("прибежали и вытащили", 900, () -> this.on(p -> Probe.mode(p) == 28), true, null);
+            this.until("в подвале участка", 900, () -> this.on(p -> Probe.mode(p) == 6), true, null);
+            this.ctx.waitTicks(260);
+            this.snap("ждут отбоя");
+            for (int i = 0; i < 60 && !this.menu(); i++) {
+                this.ctx.waitTicks(5);
+            }
+
+            this.snap("чай");
+            LOG.info("DKM-NEWS в подвале выбрал: {}", this.press(""));
+            this.run(p -> Life.debugWar(false, -1));
+            this.until("обратно в камеру", 1600, () -> !this.on(Custody::debugBusy), true, null);
+            int st = this.on(p -> this.rec(p).stage);
+            this.check("сидит дальше: стадия " + st, st == (held ? LawData.Record.HELD : LawData.Record.JAIL) || held && st == LawData.Record.ASKED);
+        }
+    }
+}

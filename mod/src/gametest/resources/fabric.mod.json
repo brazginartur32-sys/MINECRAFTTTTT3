@@ -24,6 +24,7 @@
 			"com.mavmavcat.domkredit.test.LawClientGameTest",
 			"com.mavmavcat.domkredit.test.LifeClientGameTest",
 			"com.mavmavcat.domkredit.test.PersonClientGameTest",
+			"com.mavmavcat.domkredit.test.NewsClientGameTest",
 			"com.mavmavcat.domkredit.test.HomeClientGameTest",
 			"com.mavmavcat.domkredit.test.WarClientGameTest",
 			"com.mavmavcat.domkredit.test.KredoClientGameTest",
