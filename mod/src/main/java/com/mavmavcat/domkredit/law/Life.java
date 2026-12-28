@@ -764,7 +764,13 @@ public final class Life {
 
                 boolean a = e.chase(g[0], 2.6, 1.7);
                 boolean b = e.chase(g[1], 2.9, 1.7);
-                return a && (b || g[1] == null || g[1].distanceTo(e.p) < 8.0F || e.age > 200);
+                boolean by = a && (b || g[1] == null || g[1].distanceTo(e.p) < 8.0F || e.age > 200);
+                if (by && !calm[0] && e.crouch()) {
+                    calm[0] = true;
+                }
+
+                // охрана могла стоять в двух шагах: крикнули «присядьте» — дайте присесть
+                return by && (calm[0] || e.age > 34);
             });
             e.split(() -> {
                 closeUp(e, g);
