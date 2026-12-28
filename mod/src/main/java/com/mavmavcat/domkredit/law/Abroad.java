@@ -671,6 +671,12 @@ public final class Abroad {
         }
 
         h[0] = 0L;
+        if (President.is(p)) {
+            // главу соседей не высылают: об этом пишут в газетах
+            President.scandal(p, who);
+            return;
+        }
+
         who.sayTo(p, Lines.pick(p, "abroad.hit.call"));
         LawData.Record r = Custody.rec(p);
         if (!r.wanted.isEmpty() && r.hideFor == REFUSED && !Eldaria.hasCitizenPassport(p)) {

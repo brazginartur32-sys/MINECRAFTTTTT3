@@ -152,12 +152,12 @@ public final class President {
     static void scandal(ServerPlayer p, com.mavmavcat.domkredit.entity.ModNpc cop) {
         MinecraftServer server = p.level().getServer();
         PresidentData d = PresidentData.get(server);
-        cop.sayTo(p, Lines.pick(p, "pres.cop.de"));
+        cop.sayTo(p, Lines.pick(p, cop instanceof com.mavmavcat.domkredit.entity.PoliceEntity ? "pres.cop.de" : "pres.hit.de"));
         d.trust(-10);
         General.relations(server, -8);
         if (d.fresh(PresidentData.NEWS, d.day)) {
             d.done(PresidentData.NEWS, d.day);
-            General.post(server, "🥊 {pK} и вахмистр в {Sе}: сначала спор, потом фуражка в луже. Посол уже репетирует извинения", true);
+            General.post(server, cop instanceof com.mavmavcat.domkredit.entity.PoliceEntity ? "🥊 {pK} и вахмистр в {Sе}: сначала спор, потом фуражка в луже. Посол уже репетирует извинения" : "🥊 {pK} и житель {Sа}: беседа вышла слишком близкой. Посол уже репетирует извинения", true);
         }
     }
 
