@@ -1095,6 +1095,9 @@ final class Habits {
         private int runAt;
         private int hurtAt;
         private long healed = -1L;
+        /** До какого такта Зоя идёт к раненому; когда попробует снова. */
+        private int nursing;
+        private int nursed;
         private int snoreAt;
         private boolean low;
         private int snitch = -1;
@@ -1132,7 +1135,7 @@ final class Habits {
                 return;
             }
 
-            if (this.runs(p, now) || this.stares(p, r, part, now) || now < this.quiet) {
+            if (this.nurse(p, part, now) || this.runs(p, now) || this.stares(p, r, part, now) || now < this.quiet) {
                 return;
             }
 
@@ -1264,15 +1267,42 @@ final class Habits {
             return true;
         }
 
-        private boolean hurt(ServerPlayer p, int now) {
-            boolean bad = p.getHealth() <= p.getMaxHealth() * 0.45F;
+        /**
+         * Зоя видит раненого: бросает свои дела, подходит сама и перевязывает. Раз в день.
+         * Смотрят на неё при этом или нет — без разницы: человеку больно.
+         */
+        private boolean nurse(ServerPlayer p, int part, int now) {
             OfficerEntity z = Colony.person(Life.ZOYA, p.level());
             long day = Custody.day(p.level().getServer());
-            if (p.getHealth() < p.getMaxHealth() - 3.0F && this.healed != day && z != null && !Life.taken(z) && !z.speaking() && z.distanceTo(p) < 4.5F && z.hasLineOfSight(p)) {
+            boolean done = this.healed == day;
+            boolean hurt = p.getHealth() < p.getMaxHealth() - 3.0F;
+            if (this.nursing > 0) {
+                if (now >= this.nursing || z == null || Life.lent(z) || !done && (!hurt || LifeWar.alarm() || z.distanceTo(p) > 16.0F)) {
+                    this.nursing = 0;
+                    this.nursed = now + 500;
+                    if (z != null && !Life.lent(z)) {
+                        Colony.home(z);
+                    }
+
+                    return false;
+                }
+
+                if (done) {
+                    return false;
+                }
+
+                if (z.distanceTo(p) > 2.7F) {
+                    z.send(net.minecraft.core.BlockPos.containing(Life.beside(p.level(), p, z, 1.5)), z.getYRot(), 1.25);
+                    z.watch(p, 40, true);
+                    return true;
+                }
+
                 this.healed = day;
-                this.quiet = now + 100;
-                z.watch(p, 80, true);
-                z.quirk(Act.FRISK, 40);
+                this.nursing = now + 70;
+                this.quiet = now + 120;
+                z.getNavigation().stop();
+                z.watch(p, 90, true);
+                z.quirk(Act.FRISK, 46);
                 z.sayTo(p, Lines.pick(p, "zoya.heal"));
                 p.heal(9.0F);
                 Colony.sound(p, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.7F, 1.4F);
@@ -1280,7 +1310,22 @@ final class Habits {
                 return true;
             }
 
-            if (!bad || now < this.hurtAt) {
+            if (done || !hurt || now < this.nursed || part == Colony.P_NIGHT || z == null || Life.lent(z) || LifeWar.alarm() || z.distanceTo(p) > 10.0F || !z.hasLineOfSight(p)) {
+                return false;
+            }
+
+            drop(z);
+            this.nursing = now + 260;
+            z.watch(p, 60, true);
+            if (z.distanceTo(p) > 2.7F) {
+                z.bubble(Lines.pick(p, "zoya.see"));
+            }
+
+            return true;
+        }
+
+        private boolean hurt(ServerPlayer p, int now) {
+            if (p.getHealth() > p.getMaxHealth() * 0.45F || now < this.hurtAt) {
                 return false;
             }
 

@@ -11,6 +11,7 @@ import com.mavmavcat.domkredit.rail.CityLife;
 import com.mavmavcat.domkredit.rail.Country;
 import com.mavmavcat.domkredit.rail.Eldaria;
 import com.mavmavcat.domkredit.rail.Messenger;
+import com.mavmavcat.domkredit.rail.RailService;
 import com.mavmavcat.domkredit.rail.Travel;
 import com.mavmavcat.domkredit.war.WarData;
 import com.mavmavcat.domkredit.war.WarService;
@@ -520,6 +521,10 @@ public final class Abroad {
             HUNT.remove(p.getUUID());
             SIDE.put(p.getUUID(), false);
             Vec3 at = to == null ? Vec3.atBottomCenterOf(home) : to;
+            if (to != null) {
+                RailService.debugBuildAround(s.server, (int)to.x, (int)to.z, 2);
+            }
+
             s.level.getChunk(BlockPos.containing(at));
             float yaw = Walk.roomy(s.level, at, 0.0F);
             s.hold(at, yaw, EscortEntity.CUFFED);

@@ -810,7 +810,7 @@ final class LifeDay {
         e.run(() -> {
             e.speak(k, e.line("boss.before"));
             e.goal = "Комиссия! На плац, в строй";
-            int[] xs = {65, 67, 72, 74, 76, 69};
+            int[] xs = {64, 66, 72, 74, 76, 68};
             for (int i = Life.DED; i <= Life.ARKADY; i++) {
                 OfficerEntity o = e.lend(i);
                 if (o != null) {

@@ -961,7 +961,7 @@ public final class Colony {
         // занятия сменяются каждые двадцать секунд, у каждого в своё время
         int beat = server.getTickCount() / 400 + k;
         if (part == P_ROLL1 || part == P_ROLL2) {
-            int[] xs = {65, 67, 72, 74, 76, 69};
+            int[] xs = {64, 66, 72, 74, 76, 68};
             o.hold(null);
             o.send(post(server, xs[k], 1, 26), Direction.NORTH.toYRot(), 1.0, Act.BACK);
         } else if (meal(part) != 0) {

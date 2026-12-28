@@ -67,9 +67,9 @@ public final class Watch {
         }
     }
 
-    /** Сам спрыгнул со ступеньки и летит вниз по-настоящему: это не «завис в воздухе». */
+    /** Сам перепрыгнул через стул или спрыгнул со ступеньки, по-настоящему: это не «завис в воздухе». */
     private static boolean hops(ModNpc n) {
-        return !n.noPhysics && !n.onGround() && n.getDeltaMovement().y < -0.1 && n.fallDistance < 3.3;
+        return !n.noPhysics && !n.onGround() && Math.abs(n.getDeltaMovement().y) > 0.05 && n.fallDistance < 3.3;
     }
 
     private static void place(Scene s, String who, Vec3 v) {

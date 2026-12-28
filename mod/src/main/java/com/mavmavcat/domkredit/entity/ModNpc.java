@@ -124,6 +124,8 @@ public abstract class ModNpc extends PathfinderMob {
     private int gesture;
     private net.minecraft.world.entity.Entity seen;
     private int stare;
+    /** До скольки блоков подойти к тому, на кого смотрит; 0 — стоять на месте. */
+    private double close;
 
     /** Чем занят обычно: поза и вещь в руках (null — пусто). */
     public void habit(int act, net.minecraft.world.item.Item item) {
@@ -161,6 +163,13 @@ public abstract class ModNpc extends PathfinderMob {
 
         this.seen = at;
         this.stare = ticks;
+        this.close = 0.0;
+    }
+
+    /** Подойти к знакомому и остановиться в шаге: сейчас заговорят. */
+    public void approach(net.minecraft.world.entity.Entity at, double near, int ticks) {
+        this.gape(at, ticks);
+        this.close = near;
     }
 
     public boolean gaping() {
@@ -174,8 +183,17 @@ public abstract class ModNpc extends PathfinderMob {
             return;
         }
 
-        this.getNavigation().stop();
         this.getLookControl().setLookAt(this.seen, 14.0F, 30.0F);
+        if (this.close > 0.0 && this.distanceTo(this.seen) > this.close) {
+            if (this.getNavigation().isDone() || this.stare % 20 == 0) {
+                this.getNavigation().moveTo(this.seen, 0.8);
+            }
+
+            return;
+        }
+
+        this.close = 0.0;
+        this.getNavigation().stop();
         float yaw = (float)Math.toDegrees(Math.atan2(this.getX() - this.seen.getX(), this.seen.getZ() - this.getZ()));
         float off = net.minecraft.util.Mth.wrapDegrees(yaw - this.getYRot());
         if (Math.abs(off) > 20.0F) {

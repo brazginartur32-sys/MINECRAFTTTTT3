@@ -298,8 +298,9 @@ public final class Street {
         }
 
         List<CityNpcEntity> l = new ArrayList<>();
-        for (ModNpc n : people(p, 14.0)) {
-            if (n instanceof CityNpcEntity c && (c.role() == CityNpcEntity.RESIDENT || c.role() == CityNpcEntity.MARKET) && c.getNavigation().isDone() && c.getDeltaMovement().horizontalDistanceSqr() < 1.0E-3 && !c.gaping() && !c.speaking()) {
+        for (ModNpc n : people(p, 18.0)) {
+            // продавец стоит за прилавком, прохожий — хоть на ходу: знакомого увидел, остановился
+            if (n instanceof CityNpcEntity c && (c.role() == CityNpcEntity.RESIDENT || c.role() == CityNpcEntity.MARKET) && !c.gaping() && !c.speaking() && busy(c) == null) {
                 l.add(c);
             }
         }
@@ -308,7 +309,7 @@ public final class Street {
         for (CityNpcEntity a : l) {
             for (CityNpcEntity b : l) {
                 boolean trade = a.role() == CityNpcEntity.MARKET;
-                if (a == b || b.role() != CityNpcEntity.RESIDENT || a.distanceToSqr(b) > (trade ? 16.0 : 10.0) || Math.abs(a.getY() - b.getY()) > 1.2 || !a.hasLineOfSight(b)) {
+                if (a == b || b.role() != CityNpcEntity.RESIDENT || a.distanceToSqr(b) > (trade ? 64.0 : 81.0) || Math.abs(a.getY() - b.getY()) > 1.2 || !a.hasLineOfSight(b)) {
                     continue;
                 }
 
@@ -324,6 +325,7 @@ public final class Street {
         private final CityNpcEntity a;
         private final CityNpcEntity b;
         private final String[] lines;
+        private final int since;
         private int i;
         private int next;
 
@@ -331,18 +333,31 @@ public final class Street {
             this.a = a;
             this.b = b;
             this.lines = lines;
+            this.since = now;
             this.next = now + 12;
-            a.gape(b, 40);
-            b.gape(a, 40);
+            // к прилавку подходит покупатель, к знакомому — тот, кто первый заметил
+            boolean trade = a.role() == CityNpcEntity.MARKET;
+            b.approach(a, trade ? 3.4 : 1.9, 160);
+            if (trade || a.distanceTo(b) < 3.0F) {
+                a.gape(b, 160);
+            } else {
+                a.approach(b, 1.9, 160);
+            }
         }
 
         boolean over(int now) {
-            if (!this.a.isAlive() || !this.b.isAlive() || this.a.isRemoved() || this.b.isRemoved() || this.a.distanceToSqr(this.b) > 30.0) {
+            if (!this.a.isAlive() || !this.b.isAlive() || this.a.isRemoved() || this.b.isRemoved() || this.a.distanceToSqr(this.b) > 100.0) {
                 return true;
             }
 
             if (now < this.next) {
                 return false;
+            }
+
+            if (this.i == 0 && this.a.distanceTo(this.b) > 4.2F) {
+                // ещё идут навстречу; не дошли за семь секунд — значит, не судьба
+                this.next = now + 5;
+                return now - this.since > 140;
             }
 
             if (this.i >= this.lines.length) {
@@ -361,6 +376,17 @@ public final class Street {
             this.next = now + t + 8;
             return false;
         }
+    }
+
+    /** Уже с кем-то разговаривает. */
+    private static Chat busy(CityNpcEntity c) {
+        for (Chat t : CHATS) {
+            if (t.a == c || t.b == c) {
+                return t;
+            }
+        }
+
+        return null;
     }
 
     // ------------------------------------------------------------------ проверка

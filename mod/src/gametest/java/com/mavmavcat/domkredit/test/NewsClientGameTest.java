@@ -637,11 +637,14 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.time(4000);
         this.jail(1);
         this.run(p -> this.rec(p).shizo = 60L);
+        // срок идёт по календарю: на эту часть время снова пускаем
+        this.sp.getServer().runCommand("gamerule advance_time true");
         this.until("выпускают", 500, () -> this.on(p -> Life.debug(p).contains("из ШИЗО")));
         this.until("открыли дверь", 700, () -> this.on(p -> Life.debug(p).contains("выходит")));
         this.ctx.waitTicks(20);
         this.snap("дверь");
         this.until("вышел (или вывели)", 1600, () -> this.idle() && !this.inCell());
+        this.sp.getServer().runCommand("gamerule advance_time false");
         this.check("срок ШИЗО снят, взысканий 0", this.on(p -> this.rec(p).shizo == 0L && this.rec(p).bads == 0));
     }
 

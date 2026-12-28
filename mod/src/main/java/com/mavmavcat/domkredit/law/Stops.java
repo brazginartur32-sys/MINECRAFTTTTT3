@@ -217,6 +217,7 @@ public final class Stops {
         s.run(() -> s.speak(c[0], Lines.pick(p, "stop.train"))).pause(40);
         s.run(() -> s.fade(com.mavmavcat.domkredit.war.WarService.closed(s.server) ? "Автобус эвакуации. Наручники. Соседи по креслу отсели…" : "Электричка. Наручники. Вид на поля, которые вам больше не рады…")).pause(56);
         s.run(() -> {
+            com.mavmavcat.domkredit.rail.RailService.debugBuildAround(s.server, (int)to.x, (int)to.z, 2);
             s.level.getChunk(BlockPos.containing(to));
             s.hold(to, 0.0F, EscortEntity.CUFFED);
             for (ModNpc o : c) {
