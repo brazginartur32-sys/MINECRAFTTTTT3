@@ -293,14 +293,18 @@ public final class Colony {
         long gone = before == null ? 0L : Math.max(0L, Math.min(24000L, now - before));
         if (gone > 0L) {
             r.termLeft -= gone;
-            if (r.shizo > 0L) {
+            if (r.shizo > 0L && !r.moved && (Isolator.inside(p) || gone > 2000L)) {
+                // в подвале и на этапе время карцера не идёт: это время карцера, а не подвала
                 r.shizo -= gone;
                 if (r.shizo <= 0L) {
+                    // за ним придут и откроют; до того он ещё под замком
                     r.shizo = 0L;
                     r.bads = 0;
-                    if (!Life.controls(p)) {
-                        toBed(p);
+                    if (Life.firm(p) || !Isolator.inside(p) || !Life.start(p, Isolator.free(p))) {
                         tell(p, "«" + Lines.pick(p, "shizo.out") + "» Взыскания сняты, начните с чистого листа.");
+                        if (!Life.controls(p) && Isolator.inside(p)) {
+                            toBed(p);
+                        }
                     }
                 }
             }
@@ -357,17 +361,13 @@ public final class Colony {
         }
 
         if (r.shizo > 0L) {
-            if (!led && !Life.firm(p) && !box(q, 89, 35, 95, 38)) {
-                toBed(p);
-            }
-
             what = "ШИЗО ещё " + Crime.left(r.shizo);
             if (server.getTickCount() / 20 % 31 == 7 && Life.debugIdle(p) && !Custody.busy(p)) {
                 sound(p, SoundEvents.STONE_HIT, 0.7F, 0.6F);
                 tell(p, "За стеной: " + Lines.pick(p, "shizo.knock"));
             }
 
-            LifeWar.locked(p);
+            Isolator.second(p, r);
         } else {
             what = NAMES[part];
             if (!led && !Life.firm(p) && !LifeWar.duty(p, r, part, q) && !duty(p, r, part, q)) {
@@ -604,7 +604,7 @@ public final class Colony {
         }
 
         TAP.put(p.getUUID(), now);
-        if (Life.tap(p, r, pos, u, y, t, st)) {
+        if (Life.tap(p, r, pos, u, y, t, st) || r.shizo > 0L) {
             return InteractionResult.FAIL;
         }
 
@@ -653,12 +653,19 @@ public final class Colony {
             // на войне ночью может поднять сирена: тогда утро не наступит, пока не дадут отбой
             com.mavmavcat.domkredit.war.WarService.onSleep(p);
             Scene s = new Scene(p, "сон");
+            // лечь на свою койку: одиночка, подвал или барак
+            boolean cell = Custody.rec(p).shizo > 0L;
+            boolean low = local(p)[1] < -0.6;
+            Vec3 bed = cell ? at(server, 95.0, 1.56, 35.5) : low ? at(server, CampusPlan.LOW_BED[0] + 0.5, CampusPlan.LOW + 0.56, CampusPlan.LOW_BED[2]) : at(server, CampusPlan.BED[0], 1.56, CampusPlan.BED[2] + 0.5);
+            Vec3 up = cell ? at(server, 92.5, 1, 36.6) : low ? at(server, 45.5, CampusPlan.LOW, 39.5) : at(server, 45.5, 1, 37.5);
             s.run(() -> {
-                s.fade("Отбой. Снится дом без кредита…");
+                s.hold(bed, cell ? 90.0F : low ? 0.0F : -90.0F, EscortEntity.LIE);
                 s.sound(SoundEvents.WOOL_PLACE, 1.0F, 0.8F);
-            });
+            }).pause(30);
+            s.run(() -> s.fade("Отбой. Снится дом без кредита…"));
             s.then("спит", 260, null, () -> s.age >= 50 && !com.mavmavcat.domkredit.war.WarService.awake(p) || LifeWar.alarm());
             s.run(() -> {
+                s.loose(up, cell ? 90.0F : 0.0F);
                 if (LifeWar.alarm()) {
                     tell(p, "Вас разбудила сирена. Это не сон и не проверка — настоящая тревога.");
                     return;

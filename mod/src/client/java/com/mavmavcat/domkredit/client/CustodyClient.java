@@ -169,8 +169,9 @@ public final class CustodyClient {
             state.xRot = mode == EscortEntity.PUSHUP ? -35.0F : now > 0 ? 5.0F : -8.0F;
             state.walkAnimationSpeed = 0.0F;
         } else {
-            state.walkAnimationSpeed = e.moving() ? 0.55F : 0.0F;
-            state.walkAnimationPos = e.moving() ? (e.tickCount + partial) * 0.75F : 0.0F;
+            boolean run = mode == EscortEntity.RUSH;
+            state.walkAnimationSpeed = e.moving() ? run ? 1.0F : 0.55F : 0.0F;
+            state.walkAnimationPos = e.moving() ? (e.tickCount + partial) * (run ? 1.15F : 0.75F) : 0.0F;
         }
     }
 
@@ -216,6 +217,9 @@ public final class CustodyClient {
             pose.translate(0.0F, 1.0F - 0.8F * k + 0.75F * Mth.sin(k * (float)Math.PI), 0.15F * k);
             pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-270.0F * k));
             pose.translate(0.0F, -1.0F, 0.0F);
+        } else if (mode == EscortEntity.RUSH) {
+            // подпрыгивает на бегу: ноги не всегда достают до земли
+            pose.translate(0.0F, 0.07F * Math.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * state.walkAnimationSpeed, 0.0F);
         } else if (mode == EscortEntity.DRAG) {
             // под мышки: тело откинуто назад, пятки по земле
             float k = state.getDataOrDefault(EASE, 1.0F);
@@ -380,6 +384,15 @@ public final class CustodyClient {
                 m.leftLeg.zRot = -0.05F;
             }
             case EscortEntity.LINE -> arms(m, 0.62F, 0.0F, -0.42F);
+            case EscortEntity.RUSH -> {
+                float k = state.getDataOrDefault(EASE, 1.0F);
+                bend(m, 0.36F * k);
+                // локти отведены назад: за них и держат
+                arms(m, 0.55F, 0.0F, 0.62F);
+                m.head.xRot = -0.1F + 0.08F * Mth.sin(beat * 6.0F);
+                m.rightLeg.xRot *= 1.15F;
+                m.leftLeg.xRot *= 1.15F;
+            }
             case EscortEntity.COWER -> {
                 arms(m, -2.7F, 0.35F, 0.45F);
                 m.rightLeg.xRot = -1.3F;

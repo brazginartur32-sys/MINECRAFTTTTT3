@@ -84,6 +84,7 @@ public final class PoliceHouse {
 
     public static void reset() {
         waits = 0;
+        hidden = false;
         java.util.Arrays.fill(STAFF, null);
         SUSPECTS.clear();
     }
@@ -293,18 +294,76 @@ public final class PoliceHouse {
         d.setDirty();
     }
 
-    /** Участок из старого мира: ситуационный центр становится комнатой допросов, остальное не трогаем. */
+    /** Участок из старого мира: ситуационный центр становится комнатой допросов, под коридором роют укрытие; остальное не трогаем. */
     private static void renew(ServerLevel level, LawData d) {
         Plot p = plot(d);
-        if (!p.load(level, ticket)) {
+        if (!p.load(level, ticket) || broken(level.getServer())) {
             return;
         }
 
+        for (ServerPlayer q : level.players()) {
+            if (Custody.busy(q) && q.blockPosition().distSqr(p.at(8, 1, 7)) < 900.0) {
+                // кого-то как раз ведут по коридору
+                return;
+            }
+        }
+
+        if (d.look < 1) {
+            put(level, p, 8, 6, 3, 14, 8, 7);
+        }
+
+        int[] c = PoliceStation.CELLAR;
+        boolean free = true;
+        for (int u = c[0]; u <= c[3] && free; u++) {
+            for (int t = c[2]; t <= c[5] && free; t++) {
+                for (int y = c[1] - 1; y < c[4]; y++) {
+                    // чужой погреб, шахта или сундук под участком — не роем
+                    net.minecraft.world.level.block.state.BlockState s = level.getBlockState(p.at(u, y, t));
+                    if (!com.mavmavcat.domkredit.road.RoadBuilder.natural(s) && !s.is(net.minecraft.world.level.block.Blocks.STONE_BRICKS)) {
+                        free = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (free) {
+            int[] h = PoliceStation.HALLWAY;
+            for (int t = 11; t <= 12; t++) {
+                BlockPos at = p.at(14, 1, t);
+                if (level.getBlockEntity(at) instanceof Container k) {
+                    // бочки уступают место спуску: что в них лежало — в бюро находок
+                    for (int i = 0; i < k.getContainerSize(); i++) {
+                        ItemStack s = k.removeItemNoUpdate(i);
+                        if (!s.isEmpty()) {
+                            store(level, p.at(PoliceStation.LOST[0], PoliceStation.LOST[1], PoliceStation.LOST[2]), s);
+                        }
+                    }
+                }
+            }
+
+            put(level, p, h[0], h[1], h[2], h[3], h[4], h[5]);
+            put(level, p, c[0], c[1], c[2], c[3], c[4], c[5]);
+        }
+
+        signs(level, d);
+        d.look = PoliceStation.LOOK;
+        d.setDirty();
+        DomKredit.LOGGER.info("Участок полиции: комната допросов готова, укрытие {}", free ? "выкопано" : "не вырыть — под полом чужое");
+    }
+
+    /** Положить кусок чертежа поверх того, что стоит; под землёй пустоту чертежа не трогаем — там грунт. */
+    private static void put(ServerLevel level, Plot p, int u1, int y1, int t1, int u2, int y2, int t2) {
         com.mavmavcat.domkredit.house.Blueprint b = PoliceStation.get();
-        for (int u = 8; u <= 14; u++) {
-            for (int t = 3; t <= 7; t++) {
-                for (int y = 6; y <= 8; y++) {
-                    net.minecraft.world.level.block.state.BlockState want = b.get(u, y, t).rotate(p.rotation());
+        for (int u = u1; u <= u2; u++) {
+            for (int t = t1; t <= t2; t++) {
+                for (int y = y2; y >= y1; y--) {
+                    net.minecraft.world.level.block.state.BlockState want = b.get(u, y, t);
+                    if (y <= 0 && want.is(net.minecraft.world.level.block.Blocks.AIR)) {
+                        continue;
+                    }
+
+                    want = want.rotate(p.rotation());
                     BlockPos at = p.at(u, y, t);
                     if (level.getBlockState(at) != want) {
                         level.setBlock(at, want, Plot.FLAGS);
@@ -312,12 +371,52 @@ public final class PoliceHouse {
                 }
             }
         }
-
-        signs(level, d);
-        d.look = PoliceStation.LOOK;
-        d.setDirty();
-        DomKredit.LOGGER.info("Участок полиции: комната допросов готова");
     }
+
+    /** Есть ли под участком укрытие (в старом мире под полом могло оказаться чужое). */
+    static boolean cellar(MinecraftServer server) {
+        if (!ready(server)) {
+            return false;
+        }
+
+        Plot p = plot(LawData.get(server));
+        ServerLevel level = server.overworld();
+        return level.getBlockState(p.at(5, PoliceStation.LOW - 1, 8)).is(net.minecraft.world.level.block.Blocks.SMOOTH_STONE) && level.getBlockState(p.at(5, PoliceStation.LOW, 8)).isAir()
+            && level.getBlockState(p.at(12, 0, 11)).isAir();
+    }
+
+    /** Тревога: дежурный, начальник и Оксана спускаются в подвал, после отбоя поднимаются по местам. */
+    private static void shelter(MinecraftServer server, ServerLevel level, LawData d) {
+        boolean on = Shift.alarm() && cellar(server);
+        if (!on && !hidden) {
+            return;
+        }
+
+        Plot p = plot(d);
+        int[][] posts = {PoliceStation.DUTY, PoliceStation.CHIEF, PoliceStation.CLERK};
+        Direction[] faces = {Direction.NORTH, Direction.NORTH, Direction.WEST};
+        boolean all = true;
+        for (int i = 0; i < 3; i++) {
+            if (STAFF[i] == null || !(level.getEntity(STAFF[i]) instanceof OfficerEntity o)) {
+                continue;
+            }
+
+            if (o.borrowed) {
+                all = false;
+                continue;
+            }
+
+            int[] to = on ? PoliceStation.BELOW[i] : posts[i];
+            o.send(p.at(to[0], to[1], to[2]), p.dir(on ? Direction.WEST : faces[i]).toYRot(), on ? 1.35 : 1.0, on ? i == 1 ? com.mavmavcat.domkredit.entity.Act.CROSSED : com.mavmavcat.domkredit.entity.Act.TALK : com.mavmavcat.domkredit.entity.Act.STAND);
+            if (on && !hidden && !o.speaking()) {
+                o.bubble(new String[]{"В подвал! Протокол — с собой!", "Без паники. Паниковать буду я.", "Чайник! Чайник возьмите!"}[i]);
+            }
+        }
+
+        hidden = on || !all;
+    }
+
+    private static boolean hidden;
 
     private static void sign(ServerLevel level, Plot p, String tag, String text, double u, double y, double t, Direction face, int bg, int fg, float scale) {
         // точка чертежа → мир: углы клеток переводятся через середины
@@ -341,6 +440,9 @@ public final class PoliceHouse {
         sign(level, p, "dkm_police_c", "Бюро\nнаходок", 11.94, 3.4, 4.5, Direction.WEST, -15060854, -1, 0.7F);
         sign(level, p, "dkm_police_e", "Комната допросов", 11.5, 8.4, 8.06, Direction.SOUTH, 0, -1, 0.5F);
         sign(level, p, "dkm_police_d", "Служебный вход", 11.5, 3.2, 7.94, Direction.NORTH, 0, -1, 0.45F);
+        if (cellar(level.getServer())) {
+            sign(level, p, "dkm_police_f", "↓ УКРЫТИЕ", 13.0, 2.3, 12.94, Direction.NORTH, -5111766, -1, 0.7F);
+        }
         poster(level, d);
     }
 
@@ -668,6 +770,7 @@ public final class PoliceHouse {
 
         if (t % 40 == 21 && ready(server)) {
             staff(server, level, d);
+            shelter(server, level, d);
         }
 
         if (t % 10 == 4) {

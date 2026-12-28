@@ -112,6 +112,11 @@ public final class Custody {
         return SCENES.containsKey(p.getUUID()) || Life.controls(p);
     }
 
+    /** Тронул блок посреди сцены: колотит в дверь камеры, пока воет сирена. */
+    static boolean tap(ServerPlayer p, BlockPos pos) {
+        return SCENES.get(p.getUUID()) instanceof Event e && e.onTap != null && e.onTap.test(pos);
+    }
+
     static void start(ServerPlayer p, Scene s) {
         // случай в колонии уступает большой сцене: освобождению, побегу, сну
         Life.stop(p.getUUID());
@@ -213,12 +218,20 @@ public final class Custody {
                 r.stage = LawData.Record.HELD;
                 dirty(p);
             }
-            case LawData.Record.HELD -> held(server, p, r);
+            case LawData.Record.HELD -> {
+                if (!Isolator.station(p)) {
+                    held(server, p, r);
+                }
+            }
             case LawData.Record.ASKED -> question(p, true);
             case LawData.Record.TRIAL -> Court.resume(p);
             case LawData.Record.COLONY -> Colony.second(p, r);
             default -> {
                 // камера участка: секунды считает LawService
+                if (r.stage == LawData.Record.JAIL && Isolator.station(p)) {
+                    return;
+                }
+
                 bar(p, null, 0.0F, null);
                 if (r.stage == LawData.Record.FREE) {
                     r.stage = LawData.Record.JAIL;
@@ -258,10 +271,30 @@ public final class Custody {
 
     /** Лёг на нары в изоляторе: время до следователя пролетает. */
     static void nap(ServerPlayer p) {
-        if (WAIT.getOrDefault(p.getUUID(), HOLD) > 3 && !rec(p).heard) {
+        if (WAIT.getOrDefault(p.getUUID(), HOLD) > 3 && !rec(p).heard && !busy(p)) {
             WAIT.put(p.getUUID(), 3);
-            p.displayClientMessage(Component.literal("Вы задремали на нарах… но тут загремел замок.").withStyle(ChatFormatting.GRAY), true);
+            bunk(p, "Вы задремали на нарах… но тут загремел замок.");
         }
+    }
+
+    /** Лечь на нары камеры на пару секунд: видно, что лежит, а не «моргнул». */
+    static void bunk(ServerPlayer p, String text) {
+        MinecraftServer server = p.level().getServer();
+        if (busy(p) || !PoliceHouse.fit(server)) {
+            p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.GRAY), true);
+            return;
+        }
+
+        Plot h = station(server);
+        int i = LawService.cellNumber(p);
+        Scene s = new Scene(p, "нары");
+        s.run(() -> {
+            s.hold(pt(h, 3.0, 1.56, i == 0 ? 3.5 : 12.5), face(h, Direction.WEST), EscortEntity.LIE);
+            s.sound(SoundEvents.WOOL_PLACE, 1.0F, 0.7F);
+            p.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.GRAY), true);
+        }).pause(64);
+        s.run(() -> s.loose(pt(h, 3.0, 1, i == 0 ? 5.4 : 10.4), face(h, Direction.EAST)));
+        start(p, s);
     }
 
     // ------------------------------------------------------------------ участок: точки чертежа
@@ -303,7 +336,7 @@ public final class Custody {
         return l.toArray(double[][]::new);
     }
 
-    private static float face(Plot h, Direction d) {
+    static float face(Plot h, Direction d) {
         return h.dir(d).toYRot();
     }
 

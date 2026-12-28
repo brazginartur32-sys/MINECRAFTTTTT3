@@ -323,14 +323,18 @@ public final class LawService {
                     return Colony.use(sp, hit.getBlockPos(), hand);
                 }
 
-                if (level.getBlockState(hit.getBlockPos()).getBlock() instanceof BedBlock) {
+                if (hand != InteractionHand.MAIN_HAND || Custody.tap(sp, hit.getBlockPos())) {
+                    return InteractionResult.FAIL;
+                }
+
+                if (level.getBlockState(hit.getBlockPos()).getBlock() instanceof BedBlock && !Custody.busy(sp)) {
                     if (rec != null && rec.stage == LawData.Record.HELD) {
                         Custody.nap(sp);
                     } else if (rec != null && rec.stage == LawData.Record.JAIL && rec.jailLeft > 3) {
                         rec.jailLeft = 3;
                         law.setDirty();
                         sp.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0, false, false));
-                        sp.displayClientMessage(Component.literal("Вы уснули на нарах… и проспали до конца срока.").withStyle(ChatFormatting.GRAY), false);
+                        Custody.bunk(sp, "Вы уснули на нарах… и проспали до конца срока.");
                     }
                 }
 
@@ -1924,6 +1928,9 @@ public final class LawService {
                 LawData.Record rec = law.records.get(p.getUUID());
                 if (rec != null && rec.jailed && rec.stage != LawData.Record.JAIL) {
                     // задержание, допрос, суд и колония — в Custody
+                    anyJailed = true;
+                } else if (rec != null && rec.jailed && Custody.busy(p)) {
+                    // тревога или нары: за руку его держит сцена, срок подождёт
                     anyJailed = true;
                 } else if (rec != null && rec.jailed) {
                     anyJailed = true;

@@ -75,8 +75,10 @@ public class EscortEntity extends Entity {
     public static final int THROWN = 26;
     /** Тащат под мышки: ноги волочатся, голова упала. */
     public static final int DRAG = 27;
+    /** Бежит, а двое держат его за локти: корпус вперёд, ноги еле успевают. */
+    public static final int RUSH = 28;
     /** Последняя поза: для витрины в проверке. */
-    public static final int LAST = DRAG;
+    public static final int LAST = RUSH;
 
     public static boolean arm(int m) {
         return m >= ARM && m <= ARM_DOWN;

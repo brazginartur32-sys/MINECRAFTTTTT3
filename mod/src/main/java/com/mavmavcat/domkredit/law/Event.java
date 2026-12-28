@@ -27,7 +27,7 @@ class Event extends Scene {
     /** Что сейчас делать — вместо распорядка на полосе. */
     String goal;
     /** Кого сейчас ведём сами: добежит — снова ходит своими ногами. */
-    private final java.util.Set<OfficerEntity> led = new java.util.HashSet<>();
+    private final java.util.Set<OfficerEntity> steered = new java.util.HashSet<>();
     /** Важнее распорядка и тревоги: не обрывать. */
     boolean firm;
     /** Нажали на блок или ударили человека, пока идёт случай: true — случай это съел. */
@@ -89,7 +89,7 @@ class Event extends Scene {
 
     void go(OfficerEntity o, double u, double y, double t, Direction face, double speed, int act) {
         if (o != null) {
-            if (this.led.remove(o)) {
+            if (this.steered.remove(o)) {
                 o.free();
             }
 
@@ -116,10 +116,10 @@ class Event extends Scene {
     /** Добежать до места: near — на каком расстоянии хватит, speed — как у обычной ходьбы (1 — шаг, 1,6 — бегом). */
     boolean run(OfficerEntity o, Vec3 to, double near, double speed) {
         Vec3 d = o.position().subtract(to);
-        boolean led = this.led.contains(o);
+        boolean by = this.steered.contains(o);
         if (Math.hypot(d.x, d.z) <= near && Math.abs(d.y) < 1.5) {
-            if (led) {
-                this.led.remove(o);
+            if (by) {
+                this.steered.remove(o);
                 o.free();
             }
 
@@ -128,7 +128,7 @@ class Event extends Scene {
 
         if (!o.isPuppet()) {
             o.puppet();
-            this.led.add(o);
+            this.steered.add(o);
         }
 
         Walk.toward(o, to, Math.min(0.42, 0.198 * speed * speed));
@@ -146,7 +146,7 @@ class Event extends Scene {
                     o.snapTo(v.x, v.y, v.z, o.getYRot(), 0.0F);
                 }
 
-                if (this.led.remove(o)) {
+                if (this.steered.remove(o)) {
                     o.free();
                 }
 

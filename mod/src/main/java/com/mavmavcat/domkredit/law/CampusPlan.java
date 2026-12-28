@@ -19,7 +19,7 @@ public final class CampusPlan {
     public static final int D = 66;
     public static final int H = 15;
     /** Номер чертежа: у колонии из прошлой версии он меньше, и её перестраивают на месте. */
-    static final int LOOK = 2;
+    static final int LOOK = 3;
     static final int SKIRT = 10;
     // куда нажимать и где стоять (u, y, t)
     static final int[] BED = {43, 1, 36};
@@ -726,7 +726,8 @@ public final class CampusPlan {
         b.door(88, 1, 36, Blocks.IRON_DOOR, Direction.EAST, false);
         b.door(88, 1, 42, Blocks.IRON_DOOR, Direction.EAST, false);
         for (int[] z : new int[][]{{35, 38}, {43, 40}}) {
-            b.fill(94, 1, z[0], 95, 1, z[0], Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, false));
+            // койка: днём лежать не положено, но кто ж удержится
+            b.bed(94, 1, z[0], Blocks.BROWN_BED, Direction.EAST);
             b.set(95, 1, z[1], Blocks.CAULDRON);
         }
 

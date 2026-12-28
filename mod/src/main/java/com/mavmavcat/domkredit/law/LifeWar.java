@@ -179,39 +179,6 @@ final class LifeWar {
         return false;
     }
 
-    /** Одиночка: подвала нет, но про неё помнят. */
-    static void locked(ServerPlayer p) {
-        if (!alarm()) {
-            MET.remove(p.getUUID());
-        } else if (!Life.controls(p) && !Life.firm(p) && MET.add(p.getUUID())) {
-            Event e = new Event(p, "тревога в ШИЗО");
-            e.firm = true;
-            OfficerEntity k = e.lend(Life.KABAN);
-            e.run(() -> {
-                e.goal = "Тревога! Вы под замком";
-                Colony.tell(p, "Сирена. Шаги в коридоре удаляются… Кажется, про вас забыли.");
-                e.pose(Scene.ground(e.level, p), 90.0F, EscortEntity.COWER);
-            }).pause(70);
-            e.run(() -> {
-                if (k != null) {
-                    Vec3 v = Campus.at(e.server, 89.6, 1, 36.5);
-                    k.snapTo(v.x, v.y, v.z, -90.0F, 0.0F);
-                    k.puppet();
-                }
-
-                e.sound(SoundEvents.IRON_DOOR_OPEN, 1.0F, 0.8F);
-                e.speak(k, "Живой, одиночка? Бегом вниз! Досиживать потом будешь!");
-            }).pause(26);
-            e.run(() -> e.fade("Бегом через плац, под сирену…")).pause(26);
-            e.run(() -> {
-                e.loose(Campus.at(e.server, 49.0, CampusPlan.LOW, 42.0), 0.0F);
-                e.giveBack(k);
-            }).pause(6).run(e::show);
-            e.run(() -> below(e, Colony.period(e.server)));
-            Life.start(p, e);
-        }
-    }
-
     /** Распорядок военного времени. true — обычный не нужен. */
     static boolean duty(ServerPlayer p, LawData.Record r, int part, double[] q) {
         if (!war(p.level().getServer())) {
@@ -506,7 +473,7 @@ final class LifeWar {
     }
 
     /** Внизу: расчёт, ожидание, возможно — прилёт, потом отбой. */
-    private static void below(Event e, int part) {
+    static void below(Event e, int part) {
         OfficerEntity k = e.lend(Life.KABAN);
         boolean[] ok = {true};
         WarService.hold(e.level, false, 1500L);
@@ -924,7 +891,7 @@ final class LifeWar {
                 p.level().playSound(null, p.blockPosition(), SoundEvents.BELL_BLOCK, net.minecraft.sounds.SoundSource.PLAYERS, 0.8F, 1.4F);
                 Colony.less(p, e.r, 15);
                 if (e.r.shizo > 0L) {
-                    back(e);
+                    Isolator.back(e);
                 }
 
                 return;
@@ -949,19 +916,10 @@ final class LifeWar {
                 e.goal = null;
                 Colony.tell(p, "Бригада отстроит всё, как было. Разбирать завал можно и вам: подойдите к воронке и присядьте — за каждый заход минус полчаса срока.");
                 if (e.r.shizo > 0L) {
-                    back(e);
+                    Isolator.back(e);
                 }
             });
         });
-    }
-
-    /** Досиживать в одиночку. */
-    private static void back(Event e) {
-        e.run(() -> e.fade("Обратно в одиночку. Служба…")).pause(24);
-        e.run(() -> {
-            Colony.toBed(e.p);
-            e.goal = null;
-        }).pause(6).run(e::show);
     }
 
     /** Горит цех: вода — в баке барака. */
@@ -1176,6 +1134,12 @@ final class LifeWar {
             s.run(() -> {
                 s.end();
                 r.moved = true;
+                if (r.shizo > 0L) {
+                    r.shizo = 0L;
+                    r.bads = 0;
+                    Colony.tell(s.p, "Про ваш карцер в суматохе забыли. Не напоминайте.");
+                }
+
                 AWAY.put(s.who, 80);
                 LawService.toCell(s.p);
                 Custody.dirty(s.p);
@@ -1192,6 +1156,11 @@ final class LifeWar {
             return false;
         }
 
+        if (Isolator.station(p)) {
+            // тревога и в городе: из камеры участка — в его подвал
+            return true;
+        }
+
         int left = AWAY.merge(p.getUUID(), 80, (a, b) -> a - 1);
         if (r.termLeft <= 0L) {
             r.moved = false;
@@ -1206,6 +1175,11 @@ final class LifeWar {
         }
 
         return true;
+    }
+
+    /** Сидеть в городе больше негде: этап обратно — сейчас. */
+    static void hurry(ServerPlayer p) {
+        AWAY.put(p.getUUID(), 2);
     }
 
     private static Scene moveBack(ServerPlayer p, LawData.Record r) {

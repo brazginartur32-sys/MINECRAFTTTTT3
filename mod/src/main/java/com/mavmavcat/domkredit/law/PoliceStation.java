@@ -20,11 +20,18 @@ public final class PoliceStation {
     static final int DOOR_U = 8;
     static final int DOOR_T = 2;
     /** Номер чертежа: у старых участков меняется только комната допросов. */
-    static final int LOOK = 1;
+    static final int LOOK = 2;
     /** Где стоят люди: дежурный за стойкой, начальник, сотрудник бюро находок (u, y, t, куда смотрит). */
     static final int[] DUTY = {8, 1, 7};
     static final int[] CHIEF = {4, 6, 6};
     static final int[] CLERK = {13, 1, 6};
+    /** Подвал: где стоят ноги и что занимает вместе со стенами и лестницей (u1, y1, t1, u2, y2, t2). */
+    static final int LOW = -4;
+    static final int[] CELLAR = {1, -5, 5, 14, 0, 13};
+    /** Служебный коридор, из которого ведёт спуск. */
+    static final int[] HALLWAY = {5, 1, 9, 14, 2, 12};
+    /** Кто где пережидает тревогу внизу. */
+    static final int[][] BELOW = {{4, LOW, 7}, {6, LOW, 9}, {7, LOW, 8}};
     /** Бочка бюро находок: сюда попадает то, что лежало в старом участке. */
     static final int[] LOST = {14, 1, 3};
     private static Blueprint drawing;
@@ -51,6 +58,7 @@ public final class PoliceStation {
         b.fill(0, 0, 0, W - 1, 0, D - 1, Blocks.POLISHED_ANDESITE);
         shell(b);
         ground(b);
+        cellar(b);
         upper(b);
         roof(b);
         yard(b);
@@ -163,12 +171,45 @@ public final class PoliceStation {
             b.air(x, 5, 12);
         }
 
-        b.set(14, 1, 12, Blocks.BARREL);
-        b.set(14, 1, 11, Blocks.BARREL);
-        b.set(14, 1, 9, Blocks.WATER_CAULDRON.defaultBlockState().setValue(BlockStateProperties.LEVEL_CAULDRON, 3));
+        b.set(5, 1, 11, Blocks.WATER_CAULDRON.defaultBlockState().setValue(BlockStateProperties.LEVEL_CAULDRON, 3));
         b.set(5, 1, 12, Blocks.POTTED_FERN);
         for (int[] q : new int[][]{{8, 4}, {3, 5}, {3, 10}, {13, 5}, {6, 10}, {12, 10}}) {
             b.set(q[0], 4, q[1], Blueprint.lantern(true));
+        }
+    }
+
+    /** Укрытие: комната u 2–8, t 6–12 под камерами и приёмной, спуск — из служебного коридора на запад. */
+    private static void cellar(Blueprint b) {
+        b.fill(1, LOW - 1, 5, 9, -1, 13, Blocks.STONE_BRICKS);
+        b.fill(9, LOW - 1, 10, 14, -1, 13, Blocks.STONE_BRICKS);
+        b.fill(2, LOW - 1, 6, 8, LOW - 1, 12, Blocks.SMOOTH_STONE);
+        b.hollow(2, LOW, 6, 8, -2, 12);
+        // пять ступеней: над каждой — место, чтобы не стукнуться головой о верхнюю лестницу
+        for (int i = 0; i < 5; i++) {
+            int x = 13 - i;
+            for (int z = 11; z <= 12; z++) {
+                b.set(x, -i, z, Blueprint.stairs(Blocks.STONE_BRICK_STAIRS, Direction.EAST));
+                if (i > 0) {
+                    b.hollow(x, 1 - i, z, x, i < 4 ? 0 : -1, z);
+                }
+            }
+        }
+
+        b.air(11, 1, 11);
+        b.air(11, 1, 12);
+        b.fill(12, 1, 10, 13, 1, 10, Blocks.IRON_BARS);
+        // лавки, стол, запасы
+        b.fill(2, LOW, 7, 2, LOW, 11, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.WEST));
+        b.fill(3, LOW, 6, 5, LOW, 6, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.NORTH));
+        b.set(4, LOW, 9, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
+        b.set(4, LOW + 1, 9, Blueprint.candles(Blocks.CANDLE, 3));
+        b.fill(7, LOW, 6, 8, LOW + 1, 6, Blocks.BARREL);
+        b.set(6, LOW, 6, Blueprint.waterCauldron());
+        b.set(2, LOW, 12, Blocks.BOOKSHELF);
+        b.set(2, LOW + 1, 12, Blocks.BOOKSHELF);
+        b.set(2, LOW, 6, Blocks.JUKEBOX);
+        for (int[] q : new int[][]{{3, 8}, {7, 8}, {5, 11}}) {
+            b.set(q[0], -2, q[1], Blueprint.lantern(true));
         }
     }
 

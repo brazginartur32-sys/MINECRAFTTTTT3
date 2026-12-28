@@ -138,6 +138,7 @@ public final class Life {
         Lines.reset();
         LifeFight.reset();
         LifeWar.reset();
+        Isolator.reset();
         Breakout.reset();
         Plan.reset();
     }
@@ -355,7 +356,7 @@ public final class Life {
         }
 
         if (r.shizo > 0L) {
-            start(p, st.getBlock() instanceof net.minecraft.world.level.block.DoorBlock || st.is(net.minecraft.world.level.block.Blocks.IRON_BARS) ? LifeDay.sorry(p) : LifeDay.knock(p));
+            Isolator.tap(p, st);
             return true;
         }
 
@@ -772,27 +773,47 @@ public final class Life {
         }
     }
 
-    private static void walkCell(Event e, Supplier<OfficerEntity> a, Supplier<OfficerEntity> b, int hours) {
+    /** Под руки в одиночку. hours — на сколько; 0 — досиживать то, что осталось (руки за спину, без наручников). */
+    static void walkCell(Event e, Supplier<OfficerEntity> a, Supplier<OfficerEntity> b, int hours) {
         e.run(() -> {
             closeUp(e, a.get(), b.get());
             e.front = b.get();
             e.rear = a.get();
             e.tight = true;
-            Scene.title(e.p, Component.literal("ШИЗО").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(Crime.hoursText(hours) + " в одиночке"), 50);
+            Scene.title(e.p, Component.literal("ШИЗО").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal(hours > 0 ? Crime.hoursText(hours) + " в одиночке" : "Осталось " + Crime.left(e.r.shizo)), 50);
         });
-        e.walk(() -> way(e, new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5}), 0.24);
-        e.run(() -> {
-            e.mode(EscortEntity.KNEEL);
-            e.speak(a.get(), e.line("shizo.in"));
-        }).pause(20);
-        Grab.off(e, a::get, null, 90.0F);
+        // из подвала — сперва наверх и во двор, а там уже прямо
+        e.walk(() -> Colony.local(e.p)[1] < -0.6
+            ? way(e, new double[]{57.0, 44.6}, new double[]{57.0, 38.5}, new double[]{50.5, 35.6}, new double[]{50.5, 32.6}, new double[]{81.0, 33.0}, new double[]{82.0, 39.5}, new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5})
+            : way(e, new double[]{86.0, 39.5}, new double[]{86.5, 37.0}, new double[]{88.5, 36.5}, new double[]{91.2, 36.5}), hours > 0 ? 0.24 : 0.28);
+        e.split(() -> {
+            if (!EscortEntity.cuffed(e.led)) {
+                // вели без наручников — и снимать нечего
+                e.run(() -> {
+                    e.speak(a.get(), e.line("shizo.in"));
+                    e.letGo();
+                }).pause(14);
+                return;
+            }
+
+            e.run(() -> {
+                e.mode(EscortEntity.KNEEL);
+                e.speak(a.get(), e.line("shizo.in"));
+            }).pause(20);
+            Grab.off(e, a::get, null, 90.0F);
+        });
         e.stroll(b::get, List.of(Campus.at(e.server, 89.6, 1, 36.5), Campus.at(e.server, 88.5, 1, 36.5), Campus.at(e.server, 86.5, 1, 37.5)), 0.2);
         e.stroll(a::get, List.of(Campus.at(e.server, 89.6, 1, 36.5), Campus.at(e.server, 88.5, 1, 36.5), Campus.at(e.server, 86.5, 1, 38.5)), 0.2);
         e.run(() -> {
-            e.r.shizo = hours * Crime.HOUR;
+            if (hours > 0) {
+                e.r.shizo = Math.max(e.r.shizo, hours * Crime.HOUR);
+            }
+
             Custody.dirty(e.p);
+            e.goal = null;
             e.sound(SoundEvents.IRON_DOOR_CLOSE, 1.2F, 0.6F);
-            Colony.tell(e.p, "Штрафной изолятор на " + Crime.hoursText(hours) + ". Можно стучать соседу в стену, качаться и думать о жизни. К двери — если надумаете покаяться.");
+            Colony.tell(e.p, hours > 0 ? "Штрафной изолятор на " + Crime.hoursText(hours) + ". Стена — перестук с соседом. Дверь — кормушка: покаяться или поспорить. Койка — днём нельзя, но…"
+                : "Снова одиночка. Осталось " + Crime.left(e.r.shizo) + ".");
         }).pause(10);
     }
 

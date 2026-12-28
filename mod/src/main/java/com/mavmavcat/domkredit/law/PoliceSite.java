@@ -67,7 +67,8 @@ final class PoliceSite {
             boolean wet = false;
             boolean alien = false;
             boolean mine = false;
-            for (int q = Math.min(g, this.n.fy) - 4; q <= top; q++) {
+            // вглубь — на весь подвал: под участком укрытие
+            for (int q = Math.min(g, this.n.fy) + PoliceStation.LOW - 3; q <= top; q++) {
                 BlockState s = this.level.getBlockState(m.set(x, q, z));
                 if (RoadBuilder.natural(s) || s.is(Blocks.MOSS_BLOCK)) {
                     wet |= !s.getFluidState().isEmpty() && q >= g - 1;
@@ -96,6 +97,29 @@ final class PoliceSite {
             for (int i = 0; i < SIDE * SIDE; i++) {
                 if (this.kind[i] == 1) {
                     this.kind[i] = 2;
+                }
+            }
+        }
+
+        this.tunnels();
+    }
+
+    /** Где метро идёт неглубоко, подвал в него провалится: такие клетки заняты. */
+    private void tunnels() {
+        MetroLine metro = MetroService.line();
+        if (metro == null) {
+            return;
+        }
+
+        for (int k = 0; k < metro.n; k++) {
+            int cx = (int)Math.floor(metro.cx[k]);
+            int cz = (int)Math.floor(metro.cz[k]);
+            for (int x = cx - 6; x <= cx + 6; x++) {
+                for (int z = cz - 6; z <= cz + 6; z++) {
+                    int i = this.at(x, z);
+                    if (i >= 0 && metro.cy[k] + 8.0 > this.ground[i] + PoliceStation.LOW - 2) {
+                        this.kind[i] = 2;
+                    }
                 }
             }
         }

@@ -1113,24 +1113,6 @@ final class LifeDay {
 
     // ------------------------------------------------------------------ карцер
 
-    /** Стук в стену: сосед отвечает. */
-    static Event knock(ServerPlayer p) {
-        Event e = new Event(p, "стук");
-        e.run(() -> {
-            p.swing(InteractionHand.MAIN_HAND, true);
-            for (int i = 0; i < 3; i++) {
-                e.sound(SoundEvents.STONE_HIT, 1.0F, 0.8F + i * 0.1F);
-            }
-        }).pause(26);
-        e.run(() -> {
-            e.sound(SoundEvents.STONE_HIT, 0.8F, 0.6F);
-            Colony.tell(p, e.line("shizo.knock.a"));
-            e.r.shizo = Math.max(1L, e.r.shizo - 60L);
-            Custody.dirty(p);
-        }).pause(30);
-        return e;
-    }
-
     /** Кормушка в двери: хлеб, шёпот и сделка с совестью. */
     static Event sorry(ServerPlayer p) {
         Event e = new Event(p, "кормушка");
