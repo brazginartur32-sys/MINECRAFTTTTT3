@@ -79,7 +79,7 @@ public final class CityStatus {
         boolean roadsReady = !roadsOn || RoadNet.get(server).ready;
         if (!roadsReady) {
             bar(server, "Дом в кредит: проектирую дороги, метро и электричку… прошло " + waited
-                    + ". Не выходите из мира, иначе расчёт начнётся заново.");
+                    + ". Не выходите из мира, иначе придётся начинать сначала.");
             return;
         }
         if (!roadsDone) {
@@ -136,6 +136,11 @@ public final class CityStatus {
     private static void bar(MinecraftServer server, String text) {
         Component c = Component.literal(text).withStyle(ChatFormatting.YELLOW);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            // под арестом внизу экрана свои надписи: приказы, расчёт, мини-игры
+            if (com.mavmavcat.domkredit.law.LawService.jailed(p)) {
+                continue;
+            }
+
             p.displayClientMessage(c, true);
         }
     }
