@@ -624,7 +624,13 @@ public class LawClientGameTest implements FabricClientGameTest {
         LOG.info("DKM-LAW история: " + this.<String>on(p -> String.join(" / ", this.rec(p).history)));
         // и снова поймали: теперь убегает
         this.until("снова задержан", 4000, () -> this.on(LawService::jailed));
-        this.until("снова в изоляторе", 3600, () -> this.stage() == LawData.Record.HELD && !this.on(Custody::debugBusy));
+        if (this.stage() == LawData.Record.COLONY) {
+            // погоня нашла раньше, чем наряд у дома: тогда сразу карцер
+            this.until("снова в карцере", 3600, () -> this.on(p -> this.rec(p).shizo > 0L && Life.debugIdle(p)));
+        } else {
+            this.until("снова в изоляторе", 3600, () -> this.stage() == LawData.Record.HELD && !this.on(Custody::debugBusy));
+        }
+
         this.info("конец");
     }
 }
