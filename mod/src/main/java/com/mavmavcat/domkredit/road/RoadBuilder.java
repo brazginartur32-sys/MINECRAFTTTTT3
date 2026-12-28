@@ -1009,6 +1009,20 @@ public final class RoadBuilder {
                             }
                         }
                     }
+
+                    // столбики ограды и фонари стояли за обочиной; нужные новой дороге поставят заново
+                    for (double o : new double[]{-half - 0.5, -half - 1.0, half + 0.5, half + 1.0}) {
+                        int x = (int)Math.floor(e.xs[i] - d[1] * o);
+                        int z = (int)Math.floor(e.zs[i] + d[0] * o);
+                        if (p.inside(x, z) && !cells.containsKey(BlockPos.asLong(x, 0, z)) && !p.forbidden(x, full, z)) {
+                            for (int y = full + 6; y >= full - 1; y--) {
+                                BlockState b = p.get(x, y, z);
+                                if (b.is(Blocks.STONE_BRICK_WALL) || b.is(com.mavmavcat.domkredit.ModBlocks.STREET_LAMP)) {
+                                    p.air(x, y, z);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

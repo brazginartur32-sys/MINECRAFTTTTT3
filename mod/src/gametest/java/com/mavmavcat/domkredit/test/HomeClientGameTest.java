@@ -304,7 +304,9 @@ public class HomeClientGameTest implements FabricClientGameTest {
 
         this.ctx.waitTicks(60);
         int cut = this.cut(before, this.snap(area, py), area, py, new StringBuilder());
-        this.check("старая дорога режет кемпинг: блоков " + cut, cut > 10);
+        RoadNet.Edge soon = this.edge(ref);
+        boolean fast = soon != null && soon.n() != was.n();
+        this.check("старая дорога режет кемпинг: блоков " + cut + (fast ? " (уже переложили)" : ""), cut > 10 || fast);
         this.view(k, "old", n, hx, y, hz);
         float[] xs = was.xs;
         float[] zs = was.zs;
@@ -433,6 +435,13 @@ public class HomeClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(40);
         int py = this.on(p -> p.level().getHeight(Types.MOTION_BLOCKING_NO_LEAVES, n[2], n[3]));
         BlockState[] before = this.snap(area, py);
+        if (this.relay) {
+            // деревья под дорогой не вырастут обратно, а ограда у обрыва зависит от рельефа: это не вещи кемпинга
+            for (int i = 0; i < before.length; i++) {
+                before[i] = before[i].is(BlockTags.LOGS) && !before[i].is(Blocks.STRIPPED_SPRUCE_LOG) || before[i].is(Blocks.STONE_BRICK_WALL) ? Blocks.AIR.defaultBlockState() : before[i];
+            }
+        }
+
         if (this.relay) {
             this.relay(index, k, ref, n, area, py, before, hx, y, hz);
             return;
