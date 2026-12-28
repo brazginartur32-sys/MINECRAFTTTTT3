@@ -157,13 +157,18 @@ public final class RailPlanner {
 
     /** Наземные части станций метро: павильон, площадка у двери, ступени до земли (x0, z0, x1, z1). */
     public static List<int[]> metroBoxes() {
+        return metroBoxes(false);
+    }
+
+    /** upper — только то, что у самой поверхности: над глубокой частью лестницы ездить можно. */
+    public static List<int[]> metroBoxes(boolean upper) {
         List<int[]> out = new ArrayList<>();
         MetroLine m = MetroService.line();
         if (m != null) {
             for (MetroLine.Station st : m.stations) {
                 int t = 13 + st.rise;
                 int x0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
-                for (int io : new int[]{14, t + 36}) {
+                for (int io : new int[]{upper ? Math.max(14, t - 16) : 14, t + 36}) {
                     for (int j : new int[]{-6, 6}) {
                         int x = st.bx(j, st.mirror(io));
                         int z = st.bz(j, st.mirror(io));

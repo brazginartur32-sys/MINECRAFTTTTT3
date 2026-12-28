@@ -201,7 +201,7 @@ public final class AccessRoads {
             }
         }
 
-        for (int[] b : com.mavmavcat.domkredit.rail.RailPlanner.metroBoxes()) {
+        for (int[] b : com.mavmavcat.domkredit.rail.RailPlanner.metroBoxes(true)) {
             out.add(new int[]{b[0], b[1], b[2], b[3], 6, 4});
         }
 
