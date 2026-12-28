@@ -1011,7 +1011,7 @@ public final class RoadBuilder {
                     }
 
                     // столбики ограды и фонари стояли за обочиной; нужные новой дороге поставят заново
-                    for (double o = -half - 1.0; o <= half + 1.0 + 1.0E-6; o += 0.5) {
+                    for (double o = -half - 2.0; o <= half + 2.0 + 1.0E-6; o += 0.5) {
                         int x = (int)Math.floor(e.xs[i] - d[1] * o);
                         int z = (int)Math.floor(e.zs[i] + d[0] * o);
                         RoadBuilder.Cell c = cells.get(BlockPos.asLong(x, 0, z));
