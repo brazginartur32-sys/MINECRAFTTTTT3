@@ -35,6 +35,9 @@ final class Fame {
     private static final Map<Integer, Long> SERVED = new HashMap<>();
     private static final List<OfficerEntity> GUARD = new ArrayList<>();
     private static final Vec3[] GOAL = new Vec3[2];
+    /** Гости кафе, которых подсадили ради полного зала. */
+    private static final List<OfficerEntity> EXTRA = new ArrayList<>();
+    private static int extraAt;
     private static boolean escort;
     private static boolean wait;
     private static int nextAsk;
@@ -47,6 +50,7 @@ final class Fame {
         MET.clear();
         SERVED.clear();
         GUARD.clear();
+        EXTRA.clear();
         escort = wait = false;
         nextAsk = saluted = 0;
     }
@@ -55,7 +59,12 @@ final class Fame {
         ServerPlayer p = server.getPlayerList().getPlayers().stream().filter(President::is).findFirst().orElse(null);
         if (p == null || !p.isAlive()) {
             clear();
+            leave();
             return;
+        }
+
+        if (t % 20 == 9 && !EXTRA.isEmpty() && (p.level() != server.overworld() || CityFront.cafeAt(p.getX(), p.getZ()) != extraAt && EXTRA.get(0).distanceTo(p) > 14.0F)) {
+            leave();
         }
 
         guard(p, t);
@@ -285,15 +294,19 @@ final class Fame {
                 General.post(server, sum[0] > 2 ? "☕ {pK} [pK:зашёл/зашла] в кафе {Sа}. Весь зал аплодировал, кофе остыл" : sum[0] < 0 ? "☕ {pK} в кафе {Sа}: разговор вышел громким, официант — в подсобку" : "☕ {pK} в кафе {Sа}: [pK:пил/пила] кофе, [pK:отвечал/отвечала] на вопросы. Чаевые [pK:оставил/оставила]", true);
             }
         }).pause(110);
-        // статисты расходятся не на глазах: ждём, пока выйдет
-        s.then("сидит в кафе", 2400, () -> {
-            for (ModNpc g : guests) {
-                if (g instanceof OfficerEntity o && o.isPuppet()) {
+        // дальше можно заказывать и ехать куда угодно, а гости доедают, пока он не выйдет
+        s.run(() -> {
+            for (ModNpc g : new ArrayList<>(s.cast)) {
+                if (g instanceof OfficerEntity o) {
                     o.hold(Items.COOKIE);
                     o.act(o == loud ? Act.PHONE : Act.EAT);
+                    EXTRA.add(o);
                 }
             }
-        }, () -> CityFront.cafeAt(p.getX(), p.getZ()) != id && p.distanceTo(loud) > 14.0F);
+
+            s.cast.clear();
+            extraAt = id;
+        });
         Custody.start(p, s);
     }
 
@@ -328,6 +341,16 @@ final class Fame {
     static void dismiss() {
         escort = false;
         clear();
+        leave();
+    }
+
+    /** Подсаженные гости расходятся, когда на них уже никто не смотрит. */
+    private static void leave() {
+        for (OfficerEntity g : EXTRA) {
+            g.discard();
+        }
+
+        EXTRA.clear();
     }
 
     private static void clear() {

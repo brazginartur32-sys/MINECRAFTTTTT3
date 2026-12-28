@@ -1540,7 +1540,13 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.shut();
         this.run(p -> President.debugSet(p.level().getServer(), 70, 3000, 70));
         this.time(3200);
-        for (int i = 0; i < 6; i++) {
+        this.run(p -> {
+            // туда, где днём гуляют
+            Vec3 v = CityLife.point(0.0, 168.0, 0.0);
+            p.teleportTo(v.x, v.y + 1.0, v.z);
+        });
+        this.ctx.waitTicks(100);
+        for (int i = 0; i < 10; i++) {
             this.ctx.waitTicks(50);
             LOG.info("DKM-NEWS улица: {}", this.<String>on(p -> Probe.around(p, 12)));
             if (i % 2 == 0) {
