@@ -633,6 +633,12 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.check("ответ 2: раскаяние", this.press("Не подумал"));
         this.ctx.waitTicks(10);
         this.snap("ask3");
+        if (this.press("«В ")) {
+            // отпирался при записи — следователь проверяет память
+            this.ctx.waitTicks(10);
+            this.snap("ask4");
+        }
+
         this.check("ответ 3: платить не будет", this.press("Не буду"));
         this.until("увезли в суд", 4000, () -> this.stage() == LawData.Record.TRIAL);
         LOG.info("DKM-LAW {}", this.sp.getServer().computeOnServer(Campus::debug));
