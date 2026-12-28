@@ -104,6 +104,22 @@ public final class PoliceHouse {
         return d.house == 1 && d.hcols < 0;
     }
 
+    /** Участок разбит прилётом и ещё не отстроен. */
+    public static boolean broken(MinecraftServer server) {
+        int[] b = ready(server) ? box(server) : null;
+        return b != null && com.mavmavcat.domkredit.war.WarService.ruined(server.overworld(), b[0], b[1], b[2], b[3]);
+    }
+
+    /** Построен и цел: сюда можно везти и сажать. */
+    public static boolean fit(MinecraftServer server) {
+        return ready(server) && !broken(server);
+    }
+
+    /** Держать участок в памяти, пока его чинят. */
+    static void wake(MinecraftServer server) {
+        plot(LawData.get(server)).load(server.overworld(), ticket);
+    }
+
     public static int[] box(MinecraftServer server) {
         LawData d = LawData.get(server);
         if (d.house != 1) {
@@ -347,6 +363,19 @@ public final class PoliceHouse {
         }
 
         if (!near || !level.areEntitiesLoaded(ChunkPos.asLong(mid.getX() >> 4, mid.getZ() >> 4))) {
+            return;
+        }
+
+        if (broken(server)) {
+            // среди обломков за стойкой никто не стоит: работают строители
+            for (int i = 0; i < STAFF.length; i++) {
+                if (STAFF[i] != null && level.getEntity(STAFF[i]) instanceof OfficerEntity o) {
+                    o.discard();
+                }
+
+                STAFF[i] = null;
+            }
+
             return;
         }
 
@@ -982,6 +1011,10 @@ public final class PoliceHouse {
     }
 
     /** Проверка: построить сейчас же. */
+    public static int debugFloor(MinecraftServer server) {
+        return LawData.get(server).hy;
+    }
+
     public static String debugBuild(MinecraftServer server) {
         LawData d = LawData.get(server);
         return "house=" + d.house + " cols=" + d.hcols + " at=" + d.hx + "," + d.hy + "," + d.hz + " turn=" + d.hturn + " hutGone=" + d.hutGone;

@@ -17,7 +17,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class CampusPlan {
     public static final int W = 100;
     public static final int D = 66;
-    public static final int H = 13;
+    public static final int H = 15;
+    /** Номер чертежа: у колонии из прошлой версии он меньше, и её перестраивают на месте. */
+    static final int LOOK = 2;
     static final int SKIRT = 10;
     // куда нажимать и где стоять (u, y, t)
     static final int[] BED = {43, 1, 36};
@@ -26,6 +28,11 @@ public final class CampusPlan {
     static final int[] BOX = {95, 1, 26};
     static final int[] PHONE = {60, 1, 20};
     static final int[] BOOK = {51, 1, 55};
+    /** Прачечная: полка с бельём и форма на верёвке. */
+    static final int[] SHELF = {90, 1, 55};
+    static final int[] PEG = {84, 1, 54};
+    /** Второй пюпитр в библиотеке: кодекс. */
+    static final int[] LAW = {53, 1, 55};
     static final int[] LINE = {70, 1, 26};
     static final int[][] SHIZO = {{91, 1, 36}, {91, 1, 42}};
     /** Подвал под бараком: на какой высоте стоят, черта, своя койка. */
@@ -210,12 +217,48 @@ public final class CampusPlan {
 
     // ------------------------------------------------------------------ колония
 
-    private static void house(Blueprint b, int x1, int z1, int x2, int z2, Block wall, Block floor) {
+    /** Коробка: цоколь, стена, пояс под крышей, углы другим камнем; потолок на y=5. */
+    private static void house(Blueprint b, int x1, int z1, int x2, int z2, Block base, Block wall, Block belt, Block corner, Block floor) {
         b.fill(x1, 0, z1, x2, 0, z2, floor);
-        b.walls(x1, 1, z1, x2, 4, z2, wall);
-        b.walls(x1, 1, z1, x2, 1, z2, Blocks.STONE_BRICKS);
+        b.walls(x1, 1, z1, x2, 1, z2, base);
+        b.walls(x1, 2, z1, x2, 3, z2, wall);
+        b.walls(x1, 4, z1, x2, 4, z2, belt);
+        for (int x : new int[]{x1, x2}) {
+            for (int z : new int[]{z1, z2}) {
+                b.fill(x, 1, z, x, 4, z, corner);
+            }
+        }
+
         b.fill(x1, 5, z1, x2, 5, z2, Blocks.SMOOTH_STONE);
-        b.walls(x1, 6, z1, x2, 6, z2, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, false));
+    }
+
+    /** Пологая двускатная крыша со свесом в блок над коробкой с потолком на y0: полблока вверх на каждый блок, конёк вдоль x. */
+    private static void roof(Blueprint b, int x1, int z1, int x2, int z2, int y0, Block slab, Block full, Block gable) {
+        int rows = z2 - z1 + 3;
+        for (int k = 0; k < rows; k++) {
+            int i = Math.min(k, rows - 1 - k);
+            int z = z1 - 1 + k;
+            int y = y0 + i / 2;
+            for (int x = x1 - 1; x <= x2 + 1; x++) {
+                if (i == 1 && x >= x1 && x <= x2) {
+                    b.set(x, y, z, full);
+                } else {
+                    b.set(x, y, z, Blueprint.slab(slab, i % 2 == 1));
+                }
+            }
+
+            if (i >= 2) {
+                for (int y1 = y0 + 1; y1 < y; y1++) {
+                    b.set(x1, y1, z, gable);
+                    b.set(x2, y1, z, gable);
+                }
+            }
+        }
+    }
+
+    /** Плоская крыша с бортиком. */
+    private static void flat(Blueprint b, int x1, int z1, int x2, int z2, int y, Block rim) {
+        b.walls(x1, y, z1, x2, y, z2, Blueprint.slab(rim, false));
     }
 
     private static void barsZ(Blueprint b, int z, int... xs) {
@@ -230,19 +273,53 @@ public final class CampusPlan {
         }
     }
 
+    private static int noise(int x, int z) {
+        int h = x * 374761393 + z * 668265263;
+        h = (h ^ h >>> 13) * 1274126177;
+        return (h ^ h >>> 16) & 127;
+    }
+
     private static void colony(Blueprint b) {
-        b.fill(38, 0, 12, 97, 0, 62, Blocks.COARSE_DIRT);
+        // утоптанная земля, а вдоль стены — ровная контрольная полоса: видно, где уже нельзя
+        for (int x = 38; x <= 97; x++) {
+            for (int z = 12; z <= 62; z++) {
+                int n = noise(x, z);
+                boolean strip = x <= 40 || x >= 95 || z <= 14 || z >= 60;
+                b.set(x, 0, z, strip ? Blocks.PACKED_MUD : n < 14 ? Blocks.GRAVEL : n < 24 ? Blocks.ROOTED_DIRT : Blocks.COARSE_DIRT);
+            }
+        }
+
         // дорожки
         b.fill(60, 0, 14, 61, 0, 61, Blocks.SMOOTH_STONE);
         b.fill(43, 0, 23, 61, 0, 24, Blocks.SMOOTH_STONE);
         b.fill(43, 0, 32, 95, 0, 33, Blocks.SMOOTH_STONE);
-        b.fill(43, 0, 47, 82, 0, 48, Blocks.SMOOTH_STONE);
+        b.fill(43, 0, 47, 91, 0, 48, Blocks.SMOOTH_STONE);
         b.fill(80, 0, 20, 81, 0, 48, Blocks.SMOOTH_STONE);
         b.fill(82, 0, 38, 83, 0, 40, Blocks.SMOOTH_STONE);
-        // стена
+        // стена: цоколь, столбы, решётка и колючая проволока поверху
         b.walls(38, 1, 12, 97, 5, 62, Blocks.LIGHT_GRAY_CONCRETE);
         b.walls(38, 1, 12, 97, 1, 62, Blocks.STONE_BRICKS);
+        b.walls(38, 5, 12, 97, 5, 62, Blocks.POLISHED_ANDESITE);
+        for (int x = 38; x <= 97; x += 1) {
+            for (int z : new int[]{12, 62}) {
+                if ((x - 38) % 6 == 0 || x == 97) {
+                    b.fill(x, 2, z, x, 4, z, Blocks.POLISHED_ANDESITE);
+                }
+            }
+        }
+
+        for (int z = 12; z <= 62; z += 5) {
+            b.fill(38, 2, z, 38, 4, z, Blocks.POLISHED_ANDESITE);
+            b.fill(97, 2, z, 97, 4, z, Blocks.POLISHED_ANDESITE);
+        }
+
         b.walls(38, 6, 12, 97, 6, 62, Blocks.IRON_BARS);
+        b.walls(38, 7, 12, 97, 7, 62, Blocks.COBWEB);
+        // за библиотекой проволоку когда-то сорвали, да так и не натянули: тут и лезут
+        for (int z = 47; z <= 57; z++) {
+            b.air(38, 7, z);
+        }
+
         for (int[] t : new int[][]{{39, 13}, {93, 13}, {39, 58}, {93, 58}}) {
             tower(b, t[0], t[1]);
         }
@@ -258,23 +335,60 @@ public final class CampusPlan {
         visits(b);
         sport(b);
         library(b);
-        for (int[] q : new int[][]{{62, 33}, {79, 33}, {62, 19}, {59, 47}, {82, 47}, {44, 32}, {82, 32}, {43, 48}, {95, 47}, {82, 60}}) {
+        laundry(b);
+        for (int[] q : new int[][]{{62, 33}, {79, 33}, {62, 19}, {59, 48}, {82, 46}, {44, 32}, {82, 32}, {43, 48}, {94, 47}, {82, 60}}) {
             lamp(b, q[0], q[1]);
         }
 
-        // чахлая клумба — гордость седьмого отряда
+        // чахлая клумба — гордость седьмого отряда: бордюр, цветы, одно упрямое дерево и лавки
         b.fill(45, 0, 26, 57, 0, 29, Blocks.GRASS_BLOCK);
         for (int x = 46; x <= 56; x += 2) {
             b.set(x, 1, 27, x % 4 == 0 ? Blocks.OXEYE_DAISY : Blocks.RED_TULIP);
+            b.set(x + (x < 56 ? 1 : 0), 1, 28, x % 4 == 0 ? Blocks.CORNFLOWER : Blocks.SHORT_GRASS);
         }
 
         b.set(45, 1, 29, Blocks.OAK_FENCE);
         b.set(57, 1, 29, Blocks.OAK_FENCE);
+        b.crown(51, 5, 28, 2, Blocks.OAK_LEAVES, true);
+        b.crown(51, 6, 28, 1, Blocks.OAK_LEAVES, false);
+        b.fill(51, 1, 28, 51, 5, 28, Blocks.OAK_LOG);
+        for (int x : new int[]{46, 47, 55, 56}) {
+            b.set(x, 1, 25, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.NORTH));
+        }
+
+        // доска почёта у плаца
+        for (int z : new int[]{24, 28}) {
+            b.fill(79, 1, z, 79, 3, z, Blocks.SPRUCE_FENCE);
+        }
+
+        b.fill(79, 2, 25, 79, 3, 27, Blocks.SPRUCE_PLANKS);
+        b.fill(79, 4, 24, 79, 4, 28, Blueprint.slab(Blocks.SPRUCE_SLAB, false));
+        // трава пробивается где может
+        for (int x = 41; x <= 94; x++) {
+            for (int z = 15; z <= 59; z++) {
+                BlockState soil = b.get(x, 0, z);
+                if ((soil.is(Blocks.COARSE_DIRT) || soil.is(Blocks.ROOTED_DIRT)) && !b.has(x, 1, z) && noise(z + 7, x) < 7) {
+                    b.set(x, 1, z, noise(x, z + 31) < 20 ? Blocks.DEAD_BUSH : Blocks.SHORT_GRASS);
+                }
+            }
+        }
     }
 
     private static void tower(Blueprint b, int x, int z) {
         for (int[] c : new int[][]{{x, z}, {x + 3, z}, {x, z + 3}, {x + 3, z + 3}}) {
             b.fill(c[0], 1, c[1], c[0], 10, c[1], Blocks.SPRUCE_LOG);
+        }
+
+        // раскосы и лестница, у которой не хватает нижних ступенек — чтобы не лазили кто попало
+        for (int y : new int[]{4}) {
+            b.fill(x + 1, y, z, x + 2, y, z, Blocks.SPRUCE_FENCE);
+            b.fill(x + 1, y, z + 3, x + 2, y, z + 3, Blocks.SPRUCE_FENCE);
+            b.fill(x, y, z + 1, x, y, z + 2, Blocks.SPRUCE_FENCE);
+            b.fill(x + 3, y, z + 1, x + 3, y, z + 2, Blocks.SPRUCE_FENCE);
+        }
+
+        for (int y = 5; y <= 6; y++) {
+            b.set(x + 1, y, z + 1, Blocks.AIR);
         }
 
         b.fill(x, 7, z, x + 3, 7, z + 3, Blocks.SPRUCE_PLANKS);
@@ -284,7 +398,17 @@ public final class CampusPlan {
             }
         }
 
-        b.fill(x, 11, z, x + 3, 11, z + 3, Blueprint.slab(Blocks.DARK_OAK_SLAB, false));
+        // прожектор смотрит внутрь
+        int lx = x < 60 ? x + 3 : x;
+        b.set(lx, 9, z + 1, Blocks.SEA_LANTERN);
+        for (int cx = Math.max(38, x - 1); cx <= Math.min(97, x + 4); cx++) {
+            for (int cz = Math.max(12, z - 1); cz <= Math.min(62, z + 4); cz++) {
+                b.set(cx, 11, cz, Blueprint.slab(Blocks.DARK_OAK_SLAB, false));
+            }
+        }
+
+        b.fill(x, 11, z, x + 3, 11, z + 3, Blueprint.slab(Blocks.DARK_OAK_SLAB, true));
+        b.fill(x, 12, z, x + 3, 12, z + 3, Blueprint.slab(Blocks.DARK_OAK_SLAB, false));
         b.set(x + 1, 10, z + 1, Blueprint.lantern(true));
     }
 
@@ -301,15 +425,64 @@ public final class CampusPlan {
         b.set(69, 1, 17, Blocks.BARREL);
         b.set(65, 1, 17, Blocks.BARREL);
         lights(b, new int[]{67, 14}, new int[]{67, 16});
+        // второй ярус: стеклянная будка дежурного по воротам
+        flat(b, 64, 12, 70, 18, 6, Blocks.STONE_BRICK_SLAB);
+        b.walls(65, 6, 13, 69, 8, 17, Blocks.GLASS_PANE);
+        b.walls(65, 6, 13, 69, 6, 17, Blocks.STONE_BRICKS);
+        for (int x : new int[]{65, 69}) {
+            for (int z : new int[]{13, 17}) {
+                b.fill(x, 6, z, x, 8, z, Blocks.STONE_BRICKS);
+            }
+        }
+
+        b.set(67, 8, 15, Blocks.SEA_LANTERN);
+        b.fill(64, 9, 12, 70, 9, 18, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
         // ворота для машин — на вид
         b.fill(73, 1, 12, 78, 4, 12, Blocks.IRON_BARS);
-        b.fill(72, 1, 12, 72, 5, 12, Blocks.STONE_BRICKS);
-        b.fill(79, 1, 12, 79, 5, 12, Blocks.STONE_BRICKS);
+        for (int x : new int[]{72, 79}) {
+            b.fill(x, 1, 12, x, 5, 12, Blocks.STONE_BRICKS);
+            for (int y = 1; y <= 4; y++) {
+                b.set(x, y, 13, y % 2 == 0 ? Blocks.WHITE_CONCRETE : Blocks.RED_CONCRETE);
+            }
+
+            b.set(x, 5, 13, Blueprint.lantern(false));
+        }
+
         b.fill(73, 0, 9, 78, 0, 19, Blocks.GRAY_CONCRETE);
+        // ямы для колёс и жёлтая разметка
+        for (int x = 73; x <= 78; x++) {
+            b.set(x, 0, 14, x % 2 == 0 ? Blocks.YELLOW_CONCRETE : Blocks.BLACK_CONCRETE);
+        }
     }
 
     private static void office(Blueprint b) {
-        house(b, 45, 14, 59, 22, Blocks.BRICKS, Blocks.OAK_PLANKS);
+        house(b, 45, 14, 59, 22, Blocks.POLISHED_ANDESITE, Blocks.BRICKS, Blocks.SMOOTH_SANDSTONE, Blocks.SMOOTH_SANDSTONE, Blocks.OAK_PLANKS);
+        // второй этаж — бухгалтерия: свет горит, никто не выходит
+        b.walls(45, 6, 14, 59, 9, 22, Blocks.BRICKS);
+        b.walls(45, 5, 14, 59, 5, 22, Blocks.SMOOTH_SANDSTONE);
+        for (int x : new int[]{45, 59}) {
+            b.fill(x, 6, 14, x, 9, 14, Blocks.SMOOTH_SANDSTONE);
+            b.fill(x, 6, 22, x, 9, 22, Blocks.SMOOTH_SANDSTONE);
+        }
+
+        for (int x : new int[]{47, 51, 55}) {
+            b.fill(x, 7, 22, x + 1, 8, 22, Blocks.GLASS_PANE);
+            b.fill(x, 7, 14, x + 1, 8, 14, Blocks.GLASS_PANE);
+            b.set(x, 9, 18, Blocks.SEA_LANTERN);
+            b.fill(x, 6, 18, x + 1, 7, 18, Blocks.BOOKSHELF);
+        }
+
+        roof(b, 45, 14, 59, 22, 10, Blocks.DARK_OAK_SLAB, Blocks.DARK_OAK_PLANKS, Blocks.BRICKS);
+        for (int x = 46; x <= 58; x++) {
+            // перекрытие под крышей
+            b.fill(x, 10, 16, x, 10, 20, Blocks.DARK_OAK_PLANKS);
+        }
+
+        // крыльцо
+        for (int x : new int[]{48, 56}) {
+            b.fill(x - 1, 4, 23, x + 1, 4, 23, Blueprint.slab(Blocks.SMOOTH_SANDSTONE_SLAB, false));
+        }
+
         b.fill(52, 1, 15, 52, 4, 21, Blocks.WHITE_CONCRETE);
         gap(b, 48, 48, 22, 1, 2);
         gap(b, 56, 56, 22, 1, 2);
@@ -349,7 +522,9 @@ public final class CampusPlan {
     }
 
     private static void barrack(Blueprint b) {
-        house(b, 41, 34, 59, 46, Blocks.STONE_BRICKS, Blocks.SPRUCE_PLANKS);
+        house(b, 41, 34, 59, 46, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.POLISHED_ANDESITE, Blocks.POLISHED_ANDESITE, Blocks.SPRUCE_PLANKS);
+        b.fill(42, 5, 35, 58, 5, 45, Blocks.SPRUCE_PLANKS);
+        roof(b, 41, 34, 59, 46, 5, Blocks.DEEPSLATE_TILE_SLAB, Blocks.DEEPSLATE_TILES, Blocks.STONE_BRICKS);
         gap(b, 50, 50, 34, 1, 2);
         barsZ(b, 34, 44, 55);
         barsZ(b, 46, 44, 49, 55);
@@ -365,6 +540,24 @@ public final class CampusPlan {
             }
         }
 
+        // второй ярус: доски, матрас, подушка; стойки — на тумбочках
+        for (int z = 36; z <= 44; z += 2) {
+            for (int side = 0; side < 2; side++) {
+                int head = side == 0 ? 42 : 58;
+                int foot = side == 0 ? 43 : 57;
+                b.set(head, 2, z, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
+                b.set(foot, 2, z, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
+                b.set(head, 3, z, Blocks.WHITE_CARPET);
+                b.set(foot, 3, z, Blocks.GRAY_CARPET);
+                if (z < 44 && b.get(head, 1, z + 1).is(Blocks.BARREL)) {
+                    b.fill(head, 2, z + 1, head, 3, z + 1, Blocks.SPRUCE_FENCE);
+                }
+            }
+        }
+
+        b.fill(42, 1, 35, 42, 3, 35, Blocks.SPRUCE_FENCE);
+        // дорожка по проходу
+        b.fill(50, 0, 35, 50, 0, 38, Blocks.GRAY_WOOL);
         // за тумбочкой нет: тут стена тонкая
         b.set(41, 1, 37, Blocks.CRACKED_STONE_BRICKS);
         b.set(41, 2, 37, Blocks.CRACKED_STONE_BRICKS);
@@ -427,7 +620,20 @@ public final class CampusPlan {
     }
 
     private static void canteen(Blueprint b) {
-        house(b, 62, 34, 79, 46, Blocks.WHITE_CONCRETE, Blocks.POLISHED_DIORITE);
+        house(b, 62, 34, 79, 46, Blocks.CYAN_TERRACOTTA, Blocks.WHITE_CONCRETE, Blocks.SMOOTH_QUARTZ, Blocks.SMOOTH_QUARTZ, Blocks.POLISHED_DIORITE);
+        for (int x = 63; x <= 78; x++) {
+            for (int z = 35; z <= 45; z++) {
+                if ((x + z & 1) == 0) {
+                    b.set(x, 0, z, Blocks.POLISHED_ANDESITE);
+                }
+            }
+        }
+
+        roof(b, 62, 34, 79, 46, 5, Blocks.BRICK_SLAB, Blocks.BRICKS, Blocks.WHITE_CONCRETE);
+        // труба над плитой: по дыму видно, что каша будет
+        b.fill(64, 6, 45, 64, 8, 45, Blocks.BRICKS);
+        b.set(64, 8, 45, Blocks.HAY_BLOCK);
+        b.set(64, 9, 45, Blocks.CAMPFIRE);
         gap(b, 70, 71, 34, 1, 2);
         barsZ(b, 34, 64, 67, 74, 77);
         barsZ(b, 46, 65, 71, 76);
@@ -442,6 +648,9 @@ public final class CampusPlan {
         // раздача
         b.fill(63, 1, 43, 73, 1, 43, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, true));
         b.set(65, 2, 43, Blocks.CAKE);
+        b.set(72, 2, 43, Blocks.POTTED_FERN);
+        b.set(64, 2, 38, Blocks.POTTED_DANDELION);
+        b.set(77, 2, 38, Blocks.POTTED_AZURE_BLUET);
         b.fill(74, 1, 43, 74, 4, 45, Blocks.WHITE_CONCRETE);
         b.set(64, 1, 45, Blocks.SMOKER);
         b.set(65, 1, 45, Blocks.SMOKER);
@@ -455,7 +664,30 @@ public final class CampusPlan {
     }
 
     private static void factory(Blueprint b) {
-        house(b, 82, 18, 96, 30, Blocks.BRICKS, Blocks.POLISHED_ANDESITE);
+        house(b, 82, 18, 96, 30, Blocks.STONE_BRICKS, Blocks.BRICKS, Blocks.BRICKS, Blocks.STONE_BRICKS, Blocks.POLISHED_ANDESITE);
+        // крыша «пилой»: стеклянный зуб, пологий скат, и так трижды
+        for (int x0 = 82; x0 <= 92; x0 += 5) {
+            for (int z = 18; z <= 30; z++) {
+                boolean end = z == 18 || z == 30;
+                b.set(x0, 6, z, end ? Blocks.BRICKS : Blocks.LIGHT_BLUE_STAINED_GLASS);
+                b.set(x0, 7, z, end ? Blocks.BRICKS : Blocks.LIGHT_BLUE_STAINED_GLASS);
+                b.set(x0, 8, z, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
+                b.set(x0 + 1, 7, z, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, true));
+                b.set(x0 + 2, 7, z, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
+                b.set(x0 + 3, 6, z, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, true));
+                b.set(x0 + 4, 6, z, Blueprint.slab(Blocks.DEEPSLATE_TILE_SLAB, false));
+                if (end) {
+                    b.set(x0 + 1, 6, z, Blocks.BRICKS);
+                    b.set(x0 + 2, 6, z, Blocks.BRICKS);
+                }
+            }
+
+            b.set(x0 + 1, 6, 21, Blocks.SEA_LANTERN);
+            b.set(x0 + 1, 6, 27, Blocks.SEA_LANTERN);
+        }
+
+        b.fill(96, 6, 30, 96, 12, 30, Blocks.BRICKS);
+        b.set(96, 13, 30, Blocks.BRICK_WALL);
         for (int z = 23; z <= 25; z++) {
             b.air(82, 1, z);
             b.air(82, 2, z);
@@ -470,11 +702,20 @@ public final class CampusPlan {
         b.fill(95, 1, 20, 95, 2, 22, Blocks.WHITE_WOOL);
         b.fill(95, 1, 26, 95, 1, 28, Blocks.BARREL);
         b.set(95, 1, 24, Blocks.POTTED_CACTUS);
+        // рулоны и ящики у северной стены
+        b.fill(84, 1, 19, 84, 2, 19, Blocks.LIGHT_GRAY_WOOL);
+        b.set(95, 1, 19, Blocks.CYAN_WOOL);
+        b.set(83, 1, 29, Blocks.COMPOSTER);
         lights(b, new int[]{85, 22}, new int[]{90, 22}, new int[]{94, 24}, new int[]{85, 26}, new int[]{90, 26});
     }
 
     private static void punishment(Blueprint b) {
-        house(b, 84, 34, 96, 44, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
+        house(b, 84, 34, 96, 44, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_DEEPSLATE, Blocks.STONE_BRICKS);
+        flat(b, 84, 34, 96, 44, 6, Blocks.DEEPSLATE_BRICK_SLAB);
+        b.fill(85, 6, 35, 95, 6, 43, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, false));
+        // узкое окошко под потолком: неба — на одну ладонь
+        b.set(96, 3, 37, Blocks.IRON_BARS);
+        b.set(96, 3, 41, Blocks.IRON_BARS);
         for (int z = 38; z <= 40; z++) {
             b.air(84, 1, z);
             b.air(84, 2, z);
@@ -498,6 +739,7 @@ public final class CampusPlan {
         b.fill(80, 1, 13, 80, 4, 17, Blocks.BRICKS);
         b.fill(92, 1, 13, 92, 4, 17, Blocks.BRICKS);
         b.fill(80, 5, 13, 92, 5, 17, Blocks.SMOOTH_STONE);
+        flat(b, 80, 13, 92, 17, 6, Blocks.BRICK_SLAB);
         b.fill(81, 1, 18, 81, 4, 18, Blocks.BRICKS);
         b.set(80, 5, 18, Blocks.SMOOTH_STONE);
         b.fill(80, 1, 18, 80, 4, 18, Blocks.BRICKS);
@@ -539,7 +781,8 @@ public final class CampusPlan {
     }
 
     private static void library(Blueprint b) {
-        house(b, 44, 50, 58, 60, Blocks.STONE_BRICKS, Blocks.DARK_OAK_PLANKS);
+        house(b, 44, 50, 58, 60, Blocks.STONE_BRICKS, Blocks.SPRUCE_PLANKS, Blocks.STRIPPED_SPRUCE_LOG, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_PLANKS);
+        roof(b, 44, 50, 58, 60, 5, Blocks.DARK_OAK_SLAB, Blocks.DARK_OAK_PLANKS, Blocks.SPRUCE_PLANKS);
         gap(b, 51, 51, 50, 1, 2);
         barsZ(b, 50, 46, 54);
         b.fill(45, 1, 59, 57, 3, 59, Blocks.BOOKSHELF);
@@ -547,10 +790,40 @@ public final class CampusPlan {
         b.fill(57, 1, 53, 57, 3, 58, Blocks.CHISELED_BOOKSHELF);
         b.fill(49, 0, 53, 53, 0, 57, Blocks.GREEN_WOOL);
         b.set(BOOK[0], 1, BOOK[2], Blueprint.facing(Blocks.LECTERN, Direction.NORTH));
+        b.set(LAW[0], 1, LAW[2], Blueprint.facing(Blocks.LECTERN, Direction.NORTH));
         b.set(48, 1, 55, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
         b.set(48, 1, 56, Blueprint.stairs(Blocks.SPRUCE_STAIRS, Direction.SOUTH));
         b.set(48, 2, 55, Blueprint.candles(Blocks.CANDLE, 3));
         lights(b, new int[]{47, 52}, new int[]{55, 52}, new int[]{47, 57}, new int[]{55, 57}, new int[]{51, 54});
+    }
+
+    /** Прачечная: машины, баки, полка с бельём, и форма охраны сушится на стене. */
+    private static void laundry(Blueprint b) {
+        house(b, 83, 49, 91, 57, Blocks.LIGHT_BLUE_TERRACOTTA, Blocks.WHITE_TERRACOTTA, Blocks.LIGHT_BLUE_TERRACOTTA, Blocks.SMOOTH_STONE, Blocks.POLISHED_DIORITE);
+        roof(b, 83, 49, 91, 57, 5, Blocks.BRICK_SLAB, Blocks.BRICKS, Blocks.WHITE_TERRACOTTA);
+        gap(b, 87, 87, 49, 1, 2);
+        barsZ(b, 49, 84, 89);
+        for (int x = 85; x <= 87; x++) {
+            b.set(x, 1, 56, Blueprint.facing(Blocks.BLAST_FURNACE, Direction.NORTH));
+            b.set(x, 2, 56, Blueprint.slab(Blocks.SMOOTH_STONE_SLAB, false));
+        }
+
+        b.set(84, 1, 56, Blueprint.waterCauldron());
+        b.set(88, 1, 56, Blueprint.waterCauldron());
+        b.fill(SHELF[0], 1, SHELF[2] - 1, SHELF[0], 2, SHELF[2] + 1, Blocks.WHITE_WOOL);
+        b.fill(SHELF[0], 3, SHELF[2] - 1, SHELF[0], 3, SHELF[2] + 1, Blueprint.slab(Blocks.SPRUCE_SLAB, false));
+        b.set(84, 2, 51, Blueprint.facing(Blocks.WHITE_WALL_BANNER, Direction.EAST));
+        b.set(84, 2, 52, Blueprint.facing(Blocks.WHITE_WALL_BANNER, Direction.EAST));
+        b.set(PEG[0], 2, PEG[2], Blueprint.facing(Blocks.BLUE_WALL_BANNER, Direction.EAST));
+        // гладильный стол и корзины
+        b.fill(87, 1, 53, 88, 1, 53, Blueprint.slab(Blocks.SPRUCE_SLAB, true));
+        b.set(87, 2, 53, Blocks.WHITE_CARPET);
+        b.set(90, 1, 50, Blocks.COMPOSTER);
+        b.set(90, 1, 51, Blocks.COMPOSTER);
+        // труба, пар
+        b.fill(90, 6, 57, 90, 8, 57, Blocks.BRICKS);
+        b.set(90, 9, 57, Blocks.CAMPFIRE);
+        lights(b, new int[]{86, 51}, new int[]{86, 54}, new int[]{89, 53});
     }
 
     // ------------------------------------------------------------------ проверка чертежа
@@ -579,7 +852,7 @@ public final class CampusPlan {
         boolean[] in = reach(b, 67, 21);
         int[][] yard = {
             {70, 26}, {44, 37}, {42, 37}, {48, 20}, {56, 20}, {61, 20}, {69, 41}, {76, 41}, {94, 21}, {94, 26}, {85, 21}, {93, 27}, {86, 38}, {66, 53}, {72, 53}, {76, 53}, {51, 53}, {46, 35},
-            {53, 36}, {56, 45}, {56, 42}, {47, 44}, {65, 36}, {86, 24}
+            {53, 36}, {56, 45}, {56, 42}, {47, 44}, {65, 36}, {86, 24}, {87, 51}, {85, 54}, {89, 55}, {46, 24}, {53, 54}, {48, 52}, {78, 26}
         };
         for (int[] q : yard) {
             if (!in[q[1] * W + q[0]]) {

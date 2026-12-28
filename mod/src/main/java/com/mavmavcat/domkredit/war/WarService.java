@@ -162,6 +162,17 @@ public final class WarService {
     }
 
     /** Разрушения здесь ещё не заделаны. */
+    /** То же, но осколок в стене не в счёт: здание по-настоящему разбито. */
+    public static boolean ruined(ServerLevel level, int x0, int z0, int x1, int z1) {
+        for (Scar s : WarData.get(level.getServer()).scars) {
+            if (s.r >= 2.0 && s.over(x0, z0, x1, z1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static boolean scarred(ServerLevel level, int x0, int z0, int x1, int z1) {
         if (level != level.getServer().overworld()) {
             return false;
@@ -2011,6 +2022,11 @@ public final class WarService {
         d.phase = WarData.WAR;
         Politics.meeting(server, d, BankService.now(server), new Random(seed));
         return "фаза " + d.phase + ", летит волн " + d.waves + ", в очереди " + QUEUE.size();
+    }
+
+    /** Автотест: сразу разрушение, без полёта. */
+    public static void debugScar(ServerLevel level, int kind, int x, int y, int z, String where) {
+        Scars.hit(level, WarData.get(level.getServer()), kind, x, y, z, 5.0, false, where, Kind.BALLISTIC);
     }
 
     /** Автотест: очистить небо. */

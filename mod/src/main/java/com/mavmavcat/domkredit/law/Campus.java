@@ -57,6 +57,7 @@ public final class Campus {
         planning = null;
         options = null;
         waits = 0;
+        fresh = -1;
     }
 
     /** Пора готовить суд: первое серьёзное дело. */
@@ -303,10 +304,76 @@ public final class Campus {
         if (d.ccols >= all) {
             signs(level, d);
             d.ccols = -1;
+            d.clook = CampusPlan.LOOK;
             DomKredit.LOGGER.info("Суд и колония построены: ({}, {}, {})", d.cx, d.cy, d.cz);
         }
 
         d.setDirty();
+    }
+
+    /** Сколько столбцов новой колонии уже легло поверх старой; −1 — ещё не начинали. */
+    private static int fresh = -1;
+
+    /**
+     * Колония из прошлой версии: новый чертёж ложится поверх, столбец за столбцом, пока место в памяти и никого никуда не ведут.
+     * Меняются только отличия, поэтому сидеть при этом можно.
+     */
+    private static void renew(MinecraftServer server, ServerLevel level, LawData d) {
+        Plot p = plot(d);
+        if (server.getTickCount() % 2 != 0 || !p.load(level, null)) {
+            return;
+        }
+
+        for (ServerPlayer q : level.players()) {
+            if (inside(server, q.getX(), q.getZ()) && (Custody.busy(q) || Life.firm(q))) {
+                return;
+            }
+        }
+
+        if (fresh < 0) {
+            // разбитое сперва возвращаем, иначе ремонтники потом поставят старое
+            com.mavmavcat.domkredit.war.WarService.settle(level, d.cx, d.cz, d.cx + CampusPlan.W - 1, d.cz + CampusPlan.D - 1);
+            fresh = 0;
+            DomKredit.LOGGER.info("Колония: перестраиваем по новому чертежу");
+        }
+
+        long until = System.nanoTime() + MobileConfig.get().budgetNs(4000000L, 3);
+        int all = p.columns();
+        while (fresh < all && System.nanoTime() < until) {
+            for (int i = 0; i < 16 && fresh < all; i++, fresh++) {
+                p.column(level, fresh);
+            }
+        }
+
+        if (fresh < all) {
+            return;
+        }
+
+        fresh = -1;
+        signs(level, d);
+        d.clook = CampusPlan.LOOK;
+        d.setDirty();
+        for (ServerPlayer q : level.players()) {
+            LawData.Record r = d.records.get(q.getUUID());
+            if (r != null && r.jailed && r.stage == LawData.Record.COLONY) {
+                if (!level.noCollision(q, q.getBoundingBox().deflate(0.05))) {
+                    Colony.toBed(q);
+                }
+
+                Colony.tell(q, "Пока вы сидели, колонию отремонтировали: крыши, койки в два яруса, прачечная за столовой. Стены, увы, тоже целы.");
+            }
+        }
+
+        DomKredit.LOGGER.info("Колония перестроена");
+    }
+
+    /** Книга на пюпитр: кодекс в библиотеке можно читать прямо там. */
+    private static void books(ServerLevel level, LawData d) {
+        net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(d.cx + CampusPlan.LAW[0], d.cy + 1, d.cz + CampusPlan.LAW[2]);
+        if (level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.LecternBlockEntity l && !l.hasBook()) {
+            l.setBook(Code.book());
+            level.setBlock(at, level.getBlockState(at).setValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK, true), Plot.FLAGS);
+        }
     }
 
     private static void sign(ServerLevel level, LawData d, String tag, String text, double u, double y, double t, Direction face, int bg, int fg, float scale) {
@@ -314,6 +381,7 @@ public final class Campus {
     }
 
     private static void signs(ServerLevel level, LawData d) {
+        books(level, d);
         int dark = -15060854;
         sign(level, d, "a", "ОКРУЖНОЙ СУД", 17.5, 8.05, 9.94, Direction.NORTH, 0, -13096418, 3.4F);
         sign(level, d, "b", "Зал заседаний", 17.5, 4.2, 18.94, Direction.NORTH, dark, -1, 0.8F);
@@ -339,6 +407,12 @@ public final class Campus {
         sign(level, d, "t", "↓ УКРЫТИЕ", 53.5, 2.4, 45.94, Direction.NORTH, -5570561 & -65536 | 0xB02A2A, -1, 0.8F);
         sign(level, d, "u", "Черта. Рассчитайсь!", 52.5, -2.6, 36.06, Direction.SOUTH, dark, -1, 0.7F);
         sign(level, d, "v", "Лопаты", 57.0, -3.6, 45.94, Direction.NORTH, 0, -1, 0.6F);
+        sign(level, d, "w", "ПРАЧЕЧНАЯ", 87.5, 3.4, 48.94, Direction.NORTH, dark, -1, 0.8F);
+        sign(level, d, "x", "Чистое бельё", 89.94, 3.8, 55.5, Direction.WEST, 0, -13096418, 0.5F);
+        sign(level, d, "y", "ДОСКА ПОЧЁТА\nДед Михалыч — 40 лет без отпуска\nЛёха Швырь — 100 отжиманий\nАркадий — сосчитал кирпичи (9412)\nЗдесь могли быть вы", 78.94, 2.35, 26.5, Direction.WEST, -2241386, -13096418, 0.42F);
+        sign(level, d, "z", "Склад вещей", 69.94, 2.3, 17.5, Direction.WEST, dark, -1, 0.5F);
+        sign(level, d, "k2", "Кодекс", 53.5, 2.35, 55.5, Direction.NORTH, 0, -1, 0.5F);
+        sign(level, d, "j2", "IIII IIII IIII II\nздесь был Толик", 95.94, 2.0, 36.4, Direction.WEST, 0, -5592406, 0.4F);
         sign(level, d, "s", "Спортгородок", 70.5, 3.6, 59.94, Direction.NORTH, 0, -13096418, 0.7F);
     }
 
@@ -366,6 +440,9 @@ public final class Campus {
             }
         } else if (d.camp == 1) {
             keep(server, level, d);
+            if (d.clook < CampusPlan.LOOK) {
+                renew(server, level, d);
+            }
         }
     }
 
@@ -380,6 +457,25 @@ public final class Campus {
     }
 
     // ------------------------------------------------------------------ для проверки
+
+    /** Автотест: колония «из прошлой версии» — без лишних крыш и прачечной. */
+    public static void debugOld(MinecraftServer server) {
+        LawData d = LawData.get(server);
+        ServerLevel level = server.overworld();
+        for (int x = 83; x <= 91; x++) {
+            for (int z = 49; z <= 57; z++) {
+                for (int y = 1; y < 10; y++) {
+                    level.setBlock(new net.minecraft.core.BlockPos(d.cx + x, d.cy + y, d.cz + z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Plot.FLAGS);
+                }
+            }
+        }
+
+        d.clook = 0;
+    }
+
+    public static boolean debugFresh(MinecraftServer server) {
+        return LawData.get(server).clook == CampusPlan.LOOK;
+    }
 
     public static String debug(MinecraftServer server) {
         LawData d = LawData.get(server);

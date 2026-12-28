@@ -46,7 +46,8 @@ public class MenuScreen extends TouchScrollScreen {
             s.data = o;
             s.sentAt = 0L;
             s.rebuildWidgets();
-        } else if (mc.screen == null) {
+        } else if (mc.screen == null || mc.screen instanceof MenuScreen) {
+            // читал план у койки, а тут с вопросом подошли: вопрос важнее
             mc.setScreen(new MenuScreen(o));
         }
     }

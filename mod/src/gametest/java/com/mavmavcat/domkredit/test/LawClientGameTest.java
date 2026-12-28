@@ -218,6 +218,12 @@ public class LawClientGameTest implements FabricClientGameTest {
                 return;
             }
 
+            if (mode.contains("halt")) {
+                this.halt();
+                LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+                return;
+            }
+
             if (mode.contains("dig")) {
                 // сразу колония и ложка: без задержания и суда
                 world.getServer().runOnServer(Campus::want);
@@ -454,7 +460,125 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(12);
     }
 
+    private String patrol() {
+        return this.on(p -> {
+            String s = Custody.debug(p);
+            return s.substring(s.indexOf("патруль"));
+        });
+    }
+
+    /** Тревога: наряд бросает всё и бежит в укрытие, до отбоя никого; участок разбит — только ищут, пока не отстроят. */
+    private void halt() {
+        this.street();
+        this.on(p -> {
+            com.mavmavcat.domkredit.law.Watch.start();
+            LawService.debugWanted(p, Crime.BREAKING, 3, 12);
+            return 0;
+        });
+        if (!this.until("наряд вышел из машины", 2400, () -> this.patrol().contains("вышли"))) {
+            return;
+        }
+
+        this.on(p -> {
+            Life.debugWar(true, -1);
+            return 0;
+        });
+        for (int i = 0; i < 6; i++) {
+            this.ctx.waitTicks(14);
+            this.snap("run" + i);
+            LOG.info("DKM-LAW сирена: {}", this.patrol());
+        }
+
+        this.until("наряд уехал в укрытие", 400, () -> this.patrol().contains("нет"));
+        this.check("не задержан", !this.on(LawService::jailed));
+        this.check("полицейских рядом нет: " + this.cops(), this.cops() == 0);
+        boolean came = false;
+        for (int i = 0; i < 40; i++) {
+            this.ctx.waitTicks(40);
+            came |= !this.patrol().contains("нет");
+        }
+
+        this.check("всю тревогу никто не приезжал", !came && !this.on(LawService::jailed) && this.on(p -> !this.rec(p).wanted.isEmpty()));
+        this.on(p -> {
+            Life.debugWar(false, -1);
+            return 0;
+        });
+        this.until("после отбоя выехали снова", 1400, () -> !this.patrol().contains("нет"));
+        // сирена, пока ещё едут: разворачиваются
+        this.on(p -> {
+            Life.debugWar(true, -1);
+            return 0;
+        });
+        this.until("развернулись на полпути", 60, () -> this.patrol().contains("нет"));
+
+        // прилёт по участку
+        this.on(p -> {
+            int[] b = PoliceHouse.box(p.level().getServer());
+            int x = (b[0] + b[2]) / 2;
+            int z = (b[1] + b[3]) / 2;
+            com.mavmavcat.domkredit.war.WarService.debugStrike(p.level(), com.mavmavcat.domkredit.war.Kind.BALLISTIC, com.mavmavcat.domkredit.war.Scar.POLICE, x, p.level().getHeight(Types.MOTION_BLOCKING, x, z), z, "участок");
+            return 0;
+        });
+        this.until("участок разбит", 2400, () -> this.on(p -> PoliceHouse.broken(p.level().getServer())));
+        this.on(p -> {
+            Life.debugWar(false, -1);
+            com.mavmavcat.domkredit.war.WarService.debugSky();
+            return 0;
+        });
+        came = false;
+        for (int i = 0; i < 90; i++) {
+            this.ctx.waitTicks(40);
+            came |= !this.patrol().contains("нет");
+        }
+
+        this.check("участок в обломках: никто не едет, но ищут", !came && this.on(p -> !this.rec(p).wanted.isEmpty() && PoliceHouse.broken(p.level().getServer())));
+        // восемь часов ремонта
+        for (int i = 0; i < 14 && this.on(p -> PoliceHouse.broken(p.level().getServer())); i++) {
+            this.sp.getServer().runCommand("time add 1000");
+            this.ctx.waitTicks(60);
+        }
+
+        this.check("участок отстроили", !this.on(p -> PoliceHouse.broken(p.level().getServer())));
+        this.until("после ремонта приехали", 1800, () -> !this.patrol().contains("нет"));
+
+        // взяли, повезли — а по участку прилетело, пока ехали
+        if (this.until("задержан", 2400, () -> this.on(LawService::jailed))) {
+            this.on(p -> {
+                int[] b = PoliceHouse.box(p.level().getServer());
+                com.mavmavcat.domkredit.war.WarService.debugScar(p.level(), com.mavmavcat.domkredit.war.Scar.POLICE, (b[0] + b[2]) / 2, PoliceHouse.debugFloor(p.level().getServer()) + 4, (b[1] + b[3]) / 2, "участок");
+                return 0;
+            });
+            this.until("отпустили под подписку", 4000, () -> !this.on(LawService::jailed) && !this.on(Custody::debugBusy));
+            this.check("вещи вернули, розыск остался", this.on(p -> !this.rec(p).wanted.isEmpty() && this.rec(p).stage == LawData.Record.FREE && com.mavmavcat.domkredit.law.Search.count(p) == 0));
+        }
+
+        this.watch("тревога");
+    }
+
+    private int cops() {
+        return this.on(p -> p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.PoliceEntity.class, p.getBoundingBox().inflate(60.0)).size());
+    }
+
     private void crime(boolean ready, String mode) {
+        this.street();
+        this.on(p -> {
+            Wallet.earn(p, 600, "проверка");
+            com.mavmavcat.domkredit.law.Watch.start();
+            LawData.Record r = this.rec(p);
+            r.convictions = 4;
+            LawService.debugWanted(p, Crime.BREAKING, 3, 12);
+            return 0;
+        });
+        this.pack();
+        int card = this.on(p -> Wallet.have(p));
+        if (!this.until("наряд выехал", 400, () -> this.on(p -> Custody.debug(p).contains("патруль нет") ? 0 : 1) == 1)) {
+            return;
+        }
+
+        this.rest(card);
+    }
+
+    private void street() {
         // у дороги, в сотне блоков от участка
         BlockPos at = this.on(p -> {
             RoadNet net = RoadNet.get(p.level().getServer());
@@ -477,20 +601,9 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.sp.getServer().runCommand("effect give @p minecraft:slow_falling 12 0 true");
         this.ctx.waitTicks(160);
         this.sp.getServer().runCommand("time set 3000");
-        this.on(p -> {
-            Wallet.earn(p, 600, "проверка");
-            com.mavmavcat.domkredit.law.Watch.start();
-            LawData.Record r = this.rec(p);
-            r.convictions = 4;
-            LawService.debugWanted(p, Crime.BREAKING, 3, 12);
-            return 0;
-        });
-        this.pack();
-        int card = this.on(p -> Wallet.have(p));
-        if (!this.until("наряд выехал", 400, () -> this.on(p -> Custody.debug(p).contains("патруль нет") ? 0 : 1) == 1)) {
-            return;
-        }
+    }
 
+    private void rest(int card) {
         if (!this.until("задержан", 2200, () -> this.on(LawService::jailed))) {
             return;
         }

@@ -1147,7 +1147,8 @@ public final class LawService {
             if (fresh) {
                 rec.escapes = 0;
                 rec.nextPatrol = soon;
-                ModChat.send(p, police("Вы в розыске: " + reason + (hot ? ". Наряд уже в пути." : ". Скоро к вам приедут.")));
+                ModChat.send(p, police("Вы в розыске: " + reason + Shift.eta(server, hot)));
+                Shift.told(p);
             } else if (hot) {
                 rec.nextPatrol = Math.min(rec.nextPatrol, soon);
             }
@@ -1226,6 +1227,10 @@ public final class LawService {
     }
 
     private static void dispatch(ServerPlayer p, LawData.Record rec, long now) {
+        if (Shift.hold(p, rec, now)) {
+            return;
+        }
+
         if (rec.nextPatrol > now + 9000L) {
             // так далеко выезд не назначают: часы мира перевели назад
             rec.nextPatrol = now + 600L;
@@ -1292,7 +1297,7 @@ public final class LawService {
     private static BlockPos cell(ServerPlayer p) {
         int i = Math.floorMod(p.getUUID().hashCode(), CELLS.length);
         MinecraftServer server = p.level().getServer();
-        return PoliceHouse.ready(server) ? PoliceHouse.cell(server, i) : CELLS[i];
+        return PoliceHouse.fit(server) ? PoliceHouse.cell(server, i) : CELLS[i];
     }
 
     /** Взят под стражу: дела собраны в одно, розыск снят. Дальше — Custody. */
@@ -1398,7 +1403,7 @@ public final class LawService {
     /** Поставить в камеру (в участке или, пока его нет, в старой тюрьме). */
     static void toCell(ServerPlayer p) {
         MinecraftServer server = p.level().getServer();
-        if (!PoliceHouse.ready(server)) {
+        if (!PoliceHouse.fit(server)) {
             buildJail(server, LawData.get(server));
         }
 
@@ -1528,6 +1533,25 @@ public final class LawService {
         p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.2F);
     }
 
+    /** Везли, а сажать некуда: отпускают под подписку. Дело то же, искать продолжат, когда отстроят участок. */
+    static void bail(ServerPlayer p) {
+        MinecraftServer server = p.level().getServer();
+        LawData law = LawData.get(server);
+        LawData.Record rec = law.record(p.getUUID());
+        rec.jailed = false;
+        rec.stage = LawData.Record.FREE;
+        rec.wanted = rec.charge;
+        rec.charge = "";
+        rec.arrests = Math.max(0, rec.arrests - 1);
+        rec.nextPatrol = now(server) + 1200L;
+        String back = Search.giveBack(p);
+        rec.searched = false;
+        rec.found = 0;
+        law.setDirty();
+        Shift.told(p);
+        ModChat.send(p, police("Подписка о невыезде: «" + rec.wanted + "». Участок отстроят — за вами приедут." + back));
+    }
+
     static BlockPos outside(MinecraftServer server, BlockPos pos) {
         ServerLevel level = server.overworld();
         List<LawService.Sold> all = sold(server);
@@ -1559,7 +1583,7 @@ public final class LawService {
 
     private static boolean inCell(ServerPlayer p) {
         MinecraftServer server = p.level().getServer();
-        if (PoliceHouse.ready(server)) {
+        if (PoliceHouse.fit(server)) {
             return PoliceHouse.cellBox(server, Math.floorMod(p.getUUID().hashCode(), CELLS.length)).contains(p.position());
         }
 
@@ -1782,7 +1806,7 @@ public final class LawService {
                     anyJailed = true;
                     if (!inCell(p)) {
                         BlockPos cell = cell(p);
-                        if (!PoliceHouse.ready(server)) {
+                        if (!PoliceHouse.fit(server)) {
                             buildJail(server, law);
                         }
 
@@ -1865,13 +1889,15 @@ public final class LawService {
 
                         if (!rec.wanted.isEmpty()) {
                             dispatch(p, rec, now);
+                        } else {
+                            Shift.forget(p);
                         }
                     }
                 }
             }
 
             if (server.getTickCount() % 100 == 7) {
-                guards(server, anyJailed && !PoliceHouse.ready(server));
+                guards(server, anyJailed && !PoliceHouse.fit(server));
             }
 
             INVITES.values().removeIf(i -> now > i.until + 1200L);

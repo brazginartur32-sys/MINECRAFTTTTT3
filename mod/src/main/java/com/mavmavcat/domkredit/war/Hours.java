@@ -253,7 +253,7 @@ public final class Hours {
 
     private static void patrol(MinecraftServer server, ServerPlayer p, long now) {
         boolean foreign = Country.away(p);
-        if (!curfew(server, foreign) || !street(p) || WarService.alert(p) || LawService.busy(p)) {
+        if (!curfew(server, foreign) || !street(p) || WarService.alert(p) || !foreign && com.mavmavcat.domkredit.law.PoliceHouse.broken(server) || LawService.busy(p)) {
             OUTSIDE.computeIfPresent(p.getUUID(), (k, v) -> v > 60 ? v - 60 : null);
             return;
         }

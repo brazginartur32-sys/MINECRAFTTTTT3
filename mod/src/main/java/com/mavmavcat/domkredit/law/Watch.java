@@ -68,7 +68,12 @@ public final class Watch {
     private static void place(Scene s, String who, Vec3 v) {
         String w = Walk.wrong(s.level, v);
         double[] q = Colony.local(s.server, v);
-        if (w == null && q[0] > 39 && q[0] < 97 && q[2] > 13 && q[2] < 62 && q[1] > 3.6) {
+        if (w != null && w.contains("Bed")) {
+            // лежит на койке: так и надо
+            return;
+        }
+
+        if (w == null && Campus.ready(s.server) && q[0] > 39 && q[0] < 97 && q[2] > 13 && q[2] < 62 && q[1] > 3.6) {
             w = "на крыше";
         }
 

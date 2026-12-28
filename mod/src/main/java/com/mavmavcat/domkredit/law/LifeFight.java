@@ -590,8 +590,17 @@ final class LifeFight {
 
             Search.again(e, () -> k);
             e.run(() -> {
+                if (e.r.doll) {
+                    // вы у стенки, а на койке кто-то спит
+                    Plan.undress(p, e.r);
+                    Plan.sus(p, e.r, 15);
+                    e.say(() -> k, "search.doll", 46);
+                }
+            });
+            e.run(() -> {
                 List<String> had = Life.contraband(e.r);
-                int chance = new int[]{80, 38, 24, 12}[Math.floorMod(e.r.stash, 4)];
+                // чем больше на вас думают, тем тщательнее ищут
+                int chance = Math.max(6, Math.min(95, new int[]{74, 34, 20, 9}[Math.floorMod(e.r.stash, 4)] + e.r.sus / 3));
                 if (had.isEmpty() || p.getRandom().nextInt(100) >= chance) {
                     e.say(() -> k, "search.clean", 34);
                     e.run(() -> {
@@ -603,6 +612,7 @@ final class LifeFight {
                     return;
                 }
 
+                Plan.sus(p, e.r, 15);
                 boolean grave = (e.r.bag & Life.UNIFORM) != 0 || e.r.rope > 0;
                 e.say(() -> k, "search.found", 40, "n", String.join(", ", had));
                 e.run(() -> {

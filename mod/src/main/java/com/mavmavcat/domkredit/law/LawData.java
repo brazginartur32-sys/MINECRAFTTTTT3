@@ -168,6 +168,11 @@ public class LawData extends SavedData {
         /** Обыскан ли после задержания и что запрещённое нашли (биты Search). */
         public boolean searched;
         public int found;
+        /** План побега (Plan), подозрение охраны 0…100, кукла на койке, в какой день подслушал пароль. */
+        public int plan;
+        public int sus;
+        public boolean doll;
+        public int password = -1;
         /** Допрос пройден — ждёт суда. */
         public boolean heard;
         /** Условный срок действует до этого времени; число приговоров. */
@@ -263,6 +268,7 @@ public class LawData extends SavedData {
                     this.convictions, this.goods, this.bads, this.account, this.sewn, this.marks, this.spoon ? 1 : 0, this.dug, this.appealed ? 1 : 0, this.fugitive ? 1 : 0
                 }
             );
+            t.putIntArray("plan", new int[]{this.plan, this.sus, this.doll ? 1 : 0, this.password});
             t.putIntArray("search", new int[]{this.searched ? 1 : 0, this.found});
             t.putString("nick", this.nick);
             t.putIntArray(
@@ -333,6 +339,14 @@ public class LawData extends SavedData {
             if (w.length >= 2) {
                 r.searched = w[0] != 0;
                 r.found = w[1];
+            }
+
+            int[] z = t.getIntArray("plan").orElse(new int[0]);
+            if (z.length >= 4) {
+                r.plan = z[0];
+                r.sus = z[1];
+                r.doll = z[2] != 0;
+                r.password = z[3];
             }
 
             r.nick = t.getStringOr("nick", "");

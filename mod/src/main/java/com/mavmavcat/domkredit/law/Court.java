@@ -162,7 +162,7 @@ public final class Court {
     static void convoy(ServerPlayer p) {
         Scene s = new Scene(p, "конвой");
         LawData.Record r = Custody.rec(p);
-        if (!PoliceHouse.ready(s.server)) {
+        if (!PoliceHouse.fit(s.server)) {
             resume(p);
             return;
         }

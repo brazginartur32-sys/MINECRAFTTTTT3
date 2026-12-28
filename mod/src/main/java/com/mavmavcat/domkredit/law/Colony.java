@@ -62,6 +62,8 @@ public final class Colony {
     static final int EXCUSED = 4096;
     /** Под защитой Серого до утра. */
     static final int SAFE = 8192;
+    /** Сегодня уже пробовал стащить форму из прачечной. */
+    static final int PEGGED = 16384;
     // части дня
     static final int P_ROLL1 = 0;
     static final int P_FOOD1 = 1;
@@ -207,6 +209,10 @@ public final class Colony {
             r.heat = 0;
             r.moved = false;
             r.bag = 0;
+            r.plan = 0;
+            r.doll = false;
+            r.password = -1;
+            r.sus = r.charge.equals(Crime.ESCAPE) ? 40 : 0;
             if (r.charge.equals(Crime.ESCAPE)) {
                 // своих помнят: кличка и уважение остались
                 r.past &= Life.HELLO;
@@ -243,7 +249,7 @@ public final class Colony {
         s.run(() -> {
             s.loose(at(s.server, 67.5, 1, 21.0));
             Scene.title(s.p, Component.literal("КОЛОНИЯ № 7").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.literal("Срок — " + Crime.hoursText(r.termAll / Crime.HOUR) + " игрового времени"), 70);
-            tell(s.p, "Живём по распорядку: проверки в 6 и 16 на плацу, еда в 7, 12 и 17, работа в швейном цехе с 8. Ночью — в бараке, можно лечь и проспать до утра.");
+            tell(s.p, "Живём по распорядку: проверки в 6 и 16 на плацу, еда в 7, 12 и 17, работа в швейном цехе с 8. Ночью — в бараке: голубая койка у стены ваша. Нажмите на неё — там и сон, и тайник, и… планы.");
             tell(s.p, "Каждая сшитая пара рукавиц — " + PAY + " ₭ на счёт и минус 20 минут срока. С половины срока и с тремя поощрениями — УДО у начальника. Кредиты и коммуналка заморожены.");
         });
     }
@@ -353,8 +359,8 @@ public final class Colony {
             LifeWar.locked(p);
         } else {
             what = NAMES[part];
-            if (!led && !Life.firm(p) && !LifeWar.duty(p, r, part, q)) {
-                duty(p, r, part, q);
+            if (!led && !Life.firm(p) && !LifeWar.duty(p, r, part, q) && !duty(p, r, part, q)) {
+                Plan.guide(p, r, part);
             }
 
             Life.second(p, r, part, q);
@@ -380,6 +386,8 @@ public final class Colony {
         r.day = day;
         r.sewn = 0;
         r.marks = 0;
+        // ночь прошла спокойно — охрана понемногу забывает
+        r.sus = Math.max(0, r.sus - 8);
         Custody.dirty(p);
     }
 
@@ -401,8 +409,8 @@ public final class Colony {
         return part == P_FOOD1 ? MEAL1 : part == P_FOOD2 ? MEAL2 : part == P_FOOD3 ? MEAL3 : 0;
     }
 
-    /** Куда сейчас надо и сделано ли. */
-    private static void duty(ServerPlayer p, LawData.Record r, int part, double[] q) {
+    /** Куда сейчас надо и сделано ли; false — сейчас ничего не должен. */
+    private static boolean duty(ServerPlayer p, LawData.Record r, int part, double[] q) {
         MinecraftServer server = p.level().getServer();
         if (part == P_ROLL1 || part == P_ROLL2) {
             int bit = part == P_ROLL1 ? ROLL1 : ROLL2;
@@ -415,10 +423,13 @@ public final class Colony {
                 } else {
                     guide(p, CampusPlan.LINE[0] + 0.5, CampusPlan.LINE[2] + 0.5, "Плац, проверка");
                 }
+
+                return true;
             }
         } else if (meal(part) != 0) {
             if ((r.marks & meal(part)) == 0) {
                 guide(p, 69.5, 41.5, "Столовая");
+                return true;
             }
         } else if (part == P_WORK1 || part == P_WORK2) {
             if (r.sewn < QUOTA && (r.marks & EXCUSED) == 0) {
@@ -430,10 +441,16 @@ public final class Colony {
                 } else {
                     guide(p, 94.4, 27.5, "Сдать рукавицы");
                 }
+
+                return true;
             }
         } else if (part == P_NIGHT) {
-            night(p, r, inBarrack(p), () -> guide(p, 50.5, 36.5, "Барак, отбой"));
+            boolean in = inBarrack(p);
+            night(p, r, in, () -> guide(p, 50.5, 36.5, "Барак, отбой"));
+            return !in && !Breakout.allowed(p, q);
         }
+
+        return false;
     }
 
     /** После отбоя надо быть на месте; кто-то идёт к стене с верёвкой — на его страх и риск. */
@@ -478,6 +495,7 @@ public final class Colony {
         r.bads++;
         Custody.dirty(p);
         tell(p, "Взыскание: " + why + " (" + r.bads + " из 3).");
+        Plan.sus(p, r, 8);
         sound(p, SoundEvents.VILLAGER_NO, 1.0F, 0.7F);
         if (r.bads >= 3) {
             shizo(p, r, 2);
@@ -497,6 +515,7 @@ public final class Colony {
         r.goods++;
         Custody.dirty(p);
         tell(p, "Поощрение: " + why + ". Всего поощрений: " + r.goods + ".");
+        Plan.sus(p, r, -10);
         sound(p, SoundEvents.PLAYER_LEVELUP, 0.6F, 1.4F);
     }
 
@@ -571,7 +590,11 @@ public final class Colony {
         }
 
         if (st.getBlock() instanceof BedBlock) {
-            bed(p, r, part, y < 0 ? u == CampusPlan.LOW_BED[0] : t == CampusPlan.BED[2] && u <= CampusPlan.BED[0]);
+            if (y < 0 ? u == CampusPlan.LOW_BED[0] : t == CampusPlan.BED[2] && u <= CampusPlan.BED[0]) {
+                Plan.open(p, null);
+            } else {
+                Breakout.sheet(p, r, part);
+            }
         } else if (u == CampusPlan.DIG[0] && t == CampusPlan.DIG[2] && y <= 2) {
             dig(p, r, part);
         } else if (st.is(Blocks.WHITE_WOOL) && u == CampusPlan.CLOTH[0]) {
@@ -582,6 +605,8 @@ public final class Colony {
             hand(p, r);
         } else if (u == CampusPlan.PHONE[0] && t == CampusPlan.PHONE[2]) {
             call(p, r, part);
+        } else if (u == CampusPlan.LAW[0] && t == CampusPlan.LAW[2] && y >= 1 && y <= 2) {
+            law(p, r, pos);
         } else if (u >= 45 && u <= 57 && t >= 51 && t <= 59 && (st.is(Blocks.LECTERN) || st.is(Blocks.BOOKSHELF) || st.is(Blocks.CHISELED_BOOKSHELF))) {
             read(p, r, part);
         } else if (t >= 50 && t <= 60 && u >= 63 && u <= 79 && (st.is(Blocks.TARGET) || st.is(Blocks.ANVIL) || st.is(Blocks.IRON_BARS) || st.is(Blocks.OAK_FENCE))) {
@@ -591,10 +616,8 @@ public final class Colony {
         return InteractionResult.FAIL;
     }
 
-    private static void bed(ServerPlayer p, LawData.Record r, int part, boolean own) {
-        if (!own) {
-            Breakout.sheet(p, r, part);
-        } else if (part != P_NIGHT) {
+    static void sleep(ServerPlayer p) {
+        if (period(p.level().getServer()) != P_NIGHT) {
             info(p, "Днём лежать не положено: отбой в 22:00.", ChatFormatting.YELLOW);
         } else {
             MinecraftServer server = p.level().getServer();
@@ -689,6 +712,20 @@ public final class Colony {
         }
     }
 
+    /** Кодекс на пюпитре: читать можно всегда, а подкованного человека на апелляции слушают внимательнее. */
+    private static void law(ServerPlayer p, LawData.Record r, BlockPos pos) {
+        if (p.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LecternBlockEntity l && l.hasBook()) {
+            p.openMenu(l);
+        }
+
+        sound(p, SoundEvents.BOOK_PAGE_TURN, 1.0F, 1.0F);
+        if ((r.past & Life.LAWYER) == 0) {
+            r.past |= Life.LAWYER;
+            Custody.dirty(p);
+            tell(p, "Вы прочитали свою статью. Дважды. Теперь на апелляции сошлётесь на пункт, а не на бабушку: шансов больше.");
+        }
+    }
+
     private static void gym(ServerPlayer p, LawData.Record r, int part, BlockState st) {
         if (part == P_WORK1 || part == P_WORK2 || part == P_NIGHT) {
             info(p, "Сейчас не время для спорта.", ChatFormatting.YELLOW);
@@ -757,13 +794,14 @@ public final class Colony {
         } else if (guardInside(p.level())) {
             r.spoon = false;
             r.dug = Math.max(0, r.dug - 40);
+            Plan.sus(p, r, 25);
             tell(p, "Инспектор Кабан: «А что это мы тут ковыряем?» Ложку отобрали, дыру замазали.");
             shizo(p, r, 4);
         } else {
             r.dug = Math.min(100, r.dug + 4);
             Custody.dirty(p);
             sound(p, SoundEvents.GRAVEL_HIT, 0.5F, 0.8F + p.getRandom().nextFloat() * 0.3F);
-            info(p, r.dug >= 100 ? "Лаз готов. Ещё нажатие — и вы на воле…" : "Подкоп: " + r.dug + " % · слушайте шаги за дверью", r.dug >= 100 ? ChatFormatting.GREEN : ChatFormatting.AQUA);
+            info(p, r.dug >= 100 ? "Лаз готов! Можно уползать — или сперва кукла на койку" : "Подкоп: " + r.dug + " % · слушайте шаги за дверью", r.dug >= 100 ? ChatFormatting.GREEN : ChatFormatting.AQUA);
         }
     }
 
@@ -1111,7 +1149,7 @@ public final class Colony {
             }
 
             r.appealed = true;
-            double chance = 0.25 + (r.lawyer > 0 ? 0.3 : 0.0) + Math.min(0.3, r.goods * 0.1) - r.bads * 0.1;
+            double chance = 0.25 + (r.lawyer > 0 ? 0.3 : 0.0) + ((r.past & Life.LAWYER) != 0 ? 0.12 : 0.0) + Math.min(0.3, r.goods * 0.1) - r.bads * 0.1;
             if (p.getRandom().nextDouble() < chance) {
                 r.termLeft = Math.max(1L, r.termLeft * 3L / 4L);
                 return "Апелляцию удовлетворили: срок сократили на четверть!";
@@ -1225,7 +1263,7 @@ public final class Colony {
                 return new String[]{
                     "Способ первый: ложка, терпение и западная стена барака. После отбоя, под шаги инспектора.", "Способ второй: четыре простыни с чужих коек, хороший узел — и западная стена за библиотекой, пока луч в стороне.",
                     "Способ третий: хлебный фургон. По утрам. Мешки не проверяют — их тычут.", "Способ четвёртый: форма, пароль дня и наглость. Пароль охрана бормочет сама, прислушайтесь."
-                }[Math.floorMod(p.getRandom().nextInt(4) + (int)Custody.day(p.level().getServer()), 4)] + " Чисто теоретически, разумеется.";
+                }[Math.floorMod(p.getRandom().nextInt(4) + (int)Custody.day(p.level().getServer()), 4)] + " Чисто теоретически. А записывать план удобнее на своей койке: нажмите на неё.";
             }
             case 12 -> {
                 if (b == 1 && r.account >= 4 && part == P_FREE) {

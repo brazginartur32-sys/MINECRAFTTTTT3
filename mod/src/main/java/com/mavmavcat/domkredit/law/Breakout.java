@@ -88,6 +88,9 @@ public final class Breakout {
         int stuck;
         boolean peppered;
         Vec3 last;
+        /** Сирена: сколько тактов погоня бежит обратно в укрытие; сказали ли об этом. */
+        int home;
+        boolean told;
 
         Hunt(UUID who, int alarm) {
             this.who = who;
@@ -191,34 +194,115 @@ public final class Breakout {
 
     // ------------------------------------------------------------------ подкоп
 
+    /** Ход под стеной: дыра в кладке, вниз, под запретной полосой и стеной, вверх в кусты. Чертёжные u, y; t всегда 37. */
+    private static final int[][] TUNNEL = {{41, 1}, {41, 0}, {41, -1}, {40, -1}, {39, -1}, {38, -1}, {37, -1}, {36, -1}, {35, -1}, {34, -1}, {34, 0}};
+    private static final double[][] CRAWL = {{42.5, 1.0}, {41.5, 1.0}, {41.5, -1.0}, {34.5, -1.0}, {34.5, 1.0}, {33.4, 1.0}};
+
     static void crawl(ServerPlayer p, LawData.Record r) {
         MinecraftServer server = p.level().getServer();
-        Event e = new Event(p, "побег: лаз");
+        Map<BlockPos, BlockState> was = new java.util.LinkedHashMap<>();
+        Event e = new Event(p, "побег: лаз") {
+            @Override
+            void end() {
+                boolean under = this.esc != null && Colony.local(this.server, this.esc.position())[1] < 0.9;
+                super.end();
+                fill(this.level, was);
+                if (under && this.p != null) {
+                    // вышел из игры на полпути: земля сомкнулась, а он — у своей койки
+                    Colony.toBed(this.p);
+                }
+            }
+        };
         e.firm = true;
+        List<Vec3> l = new ArrayList<>();
+        for (double[] q : CRAWL) {
+            l.add(Campus.at(server, q[0], q[1], CampusPlan.DIG[2] + 0.5));
+        }
+
+        com.mavmavcat.domkredit.entity.Track way = new com.mavmavcat.domkredit.entity.Track(l);
+        double[] go = {0.0};
+        // над головой ходят: тем чаще, чем больше на вас думают
+        double[] steps = r.sus >= 60 ? new double[]{4.2, 6.6, 9.2} : new double[]{4.8, 8.4};
+        int[] n = {0, 0, 0};
         e.run(() -> {
-            e.goal = "Ползком…";
-            e.pose(Campus.at(server, 42.5, 1, 37.5), 90.0F, EscortEntity.PRONE);
-            e.sound(SoundEvents.GRAVEL_STEP, 1.0F, 0.7F);
-        }).pause(24);
-        e.run(() -> e.fade("Ползком, на ощупь, в темноте…")).pause(56);
+            e.goal = "Ползите под стену";
+            e.pose(l.get(0), 90.0F, EscortEntity.PRONE);
+            for (int[] q : TUNNEL) {
+                BlockPos at = BlockPos.containing(Campus.at(server, q[0] + 0.5, q[1] + 0.1, CampusPlan.DIG[2] + 0.5));
+                was.put(at, e.level.getBlockState(at));
+                e.level.setBlock(at, q[1] == -1 && q[0] % 3 == 1 ? Blocks.LIGHT.defaultBlockState().setValue(BlockStateProperties.LEVEL, 5) : Blocks.CAVE_AIR.defaultBlockState(), com.mavmavcat.domkredit.grid.Plot.FLAGS);
+            }
+
+            e.sound(SoundEvents.GRAVEL_BREAK, 1.0F, 0.7F);
+            Scene.title(p, Component.literal("ЛАЗ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.literal("Прыжок — грести быстрее. Шаги наверху — замрите"), 60);
+        }).pause(16);
+        e.then("ползёт", 1100, null, () -> {
+            boolean jump = e.jump();
+            if (n[1] > 0) {
+                n[1]--;
+                if (jump && n[1] < 34 && n[1] % 12 == 0) {
+                    n[2]++;
+                    e.sound(SoundEvents.GRAVEL_FALL, 1.0F, 0.6F);
+                    Colony.info(p, "Земля посыпалась! Не шевелитесь…", ChatFormatting.RED);
+                } else if (n[1] == 0) {
+                    Colony.info(p, "Прошли мимо. Дальше!", ChatFormatting.GREEN);
+                } else if (n[1] % 12 == 6) {
+                    e.sound(SoundEvents.STONE_STEP, 0.9F, 0.6F);
+                }
+
+                e.esc.place(way.at(go[0]), 90.0F, false);
+                return false;
+            }
+
+            go[0] += jump ? 0.085 : 0.045;
+            if (n[0] < steps.length && go[0] >= steps[n[0]]) {
+                n[0]++;
+                n[1] = 50;
+                LifeDay.title(p, "ШАГИ НАВЕРХУ", ChatFormatting.RED, "Замрите: не прыгайте");
+            } else if (e.age % (jump ? 9 : 15) == 0) {
+                e.sound(SoundEvents.GRAVEL_HIT, 0.6F, 0.7F + p.getRandom().nextFloat() * 0.2F);
+            }
+
+            e.esc.place(way.at(go[0]), 90.0F, true);
+            return go[0] >= way.length();
+        });
         e.run(() -> {
-            e.loose(Campus.at(server, 33.5, 1, 44.5), 90.0F);
-            e.show();
-            out(p, "побег из колонии через лаз", false);
+            fill(e.level, was);
+            e.loose(Campus.at(server, 33.4, 1, CampusPlan.DIG[2] + 0.5), 90.0F);
+            e.sound(SoundEvents.GRASS_BREAK, 1.0F, 0.8F);
+            out(p, "побег из колонии через лаз", n[2] >= 2);
         });
         Life.start(p, e);
+    }
+
+    /** Земля смыкается: всё как было. */
+    private static void fill(ServerLevel level, Map<BlockPos, BlockState> was) {
+        was.forEach((k, v) -> level.setBlock(k, v, com.mavmavcat.domkredit.grid.Plot.FLAGS));
+        was.clear();
     }
 
     // ------------------------------------------------------------------ верёвка
 
     /** Чужая койка: простыня. */
     static void sheet(ServerPlayer p, LawData.Record r, int part) {
-        long now = p.level().getGameTime();
-        if (r.rope >= SHEETS) {
-            Colony.info(p, "Верёвка готова. Ночью — к западной стене, за библиотеку.", ChatFormatting.GREEN);
-        } else if (part == Colony.P_NIGHT) {
+        if (part == Colony.P_NIGHT) {
             Colony.info(p, "Тут спят. Из-под спящего простыню не вытянуть.", ChatFormatting.GRAY);
-        } else if (now - SHEET.getOrDefault(p.getUUID(), 0L) < 120L) {
+        } else {
+            linen(p, r, 120L, "снимал простыни с чужих коек");
+        }
+    }
+
+    /** Полка с чистым бельём в прачечной. */
+    static void shelf(ServerPlayer p, LawData.Record r) {
+        linen(p, r, 60L, "таскал бельё из прачечной");
+    }
+
+    /** На верёвку нужно четыре, пятая — на куклу. */
+    private static void linen(ServerPlayer p, LawData.Record r, long wait, String why) {
+        long now = p.level().getGameTime();
+        if (r.rope > SHEETS || r.rope == SHEETS && r.doll) {
+            Colony.info(p, "Хватит: под робой уже хрустит. Верёвка готова — ночью к западной стене.", ChatFormatting.GREEN);
+        } else if (now - SHEET.getOrDefault(p.getUUID(), 0L) < wait) {
             Colony.info(p, "Не всё сразу: заметят. Подождите немного.", ChatFormatting.GRAY);
         } else {
             SHEET.put(p.getUUID(), now);
@@ -226,7 +310,8 @@ public final class Breakout {
             if (k != null && k.distanceTo(p) < 14.0F && k.hasLineOfSight(p)) {
                 k.sayTo(p, Lines.pick(p, "search.found", "n", "Простыня"));
                 r.rope = 0;
-                Colony.bad(p, r, "снимал простыни с чужих коек");
+                Plan.sus(p, r, 15);
+                Colony.bad(p, r, why);
                 return;
             }
 
@@ -234,9 +319,100 @@ public final class Breakout {
             Custody.dirty(p);
             p.swing(InteractionHand.MAIN_HAND, true);
             Colony.sound(p, SoundEvents.WOOL_BREAK, 1.0F, 0.8F);
-            Colony.info(p, r.rope >= SHEETS ? "Верёвка готова! Ночью — к западной стене, за библиотеку." : "Простыня под робой: " + r.rope + " из " + SHEETS, ChatFormatting.AQUA);
+            Colony.info(p, r.rope > SHEETS ? "Лишняя простыня: сгодится на куклу." : r.rope == SHEETS ? "Верёвка готова! Ночью — к западной стене, за библиотеку." : "Простыня под робой: " + r.rope + " из " + SHEETS, ChatFormatting.AQUA);
             Colony.tell(p, "(" + Lines.pick(p, "rope.make") + ")");
         }
+    }
+
+    // ------------------------------------------------------------------ форма на верёвке
+
+    /** Форма сохнет в прачечной. Три прищепки — и каждый раз кто-нибудь проходит мимо двери. */
+    static Event steal(ServerPlayer p, LawData.Record r, BlockPos peg) {
+        Event e = new Event(p, "форма на верёвке");
+        OfficerEntity k = e.lend(Life.KABAN);
+        boolean[] tap = {false};
+        // прищепок снято, шаги идут ещё, стоял в полный рост, чем кончилось: 1 — снял, 2 — попался, 3 — ушёл
+        int[] n = {0, 0, 0, 0};
+        r.marks |= Colony.PEGGED;
+        e.run(() -> {
+            e.goal = "Снять форму тихо";
+            e.onTap = q -> tap[0] = q.equals(peg) || q.equals(peg.above());
+            LifeDay.title(p, "ФОРМА", ChatFormatting.GOLD, "Три прищепки. Услышали шаги — присядьте");
+            e.go(k, 86.5, 48.5, Direction.EAST, 1.0, Act.BACK);
+        });
+        e.then("снимает", 1200, null, () -> {
+            if (p.position().distanceTo(Vec3.atCenterOf(peg)) > 5.0) {
+                n[3] = 3;
+                return true;
+            }
+
+            if (n[1] > 0) {
+                n[1]--;
+                if (n[1] < 44 && !e.crouch()) {
+                    n[2]++;
+                }
+
+                if (n[1] % 11 == 5) {
+                    e.sound(SoundEvents.STONE_STEP, 1.0F, 0.6F);
+                }
+
+                if (n[2] > 7) {
+                    n[3] = 2;
+                    return true;
+                }
+
+                if (n[1] == 0) {
+                    n[2] = 0;
+                    Colony.info(p, "Ушёл. Следующая прищепка!", ChatFormatting.GREEN);
+                }
+
+                tap[0] = false;
+                return false;
+            }
+
+            if (e.age % 50 == 2) {
+                Colony.info(p, "Нажмите на форму: прищепка " + (n[0] + 1) + " из 3", ChatFormatting.AQUA);
+            }
+
+            if (!tap[0]) {
+                return false;
+            }
+
+            tap[0] = false;
+            n[0]++;
+            p.swing(InteractionHand.MAIN_HAND, true);
+            e.sound(SoundEvents.WOODEN_BUTTON_CLICK_ON, 0.8F, 1.7F);
+            if (n[0] >= 3) {
+                n[3] = 1;
+                return true;
+            }
+
+            n[1] = 64;
+            LifeDay.title(p, "ШАГИ!", ChatFormatting.RED, "Присядьте и сидите тихо");
+            e.go(k, n[0] == 1 ? 90.5 : 84.5, 48.5, Direction.EAST, 0.9, Act.BACK);
+            return false;
+        });
+        e.run(() -> {
+            e.onTap = null;
+            e.goal = null;
+            if (n[3] == 1) {
+                r.bag |= Life.UNIFORM;
+                Custody.dirty(p);
+                e.sound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.9F);
+                Colony.tell(p, "Форма под робой. Пахнет порошком и властью. Осталось узнать пароль дня.");
+            } else if (n[3] == 3) {
+                Colony.info(p, "Передумали. Сегодня второй раз не подобраться.", ChatFormatting.GRAY);
+            } else {
+                e.goal = "Попались";
+                e.come(() -> k, 2.0, 1.6, 140);
+                e.say(() -> k, "peg.caught", 44);
+                e.run(() -> {
+                    Plan.sus(p, r, 20);
+                    Colony.bad(p, r, "трогал форму в прачечной");
+                });
+            }
+        });
+        return e;
     }
 
     /** Прожектор западной стены: где пятно сейчас (t вдоль стены). */
@@ -285,6 +461,7 @@ public final class Breakout {
             if (n >= 24 && !climbing) {
                 SEEN.remove(p.getUUID());
                 r.rope = 0;
+                Plan.sus(p, r, 25);
                 OfficerEntity w = Colony.person(6, level);
                 if (w != null) {
                     w.act(Act.AIM);
@@ -296,6 +473,11 @@ public final class Breakout {
                 SEEN.put(p.getUUID(), 100);
             }
         }
+    }
+
+    /** Хлебный фургон стоит во дворе и ещё не уезжает. */
+    static boolean vanHere() {
+        return van != null && van.isAlive() && van.arrived() && vanAt < 1000 && !vanBusy;
     }
 
     /** Нажатия, из которых складывается побег. */
@@ -312,6 +494,25 @@ public final class Breakout {
             }
 
             Colony.info(p, "Высоко. Тут бы верёвку…", ChatFormatting.GRAY);
+            return true;
+        }
+
+        if (u == CampusPlan.SHELF[0] && Math.abs(t - CampusPlan.SHELF[2]) <= 1 && y >= 1 && st.is(Blocks.WHITE_WOOL)) {
+            shelf(p, r);
+            return true;
+        }
+
+        if (u == CampusPlan.PEG[0] && t == CampusPlan.PEG[2] && y >= 1) {
+            if ((r.bag & Life.UNIFORM) != 0) {
+                Colony.info(p, "Форма уже у вас. Вторая — это перебор.", ChatFormatting.GRAY);
+            } else if ((r.marks & Colony.PEGGED) != 0) {
+                Colony.info(p, "Сегодня тут уже крутились. Завтра.", ChatFormatting.GRAY);
+            } else if (Colony.period(p.level().getServer()) == Colony.P_NIGHT || LifeWar.alarm()) {
+                Colony.info(p, "Не сейчас.", ChatFormatting.GRAY);
+            } else {
+                Life.start(p, steal(p, r, pos.below(y - 1)));
+            }
+
             return true;
         }
 
@@ -421,7 +622,8 @@ public final class Breakout {
         e.ask(() -> g, 200, 0, () -> List.of("Пароль?"), () -> {
             List<Event.Option> o = new ArrayList<>();
             for (String s : words) {
-                o.add(Event.opt("«" + s + "»", "", () -> ok[0] = s.equals(right)));
+                boolean heard = r.password == (int)Custody.day(p.level().getServer()) && s.equals(right);
+                o.add(Event.opt("«" + s + "»" + (heard ? " ✔" : ""), heard ? "Это слово охрана бормотала сегодня." : "", () -> ok[0] = s.equals(right)));
             }
 
             return o;
@@ -460,6 +662,19 @@ public final class Breakout {
                     }
 
                     e.goal = "Через КПП — и к дороге. Не бежать!";
+                    int kept = Search.count(p);
+                    if (kept > 0) {
+                        Colony.tell(p, "Склад тут же, в бочках у прохода. Ваш мешок с биркой виден. Нажмите на бочку — и заберёте своё.");
+                        e.onTap = at -> {
+                            if (e.level.getBlockState(at).is(Blocks.BARREL) && Search.count(p) > 0) {
+                                Search.giveBack(p);
+                                e.sound(SoundEvents.BARREL_OPEN, 1.0F, 1.0F);
+                                Scene.title(p, Component.literal("СВОИ ВЕЩИ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), Component.literal("Всё на месте. Почти всё законное"), 50);
+                            }
+
+                            return true;
+                        };
+                    }
                 });
                 e.then("через КПП", 500, null, () -> {
                     double[] c = Colony.local(p);
@@ -475,6 +690,7 @@ public final class Breakout {
                     return c[2] < 11.6;
                 });
                 e.run(() -> {
+                    e.onTap = null;
                     r.bag &= ~Life.UNIFORM;
                     if (Colony.local(p)[2] < 12.5) {
                         out(p, "вышел через КПП в форме охранника", false);
@@ -492,6 +708,9 @@ public final class Breakout {
         e.say(() -> g, "gate.bad", 16);
         e.run(() -> {
             e.r.bag &= ~Life.UNIFORM;
+            e.r.searched = true;
+            Search.quiet(e.p, false);
+            Plan.sus(e.p, e.r, 25);
             wear(e.p, 1);
             LifeFight.alarm(e);
             e.hold(Scene.ground(e.level, e.p), e.p.getYRot(), EscortEntity.HANDS);
@@ -820,7 +1039,10 @@ public final class Breakout {
         COUNT.remove(p.getUUID());
         THUMB.remove(p.getUUID());
         close(p);
-        Hunt old = HUNTS.put(p.getUUID(), new Hunt(p.getUUID(), loud ? 50 : QUIET));
+        r.plan = 0;
+        // кукла на койке выигрывает время, подозрение — отнимает
+        int quiet = Math.max(240, Math.min(1500, QUIET + (r.doll ? 700 : 0) - r.sus * 4));
+        Hunt old = HUNTS.put(p.getUUID(), new Hunt(p.getUUID(), loud ? 50 : quiet));
         if (old != null) {
             old.end();
         }
@@ -842,6 +1064,12 @@ public final class Breakout {
         h.age++;
         double[] q = Colony.local(p);
         double away = Math.hypot(Math.max(0.0, Math.max(38.0 - q[0], q[0] - 97.0)), Math.max(0.0, Math.max(12.0 - q[2], q[2] - 62.0)));
+        if (h.home > 0 || Shift.alarm()) {
+            h.age--;
+            shelter(p, r, h, away);
+            return;
+        }
+
         if (h.age < h.alarm) {
             if (away > 150.0) {
                 lost(p, r, h, false);
@@ -857,6 +1085,10 @@ public final class Breakout {
             }
 
             Scene.title(p, Component.literal("ТРЕВОГА!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Вас хватились. За вами вышли с собакой").withStyle(ChatFormatting.YELLOW), 60);
+            if (r.doll) {
+                tell(p, Lines.pick(p, "doll.found"));
+                Plan.undress(p, r);
+            }
         }
 
         if (h.age < h.alarm + 220 && h.age % 11 == 0) {
@@ -952,6 +1184,52 @@ public final class Breakout {
         h.lost = dist > 34.0 && !sees || dist > 52.0 || hid ? h.lost + 1 : Math.max(0, h.lost - 1);
         if (h.lost > 110 || h.age > h.alarm + 1500) {
             lost(p, r, h, true);
+        }
+    }
+
+    /** Воздушная тревога: никого не ловят. Кто бежал следом — бегом в подвал; хватятся заново после отбоя. */
+    private static void shelter(ServerPlayer p, LawData.Record r, Hunt h, double away) {
+        if (h.home == 0 && !h.men.isEmpty()) {
+            h.home = 1;
+            h.men.get(0).sayTo(p, Lines.pick(p, "chase.alarm"));
+            Custody.bar(p, null, 0.0F, null);
+            Scene.title(p, Component.literal("СИРЕНА").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Погоня повернула в укрытие. До отбоя вас не тронут").withStyle(ChatFormatting.YELLOW), 70);
+            if (h.dog != null) {
+                h.dog.setInSittingPose(false);
+            }
+        } else if (h.home == 0 && !h.told) {
+            tell(p, Lines.pick(p, "alarm.quiet"));
+        }
+
+        h.told = true;
+        if (h.home > 0) {
+            h.home++;
+            Vec3 v = Campus.at(p.level().getServer(), 67.5, 1, 9.5);
+            for (int i = 0; i < h.men.size(); i++) {
+                if (h.home % 8 == i * 4) {
+                    h.men.get(i).wild = true;
+                    h.men.get(i).act(Act.STAND);
+                    h.men.get(i).getNavigation().moveTo(v.x, v.y, v.z, 1.3);
+                }
+            }
+
+            if (h.dog != null && h.home % 6 == 0) {
+                h.dog.getNavigation().moveTo(v.x, v.y, v.z, 1.4);
+            }
+
+            if (h.home > 140) {
+                h.end();
+                h.home = 0;
+                h.age = 0;
+                h.alarm = 280;
+                h.lost = 0;
+                h.calm = 0;
+                h.peppered = false;
+            }
+        }
+
+        if (away > 150.0) {
+            lost(p, r, h, false);
         }
     }
 
@@ -1135,6 +1413,9 @@ public final class Breakout {
         Custody.dirty(p);
         Colony.tell(p, "За побег: срок +" + more + " ч, все поощрения сгорели.");
         r.goods = 0;
+        r.plan = 0;
+        r.sus = Math.max(r.sus, 55);
+        Plan.undress(p, r);
         Event e = new Event(p, "в ШИЗО");
         e.firm = true;
         e.run(() -> {
@@ -1205,6 +1486,9 @@ public final class Breakout {
         if (help) {
             BankService.give(p, new ItemStack(Items.APPLE));
             r.nextPatrol = Math.max(r.nextPatrol, now + 1800L);
+        } else if (Shift.why(server) != Shift.ON) {
+            // 102 не отвечает: все в укрытии или участка нет
+            Colony.info(p, Lines.pick(p, Shift.alarm() ? "pass.alarm" : "pass.ruins"), ChatFormatting.GOLD);
         } else {
             r.nextPatrol = Math.min(r.nextPatrol, now + (10 + p.getRandom().nextInt(10)) * 20L);
             p.level().playSound(null, best.blockPosition(), SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.NEUTRAL, 0.5F, 1.6F);
@@ -1445,9 +1729,17 @@ public final class Breakout {
                 ModChat.send(p, Component.literal("Из-за двери: ").withStyle(ChatFormatting.BLUE).append(Component.literal("«Полиция! Откройте! Считаю до трёх. Два!»").withStyle(ChatFormatting.WHITE)));
             }
 
-            return p.position().distanceTo(mid) > 20.0;
+            return Shift.alarm() || p.position().distanceTo(mid) > 20.0;
         });
         s.run(() -> {
+            if (Shift.alarm()) {
+                // сирена застала их на крыльце
+                s.skip();
+                tell(p, Lines.pick(p, "storm.alarm"));
+                s.run(s::end);
+                return;
+            }
+
             if (p.position().distanceTo(mid) > 20.0) {
                 // ушёл через окно
                 s.skip();

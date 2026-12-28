@@ -172,6 +172,13 @@ public class PatrolCarEntity extends Mob {
         }
 
         if (--this.ttl <= 0) {
+            for (Entity e : List.copyOf(this.getPassengers())) {
+                // уехали вместе с машиной
+                if (e instanceof ModNpc) {
+                    e.discard();
+                }
+            }
+
             this.ejectPassengers();
             this.discard();
             return;

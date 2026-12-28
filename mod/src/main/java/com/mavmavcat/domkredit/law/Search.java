@@ -408,7 +408,7 @@ public final class Search extends SavedData {
     // ------------------------------------------------------------------ склад
 
     /** Сколько стопок ждёт на складе. */
-    static int count(ServerPlayer p) {
+    public static int count(ServerPlayer p) {
         return of(p).size();
     }
 

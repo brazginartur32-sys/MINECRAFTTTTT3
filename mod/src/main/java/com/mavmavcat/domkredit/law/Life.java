@@ -45,6 +45,8 @@ public final class Life {
     static final int BOSS = 2;
     static final int RIOT = 4;
     static final int OPER = 8;
+    /** Прочитал кодекс в библиотеке. */
+    static final int LAWYER = 16;
     static final int WAVED = 16;
     // люди: номера в Colony.PEOPLE
     static final int WARDEN = 0;
@@ -73,7 +75,7 @@ public final class Life {
     static final int SHIRK = 2;
     static final int CALM = 3;
     /** Чем занимаются в колонии: здания, у стен которых не ругаются. */
-    private static final int[][] INDOORS = {{64, 12, 70, 18}, {45, 14, 59, 22}, {41, 34, 59, 46}, {62, 34, 79, 46}, {82, 18, 96, 30}, {84, 34, 96, 44}, {44, 50, 58, 60}, {80, 13, 92, 17}};
+    private static final int[][] INDOORS = {{64, 12, 70, 18}, {45, 14, 59, 22}, {41, 34, 59, 46}, {62, 34, 79, 46}, {82, 18, 96, 30}, {84, 34, 96, 44}, {44, 50, 58, 60}, {80, 13, 92, 17}, {83, 49, 91, 57}};
 
     private record Kind(String id, int parts, double weight, Predicate<ServerPlayer> can, Function<ServerPlayer, Event> make) {
     }
@@ -130,6 +132,7 @@ public final class Life {
         Lines.reset();
         LifeWar.reset();
         Breakout.reset();
+        Plan.reset();
     }
 
     // ------------------------------------------------------------------ что идёт сейчас
@@ -445,12 +448,12 @@ public final class Life {
 
         double all = 0.0;
         for (Kind k : can) {
-            all += k.weight;
+            all += weight(k, r);
         }
 
         double x = p.getRandom().nextDouble() * all;
         for (Kind k : can) {
-            x -= k.weight;
+            x -= weight(k, r);
             if (x <= 0.0) {
                 seen.merge(k.id, 1, Integer::sum);
                 Event made = k.make.apply(p);
@@ -461,6 +464,11 @@ public final class Life {
                 return;
             }
         }
+    }
+
+    /** За кем присматривают, к тому и со шмоном ходят чаще. */
+    private static double weight(Kind k, LawData.Record r) {
+        return k.id.equals("шмон") ? k.weight * (0.6 + r.sus / 32.0) : k.weight;
     }
 
     /** Кто-нибудь рядом что-нибудь говорит: над головой, без чата. */
@@ -481,7 +489,11 @@ public final class Life {
             int i = l.get(p.getRandom().nextInt(l.size()));
             OfficerEntity o = Colony.person(i, p.level());
             boolean meal = Colony.meal(part) != 0 && i >= DED;
-            o.bubble(Lines.pick(p, i < DED ? part == Colony.P_NIGHT ? "guard.night" : "guard.idle" : meal ? "eat.near" : "idle." + i, "n", password(p)));
+            String s = Lines.pick(p, i < DED ? part == Colony.P_NIGHT ? "guard.night" : "guard.idle" : meal ? "eat.near" : "idle." + i, "n", password(p));
+            o.bubble(s);
+            if (i < DED) {
+                Plan.hear(p, s);
+            }
         }
     }
 

@@ -65,6 +65,7 @@ public final class Custody {
         BARS.clear();
         Life.reset();
         Patrol.reset();
+        Shift.reset();
         Walk.reset();
     }
 
@@ -139,6 +140,7 @@ public final class Custody {
 
     public static void tick(MinecraftServer server) {
         Patrol.tick(server);
+        Shift.tick(server);
         Walk.tick(server);
         for (UUID id : new ArrayList<>(SCENES.keySet())) {
             Scene s = SCENES.get(id);
@@ -166,6 +168,10 @@ public final class Custody {
 
         Colony.tick(server);
         Life.tick(server);
+        if (server.getTickCount() % 20 == 3 && Campus.ready(server)) {
+            Plan.tick(server);
+        }
+
         if (server.getTickCount() % 20 == 11) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 LawData.Record r = LawData.get(server).records.get(p.getUUID());
@@ -546,6 +552,11 @@ public final class Custody {
         s.then("подъезжают", 260, null, () -> s.car == null || s.car.arrived());
         s.pause(6);
         alight(s);
+        if (PoliceHouse.broken(s.server)) {
+            ruins(s);
+            return;
+        }
+
         s.walk(() -> {
             List<Vec3> l = Walk.path(s.level, s.esc.position(), pt(h, 8.5, 1, -0.6));
             l.addAll(pts(h, IN));
@@ -568,6 +579,37 @@ public final class Custody {
         s.run(() -> s.sound(SoundEvents.VILLAGER_WORK_CARTOGRAPHER, 1.0F, 1.0F)).pause(14);
         s.then("слова", 24, () -> s.speak(duty[0], r.arrests > 1 ? "Опять к нам. Камера ваша, матрас помнит." : "В камеру. Следователь скоро подойдёт."), () -> false);
         lock(s, h, r, false, false);
+    }
+
+    /** Привезли, а участка нет: пока ехали, прилетело. Сажать некуда — снимают наручники и отпускают под подписку. */
+    private static void ruins(Scene s) {
+        s.run(() -> {
+            for (ModNpc n : new ModNpc[]{s.front, s.rear}) {
+                if (n != null) {
+                    n.lookAt(pt(station(s.server), 8.5, 3, 6));
+                }
+            }
+        }).pause(24);
+        s.run(() -> s.speak(s.front, Lines.pick(s.p, "ruins.where"))).pause(50);
+        s.run(() -> s.speak(s.rear == null ? s.front : s.rear, Lines.pick(s.p, "ruins.next"))).pause(50);
+        Grab.off(s, () -> s.front, null, s.p.getYRot());
+        s.run(() -> LawService.bail(s.p)).pause(16);
+        s.run(() -> {
+            if (s.car != null) {
+                for (ModNpc n : new ModNpc[]{s.front, s.rear}) {
+                    if (n != null) {
+                        n.startRiding(s.car, true, true);
+                    }
+                }
+
+                s.sound(SoundEvents.IRON_DOOR_CLOSE, 0.8F, 1.3F);
+                RoadNet.Node st = Patrol.station(s.server);
+                List<Vec3> way = st == null ? List.of() : RoadRide.head(RoadRide.from(RoadNet.get(s.server), st, s.car.getX() + 90.0, s.car.getZ() + 90.0), 60.0);
+                if (way.size() > 4 && way.get(0).distanceTo(s.car.position()) < 14.0) {
+                    s.car.drive(way, 0.6, false);
+                }
+            }
+        }).pause(50);
     }
 
     /** Из приёмной (или сверху) — в камеру, дверь закрывается, сцена кончается. arrest — срок уже назначен, допроса не будет. */
@@ -605,7 +647,7 @@ public final class Custody {
         Scene s = new Scene(p, "допрос");
         Talk t = new Talk();
         TALKS.put(p.getUUID(), t);
-        if (!PoliceHouse.ready(server)) {
+        if (!PoliceHouse.fit(server)) {
             // участка нет — следователь приходит к решётке старой тюрьмы
             LawService.toCell(p);
             BlockPos c = p.blockPosition();

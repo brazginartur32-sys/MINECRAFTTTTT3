@@ -42,6 +42,8 @@ final class Patrol {
     private int run;
     private boolean fled;
     private Vec3 last;
+    /** Сирена: сколько тактов бегут к машине. */
+    private int back;
 
     private Patrol(ServerPlayer p) {
         this.level = p.level();
@@ -195,6 +197,8 @@ final class Patrol {
                 }
 
                 a.leave(p, false);
+            } else if (a.back > 0 || Shift.why(server) != Shift.ON) {
+                a.retreat(p);
             } else {
                 a.step(p);
             }
@@ -205,7 +209,10 @@ final class Patrol {
         ALL.remove(this.who);
         for (PoliceEntity c : this.cops) {
             if (this.car != null && this.car.isAlive()) {
-                c.discard();
+                // кто сел — уезжает вместе с машиной
+                if (c.getVehicle() != this.car) {
+                    c.discard();
+                }
             } else {
                 c.away();
             }
@@ -225,6 +232,48 @@ final class Patrol {
 
         if (lost && p != null) {
             LawService.escaped(p);
+        }
+    }
+
+    /** Тревога: задержания не будет. Кто в пути — разворачивается, кто вышел — бегом к машине и в укрытие. */
+    private void retreat(ServerPlayer p) {
+        this.cops.removeIf(c -> !c.isAlive());
+        boolean car = this.car != null && this.car.isAlive();
+        if (this.back++ == 0) {
+            if (!this.out || this.cops.isEmpty()) {
+                ModChat.send(p, LawService.police(Lines.pick(p, "cop.alarm.car")));
+                this.leave(p, false);
+                return;
+            }
+
+            this.cops.get(0).sayTo(p, Lines.pick(p, "cop.alarm"));
+            Scene.title(p, Component.literal("ТРЕВОГА").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Наряд бежит в укрытие. Вам бы тоже").withStyle(ChatFormatting.YELLOW), 60);
+            for (PoliceEntity c : this.cops) {
+                c.chasing = false;
+                c.puppet();
+            }
+        }
+
+        boolean all = car;
+        for (int i = 0; i < this.cops.size(); i++) {
+            PoliceEntity c = this.cops.get(i);
+            if (!car) {
+                Vec3 d = new Vec3(c.getX() - p.getX(), 0.0, c.getZ() - p.getZ());
+                Vec3 to = c.position().add(d.lengthSqr() < 0.01 ? new Vec3(12.0, 0.0, 0.0) : d.normalize().scale(12.0));
+                Walk.toward(c, Walk.floor(this.level, to), 0.3);
+            } else if (c.getVehicle() != this.car) {
+                Vec3 to = Walk.floor(this.level, this.car.beside(i == 0, i == 0 ? 0.0 : 0.2));
+                if (c.position().distanceTo(to) < 0.8 || Walk.toward(c, to, 0.3)) {
+                    c.startRiding(this.car, true, true);
+                    this.level.playSound(null, this.car.blockPosition(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.NEUTRAL, 0.8F, 1.3F);
+                } else {
+                    all = false;
+                }
+            }
+        }
+
+        if (all || this.back > (car ? 160 : 60)) {
+            this.leave(p, false);
         }
     }
 

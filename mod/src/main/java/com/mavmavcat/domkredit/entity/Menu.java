@@ -22,6 +22,12 @@ public final class Menu {
         this.o.addProperty("title", npc.getCustomName() == null ? "" : npc.getCustomName().getString());
     }
 
+    /** Окно без собеседника: своя койка, тайник, план. */
+    public Menu(String title) {
+        this.o.addProperty("npc", -1);
+        this.o.addProperty("title", title);
+    }
+
     public Menu line(String text) {
         this.lines.add(text);
         return this;
@@ -52,6 +58,10 @@ public final class Menu {
         }
 
         ServerPlayNetworking.send(p, new MenuPayload(this.o.toString()));
+    }
+
+    public static void open(ServerPlayer p, Menu m, String toast) {
+        m.send(p, toast);
     }
 
     public static void open(ServerPlayer p, OfficerEntity npc, String toast) {
@@ -104,6 +114,11 @@ public final class Menu {
 
     /** Нажали кнопку: действие и снова меню со свежими строками. */
     public static void act(ServerPlayer p, int entity, int a, int b) {
+        if (entity == -1) {
+            com.mavmavcat.domkredit.law.Plan.act(p, a, b);
+            return;
+        }
+
         Entity e = p.level().getEntity(entity);
         if (a == com.mavmavcat.domkredit.law.Life.CHOICE) {
             close(p);

@@ -379,7 +379,7 @@ final class Walk {
                 }
 
                 double rise = feet - n.feet;
-                double cost = (i >= 4 ? 1.414 : 1.0) + (rise > 0.6 ? 1.2 : rise < -0.6 ? 0.4 - rise * 0.6 : 0.0) + tight(g, nx, y, nz);
+                double cost = (i >= 4 ? 1.414 : 1.0) + (rise > 0.6 ? 1.2 : rise < -1.1 ? 3.0 - rise * 4.0 : rise < -0.6 ? 1.0 : 0.0) + tight(g, nx, y, nz);
                 if (n.g + cost < m.g - 1.0E-6) {
                     m.g = n.g + cost;
                     m.from = n;
@@ -392,6 +392,10 @@ final class Walk {
         List<Vec3> cells = new ArrayList<>();
         for (Node n = best; n != null; n = n.from) {
             cells.add(0, n.at());
+            if (n.from != null && n.from.feet - n.feet > 1.1) {
+                // с уступа спрыгивают: сперва шаг за край, потом вниз — а не съезжают по воздуху
+                cells.add(0, new Vec3((n.x - n.from.x) * 0.85 + n.from.x + 0.5, n.from.feet, (n.z - n.from.z) * 0.85 + n.from.z + 0.5));
+            }
         }
 
         return new Route(pull(g, from, cells, full ? to : null), full);

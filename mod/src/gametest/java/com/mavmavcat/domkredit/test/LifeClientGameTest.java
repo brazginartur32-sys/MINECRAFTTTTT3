@@ -312,6 +312,10 @@ public class LifeClientGameTest implements FabricClientGameTest {
                 this.beds();
             }
 
+            if (mode.contains("plan")) {
+                this.plan();
+            }
+
             if (mode.contains("war")) {
                 this.war(only);
             }
@@ -421,6 +425,114 @@ public class LifeClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(900);
         String day = this.on(Colony::debugNight);
         this.check("днём встали, двойников нет: " + day, day.isEmpty());
+    }
+
+    private boolean choose(String text) {
+        boolean ok = this.ctx.computeOnClient(mc -> {
+            if (mc.screen instanceof MenuScreen m) {
+                for (var w : m.children()) {
+                    if (w instanceof net.minecraft.client.gui.components.Button q && q.active && q.getMessage().getString().contains(text)) {
+                        q.onPress(null);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        });
+        this.check("нажали «" + text + "»", ok);
+        this.ctx.waitTicks(12);
+        return ok;
+    }
+
+    private void tap(int u, int y, int t) {
+        this.on(p -> {
+            LawData d = LawData.get(p.level().getServer());
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(d.cx + u, d.cy + y, d.cz + t);
+            com.mavmavcat.domkredit.law.LawService.onUseBlock(p, p.level(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(at), net.minecraft.core.Direction.UP, at, false));
+            return 0;
+        });
+        this.ctx.waitTicks(6);
+    }
+
+    /** План побега: окно у койки, простыни, кукла, форма из прачечной — и ремонт колонии из прошлой версии. */
+    private void plan() {
+        this.camera(CameraType.FIRST_PERSON);
+        this.calm();
+        this.time(13000);
+        this.calm();
+        this.on(p -> {
+            Campus.debugOld(p.level().getServer());
+            return 0;
+        });
+        this.until("колонию перестроили", 2400, () -> this.on(p -> Campus.debugFresh(p.level().getServer())));
+        int[] shelf = {90, 1, 55};
+        int[] peg = {84, 2, 54};
+        this.go(43.5, 1, 37.5, 90);
+        this.tap(43, 1, 36);
+        this.snap("койка");
+        LOG.info("DKM-LIFE {}", this.<String>on(com.mavmavcat.domkredit.law.Plan::debug));
+        for (String s : List.of("лаз", "верёв", "форм", "фургон")) {
+            if (this.choose(s)) {
+                this.snap("план " + s);
+                LOG.info("DKM-LIFE {}", this.<String>on(com.mavmavcat.domkredit.law.Plan::debug));
+                this.choose("Передумать");
+            }
+        }
+
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.go(88.5, 1, 54.5, -90);
+        for (int i = 0; i < 6; i++) {
+            this.tap(shelf[0], shelf[1], shelf[2]);
+            this.ctx.waitTicks(64);
+        }
+
+        this.snap("бельё");
+        this.check("простыней набрали: " + this.on(p -> this.rec(p).rope), this.on(p -> this.rec(p).rope) == 5);
+        this.go(43.5, 1, 37.5, 90);
+        this.tap(43, 1, 36);
+        this.choose("верёв");
+        if (this.choose("Сложить")) {
+            this.check("кукла на койке", this.on(p -> this.rec(p).doll));
+        }
+
+        this.ctx.runOnClient(mc -> mc.setScreen(null));
+        this.ctx.waitTicks(40);
+        this.snap("кукла");
+
+        // форма: три прищепки, на шаги — присесть
+        for (int round = 0; round < 2; round++) {
+            boolean sneak = round == 0;
+            this.go(86.0, 1, 54.5, 90);
+            this.on(p -> {
+                this.rec(p).marks &= ~16384;
+                this.rec(p).bag &= ~4;
+                return 0;
+            });
+            this.ctx.waitTicks(10);
+            this.tap(peg[0], peg[1], peg[2]);
+            this.camera(CameraType.THIRD_PERSON_BACK);
+            for (int i = 0; i < 60 && !this.on(p -> Life.debugIdle(p)); i++) {
+                String title = this.on(p -> Life.debug(p));
+                this.tap(peg[0], peg[1], peg[2]);
+                if (sneak) {
+                    this.ctx.getInput().holdKey(o -> o.keyShift);
+                }
+
+                this.ctx.waitTicks(20);
+                if (i % 5 == 1) {
+                    this.snap("форма " + round);
+                }
+
+                LOG.info("DKM-LIFE форма: {}", title);
+            }
+
+            this.ctx.getInput().releaseKey(o -> o.keyShift);
+            LOG.info("DKM-LIFE форма, итог: {}", this.<String>on(p -> "сумка " + this.rec(p).bag + ", взысканий " + this.rec(p).bads + ", подозрение " + this.rec(p).sus));
+            this.calm();
+        }
+
+        this.after("план");
     }
 
     private void war(String only) {
