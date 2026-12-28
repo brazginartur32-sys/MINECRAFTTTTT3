@@ -622,7 +622,9 @@ public final class LawService {
 
             Street.fight(p, r);
             makeWanted(p, Crime.ASSAULT, 150, true);
-            onSight(p, Crime.ASSAULT);
+            if (!onSight(p, Crime.ASSAULT)) {
+                Beat.heard(p, r);
+            }
         }
     }
 
@@ -1803,9 +1805,15 @@ public final class LawService {
             Street.fight(p, who);
         }
 
-        if (person && !com.mavmavcat.domkredit.rail.Country.away(p) && !Patrol.active(p.getUUID())) {
-            onSight(p, Crime.ASSAULT);
+        if (person && !com.mavmavcat.domkredit.rail.Country.away(p) && !Patrol.active(p.getUUID()) && !onSight(p, Crime.ASSAULT) && !p.isCreative() && !p.isSpectator()) {
+            Beat.heard(p, who);
         }
+    }
+
+    /** Прибежали на крик, а драчун ещё здесь, и побитый показывает на него. */
+    static void witness(ServerPlayer p, ModNpc cop) {
+        makeWanted(p, Crime.ASSAULT, 150, true, 3, 0);
+        Beat.strike(p, cop, "beat.witness");
     }
 
     public static void guardTalk(GuardEntity g) {

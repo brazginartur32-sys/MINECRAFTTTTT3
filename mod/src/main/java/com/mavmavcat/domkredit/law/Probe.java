@@ -140,6 +140,11 @@ public final class Probe {
         return true;
     }
 
+    /** Обход услышал крик побитого, но драки не видел. */
+    public static boolean heard(ServerPlayer p, net.minecraft.world.entity.Entity victim) {
+        return Beat.debugHeard(p, victim);
+    }
+
     public static boolean near(ServerPlayer p, int i, double far) {
         OfficerEntity o = Colony.person(i, p.level());
         return o != null && o.distanceTo(p) < far;

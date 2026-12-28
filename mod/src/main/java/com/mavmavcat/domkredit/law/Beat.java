@@ -18,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.player.Player;
 
@@ -35,7 +36,7 @@ final class Beat {
 
     private static final class Pair {
         final ServerLevel level;
-        final UUID near;
+        UUID near;
         final boolean foreign;
         final List<PoliceEntity> men = new ArrayList<>();
         final List<BlockPos> way = new ArrayList<>();
@@ -46,6 +47,9 @@ final class Beat {
         int slow;
         double left = 1.0E9;
         boolean hello;
+        /** Кто кричал и сколько ещё к нему бежать. */
+        Entity victim;
+        int heard;
 
         Pair(ServerPlayer p, boolean foreign) {
             this.level = p.level();
@@ -195,6 +199,10 @@ final class Beat {
             return true;
         }
 
+        if (q.victim != null) {
+            return runs(p, q);
+        }
+
         if (d < 9.0F && !p.isInvisible()) {
             // идут и поглядывают
             for (PoliceEntity c : q.men) {
@@ -261,6 +269,75 @@ final class Beat {
                 b.getNavigation().moveTo(a, s > 5.0 ? 1.15 : 0.8);
             } else if (s < 1.2) {
                 b.getNavigation().stop();
+            }
+        }
+
+        return true;
+    }
+
+    /** Драку никто при погонах не видел, но крик слышно и за углом: обход разворачивается и бежит. */
+    static void heard(ServerPlayer p, Entity victim) {
+        boolean foreign = Country.away(p);
+        if (Patrol.active(p.getUUID()) || Custody.busy(p) || !quiet(p.level().getServer(), foreign)) {
+            return;
+        }
+
+        for (Pair q : PAIRS) {
+            if (q.foreign != foreign || q.level != p.level() || q.victim != null || q.men.isEmpty() || q.men.get(0).distanceTo(victim) > 30.0F) {
+                continue;
+            }
+
+            q.victim = victim;
+            q.heard = 320;
+            q.near = p.getUUID();
+            q.hello = true;
+            q.wait = 0;
+            for (PoliceEntity c : q.men) {
+                c.act(Act.STAND);
+            }
+
+            q.men.get(0).sayTo(p, Lines.pick(p, "beat.heard"));
+            return;
+        }
+    }
+
+    /** Бегут на крик. Застали обоих — побитый показывает пальцем; драчуна и след простыл — записали приметы и пошли дальше. */
+    private static boolean runs(ServerPlayer p, Pair q) {
+        Entity v = q.victim;
+        PoliceEntity a = q.men.get(0);
+        if (--q.heard <= 0 || !v.isAlive() || v.isRemoved() || LawService.jailed(p) || Custody.busy(p)) {
+            q.victim = null;
+            return true;
+        }
+
+        if (a.distanceTo(v) < 6.0F) {
+            PoliceEntity by = q.men.stream().filter(c -> Eyes.sees(c, p, 16.0)).findFirst().orElse(null);
+            if (by != null && p.distanceTo(v) < 14.0F && !p.isInvisible()) {
+                q.victim = null;
+                if (v instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) {
+                    p.level().broadcastEntityEvent(v, (byte)13);
+                }
+
+                LawService.witness(p, by);
+                return PAIRS.contains(q);
+            }
+
+            if (a.distanceTo(v) < 3.2F) {
+                q.victim = null;
+                q.wait = 70;
+                a.getNavigation().stop();
+                a.act(Act.WRITE);
+                a.sayTo(p, Lines.pick(p, "beat.late"));
+                return true;
+            }
+        }
+
+        if (q.age % 10 == 0) {
+            for (int i = 0; i < q.men.size(); i++) {
+                PoliceEntity c = q.men.get(i);
+                if (c.distanceTo(v) > 2.6F) {
+                    c.getNavigation().moveTo(v, 1.2 - i * 0.06);
+                }
             }
         }
 
@@ -372,6 +449,10 @@ final class Beat {
 
     /** Кто-то при погонах видел это своими глазами: берут на месте. */
     static void strike(ServerPlayer p, ModNpc cop) {
+        strike(p, cop, "beat.strike");
+    }
+
+    static void strike(ServerPlayer p, ModNpc cop, String key) {
         if (Patrol.active(p.getUUID())) {
             Patrol.shock(p);
             return;
@@ -379,7 +460,7 @@ final class Beat {
 
         boolean foreign = Country.away(p);
         List<PoliceEntity> men = take(p, cop, foreign, 24.0);
-        cop.sayTo(p, Lines.pick(p, "beat.strike"));
+        cop.sayTo(p, Lines.pick(p, key));
         if (men.isEmpty() || !Patrol.join(p, men, true)) {
             Patrol.help(p, cop);
         }
@@ -389,6 +470,12 @@ final class Beat {
 
     static boolean debugSend(ServerPlayer p) {
         return send(p, Country.away(p)) != null;
+    }
+
+    /** Крик, который услышали, но не видели. */
+    static boolean debugHeard(ServerPlayer p, Entity victim) {
+        heard(p, victim);
+        return PAIRS.stream().anyMatch(q -> q.victim != null);
     }
 
     static int debugCount(ServerPlayer p) {

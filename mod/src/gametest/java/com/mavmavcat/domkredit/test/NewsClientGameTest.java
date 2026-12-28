@@ -845,6 +845,33 @@ public class NewsClientGameTest implements FabricClientGameTest {
             this.until("довезли до участка", 4000, () -> !this.on(Custody::debugBusy) && this.on(p -> this.rec(p).stage != LawData.Record.TAKEN));
             this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
         });
+        this.part("крик", () -> {
+            for (int k = 0; k < 2; k++) {
+                boolean stay = k == 0;
+                this.sp.getServer().runCommand("tp @p " + home.getX() + " " + (home.getY() + 1) + " " + home.getZ());
+                this.clean();
+                boolean out = this.on(Probe::beat);
+                this.sp.getServer().runCommand("execute at @p run summon minecraft:villager ~1.5 ~ ~ {NoAI:1b}");
+                this.ctx.waitTicks(20);
+                boolean ran = this.on(p -> {
+                    var l = p.level().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, p.getBoundingBox().inflate(4.0));
+                    return !l.isEmpty() && Probe.heard(p, l.get(0));
+                });
+                this.check("крик услышали (" + (stay ? "остался" : "ушёл") + ")", out && ran);
+                if (stay) {
+                    this.until("прибежали и взяли", 700, () -> this.on(p -> LawService.wanted(p) || LawService.jailed(p)));
+                } else {
+                    this.sp.getServer().runCommand("execute at @p run tp @p ~45 ~20 ~");
+                    this.sp.getServer().runCommand("effect give @p minecraft:slow_falling 20 0 true");
+                    this.ctx.waitTicks(360);
+                    this.snap("ушёл");
+                    this.check("ушёл до них — дела нет", this.on(p -> !LawService.wanted(p) && !LawService.jailed(p)));
+                }
+
+                this.clean();
+                this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
+            }
+        });
         for (int s = 0; s < STYLE.length; s++) {
             int style = s;
             this.part(STYLE[s], () -> {
