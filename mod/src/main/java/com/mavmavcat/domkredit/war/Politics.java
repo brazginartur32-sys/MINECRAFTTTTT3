@@ -43,7 +43,7 @@ final class Politics {
         "Мирный договор", "Победа Кредитограда по очкам", "Победа Штайнбурга по очкам", "Заморозка конфликта", "Отставка президента", "Мир с посредниками", "Кончились ракеты", "Причина отпала", "Народная дипломатия",
         "Небо на замке", "Большая сделка", "Футбол вместо войны"
     };
-    private static final int HONEST = 0;
+    static final int HONEST = 0;
     private static final int WIN_K = 1;
     private static final int WIN_S = 2;
     private static final int FREEZE = 3;
@@ -372,6 +372,13 @@ final class Politics {
     private static final String[] SIREN = {
         "Переговоры прервала сирена. {X} ударил прямо во время встречи — {pX} [pX:говорит/говорит], что [pX:не знал/не знала]",
         "Президенты ещё сидели за столом, когда {X} поднял ракеты. Стол перевернули, договор не подписали"
+    };
+
+    /** Мир, подписанный лично: соседи уступили, уступили мы, поровну. */
+    static final String[][] SIGNED = {
+        {"{pK} и {pS} подписали мир. {S} уступил почти во всём и просит не злорадствовать. Война окончена", "Мир подписан на встрече президентов. Последнее слово осталось за нами, соседи спорить устали. Война окончена"},
+        {"{pK} и {pS} подписали мир. {K} уступил больше, зато сирены молчат. Война окончена", "Мир подписан на встрече президентов. Условия так себе, тишина — отличная. Война окончена"},
+        {"{pK} и {pS} подписали мир. Лично, одной ручкой на двоих. Война окончена", "Мир подписан на встрече президентов. Протокол занял три строчки, рукопожатие — две минуты. Война окончена"}
     };
 
     /** Итоги: по два рассказа на каждый. */
@@ -925,13 +932,18 @@ final class Politics {
     }
 
     static void end(MinecraftServer server, WarData d, Random rng, int id) {
+        end(server, d, rng, id, null);
+    }
+
+    /** told — мир подписали лично президенты на встрече, и рассказать надо об этом, а не о петиции или пустых складах. */
+    static void end(MinecraftServer server, WarData d, Random rng, int id, String[] told) {
         if (id == RESIGN && d.aggressor == 0 && com.mavmavcat.domkredit.law.President.name() != null) {
             // в отставку игрока отправляют выборы и парламент, а не случай
             id = PEOPLE;
         }
 
         long n = Math.max(1L, 1L + d.day - d.startedAt / 24000L);
-        String text = fill(ENDINGS[id][rng.nextInt(2)], d, 0);
+        String text = fill(told == null ? ENDINGS[id][rng.nextInt(2)] : told[rng.nextInt(told.length)], d, 0);
         d.outcome = id;
         d.history.add("№" + d.wars + " · " + n + " дн. · " + OUTCOMES[id]);
         while (d.history.size() > 6) {

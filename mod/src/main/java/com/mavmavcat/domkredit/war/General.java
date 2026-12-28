@@ -210,15 +210,9 @@ public final class General {
         d.setDirty();
     }
 
-    /** Мир: 0 — ничья, 1 — «просто договорились о поводе», 2 — «народ заставил», 3 — торговля. */
+    /** Мир, подписанный на встрече: 0 — поровну, 1 — уступили соседи, 2 — уступили мы. */
     public static void peace(MinecraftServer server, int how) {
-        int id = switch (how) {
-            case 1 -> Politics.CAUSE;
-            case 2 -> Politics.PEOPLE;
-            case 3 -> Politics.TRADE;
-            default -> Politics.EMPTY;
-        };
-        Politics.end(server, WarData.get(server), new Random(server.getTickCount()), id);
+        Politics.end(server, WarData.get(server), new Random(server.getTickCount()), Politics.HONEST, Politics.SIGNED[how == 1 ? 0 : how == 2 ? 1 : 2]);
     }
 
     /** Не бить по энергетике и домам. */
