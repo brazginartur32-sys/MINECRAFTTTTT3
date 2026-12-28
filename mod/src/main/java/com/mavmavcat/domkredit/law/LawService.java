@@ -628,6 +628,18 @@ public final class LawService {
         }
     }
 
+    /** Взяли с поличным: «наряд в пути» писать поздно, он уже держит за рукав. */
+    private static void caught(ServerPlayer p, String what) {
+        here = true;
+        try {
+            makeWanted(p, what, 150, true, 3, 0);
+        } finally {
+            here = false;
+        }
+    }
+
+    private static boolean here;
+
     /** Полиция видела это своими глазами: заявления не ждут, берут на месте. */
     private static boolean onSight(ServerPlayer p, String what) {
         if (p.isCreative() || p.isSpectator() || jailed(p) || Custody.busy(p) || Shift.alarm()) {
@@ -639,7 +651,7 @@ public final class LawService {
             return false;
         }
 
-        makeWanted(p, what, 150, true, 3, 0);
+        caught(p, what);
         Beat.strike(p, cop);
         return true;
     }
@@ -1243,7 +1255,7 @@ public final class LawService {
             if (fresh) {
                 rec.escapes = 0;
                 rec.nextPatrol = soon;
-                ModChat.send(p, police("Вы в розыске: " + reason + Shift.eta(server, hot)));
+                ModChat.send(p, police((here ? "С поличным: " : "Вы в розыске: ") + reason + (here ? ". Наряд уже здесь." : Shift.eta(server, hot))));
                 Shift.told(p);
             } else if (hot) {
                 rec.nextPatrol = Math.min(rec.nextPatrol, soon);
@@ -1812,7 +1824,7 @@ public final class LawService {
 
     /** Прибежали на крик, а драчун ещё здесь, и побитый показывает на него. */
     static void witness(ServerPlayer p, ModNpc cop) {
-        makeWanted(p, Crime.ASSAULT, 150, true, 3, 0);
+        caught(p, Crime.ASSAULT);
         Beat.strike(p, cop, "beat.witness");
     }
 

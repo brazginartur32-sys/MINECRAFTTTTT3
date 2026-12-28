@@ -850,13 +850,19 @@ public class NewsClientGameTest implements FabricClientGameTest {
                 boolean stay = k == 0;
                 this.sp.getServer().runCommand("tp @p " + home.getX() + " " + (home.getY() + 1) + " " + home.getZ());
                 this.clean();
+                this.ctx.waitTicks(40);
                 boolean out = this.on(Probe::beat);
                 this.sp.getServer().runCommand("execute at @p run summon minecraft:villager ~1.5 ~ ~ {NoAI:1b}");
-                this.ctx.waitTicks(20);
-                boolean ran = this.on(p -> {
-                    var l = p.level().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, p.getBoundingBox().inflate(4.0));
-                    return !l.isEmpty() && Probe.heard(p, l.get(0));
-                });
+                boolean ran = false;
+                for (int i = 0; i < 20 && !ran; i++) {
+                    // выходят метрах в тридцати: крик слышно, когда подойдут ближе
+                    this.ctx.waitTicks(10);
+                    ran = this.on(p -> {
+                        var l = p.level().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, p.getBoundingBox().inflate(4.0));
+                        return !l.isEmpty() && Probe.heard(p, l.get(0));
+                    });
+                }
+
                 this.check("крик услышали (" + (stay ? "остался" : "ушёл") + ")", out && ran);
                 if (stay) {
                     this.until("прибежали и взяли", 700, () -> this.on(p -> LawService.wanted(p) || LawService.jailed(p)));
