@@ -453,6 +453,12 @@ final class Beat {
     }
 
     static void strike(ServerPlayer p, ModNpc cop, String key) {
+        if (President.is(p)) {
+            // президента не вяжут: краснеют и смотрят в сторону
+            cop.sayTo(p, Lines.pick(p, "pres.cop"));
+            return;
+        }
+
         if (Patrol.active(p.getUUID())) {
             Patrol.shock(p);
             return;

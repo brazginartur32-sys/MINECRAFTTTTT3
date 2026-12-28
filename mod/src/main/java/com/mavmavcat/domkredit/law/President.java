@@ -148,6 +148,19 @@ public final class President {
         return true;
     }
 
+    /** Ударил вахмистра в Штайнбурге: дипломатический скандал вместо наручников. */
+    static void scandal(ServerPlayer p, com.mavmavcat.domkredit.entity.ModNpc cop) {
+        MinecraftServer server = p.level().getServer();
+        PresidentData d = PresidentData.get(server);
+        cop.sayTo(p, Lines.pick(p, "pres.cop.de"));
+        d.trust(-10);
+        General.relations(server, -8);
+        if (d.fresh(PresidentData.NEWS, d.day)) {
+            d.done(PresidentData.NEWS, d.day);
+            General.post(server, "🥊 {pK} и вахмистр в {Sе}: сначала спор, потом фуражка в луже. Посол уже репетирует извинения", true);
+        }
+    }
+
     /** Куда политикам ехать на встречу, раз приедет настоящий президент; null — игрок не у власти. */
     public static String venue(MinecraftServer server) {
         if (name == null) {

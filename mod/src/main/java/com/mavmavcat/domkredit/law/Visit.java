@@ -388,10 +388,7 @@ public final class Visit {
             parade(p, d);
             return "!" + Lines.pick(p, "pres.col.parade");
         });
-        b.act("Жить мне с вами и работать", "Похвалить. Или пожалеть.", true, () -> {
-            d.rate(0);
-            return Lines.pick(p, "pres.col.praise");
-        });
+        b.act("Похвалить за порядок", "Он не привык.", true, () -> Lines.pick(p, "pres.col.praise"));
         b.act("Вы уволены!", "С формулировкой «за кашу».", true, () -> Lines.pick(p, "pres.col.fired"));
         for (ServerPlayer q : server.getPlayerList().getPlayers()) {
             LawData.Record r = Custody.rec(q);
@@ -444,9 +441,9 @@ public final class Visit {
                     s.giveBack(q);
                 }
             });
-            // и дальше по кругу
+            // и дальше по кругу; отчёт в конце уже стоит в очереди
+            tour.apart = 0;
             s.then("обход", 72000, null, () -> walk(tour, Colony.person(BOSS, s.level)));
-            s.run(() -> end(tour, Colony.person(BOSS, s.level)));
         });
         s.hop();
     }

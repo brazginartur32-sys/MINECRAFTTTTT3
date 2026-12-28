@@ -1588,7 +1588,10 @@ public final class LawService {
             return;
         }
 
-        if (cop.foreign() && !wanted(p)) {
+        if (cop.foreign() && President.is(p)) {
+            President.scandal(p, cop);
+            return;
+        } else if (cop.foreign() && !wanted(p)) {
             Abroad.hit(p, cop);
             return;
         }
