@@ -120,10 +120,21 @@ public class GridClientGameTest implements FabricClientGameTest {
                 blink |= i > 1 && l[1] == l[0];
             }
 
-            ctx.waitTicks(30);
             this.check("после попадания моргнуло", blink);
-            this.check("после попадания темно (" + lamps(sp)[1] + ")", lamps(sp)[1] == 0);
-            ctx.waitTicks(460);
+            // сервер под нагрузкой отстаёт от игрока: ждём его тактов, а не наших
+            int t = 30;
+            int still = lamps(sp)[1];
+            while (still > 0 && t < 200) {
+                ctx.waitTicks(5);
+                t += 5;
+                still = lamps(sp)[1];
+                LOG.info("DKM-GRID через {} тиков горит {}, такт сервера {}: {}", t, still, sp.getServer().computeOnServer(s -> s.getTickCount()), sp.getServer().computeOnServer(GridService::debugState));
+            }
+
+            this.check("после попадания темно через " + t + " тиков (" + still + ")", still == 0);
+            ctx.waitTicks(20);
+            this.check("и дальше темно (" + lamps(sp)[1] + ")", lamps(sp)[1] == 0);
+            ctx.waitTicks(470);
             this.check("станцию починили — свет есть (" + lamps(sp)[1] + ")", lamps(sp)[1] == night[0]);
         }
 

@@ -393,6 +393,22 @@ public final class GridService {
         glade(level, GridData.get(level.getServer()), k);
     }
 
+    /** Автотест: моргает ли, есть ли ток и какие фонари горят. */
+    public static String debugState(MinecraftServer server) {
+        StringBuilder b = new StringBuilder("моргает " + flicker + ", ток " + on(server) + ", в круге " + ORDER.size() + ", новых " + JUST.size());
+        ServerLevel level = server.overworld();
+        LAMPS.forEach((k, l) -> {
+            boolean near = level.getChunkSource().getChunkNow(ChunkPos.getX(k), ChunkPos.getZ(k)) != null;
+            for (long q : l) {
+                BlockState s = level.getBlockState(BlockPos.of(q));
+                if (s.is(ModBlocks.STREET_LAMP) && s.getValue(StreetLampBlock.LIT)) {
+                    b.append("; ").append(BlockPos.of(q).toShortString()).append(near ? "" : " (чанк не загружен)");
+                }
+            }
+        });
+        return b.toString();
+    }
+
     public static int[] debugLamps(ServerLevel level) {
         int lit = 0;
         int all = 0;
