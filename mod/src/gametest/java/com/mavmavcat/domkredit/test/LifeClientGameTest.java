@@ -484,6 +484,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
 
         this.ctx.runOnClient(mc -> mc.setScreen(null));
         this.go(88.5, 1, 54.5, -90);
+        this.calm(); // после обыска на входе передышка снова короткая
         for (int i = 0; i < 6; i++) {
             this.tap(shelf[0], shelf[1], shelf[2]);
             this.ctx.waitTicks(64);
@@ -505,6 +506,7 @@ public class LifeClientGameTest implements FabricClientGameTest {
         // форма: три прищепки, на шаги — присесть
         for (int round = 0; round < 2; round++) {
             boolean sneak = round == 0;
+            this.calm();
             this.go(86.0, 1, 54.5, 90);
             this.on(p -> {
                 this.rec(p).marks &= ~16384;

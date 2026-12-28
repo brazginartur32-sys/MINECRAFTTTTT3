@@ -65,6 +65,9 @@ public class MenuScreen extends TouchScrollScreen {
         return Math.min(300, this.width - 20);
     }
 
+    /** Что ответили на последнее нажатие. */
+    private String said;
+
     @Override
     protected void init() {
         int w = this.wide();
@@ -72,6 +75,12 @@ public class MenuScreen extends TouchScrollScreen {
         JsonArray lines = this.data.getAsJsonArray("lines");
         JsonArray items = this.data.getAsJsonArray("items");
         int text = 16;
+        // ответ — отдельной строкой под именем: внизу он закрывал бы кнопки
+        this.said = ClientState.toast != null && System.currentTimeMillis() < ClientState.toastUntil ? ClientState.toast : null;
+        if (this.said != null) {
+            text += this.font.split(Component.literal(this.said), w - 8).size() * 10 + 8;
+        }
+
         for (int i = 0; i < lines.size(); i++) {
             text += this.font.split(Component.literal(lines.get(i).getAsString()), w).size() * 10 + 2;
         }
@@ -133,6 +142,17 @@ public class MenuScreen extends TouchScrollScreen {
         int y = this.top - this.scrollY;
         g.drawCenteredString(this.font, this.data.get("title").getAsString(), cx, y, -11654);
         y += 14;
+        if (this.said != null) {
+            List<FormattedCharSequence> t = this.font.split(Component.literal(this.said), w - 8);
+            g.fill(x, y - 2, x + w, y + t.size() * 10 + 2, 0x66000000);
+            for (FormattedCharSequence s : t) {
+                g.drawCenteredString(this.font, s, cx, y, -7798904);
+                y += 10;
+            }
+
+            y += 8;
+        }
+
         JsonArray lines = this.data.getAsJsonArray("lines");
         for (int i = 0; i < lines.size(); i++) {
             for (FormattedCharSequence s : this.font.split(Component.literal(lines.get(i).getAsString()), w)) {
@@ -155,7 +175,7 @@ public class MenuScreen extends TouchScrollScreen {
             y += 3;
         }
 
-        if (ClientState.toast != null && System.currentTimeMillis() < ClientState.toastUntil) {
+        if (ClientState.toast != null && !ClientState.toast.equals(this.said) && System.currentTimeMillis() < ClientState.toastUntil) {
             List<FormattedCharSequence> t = this.font.split(Component.literal(ClientState.toast), w);
             int ty = this.height - 12 - t.size() * 10;
             g.fill(x - 4, ty - 4, x + w + 4, this.height - 8, -872415232);
