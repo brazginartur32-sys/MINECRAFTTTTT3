@@ -724,6 +724,13 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.time(16700);
         this.go(72.5, 1, 44.5, 72.5, 46);
         this.run(p -> this.rec(p).doll = true);
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        // как настоящий вор: ждём, пока инспектор уйдёт от окон столовой
+        for (int i = 0; i < 90 && this.on(p -> Probe.near(p, 8, 15.0)); i++) {
+            this.ctx.waitTicks(10);
+        }
+
+        LOG.info("DKM-NEWS инспектор ушёл: {}", this.<String>on(p -> Life.debug(p)));
         for (int i = 0; i < 5 && this.on(p -> !Life.debug(p).contains("сгущёнки")); i++) {
             this.run(p -> Probe.tap(p, 72, 1, 45));
             this.ctx.waitTicks(20);
@@ -731,6 +738,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         }
 
         this.check("банка у игрока: " + this.on(Life::debug), this.on(p -> Life.debug(p).contains("сгущёнки")));
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
         this.go(50.5, 1, 38.5, 45, 38);
         int rep = this.on(p -> this.rec(p).rep);
         this.until("барак ест сгущёнку", 900, () -> this.idle() && this.on(p -> !Life.debug(p).contains("сгущёнки")));

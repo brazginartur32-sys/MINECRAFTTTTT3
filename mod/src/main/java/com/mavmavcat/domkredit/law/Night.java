@@ -301,7 +301,13 @@ final class Night {
                 return true;
             }
 
-            return x || y && e.age > 60;
+            boolean wait = x || y && e.age > 60;
+            if (!wait && e.crouch()) {
+                // охрана оказалась рядом раньше, чем он успел замереть: сел сам — значит сам
+                calm[0] = true;
+            }
+
+            return wait;
         });
         e.split(() -> {
             if (home[0]) {
