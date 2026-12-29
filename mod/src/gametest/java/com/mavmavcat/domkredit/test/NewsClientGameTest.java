@@ -1789,6 +1789,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(30);
         LOG.info("DKM-NEWS утро: {}", this.<String>on(p -> President.debug(p.level().getServer())));
         // дома: парад, приём и памятник на ровном месте
+        // наблюдателем: иначе летит вниз и копит высоту падения
+        this.sp.getServer().runCommand("gamemode spectator @p");
         this.sp.getServer().runCommand("tp @p 3000 200 3000");
         this.ctx.waitTicks(40);
         // новая местность ещё рождается: без этого площадка не встанет и президент упадёт

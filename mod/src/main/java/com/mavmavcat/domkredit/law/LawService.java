@@ -969,16 +969,19 @@ public final class LawService {
     }
 
     private static void trackBlasts(MinecraftServer server) {
-        // взрывы важны только у проданных домов — без них не перебираем каждый тик всех существ мира
+        // всех существ мира перебираем, только пока есть проданные дома; динамит возле игроков видно и без них
         BankData bank = BankData.get(server);
-        if (fuses.isEmpty() && bank.houses.stream().allMatch(h -> h.soldTo.isEmpty()) && bank.selfBuilt.stream().allMatch(s -> s.soldTo.isEmpty())) {
-            return;
-        }
-
+        boolean all = bank.houses.stream().anyMatch(h -> !h.soldTo.isEmpty()) || bank.selfBuilt.stream().anyMatch(s -> !s.soldTo.isEmpty());
         Map<Entity, BlockPos> seen = new HashMap<>();
 
         for (ServerLevel level : server.getAllLevels()) {
-            if (!level.players().isEmpty()) {
+            if (!all) {
+                for (ServerPlayer p : level.players()) {
+                    for (PrimedTnt e : level.getEntitiesOfClass(PrimedTnt.class, p.getBoundingBox().inflate(48.0, 24.0, 48.0))) {
+                        seen.put(e, e.blockPosition());
+                    }
+                }
+            } else if (!level.players().isEmpty()) {
                 for (Entity e : level.getAllEntities()) {
                     if (e instanceof PrimedTnt || e instanceof Creeper c && c.getSwelling(1.0F) > 0.0F) {
                         seen.put(e, e.blockPosition());
