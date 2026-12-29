@@ -1184,6 +1184,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
                     net.minecraft.world.entity.npc.villager.Villager v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
                     v.snapTo(p.getX() + (i == 0 ? 2.0 : -3.0), p.getY(), p.getZ() + 1.5, 0.0F, 0.0F);
                     v.setNoAi(true);
+                    // безымянных с дороги уводит ограда
+                    v.setCustomName(net.minecraft.network.chat.Component.literal("Сосед Гриша"));
                     p.level().addFreshEntity(v);
                 }
             });
