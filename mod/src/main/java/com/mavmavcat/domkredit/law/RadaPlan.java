@@ -173,13 +173,13 @@ final class RadaPlan {
         b.fill(11, 7, 8, 37, 7, 10, Blocks.SMOOTH_QUARTZ);
         for (int x = 11; x <= 37; x++) {
             if (!b.has(x, 8, 8)) {
-                b.set(x, 8, 8, Blocks.DIORITE_WALL);
+                b.set(x, 8, 8, Blocks.GLASS_PANE);
             }
         }
 
         for (int z = 9; z <= 10; z++) {
-            b.set(11, 8, z, Blocks.DIORITE_WALL);
-            b.set(37, 8, z, Blocks.DIORITE_WALL);
+            b.set(11, 8, z, Blocks.GLASS_PANE);
+            b.set(37, 8, z, Blocks.GLASS_PANE);
         }
 
         b.fill(11, 14, 8, 37, 14, 10, Blocks.SMOOTH_QUARTZ);
@@ -271,6 +271,9 @@ final class RadaPlan {
             if (z % 4 == 0) {
                 b.set(12, 5, z, Blocks.SEA_LANTERN);
                 b.set(36, 5, z, Blocks.SEA_LANTERN);
+            } else if (z % 4 == 2) {
+                b.fill(12, 4, z, 12, 13, z, Blocks.QUARTZ_PILLAR);
+                b.fill(36, 4, z, 36, 13, z, Blocks.QUARTZ_PILLAR);
             }
         }
 
@@ -376,7 +379,7 @@ final class RadaPlan {
         b.fill(7, 1, 40, 11, 1, 40, chair(Direction.NORTH));
         b.fill(7, 2, 45, 8, 4, 45, Blocks.BLUE_CONCRETE);
         b.fill(9, 2, 45, 10, 4, 45, Blocks.YELLOW_CONCRETE);
-        lights(b, 6, new int[]{8, 25}, new int[]{7, 34}, new int[]{8, 41}, new int[]{8, 47}, new int[]{18, 47}, new int[]{26, 46}, new int[]{40, 47});
+        lights(b, 6, new int[]{8, 25}, new int[]{7, 34}, new int[]{18, 47}, new int[]{26, 46}, new int[]{40, 47});
     }
 
     /** Восточное крыло: приёмная граждан, комитеты, медпункт. */
@@ -503,6 +506,10 @@ final class RadaPlan {
         b.fill(9, UP, 37, 11, UP, 37, Blueprint.slab(Blocks.SMOOTH_QUARTZ_SLAB, true));
         b.set(10, UP + 1, 37, Blocks.POTTED_WHITE_TULIP);
         b.fill(6, 7, 41, 11, 7, 47, Blocks.GRASS_BLOCK);
+        // земля зимнего сада не должна быть потолком пресс-центра
+        b.fill(5, 6, 40, 11, 6, 44, Blocks.SMOOTH_QUARTZ);
+        b.fill(5, 6, 46, 11, 6, 48, Blocks.SMOOTH_QUARTZ);
+        lights(b, 5, new int[]{8, 41}, new int[]{8, 47});
         for (int[] q : new int[][]{{7, 42}, {10, 44}, {7, 47}}) {
             b.fill(q[0], UP, q[1], q[0], UP + 2, q[1], Blocks.OAK_LOG);
             b.crown(q[0], UP + 3, q[1], 1, Blocks.FLOWERING_AZALEA_LEAVES, false);
@@ -552,6 +559,9 @@ final class RadaPlan {
                     if ((x + z) % 4 == 0) {
                         b.set(x, 15, z, Blocks.SEA_LANTERN);
                     }
+                } else {
+                    // углы зала под крышей
+                    b.set(x, 14, z, Blocks.SMOOTH_QUARTZ);
                 }
             }
         }

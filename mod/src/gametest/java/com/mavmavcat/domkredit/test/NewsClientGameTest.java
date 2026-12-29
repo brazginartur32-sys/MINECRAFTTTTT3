@@ -1088,10 +1088,12 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
         int clash = this.sp.getServer().computeOnServer(q -> com.mavmavcat.domkredit.law.Rada.debugClash(q, 10));
         this.check("дорог и рельсов ближе десяти блоков: " + clash, clash == 0);
-        this.eye(24.5, 14.0, -26.0, 24.5, 10.0, 20.0, "фасад");
+        this.eye(24.5, 16.0, -16.0, 24.5, 9.0, 20.0, "подлёт");
+        this.ctx.waitTicks(80);
+        this.eye(24.5, 16.0, -18.0, 24.5, 9.0, 20.0, "фасад");
         int wrong = this.sp.getServer().computeOnServer(com.mavmavcat.domkredit.law.Rada::debugWrong);
         this.check("блоков не по чертежу: " + wrong, wrong < 30);
-        this.eye(-22.0, 34.0, -12.0, 24.0, 6.0, 30.0, "сверху");
+        this.eye(-6.0, 32.0, -4.0, 26.0, 10.0, 34.0, "сверху");
         this.eye(24.5, 1.4, 12.5, 24.5, 2.6, 30.0, "вестибюль");
         this.eye(7.5, 1.4, 13.0, 40.0, 3.0, 18.0, "лестницы");
         this.eye(24.5, 4.0, 23.0, 24.5, 4.0, 45.0, "зал от входа");

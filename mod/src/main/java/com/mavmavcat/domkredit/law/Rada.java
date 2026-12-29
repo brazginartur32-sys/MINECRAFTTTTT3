@@ -415,24 +415,24 @@ public final class Rada {
     private static void signs(MinecraftServer server, ServerLevel level) {
         int dark = -15060854;
         sign(server, "a", "ВЕРХОВНАЯ РАДА КРЕДИТОГРАДА", 24.5, 14.15, 7.94, Direction.NORTH, 0, -13096418, 2.9F);
-        sign(server, "b", "Зал заседаний", 24.5, 5.2, 20.94, Direction.NORTH, dark, -1, 0.9F);
-        sign(server, "c", "← Столовая · Архив · Пресса", 7.5, 3.2, 18.94, Direction.NORTH, dark, -1, 0.5F);
-        sign(server, "d", "Приёмная · Комитеты · Укрытие →", 41.5, 3.2, 18.94, Direction.NORTH, dark, -1, 0.5F);
-        sign(server, "e", "ПРЕЗИДЕНТ", 12.94, 10.6, 15.5, Direction.WEST, dark, -10496, 0.8F);
-        sign(server, "f", "СОВБЕЗ", 43.5, 10.4, 20.94, Direction.NORTH, dark, -1, 0.5F);
-        sign(server, "g", "↓ УКРЫТИЕ", 34.5, 3.4, 48.94, Direction.NORTH, -5111766, -1, 0.8F);
-        sign(server, "h", "СТОЛОВАЯ\nкомпот — 0 ₭\nсовесть — по записи", 11.94, 4.2, 25.5, Direction.WEST, dark, -1, 0.5F);
-        sign(server, "i", "ПРЕСС-ЦЕНТР", 8.5, 5.2, 44.94, Direction.NORTH, dark, -1, 0.7F);
-        sign(server, "j", "Приёмная граждан", 40.5, 4.2, 29.94, Direction.NORTH, dark, -1, 0.7F);
-        sign(server, "k", "ЛОЖА ПРЕССЫ\nне бросать кексы", 40.5, 11.0, 38.06, Direction.SOUTH, dark, -1, 0.5F);
+        sign(server, "b", "Зал заседаний", 24.5, 5.2, 20.94, Direction.NORTH, dark, -1, 1.7F);
+        sign(server, "c", "← Столовая · Архив · Пресса", 7.5, 3.2, 18.94, Direction.NORTH, dark, -1, 0.8F);
+        sign(server, "d", "Приёмная · Комитеты · Укрытие →", 41.5, 3.2, 18.94, Direction.NORTH, dark, -1, 0.8F);
+        sign(server, "e", "ПРЕЗИДЕНТ", 12.94, 10.6, 15.5, Direction.WEST, dark, -10496, 1.3F);
+        sign(server, "f", "СОВБЕЗ", 43.5, 10.4, 20.94, Direction.NORTH, dark, -1, 0.8F);
+        sign(server, "g", "↓ УКРЫТИЕ", 34.5, 3.4, 48.94, Direction.NORTH, -5111766, -1, 1.2F);
+        sign(server, "h", "СТОЛОВАЯ\nкомпот — 0 ₭\nсовесть — по записи", 11.94, 4.2, 25.5, Direction.WEST, dark, -1, 0.8F);
+        sign(server, "i", "ПРЕСС-ЦЕНТР", 8.5, 5.2, 44.94, Direction.NORTH, dark, -1, 1.1F);
+        sign(server, "j", "Приёмная граждан", 40.5, 4.2, 29.94, Direction.NORTH, dark, -1, 1.1F);
+        sign(server, "k", "ЛОЖА ПРЕССЫ\nне бросать кексы", 40.5, 11.0, 38.06, Direction.SOUTH, dark, -1, 0.8F);
         sign(server, "l", "ШТАБ", 24.5, -2.4, 36.06, Direction.SOUTH, dark, -1, 0.8F);
-        sign(server, "m", "Подарки друзей страны", 40.5, 11.2, 12.06, Direction.SOUTH, dark, -1, 0.5F);
+        sign(server, "m", "Подарки друзей страны", 40.5, 11.2, 12.06, Direction.SOUTH, dark, -1, 0.8F);
         board(server, "ТАБЛО\nЗаседание открыто", "Кворум есть.\nКексов нет.");
     }
 
     private static void board(MinecraftServer server, String left, String right) {
-        sign(server, "t1", left, 32.5, 9.0, 44.94, Direction.NORTH, 0, -10496, 0.75F);
-        sign(server, "t2", right, 16.5, 9.0, 44.94, Direction.NORTH, 0, -1, 0.75F);
+        sign(server, "t1", left, 32.5, 9.4, 44.94, Direction.NORTH, 0, -10496, 1.7F);
+        sign(server, "t2", right, 16.5, 9.4, 44.94, Direction.NORTH, 0, -1, 1.7F);
     }
 
     /** Проголосовали: табло и руки, если президент в зале. */
@@ -740,7 +740,7 @@ public final class Rada {
         s.run(() -> {
             float south = yaw(server, Direction.SOUTH);
             for (int i = 0; i < 9; i++) {
-                Vec3 v = at(server, 18.5 + i % 5 * 3 + (i / 5) * 1.5, 1.0, i < 5 ? 3.5 : 1.5);
+                Vec3 v = at(server, 18.5 + i % 5 * 3 + (i / 5) * 1.5, 1.0, i < 5 ? 2.5 : 0.5);
                 l.add(s.actor(OfficerEntity.PUBLIC, 13 + i % 3, "Горожанин", Office.land(s.p.level(), v), south));
             }
 
