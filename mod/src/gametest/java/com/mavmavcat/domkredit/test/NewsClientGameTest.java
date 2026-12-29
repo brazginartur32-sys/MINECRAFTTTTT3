@@ -328,6 +328,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("перекличка", this::roll);
         this.part("драка", this::fight);
         this.part("рывок", this::tug);
+        this.part("разворот", this::turned);
         this.part("койка", this::bunk);
         this.part("тревога", this::alarm);
         this.part("срок", this::out);
@@ -581,6 +582,38 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.ctx.getInput().releaseKey(o -> o.keyJump);
         this.check("рванулся " + most[0] + " раза; позы " + modes, most[0] >= 3 && modes.contains(21) && modes.contains(27));
         this.check("в одиночке, на своих ногах", this.on(p -> !p.isPassenger() && this.rec(p).shizo > 0L));
+    }
+
+    /** Ведут в карцер, а завыла сирена: разворот в подвал, после отбоя — в карцер один раз. */
+    private void turned() {
+        this.camera(CameraType.THIRD_PERSON_FRONT);
+        this.fresh();
+        this.time(13000);
+        this.fresh();
+        this.go(58.5, 1, 31.0, 80, 33);
+        this.ctx.waitTicks(200);
+        this.check("повели в ШИЗО", this.on(p -> Life.debugStart(p, "шизо")));
+        this.until("ведут", 1500, () -> this.on(Probe::walking));
+        this.ctx.waitTicks(30);
+        this.run(p -> Life.debugWar(true, 5));
+        boolean[] cell = {false};
+        this.until("развернули в подвал", 2400, () -> this.on(p -> p.getY() < Campus.debugAt(p.level().getServer(), 0, 0, 0).y - 2.0 && !p.isPassenger()), true, () -> cell[0] |= this.inCell());
+        this.check("в карцер по дороге не заводили", !cell[0]);
+        this.snap("разворот: внизу");
+        this.check("наказание ждёт: " + this.<Long>on(p -> this.rec(p).shizo), this.on(p -> this.rec(p).shizo > 0L));
+        this.ctx.waitTicks(60);
+        this.run(p -> Life.debugWar(false, 5));
+        int[] in = {0};
+        boolean[] was = {false};
+        this.until("после отбоя — в карцер", 5200, () -> this.inCell() && this.idle() && this.on(p -> !p.isPassenger()), false, () -> {
+            boolean now = this.inCell();
+            in[0] += now && !was[0] ? 1 : 0;
+            was[0] = now;
+            if (this.menu()) {
+                this.press("Пошли");
+            }
+        });
+        this.check("завели один раз: " + in[0], in[0] <= 1 && this.on(p -> this.rec(p).shizo > 0L));
     }
 
     private void jail(int hours) {
@@ -937,6 +970,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
         this.part("протокол", () -> this.protocol(home));
         this.part("судимость", this::record);
+        this.part("порядок", this::order);
         this.part("подвал", this::cellar);
         this.part("соседи", this::neighbours);
         this.part("слезай", this::climb);
@@ -1015,6 +1049,69 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.check("погасилась: " + this.<String>on(com.mavmavcat.domkredit.law.Convict::debug), !this.on(com.mavmavcat.domkredit.law.Convict::active));
         String ok = this.on(p -> com.mavmavcat.domkredit.work.JobService.take(p, com.mavmavcat.domkredit.work.JobType.GUARD));
         this.check("а теперь взяли: " + ok, ok.contains("приняты"));
+    }
+
+    /** Законы вне домов из каталога: убийство, поджог, похищение, взрыв, шум, мелкие толчки. */
+    private void order() {
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        String[] sum = {"summon minecraft:villager ~2 ~ ~2 {NoAI:1b}", "summon minecraft:villager ~-3 ~ ~1 {NoAI:1b}"};
+        for (int k = 0; k < 6; k++) {
+            this.clean();
+            this.street();
+            this.sp.getServer().runCommand("gamemode survival @p");
+            this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
+            for (String c : sum) {
+                this.sp.getServer().runCommand("execute at @p run " + c);
+            }
+
+            this.ctx.waitTicks(20);
+            int n = k;
+            this.run(p -> com.mavmavcat.domkredit.law.Order.debugRest());
+            this.run(p -> {
+                net.minecraft.world.entity.npc.villager.Villager v = p.level().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, p.getBoundingBox().inflate(6.0)).get(0);
+                BlockPos at = p.blockPosition().offset(1, 0, 0);
+                net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(at), net.minecraft.core.Direction.UP, at, false);
+                net.minecraft.world.InteractionHand hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+                switch (n) {
+                    case 0 -> v.hurtServer(p.level(), p.level().damageSources().playerAttack(p), 1000.0F);
+                    case 1 -> {
+                        p.level().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState());
+                        p.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FLINT_AND_STEEL));
+                        LawService.onUseBlock(p, p.level(), hand, hit);
+                    }
+                    case 2 -> {
+                        LawService.onAttackEntity(p, p.level(), hand, v, null);
+                        LOG.info("DKM-NEWS после первого удара: «{}»", this.rec(p).wanted);
+                        LawService.onAttackEntity(p, p.level(), hand, v, null);
+                    }
+                    case 3 -> {
+                        p.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LAVA_BUCKET));
+                        LawService.onUseBlock(p, p.level(), hand, hit);
+                    }
+                    case 4 -> {
+                        net.minecraft.world.entity.item.PrimedTnt t = new net.minecraft.world.entity.item.PrimedTnt(p.level(), p.getX() + 5.0, p.getY(), p.getZ() + 5.0, p);
+                        t.setFuse(30);
+                        p.level().addFreshEntity(t);
+                        p.setHealth(p.getMaxHealth());
+                        p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.RESISTANCE, 200, 4));
+                    }
+                    default -> {
+                        p.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+                        net.minecraft.world.entity.vehicle.boat.Boat b = net.minecraft.world.entity.EntityType.OAK_BOAT.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+                        b.snapTo(p.getX(), p.getY(), p.getZ(), 0.0F, 0.0F);
+                        p.level().addFreshEntity(b);
+                        p.startRiding(b, true, true);
+                        v.startRiding(b, true, true);
+                    }
+                }
+            });
+            String[] want = {Crime.MURDER, Crime.ARSON, Crime.ASSAULT, Crime.LAVA, Crime.STREET, Crime.KIDNAP};
+            this.until("дело «" + want[k] + "»", k == 5 ? 1100 : 160, () -> this.on(p -> this.rec(p).wanted.equals(want[n]) || this.rec(p).charge.equals(want[n])));
+            LOG.info("DKM-NEWS дело: «{}»", this.<String>on(p -> this.rec(p).wanted));
+        }
+
+        this.clean();
+        this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
     }
 
     /** Поймали на крыше, на заборе и в воде: стаскивают на ровное и только там крутят. */
@@ -1182,6 +1279,8 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.part("стойка", this::desk);
         this.part("война", this::wartime);
         this.part("президент", this::president);
+        this.part("держава", this::power);
+        this.part("небо", this::sky);
         this.part("граница", this::border);
         this.part("штампа", this::sneak);
     }
@@ -1528,6 +1627,123 @@ public class NewsClientGameTest implements FabricClientGameTest {
     }
 
     /** Президент Кредитограда: кабинет, люди в Штайнбурге, кафе, пуск, встреча, рыбалка, выборы. */
+    /** Кабинет 1.33: каждая кнопка каждой страницы, парад, приём, памятник и неприкосновенность за границей. */
+    private void power() {
+        this.toCity();
+        this.run(p -> Travel.debugOver(p, 12));
+        LOG.info("DKM-NEWS до должности: {}", this.<String>on(Travel::debugStay));
+        LOG.info("DKM-NEWS {}", this.<String>on(p -> President.command(p, 1)));
+        this.ctx.waitTicks(30);
+        this.run(p -> Travel.debugOver(p, 12));
+        this.check("президента не высылают: " + this.<String>on(Travel::debugStay), !this.on(Travel::police));
+        this.run(p -> Travel.detain(p, "проверка", 2));
+        this.ctx.waitTicks(40);
+        this.check("и не задерживают", !this.on(Custody::debugBusy) && this.on(p -> com.mavmavcat.domkredit.rail.Country.away(p)));
+        this.check("въезд открыт: " + this.<String>on(Travel::canEnter), this.on(p -> Travel.canEnter(p) == null));
+        this.run(p -> President.debugSet(p.level().getServer(), 70, 6000, 80));
+        for (String page : new String[]{"государство", "папки", "парламент", "министры", "пост0", "пост3", "разведка", "народ", "референдум", "помилование", "рубильник", "подарок", "интервью", "адреса", "сосед"}) {
+            int n = this.on(p -> Office.debugPage(p, page));
+            this.ctx.waitTicks(5);
+            this.check("страница «" + page + "»: кнопок " + n, n > 1 && this.menu());
+            this.snap("кабинет «" + page + "»");
+        }
+
+        this.shut();
+        String[][] press = {
+            {"папки", ""}, {"папки", ""}, {"папки", ""}, {"парламент", "Кексы"}, {"парламент", "Кексы"}, {"парламент", "Бесплатный"}, {"пост0", "Назначить"}, {"пост1", "Назначить"}, {"пост1", "Уволить"},
+            {"разведка", "складах"}, {"разведка", "Ложные"}, {"разведка", "переговоры"}, {"референдум", "кота"}, {"помилование", "Лёха"}, {"рубильник", "тучи"}, {"рубильник", "Дождь"}, {"рубильник", "Свет"}, {"рубильник", "бригады"},
+            {"подарок", "Кот"}, {"интервью", ""}, {"интервью", ""}, {"интервью", ""}, {"сосед", "Ярмарка"}, {"сосед", "Большой"}
+        };
+        for (String[] a : press) {
+            String got = this.on(p -> Office.debugPress(p, a[0], a[1]));
+            boolean law = a[1].equals("Бесплатный");
+            this.check("«" + a[0] + "» → «" + a[1] + "»: " + got, !got.startsWith("нет кнопки") && (law || !got.startsWith("кнопка выключена")));
+        }
+
+        this.run(p -> President.debugDay(p.level().getServer()));
+        this.ctx.waitTicks(30);
+        LOG.info("DKM-NEWS утро: {}", this.<String>on(p -> President.debug(p.level().getServer())));
+        // дома: парад, приём и памятник на ровном месте
+        this.sp.getServer().runCommand("tp @p 3000 200 3000");
+        this.ctx.waitTicks(40);
+        this.sp.getServer().runCommand("fill 2976 150 2976 3024 150 3024 minecraft:grass_block");
+        this.sp.getServer().runCommand("fill 2976 151 2976 3024 158 3024 minecraft:air");
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.sp.getServer().runCommand("tp @p 3000.5 151 3000.5 0 5");
+        this.time(5000);
+        this.camera(CameraType.THIRD_PERSON_BACK);
+        this.ctx.waitTicks(60);
+        this.run(p -> President.debugSet(p.level().getServer(), 70, 6000, 80));
+        this.check("памятник: " + this.<String>on(p -> Office.debugPress(p, "народ", "Памятник")), this.on(p -> !p.level().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(6.0)).isEmpty()));
+        this.ctx.waitTicks(10);
+        this.snap("памятник");
+        this.sp.getServer().runCommand("tp @p 3000.5 151 3010.5 0 5");
+        this.ctx.waitTicks(20);
+        LOG.info("DKM-NEWS парад: {}", this.<String>on(p -> Office.debugPress(p, "народ", "Парад")));
+        this.ctx.waitTicks(6);
+        this.check("парад идёт", this.on(Custody::debugBusy));
+        int[] shot = {0};
+        this.until("парад прошёл", 900, () -> !this.on(Custody::debugBusy), true, () -> {
+            if (++shot[0] % 30 == 0) {
+                this.snap("парад " + shot[0]);
+            }
+        });
+        for (String who : new String[]{"Приём граждан", "посла"}) {
+            LOG.info("DKM-NEWS приём: {}", this.<String>on(p -> Office.debugPress(p, "народ", who)));
+            this.ctx.waitTicks(6);
+            this.check("«" + who + "» начался", this.on(Custody::debugBusy));
+            this.until("«" + who + "» окончен", 3600, () -> !this.on(Custody::debugBusy), true, () -> {
+                if (this.menu()) {
+                    this.snap("приём");
+                    this.press("");
+                }
+            });
+        }
+
+        LOG.info("DKM-NEWS {}", this.<String>on(p -> President.command(p, 2)));
+        this.ctx.waitTicks(20);
+        this.check("законы ушли вместе с президентом", !President.freeRide());
+    }
+
+    /** Сутки войны при генштабе, который отвечает сам: бой в небе обязан кончаться, а запас — таять. */
+    private void sky() {
+        this.toCity();
+        this.run(p -> President.command(p, 1));
+        com.mavmavcat.domkredit.war.WarService.alone = true;
+        LOG.info("DKM-NEWS {}", this.<String>on(p -> com.mavmavcat.domkredit.war.WarService.debugWar(p.level().getServer())));
+        this.sp.getServer().runCommand("gamemode spectator @p");
+        this.time(1000);
+        this.sp.getServer().runCommand("gamerule advance_time true");
+        long[] on = {0L, 0L};
+        long[] most = {0L, 0L};
+        long all = 0L;
+        int n = 0;
+        int alarms = 0;
+        for (int i = 0; i < 1200; i++) {
+            this.ctx.waitTicks(20);
+            n++;
+            boolean any = false;
+            for (int s = 0; s < 2; s++) {
+                int k = s;
+                boolean a = this.sp.getServer().computeOnServer(q -> com.mavmavcat.domkredit.war.WarService.alert(k == 1));
+                alarms += a && on[s] == 0L ? 1 : 0;
+                on[s] = a ? on[s] + 20L : 0L;
+                most[s] = Math.max(most[s], on[s]);
+                any |= a;
+            }
+
+            all += any ? 1L : 0L;
+            if (i % 150 == 149) {
+                LOG.info("DKM-NEWS небо, такт {}: {}", i * 20, this.<String>on(p -> com.mavmavcat.domkredit.war.WarService.debugPower(p.level().getServer())));
+            }
+        }
+
+        this.sp.getServer().runCommand("gamerule advance_time false");
+        com.mavmavcat.domkredit.war.WarService.alone = false;
+        this.check("самая долгая тревога: дома " + most[0] / 20L + " с, у соседей " + most[1] / 20L + " с; под сиреной " + all * 100L / n + " % времени, тревог " + alarms, most[0] <= 7200L && most[1] <= 7200L && all * 100L / n < 75L && alarms > 0);
+        this.run(p -> President.command(p, 2));
+    }
+
     private void president() {
         this.toCity();
         LOG.info("DKM-NEWS {}", this.<String>on(p -> President.command(p, 1)));

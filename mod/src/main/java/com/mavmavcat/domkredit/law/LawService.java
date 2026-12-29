@@ -384,6 +384,11 @@ public final class LawService {
                         }
                     }
 
+                    if (hand == InteractionHand.MAIN_HAND && (state.is(net.minecraft.world.level.block.Blocks.NOTE_BLOCK) || state.is(net.minecraft.world.level.block.Blocks.BELL)
+                        || sp.getItemInHand(hand).is(net.minecraft.world.item.Items.FIREWORK_ROCKET))) {
+                        Order.noise(sp, pos);
+                    }
+
                     if (hand == InteractionHand.MAIN_HAND) {
                         meddle(sp, pos, sp.getItemInHand(hand), !sp.isCrouching() && level.getBlockEntity(pos) instanceof net.minecraft.world.Container);
                     }
@@ -646,6 +651,26 @@ public final class LawService {
 
     private static boolean here;
 
+    /** Дело по статьям вне домов из каталога ({@link Order}). */
+    static void charge(ServerPlayer p, String what, boolean hot, int evidence) {
+        makeWanted(p, what, Crime.petty(what) ? 90 : 180, hot, evidence, 0);
+    }
+
+    static boolean redhanded(ServerPlayer p, String what) {
+        return onSight(p, what);
+    }
+
+    /** Здесь чей-то дом из каталога. */
+    static boolean foreignHouse(ServerPlayer p, BlockPos pos) {
+        return soldAt(p, pos) != null;
+    }
+
+    /** Его ли это дом: купленный, свой или построенный им самим. */
+    static boolean home(ServerPlayer p, BlockPos pos) {
+        MinecraftServer server = p.level().getServer();
+        return DiiaService.ownHome(server, BankData.get(server), p.getUUID(), pos);
+    }
+
     /** Полиция видела это своими глазами: заявления не ждут, берут на месте. */
     private static boolean onSight(ServerPlayer p, String what) {
         if (p.isCreative() || p.isSpectator() || jailed(p) || Custody.busy(p) || Shift.alarm()) {
@@ -708,6 +733,7 @@ public final class LawService {
             }
 
             city(sp, pos, state);
+            Order.broke(sp, pos, state);
             return true;
         }
     }
@@ -825,10 +851,11 @@ public final class LawService {
 
         LawService.Sold s = soldAt(p, pos);
         if (s == null) {
+            Order.used(p, pos, held, chest);
             return;
         }
 
-        String what = fire ? Crime.ARSON : Crime.THEFT;
+        String what = fire ? Crime.ARSON : com.mavmavcat.domkredit.war.WarService.alert(false) ? Crime.LOOT : Crime.THEFT;
         if (tnt && !fire) {
             if (s.bank) {
                 alarm(p, s, Crime.BANK);
@@ -955,6 +982,9 @@ public final class LawService {
                 Entity e = f.getKey();
                 if (!seen.containsKey(e) && e.isRemoved()) {
                     BlockPos at = f.getValue();
+                    if (e instanceof PrimedTnt tnt && tnt.getOwner() instanceof ServerPlayer who && e.level() instanceof ServerLevel where && soldAt(who, at) == null) {
+                        Order.blast(who, where, at);
+                    }
 
                     for (LawService.Sold s : sold(server)) {
                         if (s.level == e.level()
@@ -1808,6 +1838,10 @@ public final class LawService {
             sp.displayClientMessage(Component.literal("Под стражей это нельзя.").withStyle(ChatFormatting.RED), true);
             return InteractionResult.FAIL;
         } else {
+            if (player instanceof ServerPlayer sp && !level.isClientSide() && sp.getItemInHand(hand).is(net.minecraft.world.item.Items.GOAT_HORN)) {
+                Order.noise(sp, sp.blockPosition());
+            }
+
             if (player instanceof ServerPlayer sp && !level.isClientSide() && sp.getItemInHand(hand).is(net.minecraft.world.item.Items.LAVA_BUCKET)
                 && sp.pick(5.0, 1.0F, false) instanceof BlockHitResult look && look.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                 meddle(sp, look.getBlockPos().relative(look.getDirection()), sp.getItemInHand(hand), false);
@@ -1837,6 +1871,11 @@ public final class LawService {
             || who instanceof Player q && !q.isCreative() && !q.isSpectator();
         if (person) {
             Street.fight(p, who);
+        }
+
+        if (who instanceof net.minecraft.world.entity.npc.villager.AbstractVillager && !com.mavmavcat.domkredit.rail.Country.away(p)) {
+            Order.punched(p, who);
+            return;
         }
 
         if (person && !com.mavmavcat.domkredit.rail.Country.away(p) && !Patrol.active(p.getUUID()) && !onSight(p, Crime.ASSAULT) && !p.isCreative() && !p.isSpectator()) {

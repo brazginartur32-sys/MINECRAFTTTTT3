@@ -441,6 +441,11 @@ public final class RailBorder {
     private static String customs(ServerPlayer p, RailRun run, RailBorder.Check c, boolean declare, boolean forceSearch) {
         RailConfig cfg = RailConfig.get();
         MinecraftServer s = p.level().getServer();
+        if (com.mavmavcat.domkredit.law.President.is(p)) {
+            c.stage = 4;
+            return "Дипломатический багаж досмотру не подлежит. Счастливого пути!";
+        }
+
         int[] lim = limits(s);
         int[] have = new int[3];
         double[] inv = inventory(p, lim, have);

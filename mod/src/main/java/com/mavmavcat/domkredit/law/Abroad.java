@@ -417,6 +417,10 @@ public final class Abroad {
      * На выезде узнают не всегда: мелочь — никогда, тяжёлое дело — почти наверняка. На въезде домой узнают всегда, но виду не подадут.
      */
     public static String check(ServerPlayer p, boolean leaving) {
+        if (President.is(p)) {
+            return null;
+        }
+
         MinecraftServer server = p.level().getServer();
         LawData.Record r = LawData.get(server).record(p.getUUID());
         if (r.wanted.isEmpty() || r.jailed) {

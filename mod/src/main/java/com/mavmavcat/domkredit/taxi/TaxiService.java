@@ -129,7 +129,7 @@ public final class TaxiService {
             return com.mavmavcat.domkredit.war.WarService.alert(p) ? "Воздушная тревога: водители в укрытии. Вызовите после отбоя." : shut;
         }
 
-        int fare = com.mavmavcat.domkredit.war.WarEconomy.price(p, FARE);
+        int fare = com.mavmavcat.domkredit.law.President.freeRide() ? 0 : com.mavmavcat.domkredit.war.WarEconomy.price(p, FARE);
         if (prepaid) {
             String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, fare, "такси");
             if (lack != null) {

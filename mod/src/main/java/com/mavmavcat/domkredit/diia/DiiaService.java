@@ -380,7 +380,7 @@ public final class DiiaService {
     }
 
     /** Дом игрока: купленный в банке или зарегистрированный. */
-    static boolean ownHome(MinecraftServer server, BankData data, UUID owner, BlockPos pos) {
+    public static boolean ownHome(MinecraftServer server, BankData data, UUID owner, BlockPos pos) {
         for (BankData.OwnedHouse h : data.houses) {
             if (h.placed && h.owner.equals(owner) && h.dimension.equals("minecraft:overworld")
                 && BuildManager.bounds(BuildManager.blueprintOf(server.overworld(), h), h.origin, h.rotation).inflatedBy(2).isInside(pos)) {

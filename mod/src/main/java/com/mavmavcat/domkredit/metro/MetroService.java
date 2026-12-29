@@ -1070,14 +1070,15 @@ public final class MetroService {
             MetroLine.Station st = l.stations[si];
             double out = st.side * st.v(p.getX(), p.getZ());
             if (out > 11.5) {
-                String lack = com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "метро");
+                boolean gift = com.mavmavcat.domkredit.law.President.freeRide();
+                String lack = gift ? null : com.mavmavcat.domkredit.bank.Wallet.pay(p, FARE, "метро");
                 if (lack != null) {
                     p.displayClientMessage(Component.literal("Проезд — " + FARE + " ₭. " + lack).withStyle(ChatFormatting.RED), true);
                     level.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.6F, 1.0F);
                     return InteractionResult.SUCCESS;
                 }
 
-                p.displayClientMessage(Component.literal("Проход оплачен картой: " + FARE + " ₭. Приятной поездки!").withStyle(ChatFormatting.GREEN), true);
+                p.displayClientMessage(Component.literal(gift ? "Проезд за счёт казны. Приятной поездки!" : "Проход оплачен картой: " + FARE + " ₭. Приятной поездки!").withStyle(ChatFormatting.GREEN), true);
                 level.playSound(null, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.6F, 1.6F);
             }
 

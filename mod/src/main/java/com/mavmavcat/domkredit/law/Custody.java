@@ -189,6 +189,9 @@ public final class Custody {
         Walk.tick(server);
         Safe.run("Street", () -> Street.tick(server));
         Safe.run("President", () -> President.tick(server));
+        if (server.getTickCount() % 20 == 11) {
+            Safe.run("Order", () -> Order.tick(server));
+        }
         for (UUID id : new ArrayList<>(SCENES.keySet())) {
             Scene s = SCENES.get(id);
             ServerPlayer p = server.getPlayerList().getPlayer(id);

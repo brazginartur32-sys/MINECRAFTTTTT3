@@ -68,6 +68,7 @@ public final class President {
         Fame.reset();
         Summit.reset();
         Visit.reset();
+        State.reset();
     }
 
     static void sync(PresidentData d) {
@@ -109,20 +110,30 @@ public final class President {
 
     /** Насколько больше сбивает ПВО. */
     public static double shield() {
-        return LEVEL[PresidentData.SKY] * 0.14;
+        return LEVEL[PresidentData.SKY] * 0.14 + State.shield();
+    }
+
+    /** Метро и такси за счёт казны. */
+    public static boolean freeRide() {
+        return State.freeRide();
+    }
+
+    /** Уровень ракетного завода: запас восполняется быстрее. */
+    public static int rockets() {
+        return LEVEL[PresidentData.ROCKETS] + State.plant();
     }
 
     /** Сколько плановых отключений (в процентах) уже не нужно. */
     public static int light() {
-        return LEVEL[PresidentData.POWER] * 28;
+        return Math.min(100, LEVEL[PresidentData.POWER] * 28 + State.light());
     }
 
     public static double prices() {
-        return tax == 0 ? 0.95 : tax == 2 ? 1.08 : 1.0;
+        return (tax == 0 ? 0.95 : tax == 2 ? 1.08 : 1.0) * State.prices();
     }
 
     public static double wages() {
-        return (tax == 0 ? 1.05 : tax == 2 ? 0.92 : 1.0) + LEVEL[PresidentData.WORKS] * 0.04;
+        return ((tax == 0 ? 1.05 : tax == 2 ? 0.92 : 1.0) + LEVEL[PresidentData.WORKS] * 0.04) * State.wages();
     }
 
     /** Нарушил закон на посту: неприкосновенность держит, рейтинг — нет. */
@@ -237,10 +248,12 @@ public final class President {
         if (t % 20 == 5) {
             PresidentData d = PresidentData.get(server);
             sync(d);
+            State.sync(d, now(server));
             second(server, d);
         }
 
         if (who != null) {
+            State.tick(server, t);
             Fame.tick(server, t);
         }
     }
@@ -355,13 +368,13 @@ public final class President {
         }
 
         Wallet.earn(server, d.who, SALARY, "зарплата президента");
-        String extra = "";
+        String extra = State.daily(server, d);
         if (d.stolen > 0 && r.nextInt(100) < Math.min(60, 12 + d.stolen / 12)) {
             // журналисты умеют считать
             d.rate(-22);
             d.sins++;
             d.sin = d.sin.isEmpty() ? Crime.THEFT : d.sin;
-            extra = " Плохая новость: пресса нашла в казне дыру на " + d.stolen + " ₭. Рейтинг рухнул.";
+            extra += " Плохая новость: пресса нашла в казне дыру на " + d.stolen + " ₭. Рейтинг рухнул.";
             General.post(server, "🔎 Расследование: из казны ушло " + d.stolen + " ₭ «на представительские». {pK} [pK:говорит/говорит], что это были кексы для гостей. Гости кексов не видели", true);
             d.stolen = 0;
         }
@@ -404,12 +417,15 @@ public final class President {
         d.sin = "";
         d.stolen = 0;
         d.terms++;
+        d.folders = 3;
+        d.statue = false;
         d.treasury = Math.max(d.treasury, 1200);
         if (d.runner != null && d.runner.equals(d.who)) {
             d.runner = null;
             d.stage = 0;
         }
 
+        com.mavmavcat.domkredit.rail.Travel.clean(server, p.getUUID());
         // пожелания на бумаге: дело, если было, ложится в стол
         LawData.Record r = Custody.rec(p);
         if (!r.wanted.isEmpty() && !r.jailed) {
@@ -429,6 +445,10 @@ public final class President {
 
     static void leave(MinecraftServer server, PresidentData d, String why, int days) {
         ServerPlayer p = d.who == null ? null : server.getPlayerList().getPlayer(d.who);
+        if (d.who != null) {
+            com.mavmavcat.domkredit.rail.Travel.clean(server, d.who);
+        }
+
         String old = d.name;
         int sins = d.sins;
         String sin = d.sin;
@@ -437,8 +457,14 @@ public final class President {
         d.free = false;
         d.banUntil = today(server) + days;
         d.stolen = 0;
+        d.acts = 0;
+        java.util.Arrays.fill(d.team, -1);
+        d.poll = 0;
+        d.festUntil = 0L;
+        d.shieldUntil = 0L;
         d.setDirty();
         sync(d);
+        State.sync(d, now(server));
         Fame.dismiss();
         String heir = General.heir(server);
         Messenger.post(server, Messenger.POLITICS, "👋 " + old + " больше не президент (" + why + "). Обязанности исполняет " + heir + ". Первое распоряжение: найти, куда делись все скрепки", true);
@@ -647,6 +673,11 @@ public final class President {
     }
 
     /** Проверка: кандидат с готовыми подписями и такой поддержкой, голосование прямо сейчас. */
+    /** Проверка: наступило утро. */
+    public static void debugDay(MinecraftServer server) {
+        daily(server, PresidentData.get(server));
+    }
+
     public static void debugVote(ServerPlayer p, int support) {
         PresidentData d = PresidentData.get(p.level().getServer());
         d.runner = p.getUUID();

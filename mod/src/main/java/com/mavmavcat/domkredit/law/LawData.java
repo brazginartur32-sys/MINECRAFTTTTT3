@@ -161,6 +161,8 @@ public class LawData extends SavedData {
         public int lies;
         public boolean confessed;
         public boolean sorry;
+        /** Просил в суде на коленях: 2 — растрогал, 1 — услышали, 0 — не просил или без толку, −1 — разозлил. Живёт до приговора. */
+        public int mercy;
         public int lawyer;
         /** Все статьи дела (биты Crime.ALL): и в розыске, и под стражей. */
         public int deeds;

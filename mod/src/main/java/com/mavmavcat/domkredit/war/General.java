@@ -260,6 +260,31 @@ public final class General {
         return Politics.president(d, 0);
     }
 
+    /** Большой договор: политикам нельзя ссориться столько дней. */
+    public static void pact(MinecraftServer server, int days) {
+        WarData d = WarData.get(server);
+        d.quietUntil = Math.max(d.quietUntil, BankService.dayIndex(BankService.now(server)) + days);
+        d.omenAt = 0L;
+        d.setDirty();
+    }
+
+    /** Сколько ракет осталось у стороны, в процентах. */
+    public static int power(MinecraftServer server, int side) {
+        return (int)Math.round(WarData.get(server).power[side]);
+    }
+
+    public static void power(MinecraftServer server, int side, int by) {
+        WarData d = WarData.get(server);
+        d.power[side] = Math.max(0.0, Math.min(100.0, d.power[side] + by));
+        d.setDirty();
+    }
+
+    /** Когда ждать следующего налёта (часы мира); 0 — не ждать. */
+    public static long wave(MinecraftServer server) {
+        WarData d = WarData.get(server);
+        return d.phase == WarData.WAR ? d.nextWave : 0L;
+    }
+
     public static void relations(MinecraftServer server, int by) {
         Country c = Country.get(server);
         c.relations = Math.max(0, Math.min(100, c.relations + by));

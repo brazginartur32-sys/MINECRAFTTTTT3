@@ -37,6 +37,19 @@ public class PresidentData extends SavedData {
     static final int NEWS = 13;
     static final int PURSE = 14;
     static final int HELPERS = 15;
+    static final int VOTE = 16;
+    static final int SPY = 17;
+    static final int PARADE = 18;
+    static final int SALUTE = 19;
+    static final int FEST = 20;
+    static final int MEDAL = 21;
+    static final int PARDON = 22;
+    static final int SKYWARD = 23;
+    static final int FAIR = 24;
+    static final int PRESENT = 25;
+    static final int SHOW = 26;
+    static final int GUESTS = 27;
+    static final int ENVOY = 28;
 
     // стройки
     static final int ROADS = 0;
@@ -67,7 +80,7 @@ public class PresidentData extends SavedData {
     boolean orders;
     /** Доверие президента Штайнбурга, 0–100. */
     int trust = 45;
-    final long[] did = new long[16];
+    final long[] did = new long[32];
     long meetAt;
     /** 0 — переговоры, 1 — рыбалка. */
     int meetKind;
@@ -85,6 +98,23 @@ public class PresidentData extends SavedData {
     boolean free;
     final List<General.Aim> marks = new ArrayList<>();
     int phase;
+    /** Законы парламента (биты State), министры по постам (−1 — обычный чиновник), папки на столе. */
+    int acts;
+    final int[] team = {-1, -1, -1, -1, -1};
+    int folders = 3;
+    int solved;
+    /** Сколько кексов съел парламент перед голосованием. */
+    int lobby;
+    /** Референдум: номер вопроса с единицы (0 — нет) и когда считать. */
+    int poll;
+    long pollAt;
+    long shieldUntil;
+    long lightUntil;
+    long festUntil;
+    boolean statue;
+    /** Интервью: сколько вопросов уже было и как приняли ответы. */
+    int asked;
+    int buzz;
     /** Нарушения закона на посту: пока неприкосновенность, дело лежит. */
     int sins;
     String sin = "";
@@ -180,6 +210,27 @@ public class PresidentData extends SavedData {
             d.program = n[17];
         }
 
+        int[] st = t.getIntArray("state").orElse(new int[0]);
+        if (st.length >= 13) {
+            d.acts = st[0];
+            System.arraycopy(st, 1, d.team, 0, 5);
+            d.folders = st[6];
+            d.solved = st[7];
+            d.lobby = st[8];
+            d.poll = st[9];
+            d.statue = st[10] != 0;
+            d.asked = st[11];
+            d.buzz = st[12];
+        }
+
+        long[] when = t.getLongArray("stateAt").orElse(new long[0]);
+        if (when.length >= 4) {
+            d.pollAt = when[0];
+            d.shieldUntil = when[1];
+            d.lightUntil = when[2];
+            d.festUntil = when[3];
+        }
+
         int f = t.getIntOr("flags", 0);
         d.orders = (f & 1) != 0;
         d.auto = (f & 2) != 0;
@@ -233,6 +284,10 @@ public class PresidentData extends SavedData {
             this.program
         });
         t.putInt("flags", (this.orders ? 1 : 0) | (this.auto ? 2 : 0) | (this.warned ? 4 : 0) | (this.free ? 8 : 0));
+        t.putIntArray("state", new int[]{
+            this.acts, this.team[0], this.team[1], this.team[2], this.team[3], this.team[4], this.folders, this.solved, this.lobby, this.poll, this.statue ? 1 : 0, this.asked, this.buzz
+        });
+        t.putLongArray("stateAt", new long[]{this.pollAt, this.shieldUntil, this.lightUntil, this.festUntil});
         t.putIntArray("level", this.level);
         t.putIntArray("ammo", this.ammo);
         t.putLongArray("ready", this.ready);

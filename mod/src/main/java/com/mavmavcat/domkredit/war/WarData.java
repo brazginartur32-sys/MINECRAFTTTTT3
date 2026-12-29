@@ -105,6 +105,8 @@ public class WarData extends SavedData {
     public final int[] today = new int[6];
     /** Насколько война ударила по хозяйству: у нас, у них (0–1). */
     public final double[] strain = new double[2];
+    /** Запас ракет и дронов у стороны, 0…100: пуски его тратят, заводы понемногу восполняют. */
+    public final double[] power = {100.0, 100.0};
     /** Военные облигации: игрок → сколько штук. */
     public final Map<UUID, Integer> bonds = new HashMap<>();
     /** Хозяин мира выключил войны в приложении «Тревога». */
@@ -212,6 +214,8 @@ public class WarData extends SavedData {
 
         d.strain[0] = tag.getDoubleOr("strainK", 0.0);
         d.strain[1] = tag.getDoubleOr("strainS", 0.0);
+        d.power[0] = tag.getDoubleOr("powerK", 100.0);
+        d.power[1] = tag.getDoubleOr("powerS", 100.0);
         for (Tag t : tag.getListOrEmpty("history")) {
             t.asString().ifPresent(d.history::add);
         }
@@ -272,6 +276,8 @@ public class WarData extends SavedData {
         tag.putIntArray("today", sum);
         tag.putDouble("strainK", this.strain[0]);
         tag.putDouble("strainS", this.strain[1]);
+        tag.putDouble("powerK", this.power[0]);
+        tag.putDouble("powerS", this.power[1]);
         ListTag past = new ListTag();
         this.history.forEach(q -> past.add(net.minecraft.nbt.StringTag.valueOf(q)));
         tag.put("history", past);

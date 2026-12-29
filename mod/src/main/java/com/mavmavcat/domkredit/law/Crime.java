@@ -16,6 +16,13 @@ public final class Crime {
     public static final String ARSON = "поджог чужого дома";
     public static final String BLAST = "подрыв чужого дома";
     public static final String ESCAPE = "побег из колонии";
+    public static final String MURDER = "убийство жителя";
+    public static final String KIDNAP = "похищение жителя";
+    public static final String LOOT = "мародёрство во время тревоги";
+    public static final String WEAPON = "угроза оружием";
+    public static final String PET = "жестокость к животным";
+    public static final String LAVA = "лава среди домов";
+    public static final String STREET = "взрыв среди домов";
     /** Приговоры. */
     public static final int FREE = 0;
     public static final int FINE = 1;
@@ -36,13 +43,18 @@ public final class Crime {
             case ASSAULT, COP -> 4.0;
             case ARSON -> 5.0;
             case BLAST -> 6.0;
+            case MURDER -> 7.0;
+            case STREET -> 5.0;
+            case LAVA, LOOT -> 4.5;
+            case KIDNAP -> 4.0;
+            case WEAPON, PET -> 2.0;
             case ESCAPE -> 5.0;
             default -> 2.0;
         };
     }
 
     /** Все статьи по порядку: место в списке — бит в деле (Record.deeds). */
-    static final String[] ALL = {UNPAID, TRESPASS, AGAIN, BREAKING, BANK, CITY, THEFT, ASSAULT, COP, ARSON, BLAST, ESCAPE};
+    static final String[] ALL = {UNPAID, TRESPASS, AGAIN, BREAKING, BANK, CITY, THEFT, ASSAULT, COP, ARSON, BLAST, ESCAPE, MURDER, KIDNAP, LOOT, WEAPON, PET, LAVA, STREET};
 
     static int bit(String charge) {
         for (int i = 0; i < ALL.length; i++) {
@@ -110,7 +122,7 @@ public final class Crime {
     /** Дело могут отложить, если трижды ушёл от наряда: кроме долгов, побега, поджога, взрыва и дел из трёх статей. */
     static boolean drops(LawData.Record r) {
         String c = main(r);
-        return !c.equals(UNPAID) && !c.equals(ESCAPE) && !c.equals(ARSON) && !c.equals(BLAST) && also(r).size() < 2;
+        return !c.equals(UNPAID) && !c.equals(ESCAPE) && !c.equals(ARSON) && !c.equals(BLAST) && !c.equals(MURDER) && !c.equals(STREET) && also(r).size() < 2;
     }
 
     /** Мелочь: разбирают в участке, без суда. */
@@ -126,7 +138,7 @@ public final class Crime {
     /** Прибавка за то, что нашли при обыске (ст. 263): огниво — только поджигателю, оружие — только драчуну. */
     static double carried(LawData.Record r) {
         return (r.found & Search.BLAST) != 0 ? 1.4
-            : (r.found & Search.FIRE) != 0 && r.charge.equals(ARSON) || (r.found & Search.WEAPON) != 0 && (r.charge.equals(ASSAULT) || r.charge.equals(COP)) ? 0.6 : 0.0;
+            : (r.found & Search.FIRE) != 0 && r.charge.equals(ARSON) || (r.found & Search.WEAPON) != 0 && (r.charge.equals(ASSAULT) || r.charge.equals(COP) || r.charge.equals(MURDER)) ? 0.6 : 0.0;
     }
 
     public static String article(String charge) {
@@ -139,6 +151,13 @@ public final class Crime {
             case ARSON -> "ст. 195 «Спички детям не игрушка»";
             case BLAST -> "ст. 261 «Динамит — не ключ от двери»";
             case ESCAPE -> "ст. 393 «Не досидел»";
+            case MURDER -> "ст. 115 «Второй жизни не выдают»";
+            case KIDNAP -> "ст. 146 «Человек не груз»";
+            case LOOT -> "ст. 432 «Сирена — не распродажа»";
+            case WEAPON -> "ст. 296 «Меч держи в ножнах»";
+            case PET -> "ст. 299 «За кота ответишь»";
+            case LAVA -> "ст. 239 «Лава — не ландшафтный дизайн»";
+            case STREET -> "ст. 258 «Салют заказывали?»";
             default -> "ст. 173 «Нарушение порядка»";
         };
     }
@@ -166,6 +185,13 @@ public final class Crime {
             case ARSON -> "Откуда взялся огонь?";
             case BLAST -> "Откуда у вас взрывчатка?";
             case ESCAPE -> "Чем вам не понравилось в колонии?";
+            case MURDER -> "Человека больше нет. За что?";
+            case KIDNAP -> "Куда вы везли жителя против его воли?";
+            case LOOT -> "Люди бежали в подвал, а вы — в чужой шкаф. Зачем?";
+            case WEAPON -> "Вас просили убрать оружие. Почему не убрали?";
+            case PET -> "Что вам сделало животное?";
+            case LAVA -> "Зачем вы вылили лаву среди домов?";
+            case STREET -> "Что вы хотели взорвать?";
             default -> "Что скажете в своё оправдание?";
         };
     }
@@ -179,6 +205,13 @@ public final class Crime {
             case ASSAULT, COP -> new String[]{"Погорячился, простите", "Он первый начал", "Рука соскользнула"};
             case ARSON -> new String[]{"Случайно вышло", "Меня там не было", "Было холодно"};
             case BLAST -> new String[]{"Ужасно сожалею", "Это был фейерверк", "Хотел сделать ремонт"};
+            case MURDER -> new String[]{"Не знаю, что на меня нашло", "Он первый начал", "Это был несчастный случай"};
+            case KIDNAP -> new String[]{"Хотел покатать, честно", "Он сам сел в лодку", "Это такси"};
+            case LOOT -> new String[]{"Испугался и сглупил", "Спасал чужие вещи", "Думал, всё равно сгорит"};
+            case WEAPON -> new String[]{"Растерялся, простите", "Это карнавальный", "Чистил на ходу"};
+            case PET -> new String[]{"Мне самому стыдно", "Он на меня напал", "Перепутал с волком"};
+            case LAVA -> new String[]{"Ведро выскользнуло", "Думал, это суп", "Обогревал улицу"};
+            case STREET -> new String[]{"Не рассчитал, виноват", "Это был крот", "Проверял эхо"};
             case ESCAPE -> new String[]{"Соскучился по дому", "Ворота были открыты", "Каша была невкусная"};
             default -> new String[]{"Виноват", "Это не я", "Без причины"};
         };
@@ -196,8 +229,12 @@ public final class Crime {
         s += carried(r);
         s -= r.confessed ? 0.8 : 0.0;
         s -= r.sorry ? 0.4 : 0.0;
+        // просил на коленях: судья тоже человек, но не всегда мягкий
+        s -= r.mercy > 1 ? 1.5 : r.mercy == 1 ? 0.8 : r.mercy < 0 ? -0.3 : 0.0;
         s -= r.damage > 0 && r.paid ? 0.8 : 0.0;
         s -= r.lawyer > 0 ? 0.9 : 0.0;
+        // какой суд заказал стране парламент
+        s += State.court();
         return s;
     }
 

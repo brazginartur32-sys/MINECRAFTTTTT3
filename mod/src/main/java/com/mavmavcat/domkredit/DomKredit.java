@@ -234,6 +234,7 @@ public class DomKredit implements ModInitializer {
             if (source.getEntity() instanceof ServerPlayer killer) {
                 JobService.onKill(killer, entity);
                 com.mavmavcat.domkredit.rail.Eldaria.onKill(killer, entity);
+                com.mavmavcat.domkredit.law.Order.killed(killer, entity);
             }
         });
         EntitySleepEvents.ALLOW_SLEEPING.register((player, pos) -> {

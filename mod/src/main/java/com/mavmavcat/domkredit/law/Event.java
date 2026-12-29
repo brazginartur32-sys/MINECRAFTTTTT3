@@ -30,6 +30,8 @@ class Event extends Scene {
     private final java.util.Set<OfficerEntity> steered = new java.util.HashSet<>();
     /** Важнее распорядка и тревоги: не обрывать. */
     boolean firm;
+    /** Его ведут в карцер: завоет сирена — развернут в подвал. */
+    boolean convoy;
     /** Нажали на блок или ударили человека, пока идёт случай: true — случай это съел. */
     Predicate<BlockPos> onTap;
     Predicate<OfficerEntity> onHit;

@@ -75,6 +75,14 @@ public final class WarService {
     private static final boolean[] PAUSE = new boolean[2];
     private static final List<Note> NOTES = new ArrayList<>();
     private static final List<Reply> REPLIES = new ArrayList<>();
+    /** Бой в небе: когда начался (−1 — тихо), сколько ответных ударов в нём было и выдохлись ли обе стороны. */
+    private static long battle = -1L;
+    private static int volleys;
+    private static boolean spent;
+    /** Дольше этого обмен ударами не длится: пусковым нужна перезарядка. */
+    static final long BATTLE = 4400L;
+    /** О какой волне уже предупредили жёлтым уровнем. */
+    private static long hinted;
     private static int nextId = 1;
     private static boolean dirty;
     /** Игровые часы секунду назад: прыгнули — значит, ночь проспали. */
@@ -448,6 +456,13 @@ public final class WarService {
 
         // ночь проспали: часы прыгнули вперёд, и всё, что «должно было» случиться, не валится на голову разом
         boolean slept = clock >= 0L && now - clock > 600L;
+        if (d.phase == WarData.WAR && clock >= 0L && now > clock) {
+            // заводы работают и ночью
+            double days = Math.min(24000L, now - clock) / 24000.0;
+            d.power[0] = Math.min(100.0, d.power[0] + days * (34.0 + 9.0 * com.mavmavcat.domkredit.law.President.rockets() - d.strain[0] * 12.0));
+            d.power[1] = Math.min(100.0, d.power[1] + days * (36.0 - d.strain[1] * 12.0));
+        }
+
         clock = now;
 
         if (d.lastHome > now) {
@@ -544,6 +559,11 @@ public final class WarService {
                 if (fresh || slept) {
                     if (fresh) {
                         Reports.digest(server, d, Rhythm.of(level.getSeed(), day - 1L, d.wars));
+                        Reports.later(
+                            server, 500L, Messenger.SKY,
+                            "📦 Оценка запасов: у Кредитограда осталось ~" + tens(d.power[0]) + " % ракет, у Штайнбурга ~" + tens(d.power[1]) + " %. "
+                                + (Math.min(d.power[0], d.power[1]) < 30.0 ? "Кто-то уже считает поштучно — налёты станут короче." : "Стрелять ещё есть чем."), false
+                        );
                     }
 
                     // новый день — новый характер: вчерашний долгий перерыв не тянется на сегодня
@@ -562,6 +582,19 @@ public final class WarService {
                     }
 
                     break;
+                }
+
+                long ahead = d.nextWave - now;
+                if (idle && ahead > 80L && ahead < 420L && hinted != d.nextWave && d.pauseUntil <= now) {
+                    // жёлтый уровень: чаще всего не зря, но бывает, что и пронесёт
+                    hinted = d.nextWave;
+                    if (rng.nextInt(100) < 65) {
+                        Messenger.post(server, Messenger.SKY, YELLOW[rng.nextInt(YELLOW.length)], false);
+                    }
+
+                    if (rng.nextInt(100) < 14) {
+                        d.nextWave = now + Rhythm.gap(mode(server, d), now, rng) / 2L + 600L;
+                    }
                 }
 
                 if (now >= d.nextWave && idle) {
@@ -585,7 +618,8 @@ public final class WarService {
                         wave(server, d, null, -1);
                     }
 
-                    d.nextWave = now + length(level.getGameTime()) + Rhythm.gap(mode(server, d), now, rng);
+                    // чем меньше осталось ракет, тем дольше копят на следующий налёт
+                    d.nextWave = now + length(level.getGameTime()) + (long)(Rhythm.gap(mode(server, d), now, rng) * (1.9 - (d.power[0] + d.power[1]) / 220.0));
                     d.setDirty();
                 }
 
@@ -647,6 +681,8 @@ public final class WarService {
         d.phase = WarData.WAR;
         d.aggressor = aggressor;
         d.startedAt = now;
+        d.power[0] = 100.0;
+        d.power[1] = 100.0;
         d.waves = 0;
         d.defence = 0;
         d.wars++;
@@ -761,6 +797,11 @@ public final class WarService {
                 // наши пусковые молчат, пока не прикажет президент
                 s = 0;
             }
+
+            if (d.power[1 - s] < 6.0 && d.power[s] >= 12.0 && !(s == 0 && com.mavmavcat.domkredit.law.President.orders())) {
+                // этим стрелять уже нечем
+                s = 1 - s;
+            }
         }
 
         if (only != null) {
@@ -769,7 +810,7 @@ public final class WarService {
             return raid(server, d, List.of(new Echelon(0L, l)), s, false, true, rng);
         }
 
-        String why = raid(server, d, plan(server, d, rng), s, false, side >= 0, rng);
+        String why = raid(server, d, plan(server, d, rng, 1 - s), s, false, side >= 0, rng);
         if (why == null) {
             answer(server, d, 1 - s, rng);
         }
@@ -780,11 +821,22 @@ public final class WarService {
     /** Другая сторона в долгу не остаётся: бьёт одновременно или чуть позже. */
     private static void answer(MinecraftServer server, WarData d, int s, Random rng) {
         int r = rng.nextInt(100);
-        if (testing || r >= 80 || s == 1 && com.mavmavcat.domkredit.law.President.orders()) {
+        if (testing || s == 1 && com.mavmavcat.domkredit.law.President.orders()) {
             return;
         }
 
         long now = server.overworld().getGameTime();
+        // отвечают не вечно: два залпа за бой, и то если есть чем
+        double have = d.power[1 - s];
+        if (spent || volleys >= 2 || battle >= 0L && now - battle > BATTLE / 2L || r >= 20.0 + have * 0.6 - volleys * 25.0) {
+            if (have < 25.0 && rng.nextInt(3) == 0) {
+                Reports.later(server, 300L + rng.nextInt(300), Messenger.SKY, "🤐 " + side(1 - s) + " не отвечает: на складах почти пусто. Экономят на чёрный день, а он, кажется, сегодня.", false);
+            }
+
+            return;
+        }
+
+        volleys++;
         if (r < 32) {
             Messenger.post(server, Messenger.SKY, "⚠ Пуски с обеих сторон границы одновременно. Тревогу ждут и в " + Politics.bent(s, "е") + ".", false);
             REPLIES.add(new Reply(now + 80L + rng.nextInt(260), s, 0));
@@ -807,7 +859,7 @@ public final class WarService {
             }
 
             Random rng = new Random(server.overworld().getSeed() + now * 43L);
-            raid(server, d, plan(server, d, rng), r.side, false, r.mode == 1, rng);
+            raid(server, d, plan(server, d, rng, 1 - r.side), r.side, false, r.mode == 1, rng);
             if (r.mode == 1) {
                 answer(server, d, 1 - r.side, rng);
                 d.nextWave = Math.max(d.nextWave, BankService.now(server) + length(now) + 1200L);
@@ -830,13 +882,16 @@ public final class WarService {
     }
 
     /** Замысел налёта: короткий наскок, две-три волны с передышками или большая комбинированная атака на полночи. */
-    private static List<Echelon> plan(MinecraftServer server, WarData d, Random rng) {
+    private static List<Echelon> plan(MinecraftServer server, WarData d, Random rng, int from) {
         long now = BankService.now(server);
         boolean night = Rhythm.part(now) == 3;
         int mode = mode(server, d);
         int more = (int)Math.min(3L, Math.max(0L, (now - d.startedAt) / 48000L));
         int r = rng.nextInt(100) - (mode == Rhythm.HELL ? 12 : mode == Rhythm.QUIET ? -25 : 0) - (night ? 8 : 0);
         int n = r < 12 && d.waves > 1 ? 4 + rng.nextInt(2) : r < 38 ? 3 : r < 72 ? 2 : 1;
+        // склад не резиновый: на исходе запаса — короткий наскок
+        double have = d.power[from];
+        n = Math.min(n, have < 18.0 ? 1 : have < 45.0 ? 2 : battle >= 0L ? 3 : 5);
         List<Echelon> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             List<Kind> l = new ArrayList<>();
@@ -1012,6 +1067,13 @@ public final class WarService {
                     continue;
                 }
 
+                int who = 1 - s;
+                if (!testing && !count.isEmpty() && d.power[who] < 2.5) {
+                    // последняя уже улетела
+                    break;
+                }
+
+                d.power[who] = Math.max(0.0, d.power[who] - cost(k));
                 stationUsed |= t.kind() == Scar.STATION;
                 homeUsed |= t.kind() == Scar.HOME;
                 long when = at + (k.steep() ? 120L : k == Kind.CRUISE ? 60L : 0L);
@@ -1590,7 +1652,64 @@ public final class WarService {
         return false;
     }
 
+    private static final String[] YELLOW = {
+        "🟡 Активность у границы: техника выезжает на позиции. Тревоги пока нет, но держитесь ближе к укрытию.",
+        "🟡 Жёлтый уровень: радары видят разогрев двигателей. Может, учения. Может, и нет.",
+        "🟡 Мониторинг: на той стороне подозрительно тихо. Чайник лучше снять с плиты.",
+        "🟡 Внимание, повышенная готовность ПВО. Проверьте, где у вас подвал и где кот."
+    };
+
+    /** Во что обходится один пуск: сотая часть всего запаса — это дрон, ракета дороже. */
+    private static double cost(Kind k) {
+        return switch (k) {
+            case SHAHED -> 0.8;
+            case JET -> 1.1;
+            case GLIDE -> 1.3;
+            case CRUISE -> 1.8;
+            default -> 2.4;
+        };
+    }
+
+    private static int tens(double v) {
+        return (int)Math.round(v / 10.0) * 10;
+    }
+
+    /** Бой в небе кончается сам: пусковые пустеют, расчёты меняются, и обе стороны берут паузу. */
+    private static void battle(MinecraftServer server, WarData d, long now) {
+        boolean any = ON[0] || ON[1] || !REPLIES.isEmpty() || !QUEUE.isEmpty();
+        if (!any || battle > now) {
+            battle = any ? now : -1L;
+            volleys = 0;
+            spent = false;
+            return;
+        }
+
+        if (battle < 0L) {
+            battle = now;
+        }
+
+        if (testing || spent || d.phase != WarData.WAR || now - battle < BATTLE) {
+            return;
+        }
+
+        spent = true;
+        boolean cut = QUEUE.removeIf(q -> q.at > now + 300L) | !REPLIES.isEmpty();
+        REPLIES.clear();
+        NOTES.removeIf(q -> q.at > now);
+        long clear = BankService.now(server);
+        long quiet = 5200L + server.overworld().getRandom().nextInt(5200);
+        d.nextWave = Math.max(d.nextWave, clear + quiet);
+        d.setDirty();
+        if (cut) {
+            Messenger.post(
+                server, Messenger.SKY,
+                "🌬 Обе стороны выдохлись: пусковые пустые, расчёты меняются. Ещё немного — и отбой, а потом тишина минут на " + Math.max(3L, quiet / 1200L) + ". Успейте поесть.", false
+            );
+        }
+    }
+
     private static void alerts(MinecraftServer server, WarData d, long now) {
+        battle(server, d, now);
         for (int s = 0; s < 2; s++) {
             if (!ON[s]) {
                 continue;
@@ -2112,6 +2231,21 @@ public final class WarService {
         }
 
         return best;
+    }
+
+    /** Проверка: война прямо сейчас, первая волна — через минуту. */
+    public static String debugWar(MinecraftServer server) {
+        WarData d = WarData.get(server);
+        d.off = false;
+        begin(server, d, 1);
+        d.ambush = 0L;
+        return status(server, d);
+    }
+
+    /** Проверка: запасы, бой и ближайшая волна. */
+    public static String debugPower(MinecraftServer server) {
+        WarData d = WarData.get(server);
+        return String.format(java.util.Locale.ROOT, "запас %.0f / %.0f, волн %d, бой %s, ответов %d, до волны %d, фаза %d", d.power[0], d.power[1], d.waves, battle < 0L ? "нет" : spent ? "выдохся" : "идёт", volleys, d.nextWave - BankService.now(server), d.phase);
     }
 
     public static int debugFlying() {

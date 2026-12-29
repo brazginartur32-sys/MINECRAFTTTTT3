@@ -74,6 +74,14 @@ public final class DtekService {
         return GridService.broken(server);
     }
 
+    /** Свет в каждый дом: до этого времени отключений нет, даже если их уже объявили. */
+    public static void spare(MinecraftServer server, long until) {
+        DtekService.Data d = data(server);
+        long now = BankService.now(server);
+        d.windows.removeIf(w -> w.end > now && w.start < until);
+        d.setDirty();
+    }
+
     public static long outageUntil(MinecraftServer server) {
         DtekService.Window w = current(data(server), BankService.now(server));
         long end = w == null ? -1L : w.end;

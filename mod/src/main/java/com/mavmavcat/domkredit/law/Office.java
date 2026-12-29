@@ -400,7 +400,10 @@ public final class Office {
             case "пресса" -> press(p, d, server);
             case "колония" -> colony(p, d, server);
             case "отставка" -> quit(p, d, server);
-            default -> home(p, d, server);
+            default -> {
+                Board s = State.page(p, d, n.page, server);
+                yield s != null ? s : home(p, d, server);
+            }
         };
     }
 
@@ -410,6 +413,7 @@ public final class Office {
         b.line(d.name + " · до конца срока " + left + " дн.");
         b.line("Рейтинг " + d.rating + " % · казна " + d.treasury + " ₭ · отношения со Штайнбургом " + Country.get(server).relations + " из 100");
         b.line(General.status(server) + (d.meetAt > 0L ? ". " + (d.meetKind == 1 ? "Рыбалка" : "Встреча") + ": «" + d.mname + "» в " + President.clock(d.meetAt) : ""));
+        b.go("Государство" + (d.folders > 0 ? " · папок: " + d.folders : ""), "Папки, парламент, министры, разведка, праздники, рубильник.", "государство");
         b.go("Телефонная книга", "Президент Штайнбурга, министры, начальник колонии.", "книга");
         b.go("Война и мир", "Ультиматумы, цели, пуски, перемирие.", "война");
         b.go("Казна и налоги", "", "казна");
@@ -432,6 +436,10 @@ public final class Office {
         b.go("Пресс-секретарь — Громкова", "Обращения и рейтинг.", "пресса");
         b.go("Колония № 7 — подполковник Суров", d.warned ? "Знает, что вы приедете." : "Можно предупредить о визите. А можно не предупреждать.", "колония");
         return back(b, "");
+    }
+
+    static void page(ServerPlayer p, String page) {
+        nav(p).page = page;
     }
 
     private static Board back(Board b, String page) {
@@ -525,6 +533,7 @@ public final class Office {
 
             return who + ": «" + Lines.pick(p, "pres.insult") + "»";
         });
+        State.neighbour(b, p, d, server);
         return back(b, "книга");
     }
 
@@ -545,6 +554,10 @@ public final class Office {
         int phase = General.phase(server);
         Board b = new Board(p, "Война и мир");
         b.line(General.status(server) + ". За мир у нас " + General.mood(server, 0) + " % людей, у них " + General.mood(server, 1) + " %.");
+        if (phase == WarData.WAR) {
+            b.line("Наш запас ракет — " + General.power(server, 0) + " %. " + (d.orders ? "Стреляем только по вашему приказу." : "Генштаб отвечает сам, пока есть чем: бой длится минуты три-четыре, потом обе стороны перезаряжаются."));
+        }
+
         if (General.pressed(server)) {
             b.act("Принять условия Штайнбурга", "Войны не будет. Рейтинг пострадает.", true, () -> {
                 General.settle(server, "{K} принял условия {Sа}. Войны не будет, споры — будут", 50);
@@ -932,6 +945,16 @@ public final class Office {
         Board b = new Board(p, "Кортеж");
         boolean war = General.phase(server) == WarData.WAR;
         b.line("Куда едем? Пробок у вас не бывает.");
+        b.act("Домой", "К своему порогу. Борщ стынет.", true, () -> {
+            com.mavmavcat.domkredit.bank.BankData.OwnedHouse h = com.mavmavcat.domkredit.bank.BankData.get(server).houses.stream().filter(q -> q.placed && p.getUUID().equals(q.owner) && q.dimension.equals("minecraft:overworld")).findFirst().orElse(null);
+            if (h == null) {
+                return "Своего дома на карте пока нет. Президент без дома — это сильно.";
+            }
+
+            BlockPos q = LawService.outside(server, h.origin);
+            return ride(p, Vec3.atBottomCenterOf(q == null ? h.origin : q), "Кортеж: домой…");
+        });
+        b.go("Любой адрес", "Все места, куда ведут дороги.", "адреса");
         for (int i = 0; i < PLACES.length; i++) {
             int k = i;
             String no = i == 4 && d.meetAt == 0L ? "Встреча не назначена." : (i == 2 || i == 3) && war ? "Во время войны охрана туда не повезёт." : null;
@@ -939,6 +962,27 @@ public final class Office {
         }
 
         return back(b, "");
+    }
+
+    /** Кортеж по любому адресу: высадить у дороги, охрана следом. */
+    static String ride(ServerPlayer p, Vec3 at, String text) {
+        if (Custody.scene(p)) {
+            return "Сейчас не до поездок.";
+        }
+
+        MinecraftServer server = p.level().getServer();
+        Event s = new Event(p, "кортеж");
+        s.run(() -> s.fade(text)).pause(26);
+        s.run(() -> {
+            ServerLevel level = server.overworld();
+            Vec3 v = land(level, at);
+            s.p.stopRiding();
+            s.p.teleportTo(level, v.x, v.y, v.z, java.util.Set.of(), s.p.getYRot(), 0.0F, true);
+            Fame.dismiss();
+            Fame.escort();
+        }).pause(14).run(s::show);
+        Custody.start(p, s);
+        return shut(p, null);
     }
 
     static String drive(ServerPlayer p, PresidentData d, int where) {

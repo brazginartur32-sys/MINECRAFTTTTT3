@@ -7,6 +7,7 @@ import com.mavmavcat.domkredit.bank.Wallet;
 import com.mavmavcat.domkredit.diia.Fines;
 import com.mavmavcat.domkredit.entity.EscortEntity;
 import com.mavmavcat.domkredit.entity.Menu;
+import com.mavmavcat.domkredit.entity.ModNpc;
 import com.mavmavcat.domkredit.entity.OfficerEntity;
 import com.mavmavcat.domkredit.grid.Plot;
 import com.mavmavcat.domkredit.road.RoadNet;
@@ -43,6 +44,12 @@ public final class Court {
         /** 1 — признаёт ли вину, 2 — последнее слово; 0 — сейчас не спрашивают. */
         int q;
         int asked;
+        /** Просил ли на коленях: 0 — нет, 1 — просит сейчас, 2 — уже просил. */
+        int beg;
+        int held;
+        int look;
+        int plea = -1;
+        Scene s;
         int[] verdict;
     }
 
@@ -232,6 +239,12 @@ public final class Court {
         LawData.Record r = Custody.rec(s.p);
         MinecraftServer server = s.server;
         long now = BankService.now(server);
+        t.s = s;
+        r.mercy = 0;
+        s.run(() -> {
+            s.also(() -> knees(s, t, r));
+            ModChat.send(s.p, LawService.police("До приговора можно один раз встать на колени и попросить о пощаде: зажмите Shift. Поможет ли — решит судья."));
+        });
         s.run(() -> {
             s.speak(t.secretary, "Всем встать! Суд идёт!");
             s.mode(EscortEntity.STAND);
@@ -297,6 +310,95 @@ public final class Court {
         });
     }
 
+    // ------------------------------------------------------------------ на коленях
+
+    /** Каждый тик до приговора: зажал Shift — опускается на колени. true — уже поздно или уже просил. */
+    private static boolean knees(Scene s, Trial t, LawData.Record r) {
+        if (t.verdict != null || t.beg > 0 || s.over()) {
+            return true;
+        }
+
+        boolean down = s.p.getLastClientInput().shift() || s.p.isCrouching();
+        t.held = down ? t.held + 1 : 0;
+        if (t.held < 6 || t.judge == null || s.esc == null || !(s.step().equals("слова") || s.step().equals("пауза"))) {
+            return false;
+        }
+
+        kneel(s, t, 0);
+        s.hop();
+        return true;
+    }
+
+    /** Шаги мольбы встают сразу за нынешним; q — какой вопрос судьи прервали (0 — никакого). */
+    private static void kneel(Scene s, Trial t, int q) {
+        t.beg = 1;
+        LawData.Record r = Custody.rec(s.p);
+        boolean was = s.inline;
+        s.inline = true;
+        try {
+            s.nest(() -> {
+                s.run(() -> {
+                    t.look = s.esc == null ? 0 : s.esc.mode();
+                    s.mode(EscortEntity.KNEEL);
+                    s.sound(SoundEvents.CHAIN_FALL, 1.0F, 0.8F);
+                    s.sound(SoundEvents.PLAYER_SMALL_FALL, 1.0F, 0.6F);
+                    Scene.title(s.p, Component.empty(), Component.literal("Наручники звякнули об пол. В зале стало тихо.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC), 50);
+                }).pause(26);
+                s.then("слова", 40, () -> s.speak(t.secretary, Lines.pick(s.p, "court.kneel")), () -> false);
+                ask(s, t, 3);
+                s.split(() -> plead(s, t, r));
+                s.run(() -> {
+                    t.beg = 2;
+                    s.mode(t.look == EscortEntity.KNEEL ? EscortEntity.STAND : t.look);
+                    s.sound(SoundEvents.CHAIN_PLACE, 0.8F, 1.3F);
+                }).pause(12);
+                if (q > 0) {
+                    ask(s, t, q);
+                }
+            });
+        } finally {
+            s.inline = was;
+        }
+    }
+
+    /** Чем кончилась мольба. */
+    private static void plead(Scene s, Trial t, LawData.Record r) {
+        if (t.plea < 0) {
+            s.then("слова", 40, () -> s.speak(t.judge, Lines.pick(s.p, "court.silent")), () -> false);
+            return;
+        }
+
+        int k = 32 + (r.confessed ? 18 : 0) + (r.sorry ? 6 : 0) + (r.damage > 0 && r.paid ? 14 : 0) + (r.lawyer > 0 ? 6 : 0) - Math.min(30, r.convictions * 10) - Math.min(16, r.resisted * 8)
+            - Math.min(16, r.lies * 8) - (Crime.weight(r.charge) >= 5.0 ? 12 : 0);
+        k += switch (t.plea) {
+            // сердце, труд, «подставили», молчание
+            case 0 -> r.convictions == 0 ? 12 : -6;
+            case 1 -> r.goods > 0 || r.confessed ? 14 : 4;
+            case 2 -> r.confessed ? -40 : r.evidence <= 1 ? 26 : -22;
+            default -> 6;
+        };
+        int roll = s.p.getRandom().nextInt(100);
+        boolean ok = roll < Math.max(5, k);
+        r.mercy = ok ? roll < k / 3 ? 2 : 1 : roll > 91 || t.plea == 2 && r.confessed ? -1 : 0;
+        if (t.plea == 2 && r.confessed) {
+            r.lies++;
+        }
+
+        Custody.dirty(s.p);
+        s.then("слова", 44, () -> s.speak(t.accuser, Lines.pick(s.p, "court.theatre")), () -> false);
+        if (r.mercy > 0) {
+            s.then("слова", 44, () -> {
+                ModNpc old = s.cast.stream().filter(n -> n instanceof OfficerEntity o && o.getName().getString().contains("Бабушка")).findFirst().orElse(null);
+                s.speak(old == null ? t.lawyer : old, Lines.pick(s.p, "court.granny"));
+            }, () -> false);
+        }
+
+        s.then("слова", 60, () -> {
+            s.speak(t.judge, Lines.pick(s.p, r.mercy == 2 ? "court.mercy.big" : r.mercy == 1 ? "court.mercy.yes" : r.mercy < 0 ? "court.mercy.angry" : "court.mercy.no"));
+            gavel(s);
+        }, () -> false);
+    }
+
     private static void gavel(Scene s) {
         s.sound(SoundEvents.WOOD_HIT, 1.6F, 0.7F);
         s.sound(SoundEvents.ANVIL_PLACE, 0.25F, 1.8F);
@@ -350,6 +452,16 @@ public final class Court {
 
         LawData.Record r = Custody.rec(p);
         Menu m = new Menu(npc).leave("Молчать");
+        if (t.q == 3) {
+            m = new Menu(npc).leave("Промолчать и встать");
+            m.line(Lines.pick(p, "court.why"));
+            m.item(1, 0, "«Пощадите. Дома кот и ипотека»", r.convictions == 0 ? "Первый раз — может и тронуть." : "Кота суд помнит ещё с прошлого раза.", true);
+            m.item(1, 1, "«Дайте отработать, а не сидеть»", "Судьи любят тех, кто готов платить делом.", true);
+            m.item(1, 2, "«Меня подставили, клянусь!»", r.confessed ? "Но вы же признались." : r.evidence <= 1 ? "Улик мало — вдруг поверят." : "Улик много.", true);
+            m.item(1, 3, "Молча смотреть в глаза", "Иногда это громче слов.", true);
+            return m;
+        }
+
         if (t.q == 1) {
             m.line("Подсудимый, вы признаёте вину?").line("Обвинение: " + r.charge + "." + Crime.more(r));
             m.item(1, 0, r.confessed ? "Да, как и на допросе" : "Да, признаю", "Признание смягчает приговор.", true);
@@ -364,6 +476,10 @@ public final class Court {
             m.item(1, 2, "«Красивый у вас суд. Сами строили?»", "Риск: судья может и улыбнуться.", true);
         }
 
+        if (t.beg == 0) {
+            m.item(3, 0, "Встать на колени и просить", "Один раз за суд. То же самое — зажать Shift до приговора.", true);
+        }
+
         return m;
     }
 
@@ -375,6 +491,23 @@ public final class Court {
 
         LawData.Record r = Custody.rec(p);
         String say;
+        if (a == 3) {
+            if (t.beg > 0 || t.s == null || t.q == 3) {
+                return null;
+            }
+
+            int q = t.q;
+            t.q = 0;
+            kneel(t.s, t, q);
+            return "…Подсудимый?";
+        }
+
+        if (t.q == 3) {
+            t.plea = Math.max(0, Math.min(3, b));
+            t.q = 0;
+            return b == 3 ? "…" : "Я вас слышу.";
+        }
+
         if (a == 2) {
             if (t.q != 1 || r.damage <= 0 || r.paid) {
                 return null;

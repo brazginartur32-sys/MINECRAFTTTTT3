@@ -181,8 +181,8 @@ public class Travel extends SavedData {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
         RailConfig c = RailConfig.get();
-        if (Eldaria.hasCitizenPassport(pl)) {
-            // гражданин Эльдарии въезжает по своему паспорту — без визы и без срока
+        if (com.mavmavcat.domkredit.law.President.is(pl) || Eldaria.hasCitizenPassport(pl)) {
+            // президента пускают и без бумаг; гражданин Эльдарии въезжает по своему паспорту — без визы и без срока
             return null;
         } else if (p.banUntil >= today(s)) {
             return "Вам запрещён въезд до дня " + (p.banUntil + 1L) + " (депортация).";
@@ -206,7 +206,31 @@ public class Travel extends SavedData {
         }
     }
 
+    /** Дипломатический статус: ни запрета, ни «лишних» дней, ни штрафов с границы за него не бывает. */
+    public static void clean(MinecraftServer s, UUID who) {
+        Travel t = get(s);
+        Travel.Person p = t.of(who);
+        boolean ban = p.banUntil >= today(s);
+        p.banUntil = -1L;
+        p.sneak = 0;
+        p.illegalWork = 0;
+        if (p.abroad) {
+            // дни, прожитые там по должности, в счёт безвиза не идут
+            p.stamps.clear();
+            p.stamps.add(new long[]{today(s), 1});
+        } else if (ban) {
+            p.stamps.clear();
+        }
+
+        com.mavmavcat.domkredit.bank.BankData.get(s).clearFines(who, com.mavmavcat.domkredit.diia.Fines.BORDER, com.mavmavcat.domkredit.bank.BankData.Fine.CANCELLED);
+        t.setDirty();
+    }
+
     public static int overstay(ServerPlayer pl) {
+        if (com.mavmavcat.domkredit.law.President.is(pl)) {
+            return 0;
+        }
+
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
         return (int)Math.max(0L, today(s) - allowedUntil(s, p));
@@ -215,7 +239,7 @@ public class Travel extends SavedData {
     public static String canWork(ServerPlayer pl) {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
-        return visa(s, p, 1) != null || Eldaria.resident(s, pl.getUUID()) ? null : "Нужна рабочая виза, ВНЖ или гражданство (Дія → Подорожі, «Эльдария» в телефоне).";
+        return com.mavmavcat.domkredit.law.President.is(pl) || visa(s, p, 1) != null || Eldaria.resident(s, pl.getUUID()) ? null : "Нужна рабочая виза, ВНЖ или гражданство (Дія → Подорожі, «Эльдария» в телефоне).";
     }
 
     public static void stamp(ServerPlayer pl, int kind) {
@@ -301,6 +325,12 @@ public class Travel extends SavedData {
     }
 
     public static void detain(ServerPlayer pl, String why, int fineGold) {
+        if (com.mavmavcat.domkredit.law.President.is(pl)) {
+            // задержать президента соседней страны не решится ни один вахмистр
+            clean(pl.level().getServer(), pl.getUUID());
+            return;
+        }
+
         RailConfig c = RailConfig.get();
         fine(pl, fineGold, "Затримання за кордоном: " + why + ".");
         deport(pl);
@@ -739,6 +769,14 @@ public class Travel extends SavedData {
         MinecraftServer s = pl.level().getServer();
         Travel.Person p = get(s).of(pl.getUUID());
         RailConfig c = RailConfig.get();
+        if (com.mavmavcat.domkredit.law.President.is(pl)) {
+            if (p.banUntil >= today(s) || p.sneak != 0) {
+                clean(s, pl.getUUID());
+            }
+
+            return false;
+        }
+
         if (p.abroad && LawService.jailed(pl)) {
             // под стражей он уже на своей земле: штамп о выезде ставят сами, за «просрочку» из камеры не вывозят
             if (!Country.away(pl)) {
@@ -760,6 +798,16 @@ public class Travel extends SavedData {
         } else {
             return false;
         }
+    }
+
+    /** Проверка: приехал столько дней назад. */
+    public static void debugOver(ServerPlayer pl, int days) {
+        MinecraftServer s = pl.level().getServer();
+        Travel.Person p = get(s).of(pl.getUUID());
+        p.stamps.clear();
+        p.stamps.add(new long[]{today(s) - days, 1});
+        p.abroad = true;
+        get(s).setDirty();
     }
 
     public static String debugStay(ServerPlayer pl) {

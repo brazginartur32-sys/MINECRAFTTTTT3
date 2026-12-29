@@ -646,7 +646,15 @@ public class LawClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(6);
         this.snap("judge1");
         this.check("вину не признаёт", this.press("Нет, не признаю"));
-        this.until("последнее слово", 1200, this::menu);
+        int[] down = {0};
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        boolean knees = this.until("встаёт на колени", 700, () -> this.menu() && this.on(p -> com.mavmavcat.domkredit.law.Probe.mode(p) == com.mavmavcat.domkredit.entity.EscortEntity.KNEEL));
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        this.snap("knees");
+        this.check("просит пощады", !knees || this.press("Пощадите"));
+        this.ctx.waitTicks(40);
+        LOG.info("DKM-LAW мольба: {}", this.<Integer>on(p -> this.rec(p).mercy));
+        this.until("последнее слово", 1600, this::menu);
         this.snap("judge2");
         this.check("последнее слово", this.press("невиновен"));
         this.until("приговор исполнен", 3000, () -> this.stage() != LawData.Record.TRIAL && !this.on(Custody::debugBusy));

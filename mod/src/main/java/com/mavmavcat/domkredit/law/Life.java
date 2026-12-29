@@ -160,6 +160,12 @@ public final class Life {
         return e != null && e.esc != null;
     }
 
+    /** Его как раз ведут в карцер. */
+    static boolean convoy(ServerPlayer p) {
+        Event e = NOW.get(p.getUUID());
+        return e != null && e.convoy;
+    }
+
     static boolean firm(ServerPlayer p) {
         Event e = NOW.get(p.getUUID());
         return e != null && e.firm;
@@ -730,6 +736,7 @@ public final class Life {
     /** Дальше по случаю — карцер. held — игрок уже скручен. */
     static void toCell(Event e, int hours, boolean calmly, boolean held) {
         e.firm = true;
+        e.convoy = true;
         OfficerEntity[] g = new OfficerEntity[2];
         boolean[] calm = {calmly};
         int[] down = {0};

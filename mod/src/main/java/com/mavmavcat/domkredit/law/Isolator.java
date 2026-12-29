@@ -353,6 +353,11 @@ final class Isolator {
                 // должен сидеть, а гуляет: вернули с этапа, зашёл в игру посреди двора
                 fetch(p);
             }
+        } else if (Life.convoy(p)) {
+            // вели в карцер, а завыла сирена: разворот на месте; карцер подождёт
+            if (Colony.local(p)[0] < 89.0 && MET.add(p.getUUID())) {
+                Life.start(p, turned(p));
+            }
         } else if (!Life.controls(p) && !Life.firm(p) && !Custody.busy(p) && MET.add(p.getUUID())) {
             if (inside(p)) {
                 Life.start(p, alarm(p));
@@ -360,6 +365,47 @@ final class Isolator {
                 Life.start(p, LifeWar.siren(p, Colony.period(p.level().getServer())));
             }
         }
+    }
+
+    /** Сирена застала по дороге в карцер: под мышки, разворот — и бегом вниз. Досиживать поведут один раз, после отбоя. */
+    static Event turned(ServerPlayer p) {
+        Event e = new Event(p, "тревога по дороге в ШИЗО");
+        e.firm = true;
+        OfficerEntity[] g = new OfficerEntity[2];
+        int part = Colony.period(e.server);
+        double[] q = Colony.local(p);
+        e.run(() -> {
+            g[0] = e.lend(Life.KABAN);
+            g[1] = e.lend(Life.BOYKO);
+            WarService.hold(e.level, false, 1500L);
+            LifeDay.title(p, "ВОЗДУШНАЯ ТРЕВОГА", ChatFormatting.RED, "Карцер отменяется… до отбоя");
+            Life.closeUp(e, g);
+            e.speak(g[0], e.line(LifeWar.under(q) ? "alarm.stay" : "alarm.turn"));
+        }).pause(12);
+        if (!LifeWar.under(q)) {
+            seize(e, () -> g[0], () -> g[1]);
+            e.run(() -> {
+                e.led = EscortEntity.RUSH;
+                e.mode(EscortEntity.RUSH);
+                e.goal = "Бегом в подвал!";
+            });
+            if (q[0] > 83.0) {
+                e.walk(() -> Life.way(e, new double[]{86.5, 37.4}, new double[]{84.5, 39.5}, new double[]{81.8, 39.5}, new double[]{81.0, 33.0}), 0.32);
+            }
+
+            boolean home = Colony.box(q, 43, 36, 61, 46);
+            e.walk(() -> home ? Life.way(e, new double[]{57.0, 38.5}, new double[]{57.0, 44.6})
+                : Life.way(e, new double[]{50.5, 32.6}, new double[]{50.5, 35.6}, new double[]{57.0, 38.5}, new double[]{57.0, 44.6}), 0.33);
+            e.walk(() -> Life.way(e, new double[]{48.6, 44.6, CampusPlan.LOW}, new double[]{49.0, 42.0, CampusPlan.LOW}), 0.27);
+        }
+
+        e.run(() -> {
+            e.letGo();
+            e.speak(g[0], e.line("alarm.down"));
+            e.giveBack(g[1]);
+        }).pause(20);
+        e.run(() -> LifeWar.below(e, part));
+        return e;
     }
 
     private static Event alarm(ServerPlayer p) {
@@ -531,6 +577,7 @@ final class Isolator {
         OfficerEntity[] g = new OfficerEntity[2];
         e.run(() -> {
             e.firm = true;
+            e.convoy = true;
             g[0] = e.lend(Life.KABAN);
             g[1] = e.lend(Life.BOYKO);
             e.goal = "Тревога кончилась, а карцер — нет";

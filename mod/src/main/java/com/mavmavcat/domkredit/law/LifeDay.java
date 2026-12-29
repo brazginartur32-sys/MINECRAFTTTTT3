@@ -309,6 +309,13 @@ final class LifeDay {
             case Crime.THEFT -> new String[]{"Сундук", "Липкий", "Карман"};
             case Crime.ASSAULT, Crime.COP -> new String[]{"Кулак", "Тайсон", "Горячий"};
             case Crime.ESCAPE -> new String[]{"Бумеранг", "Крот", "Заяц"};
+            case Crime.MURDER -> new String[]{"Тихий", "Мрачный", "Туча"};
+            case Crime.KIDNAP -> new String[]{"Лодочник", "Таксист", "Гондольер"};
+            case Crime.LOOT -> new String[]{"Барахольщик", "Сирена", "Распродажа"};
+            case Crime.WEAPON -> new String[]{"Мушкетёр", "Рыцарь", "Кинжал"};
+            case Crime.PET -> new String[]{"Живодёр", "Мышь", "Собачник"};
+            case Crime.LAVA -> new String[]{"Вулкан", "Сталевар", "Суп"};
+            case Crime.STREET -> new String[]{"Салют", "Гром", "Эхо"};
             case Crime.TRESPASS, Crime.AGAIN -> new String[]{"Сквозняк", "Гость", "Тапок"};
             case Crime.UNPAID -> new String[]{"Квитанция", "Просрочка"};
             default -> new String[]{"Кирпич", "Блок", "Пиксель", "Кактус"};
