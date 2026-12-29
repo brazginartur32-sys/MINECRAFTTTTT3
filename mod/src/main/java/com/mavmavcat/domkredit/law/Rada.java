@@ -149,15 +149,17 @@ public final class Rada {
 
     // ------------------------------------------------------------------ место
 
-    private static List<int[]> search(ServerLevel level, int hx, int hz, List<int[]> busy) {
+    private static List<int[]> search(ServerLevel level, int hx, int hz, List<int[]> busy, List<int[]> nodes) {
         RoadTerrain land = new RoadTerrain(level);
         Random rnd = new Random(level.getSeed() * 37L + 9187L);
         List<double[]> good = new ArrayList<>();
-        long until = System.currentTimeMillis() + 25000L;
-        for (int pass = 0; pass < 3 && good.size() < 8; pass++) {
-            for (int k = 0; k < 1200 && System.currentTimeMillis() < until && good.size() < 60; k++) {
+        long until = System.currentTimeMillis() + 40000L;
+        for (int pass = 0; pass < 4; pass++) {
+            // запас большой: половину ровных мест потом займут дороги, рельсы и метро
+            int enough = 50 + pass * 45;
+            for (int k = 0; k < 1200 && System.currentTimeMillis() < until && good.size() < enough; k++) {
                 double a = rnd.nextDouble() * Math.PI * 2.0;
-                double r = pass == 0 ? 170.0 + rnd.nextDouble() * 150.0 : pass == 1 ? 150.0 + rnd.nextDouble() * 310.0 : 140.0 + rnd.nextDouble() * 560.0;
+                double r = pass == 0 ? 170.0 + rnd.nextDouble() * 150.0 : pass == 1 ? 150.0 + rnd.nextDouble() * 310.0 : pass == 2 ? 140.0 + rnd.nextDouble() * 560.0 : 300.0 + rnd.nextDouble() * 700.0;
                 double cx = hx + Math.cos(a) * r;
                 double cz = hz + Math.sin(a) * r;
                 double dx = hx - cx;
@@ -168,11 +170,11 @@ public final class Rada {
                 int d = turn % 2 == 0 ? RadaPlan.D : RadaPlan.W;
                 int x = (int)Math.round(cx) - w / 2;
                 int z = (int)Math.round(cz) - d / 2;
-                if (taken(busy, x, z, w, d)) {
+                if (taken(busy, x, z, w, d) || close(nodes, x, z, w, d)) {
                     continue;
                 }
 
-                double[] c = rate(land, x, z, w, d, pass == 0 ? 4 : pass == 1 ? 7 : 11);
+                double[] c = rate(land, x, z, w, d, pass == 0 ? 4 : pass == 1 ? 7 : pass == 2 ? 11 : 13);
                 if (c != null) {
                     good.add(new double[]{x, c[0], z, turn, c[1] + Math.abs(r - 240.0) / 90.0});
                 }
@@ -181,7 +183,7 @@ public final class Rada {
 
         good.sort((p, q) -> Double.compare(p[4], q[4]));
         List<int[]> out = new ArrayList<>();
-        List<int[]> zones = Zones.find(level, hx, hz, 760);
+        List<int[]> zones = Zones.find(level, hx, hz, 1060);
         for (double[] g : good) {
             int x = (int)g[0];
             int z = (int)g[2];
@@ -193,6 +195,17 @@ public final class Rada {
         }
 
         return out;
+    }
+
+    /** Рядом перекрёсток или место с площадкой. */
+    private static boolean close(List<int[]> nodes, int x, int z, int w, int d) {
+        for (int[] n : nodes) {
+            if (Math.hypot(Math.max(Math.max(x - n[0], n[0] - (x + w)), 0), Math.max(Math.max(z - n[1], n[1] - (z + d)), 0)) < 44.0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Ближе 12 блоков к чужой коробке не строим. */
@@ -245,12 +258,8 @@ public final class Rada {
     private static boolean crossed(MinecraftServer server, ServerLevel level, RoadNet net, int[] o) {
         int w = o[3] % 2 == 0 ? RadaPlan.W : RadaPlan.D;
         int d = o[3] % 2 == 0 ? RadaPlan.D : RadaPlan.W;
-        for (RoadNet.Node n : net.nodes) {
-            double dx = Math.max(Math.max(o[0] - n.x, n.x - (o[0] + w)), 0);
-            double dz = Math.max(Math.max(o[2] - n.z, n.z - (o[2] + d)), 0);
-            if (Math.hypot(dx, dz) < 44.0) {
-                return true;
-            }
+        if (close(nodes(net), o[0], o[2], w, d)) {
+            return true;
         }
 
         for (int i = -14; i <= w + 14; i += 2) {
@@ -280,6 +289,15 @@ public final class Rada {
         return taken(RoadService.houseBoxes(server), o[0], o[2], w, d) || Country.foreignAt(o[0], o[2]) || Country.foreignAt(o[0] + w, o[2] + d);
     }
 
+    private static List<int[]> nodes(RoadNet net) {
+        List<int[]> l = new ArrayList<>();
+        for (RoadNet.Node n : net.nodes) {
+            l.add(new int[]{n.x, n.z});
+        }
+
+        return l;
+    }
+
     private static void choose(MinecraftServer server, ServerLevel level, LawData law) {
         RoadNet net = RoadNet.get(server);
         if (options == null) {
@@ -290,7 +308,8 @@ public final class Rada {
                 }
 
                 List<int[]> busy = RoadService.houseBoxes(server);
-                planning = CompletableFuture.supplyAsync(() -> search(level, net.hubX, net.hubZ, busy), PLANNER);
+                List<int[]> nodes = nodes(net);
+                planning = CompletableFuture.supplyAsync(() -> search(level, net.hubX, net.hubZ, busy, nodes), PLANNER);
                 return;
             }
 
