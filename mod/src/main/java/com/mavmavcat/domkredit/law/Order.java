@@ -159,6 +159,11 @@ public final class Order {
         }
 
         LivingEntity w = witness(p, at, victim, 26.0);
+        if (w == null && victim instanceof AbstractVillager v && v.isAlive()) {
+            // пострадавший жив — сам и заявит
+            w = v;
+        }
+
         if (w != null) {
             shout(p, w, Lines.pick(p, "order.saw"));
             LawService.charge(p, what, true, 3);

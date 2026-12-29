@@ -1173,7 +1173,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
     /** Законы вне домов из каталога: убийство, поджог, похищение, взрыв, шум, мелкие толчки. */
     private void order() {
         this.camera(CameraType.THIRD_PERSON_BACK);
-        for (int k = 0; k < 6; k++) {
+        for (int k = Integer.getInteger("dkm.from", 0); k < 6; k++) {
             this.clean();
             this.street();
             this.sp.getServer().runCommand("gamemode survival @p");

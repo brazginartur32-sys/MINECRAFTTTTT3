@@ -90,6 +90,7 @@ loom {
                     vmArg '-Xmx4G'
                     vmArg "-Ddkm.only=${System.getenv('DKM_ONLY') ?: ''}"
                     vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '4242'}"
+                    vmArg "-Ddkm.from=${System.getenv('DKM_FROM') ?: '0'}"
                 }
                 if (System.getenv('DKM_PERSON_TEST')) {
                     vmArg "-Ddkm.personTest=1"
