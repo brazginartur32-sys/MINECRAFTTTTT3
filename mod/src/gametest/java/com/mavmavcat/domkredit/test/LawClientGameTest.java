@@ -68,9 +68,11 @@ public class LawClientGameTest implements FabricClientGameTest {
         return LawData.get(p.level().getServer()).record(p.getUUID());
     }
 
+    private int wide = 854;
+
     private void snap(String name) {
         String file = String.format(Locale.ROOT, "law_%03d_%s", this.shot++, name.replaceAll("[^0-9A-Za-z]+", ""));
-        this.ctx.takeScreenshot(TestScreenshotOptions.of(file).withSize(854, 480));
+        this.ctx.takeScreenshot(TestScreenshotOptions.of(file).withSize(this.wide, this.wide * 9 / 16));
         LOG.info("DKM-LAW снимок {} {}", file, name);
     }
 
@@ -220,6 +222,28 @@ public class LawClientGameTest implements FabricClientGameTest {
 
             if (mode.contains("halt")) {
                 this.halt();
+                LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
+                return;
+            }
+
+            if (mode.contains("trial")) {
+                this.wide = 1600;
+                // сразу в суд: дело готово, следствие окончено
+                world.getServer().runOnServer(Campus::want);
+                boolean stands = false;
+                for (int i = 0; i < 300 && !stands; i++) {
+                    ctx.waitTicks(20);
+                    stands = world.getServer().computeOnServer(Campus::ready);
+                }
+
+                world.getServer().runCommand("gamemode survival @p");
+                this.on(p -> {
+                    this.rec(p).returnPos = p.blockPosition().asLong();
+                    this.rec(p).charge = com.mavmavcat.domkredit.law.Crime.BREAKING;
+                    com.mavmavcat.domkredit.law.Court.debugTrial(p);
+                    return 0;
+                });
+                this.trial();
                 LOG.info("DKM-LAW: ОШИБОК: {}", this.failures);
                 return;
             }
@@ -565,6 +589,37 @@ public class LawClientGameTest implements FabricClientGameTest {
         return this.on(p -> p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.PoliceEntity.class, p.getBoundingBox().inflate(60.0)).size());
     }
 
+    /** Заседание: вопрос судьи, на колени, мольба, последнее слово, приговор. */
+    private void trial() {
+        LOG.info("DKM-LAW {}", this.sp.getServer().computeOnServer(Campus::debug));
+        this.until("судья спрашивает", 6000, this::menu);
+        this.ctx.waitTicks(6);
+        this.snap("judge1");
+        this.check("вину не признаёт", this.press("Нет, не признаю"));
+        int[] down = {0};
+        this.ctx.getInput().holdKey(o -> o.keyShift);
+        boolean knees = this.until("встаёт на колени", 700, () -> this.menu() && this.on(p -> com.mavmavcat.domkredit.law.Probe.mode(p) == com.mavmavcat.domkredit.entity.EscortEntity.KNEEL));
+        this.ctx.getInput().releaseKey(o -> o.keyShift);
+        this.snap("knees");
+        double[] away = {0.0};
+        this.ctx.runOnClient(mc -> away[0] = mc.gameRenderer.getMainCamera().position().distanceTo(mc.player.position().add(0.0, 0.8, 0.0)));
+        this.check("камера видит стоящего на коленях, а не сидит в голове: " + away[0], !knees || away[0] > 2.0);
+        this.check("просит пощады", !knees || this.press("Пощадите"));
+        for (int i = 0; knees && i < 5; i++) {
+            this.ctx.waitTicks(30);
+            this.snap("plea");
+        }
+
+        this.ctx.waitTicks(40);
+        LOG.info("DKM-LAW мольба: {}", this.<Integer>on(p -> this.rec(p).mercy));
+        this.until("последнее слово", 1600, this::menu);
+        this.snap("judge2");
+        this.check("последнее слово", this.press("невиновен"));
+        this.until("приговор исполнен", 3000, () -> this.stage() != LawData.Record.TRIAL && !this.on(Custody::debugBusy));
+        this.info("после суда");
+        LOG.info("DKM-LAW история: " + this.<String>on(p -> String.join(" / ", this.rec(p).history)));
+    }
+
     private void crime(boolean ready, String mode) {
         this.street();
         this.on(p -> {
@@ -641,33 +696,7 @@ public class LawClientGameTest implements FabricClientGameTest {
 
         this.check("ответ 3: платить не будет", this.press("Не буду"));
         this.until("увезли в суд", 4000, () -> this.stage() == LawData.Record.TRIAL);
-        LOG.info("DKM-LAW {}", this.sp.getServer().computeOnServer(Campus::debug));
-        this.until("судья спрашивает", 6000, this::menu);
-        this.ctx.waitTicks(6);
-        this.snap("judge1");
-        this.check("вину не признаёт", this.press("Нет, не признаю"));
-        int[] down = {0};
-        this.ctx.getInput().holdKey(o -> o.keyShift);
-        boolean knees = this.until("встаёт на колени", 700, () -> this.menu() && this.on(p -> com.mavmavcat.domkredit.law.Probe.mode(p) == com.mavmavcat.domkredit.entity.EscortEntity.KNEEL));
-        this.ctx.getInput().releaseKey(o -> o.keyShift);
-        this.snap("knees");
-        double[] away = {0.0};
-        this.ctx.runOnClient(mc -> away[0] = mc.gameRenderer.getMainCamera().position().distanceTo(mc.player.position().add(0.0, 0.8, 0.0)));
-        this.check("камера видит стоящего на коленях, а не сидит в голове: " + away[0], !knees || away[0] > 2.0);
-        this.check("просит пощады", !knees || this.press("Пощадите"));
-        for (int i = 0; knees && i < 5; i++) {
-            this.ctx.waitTicks(30);
-            this.snap("plea");
-        }
-
-        this.ctx.waitTicks(40);
-        LOG.info("DKM-LAW мольба: {}", this.<Integer>on(p -> this.rec(p).mercy));
-        this.until("последнее слово", 1600, this::menu);
-        this.snap("judge2");
-        this.check("последнее слово", this.press("невиновен"));
-        this.until("приговор исполнен", 3000, () -> this.stage() != LawData.Record.TRIAL && !this.on(Custody::debugBusy));
-        this.info("после суда");
-        LOG.info("DKM-LAW история: " + this.<String>on(p -> String.join(" / ", this.rec(p).history)));
+        this.trial();
         if (this.stage() == LawData.Record.COLONY) {
             this.colony();
         } else {

@@ -650,6 +650,10 @@ public final class Court {
         Custody.start(p, s);
     }
 
+    public static void debugTrial(ServerPlayer p) {
+        resume(p);
+    }
+
     public static OfficerEntity debugJudge(ServerPlayer p) {
         Trial t = TRIALS.get(p.getUUID());
         return t == null || t.q == 0 ? null : t.judge;
