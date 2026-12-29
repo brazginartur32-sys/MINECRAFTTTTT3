@@ -24,6 +24,8 @@ public final class Director {
     private static final float[] SIDE = {105.0F, -105.0F, 78.0F, -78.0F, 135.0F, -135.0F, 50.0F, -50.0F, 165.0F, 20.0F};
     /** На койке — от ног: сбоку соседи, сверху второй ярус. */
     private static final float[] BED = {155.0F, -155.0F, 180.0F, 128.0F, -128.0F, 104.0F, -104.0F, 78.0F, -78.0F, 40.0F, -40.0F};
+    /** На коленях в клетке подсудимых: из-за плеча, чтобы в кадре были и он, и судья. */
+    private static final float[] PLEA = {22.0F, 12.0F, 32.0F, 0.0F, -12.0F, -22.0F};
     private static final float[] BACK = {38.0F, -38.0F, 62.0F, -62.0F, 100.0F, -100.0F, 140.0F, -140.0F, 12.0F, 170.0F};
 
     /** Доля режиссёрской камеры: 0 — обычная. */
@@ -35,6 +37,8 @@ public final class Director {
     private static double y;
     private static double z;
     private static float side;
+    /** Перед самым лицом решётка: снимать надо изнутри. */
+    private static boolean caged;
     private static int pickedAt = -100;
     private static int pickedMode = -1;
     private static long last;
@@ -123,6 +127,11 @@ public final class Director {
                 far = 3.3F;
             }
 
+            caged = m == EscortEntity.KNEEL && wall(mc, new Vec3(ex, ey, ez), Vec3.directionFromRotation(0.0F, body), 2.1) < 2.1;
+            if (caged) {
+                tilt = 22.0F;
+            }
+
             if (m != pickedMode || e.tickCount - pickedAt > 14 || e.tickCount < pickedAt) {
                 pick(mc, e, m, body, new Vec3(ex, ey, ez), far, tilt);
             }
@@ -177,7 +186,7 @@ public final class Director {
 
     /** Выбрать сторону: ближе к любимой, без стен и чужих спин между камерой и задержанным, без резких скачков. */
     private static void pick(Minecraft mc, EscortEntity e, int m, float body, Vec3 focus, float far, float tilt) {
-        float[] l = m == EscortEntity.LIE ? BED : m == EscortEntity.HANDS || e.moving() || m == EscortEntity.CUFFED ? FACE : m == EscortEntity.WALL || m == EscortEntity.HOOD || m == EscortEntity.HOODED ? BACK : SIDE;
+        float[] l = caged ? PLEA : m == EscortEntity.LIE ? BED : m == EscortEntity.HANDS || e.moving() || m == EscortEntity.CUFFED ? FACE : m == EscortEntity.WALL || m == EscortEntity.HOOD || m == EscortEntity.HOODED ? BACK : SIDE;
         List<ModNpc> near = mc.level.getEntitiesOfClass(ModNpc.class, e.getBoundingBox().inflate(6.0), n -> !n.isInvisible());
         boolean fresh = m != pickedMode;
         double best = Double.MAX_VALUE;

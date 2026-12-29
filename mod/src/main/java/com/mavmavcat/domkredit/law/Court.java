@@ -345,7 +345,7 @@ public final class Court {
                     if (s.esc != null) {
                         t.place = s.esc.position();
                         t.turn = s.esc.getYRot();
-                        s.pose(at(s, 21.5, 1, 30.7), Direction.SOUTH.toYRot(), EscortEntity.KNEEL);
+                        s.pose(at(s, 20.6, 1, 30.6), Direction.SOUTH.toYRot(), EscortEntity.KNEEL);
                     }
 
                     s.sound(SoundEvents.CHAIN_FALL, 1.0F, 0.8F);
