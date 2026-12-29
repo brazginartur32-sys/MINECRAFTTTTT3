@@ -1791,6 +1791,15 @@ public class NewsClientGameTest implements FabricClientGameTest {
         // дома: парад, приём и памятник на ровном месте
         this.sp.getServer().runCommand("tp @p 3000 200 3000");
         this.ctx.waitTicks(40);
+        // новая местность ещё рождается: без этого площадка не встанет и президент упадёт
+        this.run(p -> {
+            for (int cx = 2970 >> 4; cx <= 3030 >> 4; cx++) {
+                for (int cz = 2970 >> 4; cz <= 3030 >> 4; cz++) {
+                    p.level().getChunk(cx, cz);
+                }
+            }
+        });
+        this.ctx.waitTicks(100);
         this.sp.getServer().runCommand("fill 2976 150 2976 3024 150 3024 minecraft:grass_block");
         this.sp.getServer().runCommand("fill 2976 151 2976 3024 158 3024 minecraft:air");
         // сначала на землю, потом в тело: иначе падает с двухсот блоков
@@ -1800,6 +1809,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.time(5000);
         this.camera(CameraType.THIRD_PERSON_BACK);
         this.ctx.waitTicks(60);
+        this.check("президент стоит на площади", this.on(p -> p.isAlive() && Math.abs(p.getY() - 151.0) < 0.6));
         this.run(p -> President.debugSet(p.level().getServer(), 70, 6000, 80));
         this.check("памятник: " + this.<String>on(p -> Office.debugPress(p, "народ", "Памятник")), this.on(p -> !p.level().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(6.0)).isEmpty()));
         this.ctx.waitTicks(10);
