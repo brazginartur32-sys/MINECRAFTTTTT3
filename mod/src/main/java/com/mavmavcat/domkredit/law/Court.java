@@ -48,6 +48,9 @@ public final class Court {
         int beg;
         int held;
         int look;
+        /** Где сидел до мольбы: на колени встаёт перед скамьёй, а не внутри неё. */
+        Vec3 place;
+        float turn;
         int plea = -1;
         Scene s;
         int[] verdict;
@@ -339,7 +342,12 @@ public final class Court {
             s.nest(() -> {
                 s.run(() -> {
                     t.look = s.esc == null ? 0 : s.esc.mode();
-                    s.mode(EscortEntity.KNEEL);
+                    if (s.esc != null) {
+                        t.place = s.esc.position();
+                        t.turn = s.esc.getYRot();
+                        s.pose(at(s, 21.5, 1, 30.7), Direction.SOUTH.toYRot(), EscortEntity.KNEEL);
+                    }
+
                     s.sound(SoundEvents.CHAIN_FALL, 1.0F, 0.8F);
                     s.sound(SoundEvents.PLAYER_SMALL_FALL, 1.0F, 0.6F);
                     Scene.title(s.p, Component.empty(), Component.literal("Наручники звякнули об пол. В зале стало тихо.").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC), 50);
@@ -349,7 +357,13 @@ public final class Court {
                 s.split(() -> plead(s, t, r));
                 s.run(() -> {
                     t.beg = 2;
-                    s.mode(t.look == EscortEntity.KNEEL ? EscortEntity.STAND : t.look);
+                    int back = t.look == EscortEntity.KNEEL ? EscortEntity.STAND : t.look;
+                    if (t.place != null && s.esc != null) {
+                        s.pose(t.place, t.turn, back);
+                    } else {
+                        s.mode(back);
+                    }
+
                     s.sound(SoundEvents.CHAIN_PLACE, 0.8F, 1.3F);
                 }).pause(12);
                 if (q > 0) {

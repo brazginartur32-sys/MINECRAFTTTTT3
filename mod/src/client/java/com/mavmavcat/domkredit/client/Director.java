@@ -116,7 +116,7 @@ public final class Director {
             double ey = Mth.lerp(partial, e.yo, e.getY()) + (lying(m) ? 0.42 : m == EscortEntity.KNEEL ? 0.8 : 1.1);
             double ez = Mth.lerp(partial, e.zo, e.getZ());
             float far = lying(m) ? 3.7F : m == EscortEntity.HANDS ? 4.9F : e.moving() ? 4.6F : 3.9F;
-            float tilt = lying(m) ? 27.0F : m == EscortEntity.KNEEL ? 20.0F : m == EscortEntity.HANDS ? 11.0F : 13.0F;
+            float tilt = lying(m) ? 27.0F : m == EscortEntity.KNEEL ? 24.0F : m == EscortEntity.HANDS ? 11.0F : 13.0F;
             if (m == EscortEntity.LIE && !mc.level.getBlockState(net.minecraft.core.BlockPos.containing(ex, ey + 0.75, ez)).isAir()) {
                 // над головой второй ярус: смотрим из прохода, почти с уровня матраса
                 tilt = 4.0F;

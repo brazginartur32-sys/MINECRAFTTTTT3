@@ -651,7 +651,15 @@ public class LawClientGameTest implements FabricClientGameTest {
         boolean knees = this.until("встаёт на колени", 700, () -> this.menu() && this.on(p -> com.mavmavcat.domkredit.law.Probe.mode(p) == com.mavmavcat.domkredit.entity.EscortEntity.KNEEL));
         this.ctx.getInput().releaseKey(o -> o.keyShift);
         this.snap("knees");
+        double[] away = {0.0};
+        this.ctx.runOnClient(mc -> away[0] = mc.gameRenderer.getMainCamera().position().distanceTo(mc.player.position().add(0.0, 0.8, 0.0)));
+        this.check("камера видит стоящего на коленях, а не сидит в голове: " + away[0], !knees || away[0] > 2.0);
         this.check("просит пощады", !knees || this.press("Пощадите"));
+        for (int i = 0; knees && i < 5; i++) {
+            this.ctx.waitTicks(30);
+            this.snap("plea");
+        }
+
         this.ctx.waitTicks(40);
         LOG.info("DKM-LAW мольба: {}", this.<Integer>on(p -> this.rec(p).mercy));
         this.until("последнее слово", 1600, this::menu);
