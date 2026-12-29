@@ -25,7 +25,7 @@ public final class Director {
     /** На койке — от ног: сбоку соседи, сверху второй ярус. */
     private static final float[] BED = {155.0F, -155.0F, 180.0F, 128.0F, -128.0F, 104.0F, -104.0F, 78.0F, -78.0F, 40.0F, -40.0F};
     /** На коленях в клетке подсудимых: из-за плеча, чтобы в кадре были и он, и судья. */
-    private static final float[] PLEA = {22.0F, 12.0F, 32.0F, 0.0F, -12.0F, -22.0F};
+    private static final float[] PLEA = {-6.0F, -10.0F, 0.0F, 22.0F, 12.0F, 32.0F};
     private static final float[] BACK = {38.0F, -38.0F, 62.0F, -62.0F, 100.0F, -100.0F, 140.0F, -140.0F, 12.0F, 170.0F};
 
     /** Доля режиссёрской камеры: 0 — обычная. */
@@ -129,7 +129,10 @@ public final class Director {
 
             caged = m == EscortEntity.KNEEL && wall(mc, new Vec3(ex, ey, ez), Vec3.directionFromRotation(0.0F, body), 2.1) < 2.1;
             if (caged) {
-                tilt = 22.0F;
+                // чуть выше головы и почти ровно: он внизу кадра, судья — вверху
+                tilt = 10.0F;
+                far = 3.4F;
+                ey += 0.45;
             }
 
             if (m != pickedMode || e.tickCount - pickedAt > 14 || e.tickCount < pickedAt) {
