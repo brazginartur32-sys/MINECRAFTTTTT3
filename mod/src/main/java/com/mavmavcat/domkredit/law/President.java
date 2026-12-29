@@ -137,6 +137,10 @@ public final class President {
     }
 
     /** Нарушил закон на посту: неприкосновенность держит, рейтинг — нет. */
+    private static final int GRAVE = 3;
+    private static int grave;
+    private static long graveOf;
+
     static boolean shielded(ServerPlayer p, String reason) {
         if (!is(p)) {
             return false;
@@ -150,6 +154,21 @@ public final class President {
         }
 
         d.rate(-(int)Math.round(3.0 + w * 2.0));
+        if (w >= 4.5) {
+            // за одно тяжкое прощают, за три подряд — снимают и везут, как всех
+            grave = graveOf == d.since ? grave + 1 : 1;
+            graveOf = d.since;
+            if (grave >= GRAVE) {
+                grave = 0;
+                General.post(p.level().getServer(), "🏛 Парламент снял неприкосновенность за " + GRAVE + " тяжких дела. Последнее: " + reason + ".", true);
+                leave(p.level().getServer(), d, "лишение неприкосновенности", 3);
+                Scene.title(p, Component.literal("НЕПРИКОСНОВЕННОСТЬ СНЯТА").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Component.literal("Парламент проголосовал. Теперь отвечаете, как все"), 90);
+                return false;
+            }
+
+            Scene.title(p, Component.literal("ВАС СПАСЛА ДОЛЖНОСТЬ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.literal("Тяжких дел: " + grave + " из " + GRAVE + ". Потом парламент снимет неприкосновенность"), 90);
+        }
+
         ModChat.send(p, tag(Lines.pick(p, "pres.immune", "статья", reason)));
         if (d.fresh(PresidentData.NEWS, d.day)) {
             d.done(PresidentData.NEWS, d.day);

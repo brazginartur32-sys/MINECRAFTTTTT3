@@ -89,8 +89,11 @@ public final class Court {
             }
 
             RoadNet net = RoadNet.get(s.server);
-            List<Vec3> all = RoadRide.from(net, st, d.cx, d.cz);
-            way[0] = RoadRide.firmHead(s.level, all, 130.0);
+            Plot h = Custody.station(s.server);
+            // участок поодаль от дороги: машина ждёт прямо у крыльца
+            boolean apart = Custody.apart(h, st);
+            List<Vec3> all = apart ? List.of(Custody.pt(h, 7.5, 1, -3.0), Custody.pt(h, 13.5, 1, -3.0)) : RoadRide.from(net, st, d.cx, d.cz);
+            way[0] = apart ? List.of() : RoadRide.firmHead(s.level, all, 130.0);
             Vec3 here = all.size() > 1 ? all.get(0) : new Vec3(st.x + 0.5, st.y, st.z + 0.5);
             Vec3 next = all.size() > 1 ? all.get(1) : here.add(1.0, 0.0, 0.0);
             s.car = ModEntities.PATROL_CAR.create(s.level, EntitySpawnReason.EVENT);

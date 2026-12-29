@@ -85,7 +85,16 @@ public final class Order {
     }
 
     private static boolean out(ServerPlayer p) {
-        return p.isCreative() || p.isSpectator() || LawService.jailed(p) || Custody.busy(p) || Country.away(p);
+        return p.isCreative() || p.isSpectator() || LawService.jailed(p) || Custody.busy(p);
+    }
+
+    /** Тяжкое в творческом режиме: законы молчат, но об этом хотя бы сказано. */
+    private static boolean god(ServerPlayer p) {
+        if (p.isCreative() && !rested(p, "творческий", 3600)) {
+            ModChat.send(p, LawService.police("Вы в творческом режиме, поэтому закон вас не видит. Чтобы отвечать по-настоящему: /gamemode survival"));
+        }
+
+        return out(p);
     }
 
     // ------------------------------------------------------------------ чьё это
@@ -154,7 +163,7 @@ public final class Order {
             return;
         }
 
-        if (LawService.redhanded(p, what)) {
+        if (!Country.away(p) && LawService.redhanded(p, what)) {
             return;
         }
 
@@ -169,8 +178,9 @@ public final class Order {
             LawService.charge(p, what, true, 3);
             Beat.heard(p, w);
         } else {
-            long due = p.level().getServer().getTickCount() + 700L + p.getRandom().nextInt(1300);
-            TRACES.add(new Trace(p.getUUID(), what, due, what.equals(Crime.MURDER) || what.equals(Crime.STREET) ? 85 : 55));
+            long due = p.level().getServer().getTickCount() + 200L + p.getRandom().nextInt(300);
+            TRACES.add(new Trace(p.getUUID(), what, due, Crime.weight(what) >= 4.0 ? 100 : 80));
+            ModChat.send(p, LawService.police("Поступил сигнал: " + what + ". Свидетелей нет, но следователь уже собирает следы."));
             p.displayClientMessage(Component.literal("Свидетелей не видно. Но следы-то остались…").withStyle(ChatFormatting.GRAY), true);
         }
     }
@@ -257,7 +267,7 @@ public final class Order {
     static void used(ServerPlayer p, BlockPos pos, ItemStack held, boolean chest) {
         boolean lava = held.is(Items.LAVA_BUCKET);
         boolean fire = held.is(Items.FLINT_AND_STEEL) || held.is(Items.FIRE_CHARGE);
-        if (out(p) || !lava && !fire && !chest) {
+        if (!lava && !fire && !chest || out(p) && !p.isCreative()) {
             return;
         }
 
@@ -266,7 +276,7 @@ public final class Order {
             return;
         }
 
-        if (!foreign(p, pos)) {
+        if (!foreign(p, pos) || (chest ? out(p) : god(p))) {
             return;
         }
 
@@ -275,7 +285,7 @@ public final class Order {
                 if (rested(p, "сундук", 6000) || WarService.alert(false)) {
                     deed(p, Crime.THEFT, pos, null);
                 } else {
-                    hint(p, "Это чужой сундук (ст. 185). Закройте — и разойдёмся.");
+                    hint(p, "Это чужой сундук (ст. 185). Откроете ещё один — это уже кража.");
                 }
             }
         } else if (lava || burns(p.level(), pos)) {
@@ -285,7 +295,7 @@ public final class Order {
 
     /** Ударил жителя деревни. */
     static void punched(ServerPlayer p, Entity who) {
-        if (out(p) || !(who instanceof AbstractVillager v) || !v.isAlive()) {
+        if (out(p) || Country.away(p) || !(who instanceof AbstractVillager v) || !v.isAlive()) {
             return;
         }
 
@@ -299,7 +309,7 @@ public final class Order {
 
     /** Убил. */
     public static void killed(ServerPlayer p, Entity who) {
-        if (out(p)) {
+        if (who instanceof AbstractVillager ? god(p) : out(p)) {
             return;
         }
 
@@ -351,7 +361,7 @@ public final class Order {
         }
 
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (!out(p)) {
+            if (!out(p) && !Country.away(p)) {
                 second(p, (int)(now / 20L));
             }
         }
@@ -442,7 +452,7 @@ public final class Order {
     /** Шумел ночью: блок нот, колокол, рог или салют под чужими окнами. */
     static void noise(ServerPlayer p, BlockPos at) {
         long h = Math.floorMod(com.mavmavcat.domkredit.bank.BankService.now(p.level().getServer()), 24000L);
-        if (out(p) || h < 15000L || h > 23000L || WarService.alert(false) || State.quiet(p.level().getServer())) {
+        if (out(p) || Country.away(p) || h < 15000L || h > 23000L || WarService.alert(false) || State.quiet(p.level().getServer())) {
             return;
         }
 

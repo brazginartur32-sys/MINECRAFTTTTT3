@@ -67,7 +67,7 @@ public final class Rada {
         "Депутат Регламентов", "Депутат Правкина", "Депутат Кворум", "Депутат Сонин", "Депутат Против", "Депутат Дачный"
     };
     private static TicketType ticket;
-    private static final ExecutorService PLANNER = Executors.newSingleThreadExecutor(r -> {
+    static final ExecutorService PLANNER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "domkredit-rada-planner");
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
@@ -149,7 +149,11 @@ public final class Rada {
 
     // ------------------------------------------------------------------ место
 
-    private static List<int[]> search(ServerLevel level, int hx, int hz, List<int[]> busy, List<int[]> nodes) {
+    /** Кольца поиска: от и до скольких блоков, и какой перепад земли терпим. */
+    private static final double[][] RINGS = {{170, 320, 4}, {150, 460, 7}, {140, 700, 11}, {300, 1000, 13}};
+
+    /** Ровные свободные места под здание W×D вокруг точки, лучшие первыми; ideal — желанное расстояние, gap — отступ от площадок. */
+    static List<int[]> search(ServerLevel level, int hx, int hz, List<int[]> busy, List<int[]> nodes, int W, int D, double[][] rings, double ideal, double gap) {
         RoadTerrain land = new RoadTerrain(level);
         Random rnd = new Random(level.getSeed() * 37L + 9187L);
         List<double[]> good = new ArrayList<>();
@@ -159,36 +163,36 @@ public final class Rada {
             int enough = 50 + pass * 45;
             for (int k = 0; k < 1200 && System.currentTimeMillis() < until && good.size() < enough; k++) {
                 double a = rnd.nextDouble() * Math.PI * 2.0;
-                double r = pass == 0 ? 170.0 + rnd.nextDouble() * 150.0 : pass == 1 ? 150.0 + rnd.nextDouble() * 310.0 : pass == 2 ? 140.0 + rnd.nextDouble() * 560.0 : 300.0 + rnd.nextDouble() * 700.0;
+                double r = rings[pass][0] + rnd.nextDouble() * (rings[pass][1] - rings[pass][0]);
                 double cx = hx + Math.cos(a) * r;
                 double cz = hz + Math.sin(a) * r;
                 double dx = hx - cx;
                 double dz = hz - cz;
                 // фасадом к центру города
                 int turn = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 1 : 3 : dz < 0 ? 0 : 2;
-                int w = turn % 2 == 0 ? RadaPlan.W : RadaPlan.D;
-                int d = turn % 2 == 0 ? RadaPlan.D : RadaPlan.W;
+                int w = turn % 2 == 0 ? W : D;
+                int d = turn % 2 == 0 ? D : W;
                 int x = (int)Math.round(cx) - w / 2;
                 int z = (int)Math.round(cz) - d / 2;
-                if (taken(busy, x, z, w, d) || close(nodes, x, z, w, d)) {
+                if (taken(busy, x, z, w, d) || close(nodes, x, z, w, d, gap)) {
                     continue;
                 }
 
-                double[] c = rate(land, x, z, w, d, pass == 0 ? 4 : pass == 1 ? 7 : pass == 2 ? 11 : 13);
+                double[] c = rate(land, x, z, w, d, (int)rings[pass][2]);
                 if (c != null) {
-                    good.add(new double[]{x, c[0], z, turn, c[1] + Math.abs(r - 240.0) / 90.0});
+                    good.add(new double[]{x, c[0], z, turn, c[1] + Math.abs(r - ideal) / 90.0});
                 }
             }
         }
 
         good.sort((p, q) -> Double.compare(p[4], q[4]));
         List<int[]> out = new ArrayList<>();
-        List<int[]> zones = Zones.find(level, hx, hz, 1060);
+        List<int[]> zones = Zones.find(level, hx, hz, (int)rings[3][1] + 60);
         for (double[] g : good) {
             int x = (int)g[0];
             int z = (int)g[2];
-            int w = (int)g[3] % 2 == 0 ? RadaPlan.W : RadaPlan.D;
-            int d = (int)g[3] % 2 == 0 ? RadaPlan.D : RadaPlan.W;
+            int w = (int)g[3] % 2 == 0 ? W : D;
+            int d = (int)g[3] % 2 == 0 ? D : W;
             if (!taken(zones, x, z, w, d)) {
                 out.add(new int[]{x, (int)g[1], z, (int)g[3]});
             }
@@ -198,9 +202,9 @@ public final class Rada {
     }
 
     /** Рядом перекрёсток или место с площадкой. */
-    private static boolean close(List<int[]> nodes, int x, int z, int w, int d) {
+    private static boolean close(List<int[]> nodes, int x, int z, int w, int d, double gap) {
         for (int[] n : nodes) {
-            if (Math.hypot(Math.max(Math.max(x - n[0], n[0] - (x + w)), 0), Math.max(Math.max(z - n[1], n[1] - (z + d)), 0)) < 44.0) {
+            if (Math.hypot(Math.max(Math.max(x - n[0], n[0] - (x + w)), 0), Math.max(Math.max(z - n[1], n[1] - (z + d)), 0)) < gap) {
                 return true;
             }
         }
@@ -255,10 +259,10 @@ public final class Rada {
     }
 
     /** Дороги с обочинами, площадки мест, рельсы, метро, столбы, граница — по проекту, а не по тому, что уже стоит. */
-    private static boolean crossed(MinecraftServer server, ServerLevel level, RoadNet net, int[] o) {
-        int w = o[3] % 2 == 0 ? RadaPlan.W : RadaPlan.D;
-        int d = o[3] % 2 == 0 ? RadaPlan.D : RadaPlan.W;
-        if (close(nodes(net), o[0], o[2], w, d)) {
+    static boolean crossed(MinecraftServer server, ServerLevel level, RoadNet net, int[] o, int W, int D, double gap) {
+        int w = o[3] % 2 == 0 ? W : D;
+        int d = o[3] % 2 == 0 ? D : W;
+        if (close(nodes(net), o[0], o[2], w, d, gap)) {
             return true;
         }
 
@@ -289,7 +293,7 @@ public final class Rada {
         return taken(RoadService.houseBoxes(server), o[0], o[2], w, d) || Country.foreignAt(o[0], o[2]) || Country.foreignAt(o[0] + w, o[2] + d);
     }
 
-    private static List<int[]> nodes(RoadNet net) {
+    static List<int[]> nodes(RoadNet net) {
         List<int[]> l = new ArrayList<>();
         for (RoadNet.Node n : net.nodes) {
             l.add(new int[]{n.x, n.z});
@@ -309,7 +313,7 @@ public final class Rada {
 
                 List<int[]> busy = RoadService.houseBoxes(server);
                 List<int[]> nodes = nodes(net);
-                planning = CompletableFuture.supplyAsync(() -> search(level, net.hubX, net.hubZ, busy, nodes), PLANNER);
+                planning = CompletableFuture.supplyAsync(() -> search(level, net.hubX, net.hubZ, busy, nodes, RadaPlan.W, RadaPlan.D, RINGS, 240.0, 44.0), PLANNER);
                 return;
             }
 
@@ -327,7 +331,7 @@ public final class Rada {
             planning = null;
             waits = 0;
             int all = options.size();
-            options.removeIf(o -> crossed(server, level, net, o));
+            options.removeIf(o -> crossed(server, level, net, o, RadaPlan.W, RadaPlan.D, 44.0));
             DomKredit.LOGGER.info("Рада: ровных мест {}, свободных {}", all, options.size());
         }
 
@@ -361,7 +365,7 @@ public final class Rada {
         h = Arrays.copyOf(h, n);
         Arrays.sort(h);
         r[Y] = h[n / 2];
-        if (h[n - 1] - r[Y] > 14 || !plot(r).natural(level, 3, null) || crossed(server, level, net, o)) {
+        if (h[n - 1] - r[Y] > 14 || !plot(r).natural(level, 3, null) || crossed(server, level, net, o, RadaPlan.W, RadaPlan.D, 44.0)) {
             options.remove(0);
             return;
         }
@@ -402,9 +406,13 @@ public final class Rada {
 
     /** Дорожка от площади в сторону города: до дороги или на сорок шагов. Только верхний слой земли, поэтому ничего не ломает. */
     private static void path(MinecraftServer server, ServerLevel level) {
-        Plot p = plot(LawData.get(server).rada);
+        path(level, plot(LawData.get(server).rada), 24);
+    }
+
+    /** Прямая дорожка от двери вперёд — до дороги или на сорок блоков. */
+    static void path(ServerLevel level, Plot p, int mid) {
         for (int t = -1; t >= -40; t--) {
-            for (int u = 23; u <= 25; u++) {
+            for (int u = mid - 1; u <= mid + 1; u++) {
                 int x = p.wx(u, t);
                 int z = p.wz(u, t);
                 if (!level.hasChunk(x >> 4, z >> 4)) {
@@ -418,7 +426,7 @@ public final class Rada {
                 BlockPos at = new BlockPos(x, level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
                 BlockState s = level.getBlockState(at);
                 if (RoadBuilder.natural(s) && s.isSolidRender() && level.getBlockState(at.above()).getFluidState().isEmpty()) {
-                    level.setBlock(at, (u == 24 ? Blocks.SMOOTH_STONE : Blocks.STONE_BRICKS).defaultBlockState(), Plot.FLAGS);
+                    level.setBlock(at, (u == mid ? Blocks.SMOOTH_STONE : Blocks.STONE_BRICKS).defaultBlockState(), Plot.FLAGS);
                 }
             }
         }

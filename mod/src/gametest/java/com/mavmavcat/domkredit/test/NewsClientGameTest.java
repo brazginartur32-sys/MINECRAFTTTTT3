@@ -1240,6 +1240,30 @@ public class NewsClientGameTest implements FabricClientGameTest {
             LOG.info("DKM-NEWS дело: «{}»", this.<String>on(p -> this.rec(p).wanted));
         }
 
+        // без свидетелей: следствие находит само; президента после трёх тяжких снимают и ищут, как всех
+        for (int k = 0; k < 2; k++) {
+            this.clean();
+            this.street();
+            this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
+            this.ctx.waitTicks(30);
+            int n = k;
+            this.run(p -> {
+                com.mavmavcat.domkredit.law.Order.debugRest();
+                if (n == 1) {
+                    LOG.info("DKM-NEWS президент: {}", com.mavmavcat.domkredit.law.President.command(p, 1));
+                }
+
+                for (int i = 0; i < (n == 0 ? 1 : 3); i++) {
+                    net.minecraft.world.entity.npc.villager.Villager v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+                    v.snapTo(p.getX() + 2.0, p.getY(), p.getZ() + 1.5, 0.0F, 0.0F);
+                    p.level().addFreshEntity(v);
+                    v.hurtServer(p.level(), p.level().damageSources().playerAttack(p), 1000.0F);
+                }
+            });
+            LOG.info("DKM-NEWS сразу: «{}», следов {}", this.<String>on(p -> this.rec(p).wanted), com.mavmavcat.domkredit.law.Order.debugTraces());
+            this.until(k == 0 ? "убийство без свидетелей раскрыто" : "президента сняли и ищут", 640, () -> this.on(p -> !com.mavmavcat.domkredit.law.President.is(p) && (this.rec(p).wanted.equals(Crime.MURDER) || this.rec(p).charge.equals(Crime.MURDER))));
+        }
+
         this.clean();
         this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
     }

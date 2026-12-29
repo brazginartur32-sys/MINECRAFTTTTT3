@@ -682,6 +682,11 @@ public final class Custody {
         }).pause(12);
     }
 
+    /** Участок стоит не у площадки: машина подъезжает прямо к крыльцу. */
+    static boolean apart(Plot h, RoadNet.Node st) {
+        return h != null && pt(h, 8.5, 1, -1.5).distanceTo(new Vec3(st.x + 0.5, st.y, st.z + 0.5)) > 46.0;
+    }
+
     private static void arrive(Scene s, LawData.Record r, RoadNet.Node st) {
         s.skip();
         if (!PoliceHouse.ready(s.server) || st == null) {
@@ -698,7 +703,8 @@ public final class Custody {
 
         Plot h = station(s.server);
         List<Vec3> way = List.of();
-        if (s.car != null) {
+        boolean apart = apart(h, st);
+        if (s.car != null && !apart) {
             List<Vec3> all = RoadRide.to(RoadNet.get(s.server), s.car.getX(), s.car.getZ(), st);
             way = RoadRide.tail(all, 46.0);
             if (way.size() > 4) {
@@ -710,6 +716,8 @@ public final class Custody {
         if (RoadRide.length(way) > 10.0) {
             jump(s, way, 0.6);
             s.car.siren(true);
+        } else if (apart) {
+            jump(s, List.of(pt(h, 1.5, 1, -3.0), pt(h, 7.5, 1, -3.0)), 0.3);
         } else {
             Vec3 at = new Vec3(st.x + 0.5, st.y, st.z + 0.5);
             Vec3 door = pt(h, 8.5, 1, -1.5);

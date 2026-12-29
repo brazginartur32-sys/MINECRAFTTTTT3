@@ -1418,6 +1418,12 @@ public final class LawService {
             return;
         }
 
+        if (PoliceHouse.coming(p.level().getServer()) && !Patrol.active(p.getUUID())) {
+            // участок достраивают: везти пока некуда, пара минут ничего не решит
+            rec.nextPatrol = Math.max(rec.nextPatrol, now + 60L);
+            return;
+        }
+
         if (rec.nextPatrol > now + 9000L) {
             // так далеко выезд не назначают: часы мира перевели назад
             rec.nextPatrol = now + 600L;

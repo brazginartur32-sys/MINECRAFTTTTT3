@@ -84,6 +84,9 @@ public final class PoliceHouse {
 
     public static void reset() {
         waits = 0;
+        far = null;
+        spots = null;
+        gaveUp = false;
         hidden = false;
         java.util.Arrays.fill(STAFF, null);
         SUSPECTS.clear();
@@ -194,11 +197,11 @@ public final class PoliceHouse {
         }
 
         PoliceSite site = new PoliceSite(level, n);
-        Plot p = site.find(RoadService.houseBoxes(server));
+        Plot p = TIGHT ? null : site.find(RoadService.houseBoxes(server));
         if (p == null) {
             d.house = 2;
             d.setDirty();
-            DomKredit.LOGGER.info("Полиция: для участка нет места, остаётся будка");
+            DomKredit.LOGGER.info("Полиция: у площадки для участка нет места, ищем подальше");
             return;
         }
 
@@ -232,6 +235,99 @@ public final class PoliceHouse {
         }
 
         DomKredit.LOGGER.info("Полиция: участок будет в ({}, {}, {}), поворот {}, будка {}", d.hx, d.hy, d.hz, d.hturn, d.hutGone ? "снесена" : "остаётся");
+    }
+
+    /** Проверка: будто у площадки тесно. */
+    private static final boolean TIGHT = Boolean.getBoolean("dkm.tight");
+    /** Кольца вокруг площадки «Полиция», где участок ищут, если рядом с ней тесно. */
+    private static final double[][] RINGS = {{45, 150, 4}, {45, 280, 6}, {90, 500, 9}, {200, 900, 12}};
+    private static final double GAP = 28.0;
+    private static java.util.concurrent.CompletableFuture<List<int[]>> far;
+    private static List<int[]> spots;
+    private static boolean gaveUp;
+
+    /** Участок вот-вот появится: место ищут или стены уже растут. */
+    static boolean coming(MinecraftServer server) {
+        LawData d = LawData.get(server);
+        return d.house == 2 && !gaveUp && far != null || d.house == 1 && d.hcols >= 0;
+    }
+
+    /** У площадки места не нашлось (и в старых мирах тоже): участок встаёт на ближайшей свободной поляне. */
+    private static void wide(MinecraftServer server, ServerLevel level, LawData d) {
+        RoadNet net = RoadNet.get(server);
+        RoadNet.Node n = node(server);
+        if (gaveUp || n == null || !net.ready || !GridData.get(server).planned || server.getTickCount() < 200 || server.getPlayerList().getPlayers().isEmpty()) {
+            return;
+        }
+
+        if (spots == null) {
+            if (far == null) {
+                List<int[]> busy = RoadService.houseBoxes(server);
+                List<int[]> nodes = Rada.nodes(net);
+                far = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> Rada.search(level, n.x, n.z, busy, nodes, PoliceStation.W, PoliceStation.D, RINGS, 70.0, GAP), Rada.PLANNER
+                );
+                return;
+            }
+
+            if (!far.isDone()) {
+                return;
+            }
+
+            try {
+                spots = new ArrayList<>(far.join());
+            } catch (RuntimeException e) {
+                DomKredit.LOGGER.error("Полиция: поиск места не удался", e);
+                spots = new ArrayList<>();
+            }
+
+            waits = 0;
+            int all = spots.size();
+            spots.removeIf(o -> Rada.crossed(server, level, net, o, PoliceStation.W, PoliceStation.D, GAP));
+            DomKredit.LOGGER.info("Полиция: ровных мест {}, свободных {}", all, spots.size());
+        }
+
+        if (spots.isEmpty()) {
+            gaveUp = true;
+            DomKredit.LOGGER.info("Полиция: и вокруг места нет, остаётся будка");
+            return;
+        }
+
+        int[] o = spots.get(0);
+        Plot p = new Plot(PoliceStation.get(), PoliceStation.W, PoliceStation.D, PoliceStation.H, o[0], o[1], o[2], o[3], 4);
+        if (!p.load(level, ticket)) {
+            if (++waits > 600) {
+                waits = 0;
+                spots.remove(0);
+            }
+
+            return;
+        }
+
+        waits = 0;
+        int[] h = new int[p.sizeX() * p.sizeZ()];
+        for (int i = 0; i < h.length; i++) {
+            h[i] = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, o[0] + i % p.sizeX(), o[2] + i / p.sizeX()) - 1;
+        }
+
+        java.util.Arrays.sort(h);
+        int y = h[h.length / 2];
+        Plot q = new Plot(PoliceStation.get(), PoliceStation.W, PoliceStation.D, PoliceStation.H, o[0], y, o[2], o[3], 4);
+        if (h[h.length - 1] - y > 12 || !q.natural(level, 3, null) || Rada.crossed(server, level, net, o, PoliceStation.W, PoliceStation.D, GAP)) {
+            spots.remove(0);
+            return;
+        }
+
+        d.house = 1;
+        d.hx = o[0];
+        d.hy = y;
+        d.hz = o[2];
+        d.hturn = o[3];
+        d.hcols = 0;
+        d.setDirty();
+        spots = null;
+        far = null;
+        DomKredit.LOGGER.info("Полиция: участок будет поодаль в ({}, {}, {}), поворот {}, до площадки {}", d.hx, d.hy, d.hz, d.hturn, (int)Math.hypot(d.hx - n.x, d.hz - n.z));
     }
 
     private static List<ItemStack> empty(ServerLevel level, RoadNet.Node n) {
@@ -280,8 +376,17 @@ public final class PoliceHouse {
         if (d.hcols >= all) {
             RoadNet.Node n = node(server);
             int path = n == null ? 0 : PoliceSite.pave(level, p, n);
+            if (path == 0) {
+                Rada.path(level, p, PoliceStation.DOOR_U);
+            }
+
             signs(level, d);
             d.hcols = -1;
+            BlockPos door = p.at(PoliceStation.DOOR_U, 1, -1);
+            for (ServerPlayer q : server.getPlayerList().getPlayers()) {
+                com.mavmavcat.domkredit.ModChat.send(q, LawService.police("Участок полиции открыт: X " + door.getX() + ", Z " + door.getZ() + "."));
+            }
+
             d.look = PoliceStation.LOOK;
             DomKredit.LOGGER.info("Участок полиции построен: ({}, {}, {}), дорожка {}", d.hx, d.hy, d.hz, path);
             for (int cx = d.hx - 4 >> 4; cx <= d.hx + p.sizeX() + 4 >> 4; cx++) {
@@ -761,6 +866,8 @@ public final class PoliceHouse {
             choose(server, level, d);
         } else if (d.house == 1 && d.hcols >= 0) {
             construct(server, level, d);
+        } else if (d.house == 2) {
+            wide(server, level, d);
         }
 
         int t = server.getTickCount();

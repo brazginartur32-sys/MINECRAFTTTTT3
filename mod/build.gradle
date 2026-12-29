@@ -75,6 +75,9 @@ loom {
                     vmArg '-Xmx4G'
                     vmArg "-Ddkm.seed=${System.getenv('DKM_SEED') ?: '777'}"
                 }
+                if (System.getenv('DKM_TIGHT')) {
+                    vmArg '-Ddkm.tight=true'
+                }
                 if (System.getenv('DKM_LAW_TEST')) {
                     vmArg "-Ddkm.lawTest=${System.getenv('DKM_LAW_TEST')}"
                     vmArg '-Xmx4G'
