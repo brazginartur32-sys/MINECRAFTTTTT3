@@ -1223,7 +1223,12 @@ public class NewsClientGameTest implements FabricClientGameTest {
                     default -> {
                         p.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
                         net.minecraft.world.entity.vehicle.boat.Boat b = net.minecraft.world.entity.EntityType.OAK_BOAT.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
-                        b.snapTo(p.getX(), p.getY(), p.getZ(), 0.0F, 0.0F);
+                        // встречаемся у фонтана, а тонущая лодка сама высаживает всех через три секунды: ставим помост
+                        for (BlockPos q : BlockPos.betweenClosed(p.blockPosition().offset(-2, 3, -2), p.blockPosition().offset(2, 3, 2))) {
+                            p.level().setBlockAndUpdate(q, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+                        }
+
+                        b.snapTo(p.getX(), p.getBlockY() + 4.0, p.getZ(), 0.0F, 0.0F);
                         p.level().addFreshEntity(b);
                         p.startRiding(b, true, true);
                         v.startRiding(b, true, true);
