@@ -88,6 +88,7 @@ public class DomKredit implements ModInitializer {
         com.mavmavcat.domkredit.grid.GridService.init();
         com.mavmavcat.domkredit.law.PoliceHouse.init();
         com.mavmavcat.domkredit.law.Campus.init();
+        com.mavmavcat.domkredit.law.Rada.init();
         RailService.init();
         RailCommands.register();
         com.mavmavcat.domkredit.war.WarCommands.register();
@@ -137,6 +138,7 @@ public class DomKredit implements ModInitializer {
             Safe.run("LawService", () -> LawService.tick(server));
             Safe.run("Custody", () -> com.mavmavcat.domkredit.law.Custody.tick(server));
             Safe.run("Campus", () -> com.mavmavcat.domkredit.law.Campus.tick(server));
+            Safe.run("Rada", () -> com.mavmavcat.domkredit.law.Rada.tick(server));
             Safe.run("PoliceHouse", () -> com.mavmavcat.domkredit.law.PoliceHouse.tick(server));
             Safe.run("UtilityService", () -> UtilityService.tick(server));
             Safe.run("LanternCleanup", () -> LanternCleanup.tick(server));

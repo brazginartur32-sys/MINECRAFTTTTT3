@@ -970,6 +970,7 @@ public class NewsClientGameTest implements FabricClientGameTest {
 
         this.part("протокол", () -> this.protocol(home));
         this.part("судимость", this::record);
+        this.part("рада", this::rada);
         this.part("порядок", this::order);
         this.part("подвал", this::cellar);
         this.part("соседи", this::neighbours);
@@ -1051,20 +1052,140 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.check("а теперь взяли: " + ok, ok.contains("приняты"));
     }
 
+    private void eye(double u, double y, double t, double u2, double y2, double t2, String name) {
+        Vec3 a = this.sp.getServer().computeOnServer(q -> com.mavmavcat.domkredit.law.Rada.debugAt(q, u, y, t));
+        Vec3 b = this.sp.getServer().computeOnServer(q -> com.mavmavcat.domkredit.law.Rada.debugAt(q, u2, y2, t2));
+        this.sp.getServer().runCommand(String.format(java.util.Locale.ROOT, "tp @p %.2f %.2f %.2f facing %.2f %.2f %.2f", a.x, a.y, a.z, b.x, b.y, b.z));
+        this.ctx.waitTicks(36);
+        this.snap("рада: " + name);
+    }
+
+    private void stand(double u, double y, double t, net.minecraft.core.Direction look) {
+        this.run(p -> {
+            Vec3 v = com.mavmavcat.domkredit.law.Rada.debugAt(p.level().getServer(), u, y, t);
+            p.teleportTo(p.level(), v.x, v.y, v.z, java.util.Set.of(), com.mavmavcat.domkredit.law.Rada.debugYaw(p.level().getServer(), look), 5.0F, true);
+        });
+        this.ctx.waitTicks(12);
+    }
+
+    /** Верховная Рада: место в стороне от дорог, комнаты, трибуна, голосование, балкон, стол и карта. */
+    private void rada() {
+        this.clean();
+        this.sp.getServer().runCommand("gamemode spectator @p");
+        this.time(5000);
+        this.camera(CameraType.FIRST_PERSON);
+        boolean ok = false;
+        for (int i = 0; i < 240 && !ok; i++) {
+            this.ctx.waitTicks(20);
+            ok = this.sp.getServer().computeOnServer(com.mavmavcat.domkredit.law.Rada::ready);
+        }
+
+        String at = this.sp.getServer().computeOnServer(com.mavmavcat.domkredit.law.Rada::debug);
+        this.check("построена: " + at, ok);
+        if (!ok) {
+            return;
+        }
+
+        int clash = this.sp.getServer().computeOnServer(q -> com.mavmavcat.domkredit.law.Rada.debugClash(q, 10));
+        this.check("дорог и рельсов ближе десяти блоков: " + clash, clash == 0);
+        this.eye(24.5, 14.0, -26.0, 24.5, 10.0, 20.0, "фасад");
+        int wrong = this.sp.getServer().computeOnServer(com.mavmavcat.domkredit.law.Rada::debugWrong);
+        this.check("блоков не по чертежу: " + wrong, wrong < 30);
+        this.eye(-22.0, 34.0, -12.0, 24.0, 6.0, 30.0, "сверху");
+        this.eye(24.5, 1.4, 12.5, 24.5, 2.6, 30.0, "вестибюль");
+        this.eye(7.5, 1.4, 13.0, 40.0, 3.0, 18.0, "лестницы");
+        this.eye(24.5, 4.0, 23.0, 24.5, 4.0, 45.0, "зал от входа");
+        this.eye(24.5, 4.5, 43.6, 24.5, 5.0, 24.0, "зал от президиума");
+        this.eye(24.5, 1.0, 36.0, 24.5, 20.0, 33.0, "купол");
+        this.eye(24.5, 8.8, 12.4, 24.5, 9.0, 20.0, "кабинет");
+        this.eye(33.5, 9.4, 19.4, 16.0, 8.5, 13.0, "кабинет сбоку");
+        this.eye(6.0, 9.0, 17.0, 11.0, 8.8, 14.0, "приёмная");
+        this.eye(5.6, 9.2, 22.6, 10.5, 8.5, 29.0, "спальня");
+        this.eye(5.6, 9.2, 40.5, 10.5, 8.5, 47.5, "сад");
+        this.eye(42.6, 9.4, 23.0, 38.5, 9.0, 37.0, "совбез");
+        this.eye(37.6, 9.2, 41.5, 24.0, 3.0, 36.0, "ложа прессы");
+        this.eye(6.0, 1.4, 22.6, 11.0, 1.8, 28.0, "столовая");
+        this.eye(8.5, 1.4, 40.6, 8.5, 2.6, 45.0, "пресс-центр");
+        this.eye(30.5, -4.2, 45.5, 18.0, -4.0, 38.0, "бункер");
+        this.eye(39.0, 1.6, 47.0, 30.0, 0.0, 47.8, "спуск");
+        // пешком: с площади в зал, на второй этаж и в бункер
+        this.sp.getServer().runCommand("gamemode survival @p");
+        this.run(p -> President.command(p, 1));
+        this.run(p -> President.debugSet(p.level().getServer(), 70, 6000, 80));
+        this.stand(24.5, 8.0, 15.5, net.minecraft.core.Direction.SOUTH);
+        this.check("стол открывает кабинет", this.on(p -> com.mavmavcat.domkredit.law.Rada.debugUse(p, 24, 8, 17)));
+        this.ctx.waitTicks(6);
+        this.check("окно кабинета", this.menu());
+        this.shut();
+        this.check("карта Совбеза", this.on(p -> com.mavmavcat.domkredit.law.Rada.debugUse(p, 38, 10, 37)));
+        this.shut();
+        this.stand(24.5, 1.0, 39.5, net.minecraft.core.Direction.NORTH);
+        this.ctx.waitTicks(30);
+        this.check("депутаты в зале: " + this.<String>on(p -> com.mavmavcat.domkredit.law.Rada.debug(p.level().getServer())), this.on(p -> p.level().getEntitiesOfClass(com.mavmavcat.domkredit.entity.OfficerEntity.class, p.getBoundingBox().inflate(24.0)).size()) >= 14);
+        this.check("трибуна", this.on(p -> com.mavmavcat.domkredit.law.Rada.debugUse(p, 24, 1, 38)));
+        this.ctx.waitTicks(6);
+        this.snap("трибуна");
+        this.shut();
+        LOG.info("DKM-NEWS речь: {}", this.<String>on(p -> Office.debugPress(p, "трибуна", "Выступить")));
+        this.ctx.waitTicks(10);
+        this.check("речь началась", this.on(Custody::debugBusy));
+        this.until("речь окончена", 700, () -> !this.on(Custody::debugBusy), true, () -> {
+            if (this.menu()) {
+                this.snap("вопрос из зала");
+                this.press("");
+            }
+        });
+        LOG.info("DKM-NEWS голосование: {}", this.<String>on(p -> Office.debugPress(p, "парламент", "Кекс каждое")));
+        this.ctx.waitTicks(16);
+        this.snap("голосуют");
+        this.stand(24.5, 1.0, 34.5, net.minecraft.core.Direction.SOUTH);
+        this.snap("табло");
+        this.stand(24.5, 8.0, 10.5, net.minecraft.core.Direction.NORTH);
+        LOG.info("DKM-NEWS балкон: {}", this.<String>on(p -> Office.debugPress(p, "балкон", "Обратиться")));
+        this.ctx.waitTicks(40);
+        this.snap("балкон");
+        this.until("речь с балкона окончена", 700, () -> !this.on(Custody::debugBusy), true, () -> {
+            if (this.menu()) {
+                this.press("");
+            }
+        });
+        LOG.info("DKM-NEWS кортеж: {}", this.<String>on(p -> Office.debugPress(p, "кортеж", "Мой кабинет")));
+        this.until("довезли в кабинет", 200, () -> !this.on(Custody::debugBusy), true, null);
+        this.check("стоит в кабинете", this.on(p -> p.position().distanceTo(com.mavmavcat.domkredit.law.Rada.debugAt(p.level().getServer(), 24.5, 8.0, 15.5)) < 3.0));
+        for (double[] w : new double[][]{{24.5, 1.0, 4.5, 0}, {13.4, 1.0, 19.5, 1}, {35.4, 1.0, 47.6, 1}}) {
+            this.stand(w[0], w[1], w[2], w[3] == 0 ? net.minecraft.core.Direction.SOUTH : net.minecraft.core.Direction.WEST);
+            this.ctx.getInput().holdKey(o -> o.keyUp);
+            this.ctx.getInput().holdKey(o -> o.keyJump);
+            this.ctx.waitTicks(w[3] == 0 ? 90 : 50);
+            this.ctx.getInput().releaseKey(o -> o.keyUp);
+            this.ctx.getInput().releaseKey(o -> o.keyJump);
+            this.ctx.waitTicks(10);
+            double[] end = this.on(p -> new double[]{p.getY() - com.mavmavcat.domkredit.law.Rada.debugAt(p.level().getServer(), 0, 0, 0).y, p.position().distanceTo(com.mavmavcat.domkredit.law.Rada.debugAt(p.level().getServer(), w[0], w[1], w[2]))});
+            this.check(String.format(java.util.Locale.ROOT, "прошёл от (%.0f, %.0f, %.0f): высота %.1f, путь %.1f", w[0], w[1], w[2], end[0], end[1]), w[2] < 10.0 ? end[1] > 12.0 : w[0] < 20.0 ? end[0] > 7.5 : end[0] < -4.0);
+        }
+
+        this.run(p -> President.command(p, 2));
+        this.sp.getServer().runCommand("gamemode spectator @p");
+    }
+
     /** Законы вне домов из каталога: убийство, поджог, похищение, взрыв, шум, мелкие толчки. */
     private void order() {
         this.camera(CameraType.THIRD_PERSON_BACK);
-        String[] sum = {"summon minecraft:villager ~2 ~ ~2 {NoAI:1b}", "summon minecraft:villager ~-3 ~ ~1 {NoAI:1b}"};
         for (int k = 0; k < 6; k++) {
             this.clean();
             this.street();
             this.sp.getServer().runCommand("gamemode survival @p");
             this.sp.getServer().runCommand("kill @e[type=minecraft:villager]");
-            for (String c : sum) {
-                this.sp.getServer().runCommand("execute at @p run " + c);
-            }
-
             this.ctx.waitTicks(20);
+            this.run(p -> {
+                for (int i = 0; i < 2; i++) {
+                    net.minecraft.world.entity.npc.villager.Villager v = net.minecraft.world.entity.EntityType.VILLAGER.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+                    v.snapTo(p.getX() + (i == 0 ? 2.0 : -3.0), p.getY(), p.getZ() + 1.5, 0.0F, 0.0F);
+                    v.setNoAi(true);
+                    p.level().addFreshEntity(v);
+                }
+            });
+            this.ctx.waitTicks(4);
             int n = k;
             this.run(p -> com.mavmavcat.domkredit.law.Order.debugRest());
             this.run(p -> {

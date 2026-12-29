@@ -352,6 +352,10 @@ final class State {
         long day = President.today(server);
         boolean can = d.fresh(PresidentData.VOTE, day);
         Office.Board b = new Office.Board(p, "Парламент");
+        if (Rada.ready(server)) {
+            b.go("Трибуна Верховной Рады", "Выступить лично: " + Rada.where(server, p) + ".", "трибуна");
+        }
+
         int chance = 30 + d.rating / 2 + d.lobby * 18 - Integer.bitCount(d.acts) * 5;
         b.line("Голосование раз в день. Сейчас закон прошёл бы с вероятностью ~" + Math.max(5, Math.min(97, chance)) + " %. " + (can ? "" : "Сегодня уже голосовали."));
         b.act("Кексы депутатам — 60 ₭", d.lobby >= 2 ? "Больше не влезет." : "Мнение парламента станет мягче. Вместе с парламентом.", d.lobby < 2 && d.treasury >= 60, () -> {
@@ -386,6 +390,7 @@ final class State {
 
                 d.setDirty();
                 sync(d, President.now(server));
+                Rada.voted(p, ACTS[k][0], yes, ok);
                 General.post(server, ok ? "🏛 Принят закон «" + ACTS[k][0] + "»: за — " + yes + ", против — " + (360 - yes) + ", спали — 14" : "🏛 Парламент завалил закон «" + ACTS[k][0] + "». За — " + yes + " из 360. {pK} [pK:обещал/обещала] вернуться с кексами", true);
                 return ok ? "Принято! За — " + yes + " из 360." : "Не прошло: за — " + yes + " из 360. Завтра можно снова.";
             });

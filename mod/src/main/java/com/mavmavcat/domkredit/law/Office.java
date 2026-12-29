@@ -266,6 +266,10 @@ public final class Office {
         long day = President.today(server);
         if (!p.getUUID().equals(d.runner)) {
             Board b = new Board(p, "Выборы президента Кредитограда");
+            if (Rada.where(server, p) != null) {
+                b.line("Верховная Рада открыта для всех: " + Rada.where(server, p) + ".");
+            }
+
             b.line("Сейчас страной правит " + (d.who == null ? General.fill(server, "{pK}") : d.name) + ". Условия для кандидата:");
             boolean all = true;
             for (President.Need q : President.needs(p)) {
@@ -401,7 +405,8 @@ public final class Office {
             case "колония" -> colony(p, d, server);
             case "отставка" -> quit(p, d, server);
             default -> {
-                Board s = State.page(p, d, n.page, server);
+                Board s = Rada.page(p, d, n.page, server);
+                s = s != null ? s : State.page(p, d, n.page, server);
                 yield s != null ? s : home(p, d, server);
             }
         };
@@ -945,6 +950,7 @@ public final class Office {
         Board b = new Board(p, "Кортеж");
         boolean war = General.phase(server) == WarData.WAR;
         b.line("Куда едем? Пробок у вас не бывает.");
+        Rada.trip(b, p, server);
         b.act("Домой", "К своему порогу. Борщ стынет.", true, () -> {
             com.mavmavcat.domkredit.bank.BankData.OwnedHouse h = com.mavmavcat.domkredit.bank.BankData.get(server).houses.stream().filter(q -> q.placed && p.getUUID().equals(q.owner) && q.dimension.equals("minecraft:overworld")).findFirst().orElse(null);
             if (h == null) {

@@ -167,6 +167,11 @@ public final class RoadService {
             out.add(police);
         }
 
+        int[] rada = com.mavmavcat.domkredit.law.Rada.box(server);
+        if (rada != null) {
+            out.add(rada);
+        }
+
         return out;
     }
 

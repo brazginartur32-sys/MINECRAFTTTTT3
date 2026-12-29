@@ -139,6 +139,7 @@ public final class LawService {
         ALARM.clear();
         Custody.reset();
         Campus.reset();
+        Rada.reset();
         Colony.reset();
         Court.reset();
         CRATERS.clear();
@@ -356,6 +357,10 @@ public final class LawService {
             } else {
                 BlockPos pos = hit.getBlockPos();
                 BlockState state = level.getBlockState(pos);
+                if (hand == InteractionHand.MAIN_HAND && !sp.isCrouching() && Rada.use(sp, pos)) {
+                    return InteractionResult.SUCCESS;
+                }
+
                 if (state.is(net.minecraft.world.level.block.Blocks.IRON_DOOR) && President.is(sp) && Campus.inside(server, pos.getX(), pos.getZ()) && level == server.overworld()) {
                     // президенту открывают все двери
                     Walk.open(server.overworld(), net.minecraft.world.phys.Vec3.atBottomCenterOf(pos));
@@ -717,6 +722,11 @@ public final class LawService {
 
             if (!sp.isCreative() && level == sp.level().getServer().overworld() && Campus.inside(sp.level().getServer(), pos.getX(), pos.getZ())) {
                 sp.displayClientMessage(Component.literal("Режимный объект: суд и колония. Ломать нельзя.").withStyle(ChatFormatting.RED), true);
+                return false;
+            }
+
+            if (!sp.isCreative() && level == sp.level().getServer().overworld() && Rada.inside(sp.level().getServer(), pos.getX(), pos.getZ())) {
+                sp.displayClientMessage(Component.literal(President.is(sp) ? "Это Верховная Рада. Ломать её нельзя даже вам." : "Верховная Рада: здесь ломают только стулья, и только депутаты.").withStyle(ChatFormatting.RED), true);
                 return false;
             }
 

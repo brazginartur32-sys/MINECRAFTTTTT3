@@ -36,6 +36,8 @@ public class LawData extends SavedData {
     public int cz;
     public int ccols;
     public int clook;
+    /** Верховная Рада: состояние, угол x y z, поворот, сколько столбцов стоит (−1 — всё), запас. */
+    public int[] rada = new int[7];
 
     public static LawData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TYPE);
@@ -68,6 +70,11 @@ public class LawData extends SavedData {
         }
 
         d.look = tag.getIntOr("look", 0);
+        int[] ra = tag.getIntArray("rada").orElse(new int[0]);
+        if (ra.length >= 7) {
+            d.rada = ra.clone();
+        }
+
         int[] c = tag.getIntArray("camp").orElse(new int[0]);
         if (c.length >= 6) {
             d.camp = c[0];
@@ -118,6 +125,7 @@ public class LawData extends SavedData {
         tag.putInt("money", 1);
         tag.putIntArray("house", new int[]{this.house, this.hx, this.hy, this.hz, this.hturn, this.hcols, this.hutGone ? 1 : 0, this.most});
         tag.putInt("look", this.look);
+        tag.putIntArray("rada", this.rada.clone());
         tag.putIntArray("camp", new int[]{this.camp, this.cx, this.cy, this.cz, this.ccols, this.clook});
         CompoundTag rs = new CompoundTag();
         this.records.forEach((k, v) -> rs.put(k.toString(), v.save()));

@@ -433,7 +433,7 @@ public final class DiiaService {
             }
         }
 
-        return com.mavmavcat.domkredit.law.Campus.inside(server, pos.getX(), pos.getZ());
+        return com.mavmavcat.domkredit.law.Campus.inside(server, pos.getX(), pos.getZ()) || com.mavmavcat.domkredit.law.Rada.inside(server, pos.getX(), pos.getZ());
     }
 
     /** Чужое здание: за границей, в деревне или руинах мира, в участке или на электростанции. Самобудом игрока оно не бывает. */
