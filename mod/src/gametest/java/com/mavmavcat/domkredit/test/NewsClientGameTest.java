@@ -1668,8 +1668,10 @@ public class NewsClientGameTest implements FabricClientGameTest {
         this.ctx.waitTicks(40);
         this.sp.getServer().runCommand("fill 2976 150 2976 3024 150 3024 minecraft:grass_block");
         this.sp.getServer().runCommand("fill 2976 151 2976 3024 158 3024 minecraft:air");
-        this.sp.getServer().runCommand("gamemode survival @p");
+        // сначала на землю, потом в тело: иначе падает с двухсот блоков
         this.sp.getServer().runCommand("tp @p 3000.5 151 3000.5 0 5");
+        this.ctx.waitTicks(20);
+        this.sp.getServer().runCommand("gamemode survival @p");
         this.time(5000);
         this.camera(CameraType.THIRD_PERSON_BACK);
         this.ctx.waitTicks(60);
