@@ -532,7 +532,7 @@ final class State {
         return b.go("← Назад", "", "государство");
     }
 
-    private static final String[] VISITORS = {"Марья Петровна", "Водитель Остап", "Студентка Ася", "Фермер Кузьма", "Учитель труда", "Мальчик с петицией", "Пекарь Лев", "Дачница Роза"};
+    private static final String[] VISITORS = {"Марья Петровна", "Водитель Остап", "Студентка Ася", "Фермер Кузьма", "Учитель труда", "Папа с петицией", "Пекарь Лев", "Дачница Роза"};
 
     /** Приём: гости подходят настоящие, говорят, ждут ответа и уходят. */
     private static String reception(ServerPlayer p, PresidentData d, MinecraftServer server, boolean envoy) {
@@ -552,11 +552,19 @@ final class State {
             OfficerEntity[] g = new OfficerEntity[1];
             s.run(() -> g[0] = s.actor(OfficerEntity.PUBLIC, envoy ? 15 : 13 + (first + k) % 3, envoy ? "Посол Штайнбурга" : VISITORS[(first + k * 3) % VISITORS.length], far, p.getYRot() + 180.0F));
             s.then("подходит", 160, null, () -> {
-                if (g[0] == null || s.p.distanceTo(g[0]) < 2.4F) {
+                if (g[0] == null || s.p.distanceTo(g[0]) < 2.0F) {
                     return true;
                 }
 
-                Walk.toward(g[0], s.p.position(), 0.2);
+                // встаёт чуть сбоку: ровно впереди гостя не видно из-за собственной спины
+                Vec3 l = g[0].position().subtract(s.p.position()).multiply(1.0, 0.0, 1.0).normalize();
+                Vec3 to = s.p.position().add(-Math.sin(a) * 2.3 - Math.cos(a) * 1.2, 0.0, Math.cos(a) * 2.3 - Math.sin(a) * 1.2);
+                if (Math.hypot(g[0].getX() - to.x, g[0].getZ() - to.z) < 0.5) {
+                    return true;
+                }
+
+                // отошли от места приёма — идут прямо к вам
+                Walk.toward(g[0], s.p.distanceTo(g[0]) > 14.0F ? s.p.position().add(l.scale(2.4)) : to, 0.2);
                 return false;
             });
             s.run(() -> {
